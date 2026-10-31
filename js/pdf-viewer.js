@@ -183,6 +183,17 @@ class FluxPdfViewer {
         }
     }
 
+    captureEditorFocus() {
+        const active = document.activeElement;
+        if (active && (active.id === 'md-input' || active.id === 'formula-input')) {
+            this.lastActiveEditor = active;
+            this.lastCaretStart = active.selectionStart;
+            this.lastCaretEnd = active.selectionEnd;
+        } else {
+            this.lastActiveEditor = null;
+        }
+    }
+
     async dataUrlToArrayBuffer(data) {
         if (!data) return new ArrayBuffer(0);
         if (data instanceof ArrayBuffer) return data;
