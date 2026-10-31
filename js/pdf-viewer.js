@@ -189,30 +189,35 @@ class FluxPdfViewer {
         if (data.buffer instanceof ArrayBuffer) return data.buffer;
 
         if (typeof data === 'string') {
-            if (data.startsWith('data:')) {
-                try {
+            try {
+                // Il metodo nativo del browser è il più sicuro se non bloccato dalle policy (CORS/CSP)
+                const res = await fetch(data);
+                return await res.arrayBuffer();
+            } catch (err) {
+                console.warn("Fetch failed, falling back to manual base64 decode:", err);
+                if (data.startsWith('data:')) {
                     const base64Index = data.indexOf('base64,');
-                    const base64 = base64Index !== -1 ? data.substring(base64Index + 7) : data;
-                    const cleanBase64 = base64.replace(/\s/g, '');
-                    const binaryStr = atob(cleanBase64);
-                    const len = binaryStr.length;
-                    const bytes = new Uint8Array(len);
-                    for (let i = 0; i < len; i++) {
-                        bytes[i] = binaryStr.charCodeAt(i);
+                    if (base64Index !== -1) {
+                        const base64 = data.substring(base64Index + 7);
+                        const binaryStr = atob(base64.replace(/\s/g, ''));
+                        const len = binaryStr.length;
+                        const bytes = new Uint8Array(len);
+                        for (let i = 0; i < len; i++) {
+                            bytes[i] = binaryStr.charCodeAt(i);
+                        }
+                        return bytes.buffer;
                     }
-                    return bytes.buffer;
-                } catch (e) {
-                    console.warn("Direct base64 decode failed, falling back to fetch:", e);
                 }
             }
-            const res = await fetch(data);
-            return await res.arrayBuffer();
         }
         return new ArrayBuffer(0);
     }
 
     async open(element) {
-        if (!element || !element.src) return;
+        if (!element || !element.src) {
+            alert("This PDF element contains no file data (src is missing).");
+            return;
+        }
 
         this.captureEditorFocus();
         if (document.activeElement) document.activeElement.blur();
@@ -244,9 +249,12 @@ class FluxPdfViewer {
             this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
             await this.sanitizeOriginalPdfBytes();
 
+            // Usando new Uint8Array() senza chiamare un metodo slice() previene TypeErrors
+            // se originalPdfBytes ritorna un oggetto di cui manca il metodo nativo
             const docParams = {
-                data: new Uint8Array(this.originalPdfBytes.slice(0))
+                data: new Uint8Array(this.originalPdfBytes)
             };
+            
             if (window.location.protocol.startsWith('http')) {
                 docParams.cMapUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
                 docParams.cMapPacked = true;
@@ -266,8 +274,8 @@ class FluxPdfViewer {
             setTimeout(() => this.fitToViewport(false), 60);
         } catch (error) {
             console.error('Error loading PDF:', error);
-            alert("Could not load PDF: " + (error.message || error));
-            this.close();
+            alert("Could not render PDF: " + (error.message || error));
+            // Non chiudiamo forzatamente l'overlay in caso di errore, permettendo all'utente di uscirne volontariamente o riprovare
         }
     }
 

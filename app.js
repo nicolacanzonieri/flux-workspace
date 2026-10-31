@@ -597,7 +597,7 @@ class FluxApp {
         this.dom.canvas.addEventListener('flux-pdf-preview', (e) => {
             const el = e.detail.element;
             
-            if (el && el.type === 'pdf' && this.pdfViewer) {
+            if (el && el.type === 'pdf') {
                 this.dom.editBar.classList.add('hidden');
                 this.dom.toolbar.classList.add('hidden');
                 
@@ -606,8 +606,11 @@ class FluxApp {
                     this.whiteboard.render();
                 }
 
-                if (el.src) {
+                if (el.src && this.pdfViewer) {
                     this.pdfViewer.open(el);
+                } else if (!this.pdfViewer) {
+                    console.error("PDF Viewer is not initialized.");
+                    alert("PDF Viewer non inizializzato correttamente. Controlla la console.");
                 }
             }
         });

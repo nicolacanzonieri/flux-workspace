@@ -961,7 +961,7 @@ class FluxWhiteboard {
         const tool = window.flux ? window.flux.state.activeTool : 'select';
 
         // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools, mouse and touch)
-        const isLeftOrTouch = e.button === 0 || e.button === undefined;
+        const isLeftOrTouch = e.button === 0 || e.button === undefined || e.button === -1;
         if (isLeftOrTouch && (tool === 'select' || tool === 'pan')) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
