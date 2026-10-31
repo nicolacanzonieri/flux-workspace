@@ -71,7 +71,7 @@ html, body {
     margin: 0; 
     padding: 0; 
     width: 100%; 
-    height: 100%; 
+    height: 100dvh; 
     overflow: hidden; 
     user-select: none; 
     background-color: var(--bg-color); 
@@ -89,14 +89,14 @@ body {
 .icon-svg, .icon-svg * { pointer-events: none !important; }
 
 /* === 3. SPLASH SCREEN === */
-#splash-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #000000; z-index: 9999; transition: opacity 1s var(--ease-out), visibility 1s; }
+#splash-screen { position: fixed; top: var(--safe-top); left: 0; width: 100%; height: calc(100dvh - var(--safe-top)); background-color: #000000; z-index: 9999; transition: opacity 1s var(--ease-out), visibility 1s; }
 #splash-screen.fade-out { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* === 4. TOP NAVIGATION BARS === */
 
 /* Right Navigation (Settings, Home, Save) */
 .top-nav {
-    position: absolute; top: calc(var(--safe-top) + 15px); right: calc(var(--safe-right) + 15px);
+    position: absolute; top: 15px; right: calc(var(--safe-right) + 15px);
     z-index: 6000; display: flex; align-items: center; justify-content: center;
     background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border-color); border-radius: 50px; padding: 4px;
@@ -129,7 +129,7 @@ body {
 
 /* Left Navigation (Library) */
 .top-left-nav {
-    position: absolute; top: calc(var(--safe-top) + 15px); left: calc(var(--safe-left) + 15px);
+    position: absolute; top: 15px; left: calc(var(--safe-left) + 15px);
     z-index: 6000; 
     display: flex; align-items: center; justify-content: center;
     background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -267,11 +267,11 @@ body {
 
 /* === 6. HOME MENU (Start Screen) === */
 #app { 
-    position: absolute; 
-    top: 0; 
+    position: fixed; 
+    top: var(--safe-top); 
     left: 0; 
     width: 100%; 
-    height: 100%; 
+    height: calc(100dvh - var(--safe-top)); 
     opacity: 0; 
     transition: opacity 1s ease-in; 
     overflow: hidden;
@@ -443,15 +443,15 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 /* === 9. EDITORS (MARKDOWN & LATEX) === */
 .editor-overlay {
     position: fixed; 
-    top: 0; 
+    top: var(--safe-top); 
     left: 0; 
     width: 100%; 
-    height: 100%;
+    height: calc(100dvh - var(--safe-top));
     background-color: var(--bg-color); 
     z-index: 1000;
     display: flex; 
     flex-direction: column;
-    padding-top: calc(var(--safe-top) + 80px); 
+    padding-top: 80px; 
     transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 .editor-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -514,18 +514,33 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     transition: opacity 0.3s var(--ease-out), visibility 0.3s;
 }
 
-/* Clean backdrop for the top navigation bar when the PDF viewer is open */
-.pdf-overlay::before {
-    content: '';
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: calc(var(--safe-top) + 75px);
-    background-color: var(--bg-color);
-    border-bottom: 1px solid var(--border-color);
-    z-index: -1;
-    pointer-events: none;
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+.pdf-overlay {
+    position: fixed; 
+    top: calc(var(--safe-top) + 75px); 
+    left: 0; 
+    width: 100vw;
+    width: 100%; 
+    height: calc(100% - (var(--safe-top) + 75px)); 
+    background-color: var(--bg-color); 
+    z-index: 2000;
+    display: flex; 
+    flex-direction: column;
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s;
+}
+=======
+.pdf-overlay {
+    position: fixed; 
+    top: calc(var(--safe-top) + 75px); 
+    left: 0; 
+    width: 100%; 
+    height: calc(100dvh - var(--safe-top) - 75px); 
+    background-color: var(--bg-color); 
+    z-index: 2000;
+    display: flex; 
+    flex-direction: column;
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s;
 }
 
 .pdf-overlay.hidden { 

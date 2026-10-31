@@ -1395,8 +1395,12 @@ class FluxWhiteboard {
     performResize() {
         const dpr = window.devicePixelRatio || 1;
         const rect = this.canvas.getBoundingClientRect();
-        const width = Math.round(rect.width || window.innerWidth);
-        const height = Math.round(rect.height || window.innerHeight);
+        
+        // Ensure robust fallback sizes during orientation changes
+        const width = Math.round(rect.width > 0 ? rect.width : window.innerWidth);
+        const safeTop = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+        const height = Math.round(rect.height > 0 ? rect.height : (window.innerHeight - safeTop));
+        
         if (width === 0 || height === 0) return;
 
         // Keep the world point currently centered on screen stationary when resizing or rotating
@@ -1420,9 +1424,11 @@ class FluxWhiteboard {
     }
 
     render() {
+        const dpr = window.devicePixelRatio || 1;
         // Clear background
         this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg-color').trim();
-        this.ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        // Overfill canvas to prevent black areas showing during orientation change lag
+        this.ctx.fillRect(0, 0, (this.canvas.width / dpr) + 500, (this.canvas.height / dpr) + 500);
 
         // 1. Frequently calculate active blocks (ON) vs inactive blocks (OFF)
         const blockState = this.updateActiveBlocks();
@@ -2092,13 +2098,21 @@ class FluxWhiteboard {
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
 
+        const lh = fontSize * 1.45;
+        const em05 = fontSize * 0.5;
+        const em045 = fontSize * 0.45;
+        const em025 = fontSize * 0.25;
+        const em015 = fontSize * 0.15;
+        const indent = fontSize * 1.6;
+        const indentNested = fontSize * 1.25;
+
         const svgString = `
         <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
             <foreignObject x="0" y="0" width="${w}" height="${h}">
                 <div xmlns="http://www.w3.org/1999/xhtml" style="
                     font-family: ${fontFamily};
                     font-size: ${fontSize}px;
-                    line-height: 1.45;
+                    line-height: ${lh}px;
                     color: ${color};
                     text-align: ${textAlign};
                     width: ${w}px;
@@ -2125,41 +2139,42 @@ class FluxWhiteboard {
                             text-size-adjust: 100% !important;
                         }
                         div, p, span, li, blockquote {
-                            line-height: 1.45;
+                            line-height: ${lh}px !important;
+                            font-size: ${fontSize}px !important;
                             text-rendering: geometricPrecision;
                             -webkit-font-smoothing: antialiased;
                             -moz-osx-font-smoothing: grayscale;
                         }
                         p {
-                            margin: 0 0 0.5em 0;
+                            margin: 0 0 ${em05}px 0 !important;
                             padding: 0;
                             text-align: ${textAlign};
                         }
                         h1, h2, h3, h4, h5, h6 {
-                            margin: 0 0 0.45em 0;
+                            margin: 0 0 ${em045}px 0 !important;
                             padding: 0;
                             font-weight: 600;
-                            line-height: 1.25;
+                            line-height: ${fontSize * 1.25}px !important;
                             text-align: ${textAlign};
                         }
-                        h1 { font-size: 1.5em; }
-                        h2 { font-size: 1.3em; }
-                        h3 { font-size: 1.1em; }
+                        h1 { font-size: ${fontSize * 1.5}px !important; }
+                        h2 { font-size: ${fontSize * 1.3}px !important; }
+                        h3 { font-size: ${fontSize * 1.1}px !important; }
                         ul, ol { 
-                            margin: 0 0 0.5em 0; 
+                            margin: 0 0 ${em05}px 0 !important; 
                             padding: 0;
-                            padding-left: ${textAlign === 'left' ? '1.6em' : '0'}; 
+                            padding-left: ${textAlign === 'left' ? indent + 'px' : '0'} !important; 
                             text-align: ${textAlign}; 
                             ${textAlign !== 'left' ? 'list-style-position: inside;' : 'list-style-position: outside;'} 
                         }
                         ul ul, ol ol, ul ol, ol ul {
-                            margin: 0.15em 0;
-                            padding-left: 1.25em;
+                            margin: ${em015}px 0 !important;
+                            padding-left: ${indentNested}px !important;
                         }
                         li {
-                            margin: 0 0 0.25em 0;
+                            margin: 0 0 ${em025}px 0 !important;
                             padding: 0;
-                            line-height: 1.45;
+                            line-height: ${lh}px !important;
                         }
                         blockquote { 
                             ${textAlign === 'right' 
@@ -2169,7 +2184,7 @@ class FluxWhiteboard {
                                 : `border-left: 3px solid ${color}; padding-left: 10px;`
                             }
                             opacity: 0.8;
-                            margin: 0 0 0.5em 0;
+                            margin: 0 0 ${em05}px 0 !important;
                             text-align: ${textAlign}; 
                         }
                         code {
@@ -2177,31 +2192,31 @@ class FluxWhiteboard {
                             padding: 2px 4px;
                             border-radius: 3px;
                             font-family: 'Fira Code', 'Courier New', Courier, monospace;
-                            font-size: 0.9em;
+                            font-size: ${fontSize * 0.9}px !important;
                         }
                         .pure-formula-container, .katex-block-wrapper {
                             display: flex;
                             justify-content: ${justifyVal};
                             align-items: center;
                             width: 100%;
-                            margin: 0.35em 0;
+                            margin: ${em045}px 0 !important;
                         }
                         .katex-display { 
                             display: block !important; 
-                            margin: 0.25em 0 !important; 
+                            margin: ${em025}px 0 !important; 
                             text-align: ${textAlign} !important; 
                             width: 100%;
                         }
                         .katex-display > .katex { text-align: initial; }
                         .katex {
-                            font-size: 1.05em;
+                            font-size: ${fontSize * 1.05}px !important;
                             color: ${color};
-                            line-height: 1.2;
+                            line-height: ${fontSize * 1.2}px !important;
                             text-indent: 0;
                             text-rendering: auto;
                         }
                         .katex .katex-html {
-                            line-height: 1.2;
+                            line-height: ${fontSize * 1.2}px !important;
                         }
                         .katex-error { color: #ff4757 !important; }
                         .katex-mathml { display: none !important; }
