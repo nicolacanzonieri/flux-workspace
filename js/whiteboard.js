@@ -79,6 +79,7 @@ class FluxWhiteboard {
         this.metrics = {
             activeBlockCount: 0,
             inactiveBlockCount: 0,
+            emptyVisibleCount: 0,
             renderedElements: 0,
             culledElements: 0
         };
@@ -251,11 +252,12 @@ class FluxWhiteboard {
 
     /**
      * @method updateActiveBlocks
-     * @description High-frequency viewport calculator that strictly switches blocks
-     * ON (active) or OFF (inactive). Only blocks intersecting the current screen camera
-     * are marked active. Inactive blocks stay in the world repository with active = false
-     * and are 100% excluded from the rendering pipeline.
-     * @returns {Array<Object>} List of currently active blocks.
+     * @description High-frequency viewport calculator.
+     * CRITICAL RULE: Blocks where NOTHING has been drawn (0 elements) are NEVER counted as active!
+     * - ACTIVE [ON]: Block contains drawn elements AND intersects current viewport.
+     * - INACTIVE [OFF]: Block contains drawn elements BUT is currently off-screen.
+     * - EMPTY / IDLE: Sectors where nothing has been drawn are treated as empty background space.
+     * @returns {Object} Active blocks, visible bounds, and counts.
      */
     updateActiveBlocks() {
         const topLeft = this.screenToWorld(0, 0);
@@ -268,43 +270,58 @@ class FluxWhiteboard {
         const maxBy = Math.floor(bottomRight.y / bs);
 
         const visibleKeySet = new Set();
-        const activeBlocks = [];
-
-        // 1. Activate all blocks intersecting current camera viewport
         for (let bx = minBx; bx <= maxBx; bx++) {
             for (let by = minBy; by <= maxBy; by++) {
-                const key = this.getBlockKey(bx, by);
-                visibleKeySet.add(key);
-                const block = this.getOrCreateBlock(bx, by);
-                block.active = true;
-                activeBlocks.push(block);
+                visibleKeySet.add(this.getBlockKey(bx, by));
             }
         }
 
-        // 2. Turn OFF (deactivate) all non-visible blocks across the infinite world
-        let inactiveCount = 0;
+        const activeBlocks = [];
+        let inactiveContentCount = 0;
+
+        // Evaluate all blocks that actually contain drawn elements
         for (const [key, block] of this.blocks.entries()) {
-            if (!visibleKeySet.has(key)) {
+            const hasDrawnContent = block.elements && block.elements.size > 0;
+
+            if (hasDrawnContent) {
+                if (visibleKeySet.has(key)) {
+                    // Block has drawn content AND is visible -> ACTIVE [ON]
+                    block.active = true;
+                    activeBlocks.push(block);
+                } else {
+                    // Block has drawn content BUT is off-screen -> INACTIVE [OFF] (Sleeping)
+                    block.active = false;
+                    block.rendered = false;
+                    inactiveContentCount++;
+                }
+            } else {
+                // Empty block: NEVER counted as active!
                 block.active = false;
                 block.rendered = false;
-                inactiveCount++;
             }
         }
 
-        // Prune excessive empty unvisited blocks if memory cache exceeds 1500 blocks
-        if (this.blocks.size > 1500) {
-            for (const [key, block] of this.blocks.entries()) {
-                if (!block.active && block.elements.size === 0) {
-                    this.blocks.delete(key);
-                }
+        // Clean up any empty blocks that no longer hold elements
+        for (const [key, block] of this.blocks.entries()) {
+            if (!block.elements || block.elements.size === 0) {
+                this.blocks.delete(key);
             }
         }
 
-        this.activeBlockKeys = visibleKeySet;
+        const totalVisibleSectors = (maxBx - minBx + 1) * (maxBy - minBy + 1);
+        const emptyVisibleCount = Math.max(0, totalVisibleSectors - activeBlocks.length);
+
+        this.activeBlockKeys = new Set(activeBlocks.map(b => b.id));
         this.metrics.activeBlockCount = activeBlocks.length;
-        this.metrics.inactiveBlockCount = inactiveCount;
+        this.metrics.inactiveBlockCount = inactiveContentCount;
+        this.metrics.emptyVisibleCount = emptyVisibleCount;
 
-        return activeBlocks;
+        return {
+            activeBlocks,
+            visibleBounds: { minBx, maxBx, minBy, maxBy },
+            inactiveCount: inactiveContentCount,
+            emptyVisibleCount
+        };
     }
 
     /**
@@ -315,25 +332,28 @@ class FluxWhiteboard {
     getBlockStats() {
         let active = 0;
         let inactive = 0;
-        const activeKeys = [];
-        const inactiveKeys = [];
+        const activeList = [];
+        const inactiveList = [];
 
         for (const [key, block] of this.blocks.entries()) {
-            if (block.active) {
-                active++;
-                activeKeys.push(key);
-            } else {
-                inactive++;
-                inactiveKeys.push(key);
+            if (block.elements && block.elements.size > 0) {
+                if (block.active) {
+                    active++;
+                    activeList.push({ key, items: block.elements.size });
+                } else {
+                    inactive++;
+                    inactiveList.push({ key, items: block.elements.size });
+                }
             }
         }
 
         return {
-            totalBlocksInWorld: this.blocks.size,
+            contentBlocksTotal: active + inactive,
             activeCount: active,
             inactiveCount: inactive,
-            activeBlockKeys: activeKeys,
-            inactiveBlockKeys: inactiveKeys,
+            emptyVisibleBlocksCount: this.metrics.emptyVisibleCount,
+            activeBlocks: activeList,
+            inactiveBlocks: inactiveList,
             renderedElements: this.metrics.renderedElements,
             culledElements: this.metrics.culledElements,
             totalElements: this.elements.length,
@@ -1141,16 +1161,17 @@ class FluxWhiteboard {
         this.ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 
         // 1. Frequently calculate active blocks (ON) vs inactive blocks (OFF)
-        const activeBlocks = this.updateActiveBlocks();
+        const blockState = this.updateActiveBlocks();
+        const activeBlocks = blockState.activeBlocks;
 
-        // 2. Render grid strictly for active blocks (inactive blocks are 100% skipped)
+        // 2. Render dot grid across the visible viewport
         if (this.config.gridEnabled) {
-            this.drawBlockGrid(activeBlocks);
+            this.drawBlockGrid(blockState.visibleBounds);
         }
 
-        // 3. Render block boundaries and active state indicators
+        // 3. Render block boundaries, distinguishing Active content blocks vs Empty sectors
         if (this.config.showBlockBorders) {
-            this.drawBlockBorders(activeBlocks);
+            this.drawBlockBorders(activeBlocks, blockState.visibleBounds);
         }
 
         // 4. Render elements belonging to active blocks (elements in inactive blocks are CULLED)
@@ -1161,11 +1182,11 @@ class FluxWhiteboard {
 
         // 6. Real-time spatial monitor HUD (visible when block borders are enabled)
         if (this.config.showBlockBorders) {
-            this.drawBlockHUD(activeBlocks, this.metrics.inactiveBlockCount);
+            this.drawBlockHUD(activeBlocks.length, blockState.inactiveCount, blockState.emptyVisibleCount);
         }
     }
 
-    drawBlockGrid(activeBlocks) {
+    drawBlockGrid(visibleBounds) {
         const gap = this.config.dotGap;
         const screenGap = gap * this.view.scale;
         if (screenGap < 8) return; // Prevent dense moire patterns
@@ -1175,77 +1196,101 @@ class FluxWhiteboard {
 
         const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
         const bs = this.config.blockSize;
+        const { minBx, maxBx, minBy, maxBy } = visibleBounds;
 
-        for (let b = 0; b < activeBlocks.length; b++) {
-            const block = activeBlocks[b];
-            block.rendered = true;
-
-            const startX = block.bx * bs;
-            const startY = block.by * bs;
+        for (let bx = minBx; bx <= maxBx; bx++) {
+            const startX = bx * bs;
             const endX = startX + bs;
-            const endY = startY + bs;
-
             const firstX = Math.ceil(startX / gap) * gap;
-            const firstY = Math.ceil(startY / gap) * gap;
 
-            for (let wx = firstX; wx < endX; wx += gap) {
-                for (let wy = firstY; wy < endY; wy += gap) {
-                    const s = this.worldToScreen(wx, wy);
-                    this.ctx.moveTo(s.x, s.y);
-                    this.ctx.arc(s.x, s.y, dotRadius, 0, Math.PI * 2);
+            for (let by = minBy; by <= maxBy; by++) {
+                const startY = by * bs;
+                const endY = startY + bs;
+                const firstY = Math.ceil(startY / gap) * gap;
+
+                for (let wx = firstX; wx < endX; wx += gap) {
+                    for (let wy = firstY; wy < endY; wy += gap) {
+                        const s = this.worldToScreen(wx, wy);
+                        this.ctx.moveTo(s.x, s.y);
+                        this.ctx.arc(s.x, s.y, dotRadius, 0, Math.PI * 2);
+                    }
                 }
             }
         }
         this.ctx.fill();
     }
 
-    drawBlockBorders(activeBlocks) {
+    drawBlockBorders(activeBlocks, visibleBounds) {
         if (!this.config.showBlockBorders) return;
 
         const isLight = document.body.classList.contains('light-mode');
-        const borderColor = isLight ? 'rgba(0, 122, 255, 0.35)' : 'rgba(0, 210, 255, 0.35)';
-        const textColor = isLight ? '#007aff' : '#00d2ff';
         const bs = this.config.blockSize;
+        const activeMap = new Map();
+        for (let i = 0; i < activeBlocks.length; i++) {
+            activeMap.set(activeBlocks[i].id, activeBlocks[i]);
+        }
+
+        const { minBx, maxBx, minBy, maxBy } = visibleBounds;
 
         this.ctx.save();
-        this.ctx.strokeStyle = borderColor;
-        this.ctx.lineWidth = 1.5;
-        this.ctx.setLineDash([8, 6]);
-        this.ctx.font = 'bold 11px monospace';
-        this.ctx.fillStyle = textColor;
 
-        for (let i = 0; i < activeBlocks.length; i++) {
-            const block = activeBlocks[i];
-            const screenPos = this.worldToScreen(block.x, block.y);
-            const sW = bs * this.view.scale;
-            const sH = bs * this.view.scale;
+        for (let bx = minBx; bx <= maxBx; bx++) {
+            for (let by = minBy; by <= maxBy; by++) {
+                const key = this.getBlockKey(bx, by);
+                const block = activeMap.get(key);
+                const screenPos = this.worldToScreen(bx * bs, by * bs);
+                const sW = bs * this.view.scale;
+                const sH = bs * this.view.scale;
 
-            this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
+                if (block && block.elements && block.elements.size > 0) {
+                    // --- ACTIVE CONTENT BLOCK [ON] ---
+                    // Highlight with accent border and subtle background tint
+                    this.ctx.fillStyle = isLight ? 'rgba(0, 122, 255, 0.04)' : 'rgba(0, 210, 255, 0.05)';
+                    this.ctx.fillRect(screenPos.x, screenPos.y, sW, sH);
 
-            const elCount = block.elements ? block.elements.size : 0;
-            const label = `Block (${block.bx}, ${block.by}) • ACTIVE [ON] (${elCount} items)`;
-            this.ctx.fillText(label, screenPos.x + 10, screenPos.y + 18);
+                    this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.55)' : 'rgba(0, 210, 255, 0.55)';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.setLineDash([8, 6]);
+                    this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
+
+                    this.ctx.font = 'bold 11px monospace';
+                    this.ctx.fillStyle = isLight ? '#007aff' : '#00d2ff';
+                    const label = `Block (${bx}, ${by}) • ACTIVE [ON] (${block.elements.size} items)`;
+                    this.ctx.fillText(label, screenPos.x + 10, screenPos.y + 18);
+                } else {
+                    // --- EMPTY SECTOR (NOT ACTIVE) ---
+                    // Very faint border marking empty void space
+                    this.ctx.strokeStyle = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.06)';
+                    this.ctx.lineWidth = 1;
+                    this.ctx.setLineDash([3, 4]);
+                    this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
+
+                    this.ctx.font = '10px monospace';
+                    this.ctx.fillStyle = isLight ? 'rgba(0, 0, 0, 0.25)' : 'rgba(255, 255, 255, 0.22)';
+                    const label = `Block (${bx}, ${by}) • [EMPTY]`;
+                    this.ctx.fillText(label, screenPos.x + 8, screenPos.y + 16);
+                }
+            }
         }
 
         this.ctx.restore();
     }
 
-    drawBlockHUD(activeBlocks, inactiveCount) {
+    drawBlockHUD(activeCount, inactiveCount, emptyCount) {
         const isLight = document.body.classList.contains('light-mode');
-        const bg = isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(20, 20, 24, 0.92)';
+        const bg = isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(18, 18, 22, 0.94)';
         const border = isLight ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.15)';
         const textMain = isLight ? '#1a1a1d' : '#ffffff';
         const accent = isLight ? '#007aff' : '#00d2ff';
-        const dimText = isLight ? '#666666' : '#9999aa';
+        const dimText = isLight ? '#666666' : '#888899';
 
-        const activeCount = activeBlocks.length;
         const renderedEl = this.metrics.renderedElements;
         const culledEl = this.metrics.culledElements;
 
         const padX = 14;
         const padY = 10;
-        const width = 270;
-        const height = 64;
+        const width = 290;
+        const height = 76;
         const x = 20;
         const y = window.innerHeight - 85 - height;
 
@@ -1267,27 +1312,32 @@ class FluxWhiteboard {
         this.ctx.fill();
         this.ctx.stroke();
 
-        // Title
-        this.ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        // Header: Title
+        this.ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         this.ctx.fillStyle = accent;
         this.ctx.fillText(`⚡ SPATIAL BLOCK ENGINE`, x + padX, y + padY + 11);
 
-        // Status Line: Blocks
+        // Row 1: Content Blocks (Active vs Inactive)
         this.ctx.font = '600 11px monospace';
         this.ctx.fillStyle = textMain;
         this.ctx.fillText(`Active: `, x + padX, y + padY + 28);
-        this.ctx.fillStyle = '#2ed573'; // Green for active (ON)
-        this.ctx.fillText(`${activeCount} [ON]`, x + padX + 54, y + padY + 28);
-        
-        this.ctx.fillStyle = textMain;
-        this.ctx.fillText(`| Inactive: `, x + padX + 110, y + padY + 28);
-        this.ctx.fillStyle = '#ff4757'; // Red for inactive (OFF)
-        this.ctx.fillText(`${inactiveCount} [OFF]`, x + padX + 192, y + padY + 28);
+        this.ctx.fillStyle = activeCount > 0 ? '#2ed573' : dimText;
+        this.ctx.fillText(`${activeCount} [ON]`, x + padX + 52, y + padY + 28);
 
-        // Subtitle: Elements rendering & culling
+        this.ctx.fillStyle = textMain;
+        this.ctx.fillText(`| Inactive: `, x + padX + 104, y + padY + 28);
+        this.ctx.fillStyle = inactiveCount > 0 ? '#ff4757' : dimText;
+        this.ctx.fillText(`${inactiveCount} [OFF]`, x + padX + 184, y + padY + 28);
+
+        // Row 2: Empty blocks in view
+        this.ctx.font = '500 10px monospace';
         this.ctx.fillStyle = dimText;
+        this.ctx.fillText(`Empty in view: ${emptyCount} (not active)`, x + padX, y + padY + 44);
+
+        // Row 3: Element metrics (rendered vs culled)
         this.ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        this.ctx.fillText(`Rendered items: ${renderedEl}  •  Culled: ${culledEl} (total ${this.elements.length})`, x + padX, y + padY + 45);
+        this.ctx.fillStyle = dimText;
+        this.ctx.fillText(`Rendered items: ${renderedEl}  •  Culled: ${culledEl} (total ${this.elements.length})`, x + padX, y + padY + 59);
 
         this.ctx.restore();
     }
