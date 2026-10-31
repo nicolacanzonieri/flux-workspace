@@ -962,7 +962,7 @@ class FluxWhiteboard {
 
         // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools, mouse and touch)
         const isLeftOrTouch = e.button === 0 || e.button === undefined || e.button === -1;
-        if (isLeftOrTouch && (tool === 'select' || tool === 'pan')) {
+        if (isLeftOrTouch && (tool === 'select' || tool === 'pan' || !tool)) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: pdfEl } }));
@@ -1068,7 +1068,7 @@ class FluxWhiteboard {
         
         // 1. CURSOR HOVER LOGIC (PDF Button works in both Select and Pan modes)
         let cursorSet = false;
-        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan')) {
+        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.style.cursor = 'pointer';

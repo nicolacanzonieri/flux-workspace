@@ -488,7 +488,13 @@ class FluxApp {
             else if(t === 'formula') this.createFormulaAction();
             else if(t === 'image') this.createImageAction();
             else if(t === 'attachment') this.createAttachmentAction();
-            else this.selectTool(t);
+            else {
+                if (this.state.activeTool === t) {
+                    this.deselectTool();
+                } else {
+                    this.selectTool(t);
+                }
+            }
         }));
 
         // --- FILE INPUTS ---
@@ -1363,11 +1369,25 @@ class FluxApp {
     }
 
     selectTool(t) {
+        if (!t) {
+            this.deselectTool();
+            return;
+        }
         this.state.activeTool = t; 
         this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === t));
         if(this.whiteboard){ 
             this.whiteboard.render(); 
             if(t !== 'select'){ this.dom.editBar.classList.add('hidden'); this.whiteboard.interaction.selectedElements = []; } 
+        }
+    }
+
+    deselectTool() {
+        this.state.activeTool = null;
+        this.dom.toolBtns.forEach(btn => btn.classList.remove('active'));
+        if(this.whiteboard){ 
+            this.dom.editBar.classList.add('hidden'); 
+            this.whiteboard.interaction.selectedElements = [];
+            this.whiteboard.render(); 
         }
     }
 

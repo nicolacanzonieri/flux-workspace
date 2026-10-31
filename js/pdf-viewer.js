@@ -115,7 +115,14 @@ class FluxPdfViewer {
         this.dom.commentSave.addEventListener('click', () => this.saveCommentModal());
 
         this.dom.toolBtns.forEach(btn => {
-            btn.addEventListener('click', () => this.selectTool(btn.getAttribute('data-pdf-tool')));
+            btn.addEventListener('click', () => {
+                const tool = btn.getAttribute('data-pdf-tool');
+                if (this.state.activeTool === tool) {
+                    this.selectTool(null);
+                } else {
+                    this.selectTool(tool);
+                }
+            });
         });
 
         this.setupPointerEvents();
@@ -172,7 +179,7 @@ class FluxPdfViewer {
         });
         
         this.dom.container.classList.remove('tool-pan', 'tool-move', 'tool-highlight', 'tool-comment', 'tool-resize', 'tool-eraser');
-        if (tool === 'pan' || tool === 'move' || tool === 'highlight' || tool === 'comment' || tool === 'resize' || tool === 'eraser') {
+        if (tool && (tool === 'pan' || tool === 'move' || tool === 'highlight' || tool === 'comment' || tool === 'resize' || tool === 'eraser')) {
             this.dom.container.classList.add(`tool-${tool}`);
         }
 
@@ -294,6 +301,8 @@ class FluxPdfViewer {
         this.saveAnnotations();
         this.dom.overlay.classList.add('hidden');
         this.dom.overlay.style.display = 'none';
+        this.dom.overlay.style.visibility = 'hidden';
+        this.dom.overlay.style.opacity = '0';
         this.dom.pill.classList.add('hidden');
         this.dom.bottomToolbar.classList.remove('hidden');
         this.pdfDoc = null;
@@ -306,6 +315,9 @@ class FluxPdfViewer {
     minimize() {
         this.saveAnnotations();
         this.dom.overlay.classList.add('hidden');
+        this.dom.overlay.style.display = 'none';
+        this.dom.overlay.style.visibility = 'hidden';
+        this.dom.overlay.style.opacity = '0';
         this.dom.pill.classList.remove('hidden');
         this.dom.bottomToolbar.classList.remove('hidden');
         if (this.lastActiveEditor) {
@@ -326,6 +338,9 @@ class FluxPdfViewer {
         this.dom.pill.classList.add('hidden');
         this.dom.overlay.classList.remove('hidden');
         this.dom.overlay.style.display = 'flex';
+        this.dom.overlay.style.visibility = 'visible';
+        this.dom.overlay.style.opacity = '1';
+        this.dom.bottomToolbar.classList.add('hidden');
         this.dom.overlay.focus();
         if (this.pdfDoc) {
             this.clampPan();
@@ -1183,14 +1198,14 @@ class FluxPdfViewer {
 
         if (this.state.activeTool === 'highlight') {
             this.dom.selectionBox.style.display = 'none';
-            if (distDragged > 6 && this.state.drawStartNorm) {
+            if (distDragged > 5 && this.state.drawStartNorm) {
                 const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
                 const minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
                 const minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
                 const width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
                 const height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
 
-                if (width > 0.005 && height > 0.005) {
+                if (width > 0.002 && height > 0.002) {
                     this.pushHistoryState();
                     this.state.annotations.push({
                         id: 'hl_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),

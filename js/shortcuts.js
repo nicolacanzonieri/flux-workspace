@@ -143,6 +143,33 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
+    // Escape key: Deselect current tool or close viewer
+    if (e.key === 'Escape') {
+        if (isPdfOpen) {
+            if (app.pdfViewer.state.activeTool) {
+                e.preventDefault();
+                app.pdfViewer.selectTool(null);
+                return;
+            }
+            e.preventDefault();
+            app.pdfViewer.close();
+            return;
+        } else if (app.state.boardActive && !isTyping) {
+            if (app.state.activeTool) {
+                e.preventDefault();
+                app.deselectTool();
+                return;
+            }
+            if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
+                e.preventDefault();
+                app.whiteboard.interaction.selectedElements = [];
+                app.whiteboard.render();
+                app.updateEditBar();
+                return;
+            }
+        }
+    }
+
     // --- 4. SINGLE KEY TOOL SHORTCUTS ---
     // If the user is typing in a text field, we stop here to allow normal input.
     if (isTyping) return;
@@ -161,13 +188,16 @@ document.addEventListener('keydown', (e) => {
 
     switch (e.key.toLowerCase()) {
         case '1':
-            app.selectTool('select');
+            if (app.state.activeTool === 'select') app.deselectTool();
+            else app.selectTool('select');
             break;
         case '2':
-            app.selectTool('pan');
+            if (app.state.activeTool === 'pan') app.deselectTool();
+            else app.selectTool('pan');
             break;
         case '3':
-            app.selectTool('pen');
+            if (app.state.activeTool === 'pen') app.deselectTool();
+            else app.selectTool('pen');
             break;
         case 'l':
             // L = Line Tool
