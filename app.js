@@ -692,7 +692,9 @@ class FluxApp {
         const handleWidth = v => { 
             const n = Math.min(Math.max(parseInt(v)||1, 1), 50); 
             this.updateSelectedProperty(el => { 
-                if (el.type === 'shape' || el.type === 'line' || el.type === 'pen') {
+                if (el.type === 'shape') {
+                    el.strokeWidth = n;
+                } else if (el.type === 'line' || el.type === 'pen') {
                     el.strokeWidth = n;
                     el.width = n;
                 }
@@ -1148,7 +1150,10 @@ class FluxApp {
     updateSelectedProperty(cb) { 
         if(this.whiteboard) { 
             this.whiteboard.saveHistory(); 
-            this.whiteboard.interaction.selectedElements.forEach(cb); 
+            this.whiteboard.interaction.selectedElements.forEach(el => {
+                cb(el);
+                this.whiteboard.updateElementInBlocks(el);
+            }); 
             this.whiteboard.render(); 
             this.updateEditBar(); 
             this.syncHistoryUI(); 
@@ -1203,7 +1208,12 @@ class FluxApp {
                 this.dom.btnFillPicker.style.display = isS ? 'flex' : 'none';
                 this.dom.colorOptEmpty.style.display = isS ? 'flex' : 'none';
                 
-                if(!isT && !isI && !isP) this.syncStrokeUI(el.strokeWidth || el.width || 3);
+                if(!isT && !isI && !isP) {
+                    const sw = isS ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
+                    this.syncStrokeUI(sw);
+                }
+                const currentStyle = el.dashStyle || 'solid';
+                this.dom.styleBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-style') === currentStyle));
                 if(isS) this.syncPickerButtonAppearance(this.dom.btnFillPicker, el.fillColor, el.isAutoFill);
                 if (!isI && !isP) {
                     this.dom.btnColorPicker.style.display = 'flex'; 

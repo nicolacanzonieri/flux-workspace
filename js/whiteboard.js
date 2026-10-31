@@ -170,7 +170,16 @@ class FluxWhiteboard {
             const pad = ((el.strokeWidth || el.width || 3) / 2) + 15;
             return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
         }
-        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+        if (el.type === 'shape') {
+            const pad = ((el.strokeWidth || 3) / 2) + 5;
+            return {
+                minX: el.x - pad,
+                minY: el.y - pad,
+                maxX: el.x + (el.width || 0) + pad,
+                maxY: el.y + (el.height || 0) + pad
+            };
+        }
+        if (el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
             return {
                 minX: el.x,
                 minY: el.y,
@@ -727,6 +736,7 @@ class FluxWhiteboard {
             color, 
             isAutoColor: true, 
             width: 3, 
+            strokeWidth: 3,
             dashStyle: 
             'solid' 
         };
@@ -1833,6 +1843,11 @@ class FluxWhiteboard {
             else if (el.type === 'shape') {
                 this.ctx.strokeStyle = el.color;
                 this.ctx.lineWidth = (el.strokeWidth || 3) * this.view.scale;
+                if (!isLowDetail) {
+                    if (el.dashStyle === 'dashed') this.ctx.setLineDash([15 * this.view.scale, 10 * this.view.scale]);
+                    else if (el.dashStyle === 'dotted') this.ctx.setLineDash([2 * this.view.scale, 8 * this.view.scale]);
+                    else this.ctx.setLineDash([]);
+                }
                 this.ctx.beginPath(); 
                 this.drawShapePath(el.shapeType, sPos.x, sPos.y, sW, sH);
                 if (el.fillColor !== 'transparent') { this.ctx.fillStyle = el.fillColor; this.ctx.fill(); }
