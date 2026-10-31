@@ -386,9 +386,12 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 #theme-toggle:checked + .eclipse-toggle .eclipse-sun { transform: translateX(28px); }
 .grid-pattern { position: absolute; width: 100%; height: 100%; background-image: linear-gradient(rgba(255, 255, 255, 0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.3) 1px, transparent 1px); background-size: 8px 8px; opacity: 0; transition: opacity 0.3s ease; }
 .grid-knob { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; background: #ffffff; border-radius: 50%; transition: transform 0.3s var(--ease-out); }
-#grid-toggle:checked + .grid-toggle-label { background: var(--accent-color); }
-#grid-toggle:checked + .grid-toggle-label .grid-pattern { opacity: 0.4; }
-#grid-toggle:checked + .grid-toggle-label .grid-knob { transform: translateX(28px); }
+#grid-toggle:checked + .grid-toggle-label,
+#block-grid-toggle:checked + .grid-toggle-label { background: var(--accent-color); }
+#grid-toggle:checked + .grid-toggle-label .grid-pattern,
+#block-grid-toggle:checked + .grid-toggle-label .grid-pattern { opacity: 0.4; }
+#grid-toggle:checked + .grid-toggle-label .grid-knob,
+#block-grid-toggle:checked + .grid-toggle-label .grid-knob { transform: translateX(28px); }
 
 /* === 9. EDITORS (MARKDOWN & LATEX) === */
 .editor-overlay {

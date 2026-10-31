@@ -27,7 +27,9 @@ class FluxWhiteboard {
             handleRadius: 10,     // Size of resize handles
             handleHitThreshold: 35,
             hitThreshold: 25,      // Tolerance for clicking lines/objects
-            lodThreshold: 0.20
+            lodThreshold: 0.20,
+            blockSize: 800,       // Dimensions of each infinite spatial chunk block
+            showBlockBorders: true // Visual borders and active status labels
         };
 
         // Viewport State (Camera)
@@ -73,9 +75,270 @@ class FluxWhiteboard {
             maxDepth: 50
         };
 
+        // Spatial Block Engine Metrics
+        this.metrics = {
+            activeBlockCount: 0,
+            inactiveBlockCount: 0,
+            renderedElements: 0,
+            culledElements: 0
+        };
+
         // The core data model
         this.elements = [];
+        this.initBlockSystem();
         this.init();
+    }
+
+    // --- SPATIAL BLOCK SYSTEM ---
+
+    initBlockSystem() {
+        /** @type {Map<string, Object>} Stores all known spatial world blocks (both active and inactive) */
+        this.blocks = new Map();
+        /** @type {Set<string>} Keys of currently active visible blocks */
+        this.activeBlockKeys = new Set();
+        /** @type {Map<string|number, Set<string>>} Map element IDs to overlapping block keys */
+        this.elementBlockMap = new Map();
+    }
+
+    getBlockCoords(worldX, worldY) {
+        return {
+            bx: Math.floor(worldX / this.config.blockSize),
+            by: Math.floor(worldY / this.config.blockSize)
+        };
+    }
+
+    getBlockKey(bx, by) {
+        return `${bx},${by}`;
+    }
+
+    createBlock(bx, by) {
+        return {
+            id: this.getBlockKey(bx, by),
+            bx: bx,
+            by: by,
+            x: bx * this.config.blockSize,
+            y: by * this.config.blockSize,
+            width: this.config.blockSize,
+            height: this.config.blockSize,
+            active: false,
+            rendered: false,
+            elements: new Set()
+        };
+    }
+
+    getOrCreateBlock(bx, by) {
+        const key = this.getBlockKey(bx, by);
+        let block = this.blocks.get(key);
+        if (!block) {
+            block = this.createBlock(bx, by);
+            this.blocks.set(key, block);
+        }
+        return block;
+    }
+
+    getElementBounds(el) {
+        if (!el) return null;
+        if (el.type === 'line') {
+            const minX = Math.min(el.p1.x, el.p2.x);
+            const maxX = Math.max(el.p1.x, el.p2.x);
+            const minY = Math.min(el.p1.y, el.p2.y);
+            const maxY = Math.max(el.p1.y, el.p2.y);
+            const pad = ((el.strokeWidth || el.width || 3) / 2) + 20;
+            return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+        }
+        if (el.type === 'pen') {
+            if (!el.points || el.points.length === 0) {
+                return null;
+            }
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (let i = 0; i < el.points.length; i++) {
+                const pt = el.points[i];
+                if (pt.x < minX) minX = pt.x;
+                if (pt.x > maxX) maxX = pt.x;
+                if (pt.y < minY) minY = pt.y;
+                if (pt.y > maxY) maxY = pt.y;
+            }
+            const pad = ((el.strokeWidth || el.width || 3) / 2) + 15;
+            return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+        }
+        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+            return {
+                minX: el.x,
+                minY: el.y,
+                maxX: el.x + (el.width || 0),
+                maxY: el.y + (el.height || 0)
+            };
+        }
+        return null;
+    }
+
+    getElementBlockKeys(el) {
+        const bounds = this.getElementBounds(el);
+        if (!bounds) return [];
+        const bs = this.config.blockSize;
+        const minBx = Math.floor(bounds.minX / bs);
+        const maxBx = Math.floor(bounds.maxX / bs);
+        const minBy = Math.floor(bounds.minY / bs);
+        const maxBy = Math.floor(bounds.maxY / bs);
+
+        const keys = [];
+        for (let bx = minBx; bx <= maxBx; bx++) {
+            for (let by = minBy; by <= maxBy; by++) {
+                keys.push(this.getBlockKey(bx, by));
+            }
+        }
+        return keys;
+    }
+
+    updateElementInBlocks(el) {
+        if (!el || el.id === undefined) return;
+        const currentKeys = this.getElementBlockKeys(el);
+        const newKeySet = new Set(currentKeys);
+        let oldKeySet = this.elementBlockMap.get(el.id);
+
+        if (!oldKeySet) {
+            oldKeySet = new Set();
+            this.elementBlockMap.set(el.id, oldKeySet);
+        }
+
+        // Remove element from blocks it no longer occupies
+        for (const oldKey of oldKeySet) {
+            if (!newKeySet.has(oldKey)) {
+                const block = this.blocks.get(oldKey);
+                if (block) {
+                    block.elements.delete(el);
+                }
+            }
+        }
+
+        // Add element to newly occupied blocks
+        for (const newKey of newKeySet) {
+            if (!oldKeySet.has(newKey)) {
+                const [bxStr, byStr] = newKey.split(',');
+                const bx = parseInt(bxStr, 10);
+                const by = parseInt(byStr, 10);
+                const block = this.getOrCreateBlock(bx, by);
+                block.elements.add(el);
+            }
+        }
+
+        this.elementBlockMap.set(el.id, newKeySet);
+    }
+
+    removeElementFromBlocks(el) {
+        if (!el || el.id === undefined) return;
+        const oldKeySet = this.elementBlockMap.get(el.id);
+        if (oldKeySet) {
+            for (const key of oldKeySet) {
+                const block = this.blocks.get(key);
+                if (block) {
+                    block.elements.delete(el);
+                }
+            }
+            this.elementBlockMap.delete(el.id);
+        }
+    }
+
+    rebuildSpatialBlocks() {
+        this.blocks.clear();
+        this.activeBlockKeys.clear();
+        this.elementBlockMap.clear();
+
+        for (let i = 0; i < this.elements.length; i++) {
+            this.updateElementInBlocks(this.elements[i]);
+        }
+    }
+
+    /**
+     * @method updateActiveBlocks
+     * @description High-frequency viewport calculator that strictly switches blocks
+     * ON (active) or OFF (inactive). Only blocks intersecting the current screen camera
+     * are marked active. Inactive blocks stay in the world repository with active = false
+     * and are 100% excluded from the rendering pipeline.
+     * @returns {Array<Object>} List of currently active blocks.
+     */
+    updateActiveBlocks() {
+        const topLeft = this.screenToWorld(0, 0);
+        const bottomRight = this.screenToWorld(window.innerWidth, window.innerHeight);
+
+        const bs = this.config.blockSize;
+        const minBx = Math.floor(topLeft.x / bs);
+        const maxBx = Math.floor(bottomRight.x / bs);
+        const minBy = Math.floor(topLeft.y / bs);
+        const maxBy = Math.floor(bottomRight.y / bs);
+
+        const visibleKeySet = new Set();
+        const activeBlocks = [];
+
+        // 1. Activate all blocks intersecting current camera viewport
+        for (let bx = minBx; bx <= maxBx; bx++) {
+            for (let by = minBy; by <= maxBy; by++) {
+                const key = this.getBlockKey(bx, by);
+                visibleKeySet.add(key);
+                const block = this.getOrCreateBlock(bx, by);
+                block.active = true;
+                activeBlocks.push(block);
+            }
+        }
+
+        // 2. Turn OFF (deactivate) all non-visible blocks across the infinite world
+        let inactiveCount = 0;
+        for (const [key, block] of this.blocks.entries()) {
+            if (!visibleKeySet.has(key)) {
+                block.active = false;
+                block.rendered = false;
+                inactiveCount++;
+            }
+        }
+
+        // Prune excessive empty unvisited blocks if memory cache exceeds 1500 blocks
+        if (this.blocks.size > 1500) {
+            for (const [key, block] of this.blocks.entries()) {
+                if (!block.active && block.elements.size === 0) {
+                    this.blocks.delete(key);
+                }
+            }
+        }
+
+        this.activeBlockKeys = visibleKeySet;
+        this.metrics.activeBlockCount = activeBlocks.length;
+        this.metrics.inactiveBlockCount = inactiveCount;
+
+        return activeBlocks;
+    }
+
+    /**
+     * @method getBlockStats
+     * @description Diagnostic helper to verify block states (active vs inactive and rendered vs culled).
+     * Accessible from browser console via `window.flux.whiteboard.getBlockStats()`.
+     */
+    getBlockStats() {
+        let active = 0;
+        let inactive = 0;
+        const activeKeys = [];
+        const inactiveKeys = [];
+
+        for (const [key, block] of this.blocks.entries()) {
+            if (block.active) {
+                active++;
+                activeKeys.push(key);
+            } else {
+                inactive++;
+                inactiveKeys.push(key);
+            }
+        }
+
+        return {
+            totalBlocksInWorld: this.blocks.size,
+            activeCount: active,
+            inactiveCount: inactive,
+            activeBlockKeys: activeKeys,
+            inactiveBlockKeys: inactiveKeys,
+            renderedElements: this.metrics.renderedElements,
+            culledElements: this.metrics.culledElements,
+            totalElements: this.elements.length,
+            blockSize: this.config.blockSize
+        };
     }
 
     /**
@@ -131,6 +394,7 @@ class FluxWhiteboard {
         // Default view centers the board if missing
         this.view = state.view || { offsetX: window.innerWidth / 2, offsetY: window.innerHeight / 2, scale: 1 };
         this.interaction.selectedElements = [];
+        this.rebuildSpatialBlocks();
         this.render();
     }
 
@@ -141,6 +405,7 @@ class FluxWhiteboard {
         this.view.offsetX = window.innerWidth / 2; 
         this.view.offsetY = window.innerHeight / 2; 
         this.view.scale = 1;
+        this.rebuildSpatialBlocks();
         this.render();
     }
 
@@ -192,6 +457,7 @@ class FluxWhiteboard {
         const previousState = this.history.undoStack.pop();
         this.elements = JSON.parse(previousState);
         this.interaction.selectedElements = [];
+        this.rebuildSpatialBlocks();
         this.render();
         if(window.flux) {
             window.flux.syncHistoryUI();
@@ -206,6 +472,7 @@ class FluxWhiteboard {
         const nextState = this.history.redoStack.pop();
         this.elements = JSON.parse(nextState);
         this.interaction.selectedElements = [];
+        this.rebuildSpatialBlocks();
         this.render();
         if(window.flux) {
             window.flux.syncHistoryUI();
@@ -234,6 +501,7 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newLine); 
+        this.updateElementInBlocks(newLine);
         this.interaction.selectedElements = [newLine]; 
         this.render(); 
         
@@ -253,6 +521,7 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newLine); 
+        this.updateElementInBlocks(newLine);
         this.interaction.draggedElement = newLine; 
         this.interaction.isDrawingPath = true;
     }
@@ -277,6 +546,7 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newShape); 
+        this.updateElementInBlocks(newShape);
         this.interaction.selectedElements = [newShape]; 
         this.render(); 
         
@@ -302,6 +572,7 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newText); 
+        this.updateElementInBlocks(newText);
         this.interaction.selectedElements = [newText]; 
         this.render(); 
         
@@ -327,6 +598,7 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newFormula); 
+        this.updateElementInBlocks(newFormula);
         this.interaction.selectedElements = [newFormula]; 
         this.render(); 
         
@@ -345,11 +617,13 @@ class FluxWhiteboard {
             if (ratio > 1) newImg.height = newImg.width / ratio;
             else newImg.width = newImg.height * ratio;
             newImg.imgObj = temp;
+            this.updateElementInBlocks(newImg);
             this.render();
         };
         temp.src = src;
 
         this.elements.push(newImg);
+        this.updateElementInBlocks(newImg);
         this.interaction.selectedElements = [newImg];
         this.render();
         if(window.flux) window.flux.updateEditBar();
@@ -379,6 +653,7 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newPDF);
+        this.updateElementInBlocks(newPDF);
         this.interaction.selectedElements = [newPDF];
         this.render();
         if(window.flux) window.flux.updateEditBar();
@@ -413,6 +688,7 @@ class FluxWhiteboard {
             }
 
             this.elements.push(clone); 
+            this.updateElementInBlocks(clone);
             newSelected.push(clone);
         });
 
@@ -422,6 +698,7 @@ class FluxWhiteboard {
 
     deleteSelected() {
         this.saveHistory();
+        this.interaction.selectedElements.forEach(el => this.removeElementFromBlocks(el));
         this.elements = this.elements.filter(el => !this.interaction.selectedElements.includes(el));
         this.interaction.selectedElements = []; 
         this.render(); 
@@ -617,12 +894,14 @@ class FluxWhiteboard {
         // 3. DRAWING
         if (this.interaction.isDrawingPath) { 
             this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y }); 
+            this.updateElementInBlocks(this.interaction.draggedElement);
             this.render(); return; 
         }
         
         // 4. RESIZING
         if (this.interaction.isDraggingHandle) { 
             this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse); 
+            this.updateElementInBlocks(this.interaction.draggedElement);
             this.render(); return; 
         }
         
@@ -635,6 +914,7 @@ class FluxWhiteboard {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
                 else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); }
                 else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') { el.x += dx; el.y += dy; }
+                this.updateElementInBlocks(el);
             });
             this.interaction.dragLastWorldPos = mouse; 
             this.render(); return;
@@ -859,141 +1139,294 @@ class FluxWhiteboard {
         // Clear background
         this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg-color').trim();
         this.ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
-        
-        if (this.config.gridEnabled) this.drawInfiniteGrid();
-        this.drawElements(); 
+
+        // 1. Frequently calculate active blocks (ON) vs inactive blocks (OFF)
+        const activeBlocks = this.updateActiveBlocks();
+
+        // 2. Render grid strictly for active blocks (inactive blocks are 100% skipped)
+        if (this.config.gridEnabled) {
+            this.drawBlockGrid(activeBlocks);
+        }
+
+        // 3. Render block boundaries and active state indicators
+        if (this.config.showBlockBorders) {
+            this.drawBlockBorders(activeBlocks);
+        }
+
+        // 4. Render elements belonging to active blocks (elements in inactive blocks are CULLED)
+        this.drawElements(activeBlocks);
+
+        // 5. Render marquee selection
         this.drawSelectionMarquee();
+
+        // 6. Real-time spatial monitor HUD (visible when block borders are enabled)
+        if (this.config.showBlockBorders) {
+            this.drawBlockHUD(activeBlocks, this.metrics.inactiveBlockCount);
+        }
     }
 
-    drawInfiniteGrid() {
+    drawBlockGrid(activeBlocks) {
+        const gap = this.config.dotGap;
+        const screenGap = gap * this.view.scale;
+        if (screenGap < 8) return; // Prevent dense moire patterns
+
         this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--grid-dot-color').trim();
-        const gap = this.config.dotGap * this.view.scale; 
-        
-        // Hide grid if too dense to prevent moiré patterns
-        if (gap < 8) return;
-        
-        const sX = (this.view.offsetX % gap) - gap;
-        const sY = (this.view.offsetY % gap) - gap;
-        
         this.ctx.beginPath();
-        for (let x = sX; x < window.innerWidth + gap; x += gap) {
-            for (let y = sY; y < window.innerHeight + gap; y += gap) {
-                this.ctx.moveTo(x, y); 
-                this.ctx.arc(x, y, this.config.dotRadius * Math.sqrt(this.view.scale), 0, Math.PI * 2);
+
+        const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
+        const bs = this.config.blockSize;
+
+        for (let b = 0; b < activeBlocks.length; b++) {
+            const block = activeBlocks[b];
+            block.rendered = true;
+
+            const startX = block.bx * bs;
+            const startY = block.by * bs;
+            const endX = startX + bs;
+            const endY = startY + bs;
+
+            const firstX = Math.ceil(startX / gap) * gap;
+            const firstY = Math.ceil(startY / gap) * gap;
+
+            for (let wx = firstX; wx < endX; wx += gap) {
+                for (let wy = firstY; wy < endY; wy += gap) {
+                    const s = this.worldToScreen(wx, wy);
+                    this.ctx.moveTo(s.x, s.y);
+                    this.ctx.arc(s.x, s.y, dotRadius, 0, Math.PI * 2);
+                }
             }
         }
         this.ctx.fill();
     }
 
+    drawBlockBorders(activeBlocks) {
+        if (!this.config.showBlockBorders) return;
+
+        const isLight = document.body.classList.contains('light-mode');
+        const borderColor = isLight ? 'rgba(0, 122, 255, 0.35)' : 'rgba(0, 210, 255, 0.35)';
+        const textColor = isLight ? '#007aff' : '#00d2ff';
+        const bs = this.config.blockSize;
+
+        this.ctx.save();
+        this.ctx.strokeStyle = borderColor;
+        this.ctx.lineWidth = 1.5;
+        this.ctx.setLineDash([8, 6]);
+        this.ctx.font = 'bold 11px monospace';
+        this.ctx.fillStyle = textColor;
+
+        for (let i = 0; i < activeBlocks.length; i++) {
+            const block = activeBlocks[i];
+            const screenPos = this.worldToScreen(block.x, block.y);
+            const sW = bs * this.view.scale;
+            const sH = bs * this.view.scale;
+
+            this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
+
+            const elCount = block.elements ? block.elements.size : 0;
+            const label = `Block (${block.bx}, ${block.by}) • ACTIVE [ON] (${elCount} items)`;
+            this.ctx.fillText(label, screenPos.x + 10, screenPos.y + 18);
+        }
+
+        this.ctx.restore();
+    }
+
+    drawBlockHUD(activeBlocks, inactiveCount) {
+        const isLight = document.body.classList.contains('light-mode');
+        const bg = isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(20, 20, 24, 0.92)';
+        const border = isLight ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.15)';
+        const textMain = isLight ? '#1a1a1d' : '#ffffff';
+        const accent = isLight ? '#007aff' : '#00d2ff';
+        const dimText = isLight ? '#666666' : '#9999aa';
+
+        const activeCount = activeBlocks.length;
+        const renderedEl = this.metrics.renderedElements;
+        const culledEl = this.metrics.culledElements;
+
+        const padX = 14;
+        const padY = 10;
+        const width = 270;
+        const height = 64;
+        const x = 20;
+        const y = window.innerHeight - 85 - height;
+
+        const dpr = window.devicePixelRatio || 1;
+
+        this.ctx.save();
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // High-DPI screen space coordinates
+
+        // Panel background
+        this.ctx.fillStyle = bg;
+        this.ctx.strokeStyle = border;
+        this.ctx.lineWidth = 1;
+        this.ctx.beginPath();
+        if (typeof this.ctx.roundRect === 'function') {
+            this.ctx.roundRect(x, y, width, height, 12);
+        } else {
+            this.ctx.rect(x, y, width, height);
+        }
+        this.ctx.fill();
+        this.ctx.stroke();
+
+        // Title
+        this.ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        this.ctx.fillStyle = accent;
+        this.ctx.fillText(`⚡ SPATIAL BLOCK ENGINE`, x + padX, y + padY + 11);
+
+        // Status Line: Blocks
+        this.ctx.font = '600 11px monospace';
+        this.ctx.fillStyle = textMain;
+        this.ctx.fillText(`Active: `, x + padX, y + padY + 28);
+        this.ctx.fillStyle = '#2ed573'; // Green for active (ON)
+        this.ctx.fillText(`${activeCount} [ON]`, x + padX + 54, y + padY + 28);
+        
+        this.ctx.fillStyle = textMain;
+        this.ctx.fillText(`| Inactive: `, x + padX + 110, y + padY + 28);
+        this.ctx.fillStyle = '#ff4757'; // Red for inactive (OFF)
+        this.ctx.fillText(`${inactiveCount} [OFF]`, x + padX + 192, y + padY + 28);
+
+        // Subtitle: Elements rendering & culling
+        this.ctx.fillStyle = dimText;
+        this.ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        this.ctx.fillText(`Rendered items: ${renderedEl}  •  Culled: ${culledEl} (total ${this.elements.length})`, x + padX, y + padY + 45);
+
+        this.ctx.restore();
+    }
+
     isElementInView(el) {
-        const margin = 100; 
-        const scale = this.view.scale;
+        const margin = 50; 
         const topLeft = this.screenToWorld(-margin, -margin);
         const bottomRight = this.screenToWorld(window.innerWidth + margin, window.innerHeight + margin);
 
-        if (el.type === 'line') {
-            const minX = Math.min(el.p1.x, el.p2.x);
-            const maxX = Math.max(el.p1.x, el.p2.x);
-            const minY = Math.min(el.p1.y, el.p2.y);
-            const maxY = Math.max(el.p1.y, el.p2.y);
-            return !(maxX < topLeft.x || minX > bottomRight.x || maxY < topLeft.y || minY > bottomRight.y);
-        }
-        if (el.type === 'pen') return true;
+        const bounds = this.getElementBounds(el);
+        if (!bounds) return true;
 
-        return !(el.x + el.width < topLeft.x || el.x > bottomRight.x || 
-                el.y + el.height < topLeft.y || el.y > bottomRight.y);
+        return !(bounds.maxX < topLeft.x || bounds.minX > bottomRight.x || 
+                 bounds.maxY < topLeft.y || bounds.minY > bottomRight.y);
     }
 
-    drawElements() {
+    drawElements(activeBlocks) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
 
-        this.elements.forEach(el => {
-            // OPTIMIZATION 1: Frustum Culling
-            if (!this.isElementInView(el)) return;
+        // Collect elements belonging exclusively to active blocks
+        const activeElementSet = new Set();
+        for (let i = 0; i < activeBlocks.length; i++) {
+            for (const el of activeBlocks[i].elements) {
+                activeElementSet.add(el);
+            }
+        }
 
-            this.ctx.save();
+        let renderedCount = 0;
+        let culledCount = 0;
+
+        // Render visible elements in their original z-index order
+        for (let i = 0; i < this.elements.length; i++) {
+            const el = this.elements[i];
+
+            // Inactive blocks: elements are strictly CULLED and never rendered
+            if (!activeElementSet.has(el)) {
+                culledCount++;
+                continue;
+            }
+
+            // Frustum check for boundary elements
+            if (!this.isElementInView(el)) {
+                culledCount++;
+                continue;
+            }
+
+            renderedCount++;
             const isSelected = this.interaction.selectedElements.includes(el);
-            
-            // Lines and pen lines are always rendered
-            if (el.type === 'line' || el.type === 'pen') {
-                this.ctx.strokeStyle = el.color;
-                this.ctx.lineWidth = (el.strokeWidth || el.width || 3) * this.view.scale;
-                this.ctx.lineCap = 'round'; 
-                this.ctx.lineJoin = 'round';
-                
-                // If we are "far" then disable dashed and dotted lines
-                if (!isLowDetail) {
-                    if (el.dashStyle === 'dashed') this.ctx.setLineDash([15 * this.view.scale, 10 * this.view.scale]);
-                    else if (el.dashStyle === 'dotted') this.ctx.setLineDash([2 * this.view.scale, 8 * this.view.scale]);
-                }
+            this.renderSingleElement(el, isLowDetail, isSelected);
+        }
 
-                if (el.type === 'line') {
-                    const sP1 = this.worldToScreen(el.p1.x, el.p1.y);
-                    const sP2 = this.worldToScreen(el.p2.x, el.p2.y);
-                    this.ctx.beginPath(); 
-                    this.ctx.moveTo(sP1.x, sP1.y); 
-                    this.ctx.lineTo(sP2.x, sP2.y); 
-                    this.ctx.stroke();
-                    
-                    if (!isLowDetail) {
-                        if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, el.color, el.width);
-                        if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, el.color, el.width);
-                    }
-                    if (isSelected) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
-                } else {
+        this.metrics.renderedElements = renderedCount;
+        this.metrics.culledElements = culledCount;
+    }
+
+    renderSingleElement(el, isLowDetail, isSelected) {
+        this.ctx.save();
+        
+        // Lines and pen lines
+        if (el.type === 'line' || el.type === 'pen') {
+            this.ctx.strokeStyle = el.color;
+            this.ctx.lineWidth = (el.strokeWidth || el.width || 3) * this.view.scale;
+            this.ctx.lineCap = 'round'; 
+            this.ctx.lineJoin = 'round';
+            
+            if (!isLowDetail) {
+                if (el.dashStyle === 'dashed') this.ctx.setLineDash([15 * this.view.scale, 10 * this.view.scale]);
+                else if (el.dashStyle === 'dotted') this.ctx.setLineDash([2 * this.view.scale, 8 * this.view.scale]);
+            }
+
+            if (el.type === 'line') {
+                const sP1 = this.worldToScreen(el.p1.x, el.p1.y);
+                const sP2 = this.worldToScreen(el.p2.x, el.p2.y);
+                this.ctx.beginPath(); 
+                this.ctx.moveTo(sP1.x, sP1.y); 
+                this.ctx.lineTo(sP2.x, sP2.y); 
+                this.ctx.stroke();
+                
+                if (!isLowDetail) {
+                    if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, el.color, el.width);
+                    if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, el.color, el.width);
+                }
+                if (isSelected) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
+            } else {
+                if (el.points && el.points.length > 0) {
                     this.ctx.beginPath(); 
                     const st = this.worldToScreen(el.points[0].x, el.points[0].y); 
                     this.ctx.moveTo(st.x, st.y);
                     
-                    // OPTIMIZATION 2: Simplified pen lines 
-                    // If we are "far" then draw only one point every 3
                     const step = isLowDetail ? 3 : 1;
-                    for(let i=1; i < el.points.length; i+=step) {
+                    for (let i = 1; i < el.points.length; i += step) {
                         const sp = this.worldToScreen(el.points[i].x, el.points[i].y);
                         this.ctx.lineTo(sp.x, sp.y);
                     }
                     this.ctx.stroke();
                 }
-            } 
-            // Managing shapes, text and PDFs
-            else {
-                const sPos = this.worldToScreen(el.x, el.y);
-                const sW = el.width * this.view.scale;
-                const sH = el.height * this.view.scale;
-
-                // OPTIMIZATION 3: LOD for text and PDFs
-                if (isLowDetail && (el.type === 'text' || el.type === 'pdf')) {
-                    // Instead of drawing an entire SVG, draw a light rectangle
-                    this.ctx.fillStyle = el.color || (document.body.classList.contains('light-mode') ? '#ccc' : '#333');
-                    this.ctx.globalAlpha = 0.15;
-                    this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
-                    this.ctx.globalAlpha = 1;
-                    this.ctx.lineWidth = 1;
-                    this.ctx.strokeStyle = this.ctx.fillStyle;
-                    this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
-                } 
-                else if (el.type === 'shape') {
-                    this.ctx.strokeStyle = el.color;
-                    this.ctx.lineWidth = (el.strokeWidth || 3) * this.view.scale;
-                    this.ctx.beginPath(); 
-                    this.drawShapePath(el.shapeType, sPos.x, sPos.y, sW, sH);
-                    if (el.fillColor !== 'transparent') { this.ctx.fillStyle = el.fillColor; this.ctx.fill(); }
-                    if (el.color !== 'transparent') this.ctx.stroke();
-                } 
-                else if (el.type === 'text') {
-                    this.drawTextElement(el, isSelected);
-                } 
-                else if (el.type === 'image') {
-                    this.drawImageElement(el, isSelected);
-                } 
-                else if (el.type === 'pdf') {
-                    this.drawPDFElement(el, isSelected);
-                }
-                
-                if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
             }
-            this.ctx.restore();
-        });
+        } 
+        // Shapes, text and PDFs
+        else {
+            const sPos = this.worldToScreen(el.x, el.y);
+            const sW = el.width * this.view.scale;
+            const sH = el.height * this.view.scale;
+
+            if (isLowDetail && (el.type === 'text' || el.type === 'pdf')) {
+                this.ctx.fillStyle = el.color || (document.body.classList.contains('light-mode') ? '#ccc' : '#333');
+                this.ctx.globalAlpha = 0.15;
+                this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
+                this.ctx.globalAlpha = 1;
+                this.ctx.lineWidth = 1;
+                this.ctx.strokeStyle = this.ctx.fillStyle;
+                this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
+            } 
+            else if (el.type === 'shape') {
+                this.ctx.strokeStyle = el.color;
+                this.ctx.lineWidth = (el.strokeWidth || 3) * this.view.scale;
+                this.ctx.beginPath(); 
+                this.drawShapePath(el.shapeType, sPos.x, sPos.y, sW, sH);
+                if (el.fillColor !== 'transparent') { this.ctx.fillStyle = el.fillColor; this.ctx.fill(); }
+                if (el.color !== 'transparent') this.ctx.stroke();
+            } 
+            else if (el.type === 'text') {
+                this.drawTextElement(el, isSelected);
+            } 
+            else if (el.type === 'image') {
+                this.drawImageElement(el, isSelected);
+            } 
+            else if (el.type === 'pdf') {
+                this.drawPDFElement(el, isSelected);
+            }
+            
+            if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
+        }
+        this.ctx.restore();
+    }
+
+    setBlockBordersEnabled(on) {
+        this.config.showBlockBorders = on;
+        this.render();
     }
 
     drawImageElement(el, isSelected) {

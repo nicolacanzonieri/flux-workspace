@@ -161,6 +161,7 @@ class FluxApp {
             
             themeToggle: document.getElementById('theme-toggle'),
             gridToggle: document.getElementById('grid-toggle'),
+            blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
             imageInput: document.getElementById('image-input'),
             pdfInput: document.getElementById('pdf-input'),
@@ -351,6 +352,16 @@ class FluxApp {
         
         const g = localStorage.getItem('flux-grid'); 
         if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
+
+        const savedBlockGrid = localStorage.getItem('flux-block-grid');
+        if (savedBlockGrid !== null) {
+            const isEnabled = savedBlockGrid === 'true';
+            if (this.dom.blockGridToggle) this.dom.blockGridToggle.checked = isEnabled;
+            if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(isEnabled);
+        } else {
+            if (this.dom.blockGridToggle) this.dom.blockGridToggle.checked = true;
+            if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(true);
+        }
 
         const savedLod = localStorage.getItem('flux-lod-threshold');
         if (savedLod && this.whiteboard) {
@@ -549,6 +560,13 @@ class FluxApp {
             localStorage.setItem('flux-grid', e.target.checked); 
             if(this.whiteboard) this.whiteboard.setGridEnabled(e.target.checked); 
         });
+
+        if (this.dom.blockGridToggle) {
+            this.dom.blockGridToggle.addEventListener('change', e => {
+                localStorage.setItem('flux-block-grid', e.target.checked);
+                if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(e.target.checked);
+            });
+        }
         
         this.dom.btnHardReset.addEventListener('click', () => this.hardResetApp());
 
