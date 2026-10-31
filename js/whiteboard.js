@@ -29,7 +29,7 @@ class FluxWhiteboard {
             hitThreshold: 25,      // Tolerance for clicking lines/objects
             lodThreshold: 0.20,
             blockSize: 800,       // Dimensions of each infinite spatial chunk block
-            showBlockBorders: true // Visual borders and active status labels
+            showBlockBorders: false // Visual borders and active status labels
         };
 
         // Viewport State (Camera)

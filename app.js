@@ -33,8 +33,8 @@ const FluxDB = {
                 const tx = db.transaction(this.storeName, 'readwrite');
                 const store = tx.objectStore(this.storeName);
                 const req = store.put(cleanProject, 'current_workspace');
-                req.onsuccess = () => resolve();
-                req.onerror = () => reject(req.error);
+                req.onsuccess = () => { db.close(); resolve(); };
+                req.onerror = () => { db.close(); reject(req.error); };
             });
         } catch (err) {
             try {
@@ -52,8 +52,8 @@ const FluxDB = {
                 const tx = db.transaction(this.storeName, 'readonly');
                 const store = tx.objectStore(this.storeName);
                 const req = store.get('current_workspace');
-                req.onsuccess = () => resolve(req.result || null);
-                req.onerror = () => reject(req.error);
+                req.onsuccess = () => { db.close(); resolve(req.result || null); };
+                req.onerror = () => { db.close(); reject(req.error); };
             });
             if (project) return project;
         } catch (err) {
@@ -75,14 +75,28 @@ const FluxDB = {
                 const tx = db.transaction(this.storeName, 'readwrite');
                 const store = tx.objectStore(this.storeName);
                 const req = store.delete('current_workspace');
-                req.onsuccess = () => resolve();
-                req.onerror = () => reject(req.error);
+                req.onsuccess = () => { db.close(); resolve(); };
+                req.onerror = () => { db.close(); reject(req.error); };
             });
         } catch (err) {}
 
         try {
             localStorage.removeItem('flux_saved_workspace');
         } catch (e) {}
+    },
+
+    async deleteDatabase() {
+        await this.clearProject();
+        return new Promise((resolve) => {
+            if (!window.indexedDB) {
+                resolve();
+                return;
+            }
+            const req = indexedDB.deleteDatabase(this.dbName);
+            req.onsuccess = () => resolve();
+            req.onerror = () => resolve();
+            req.onblocked = () => resolve();
+        });
     }
 };
 
@@ -230,6 +244,7 @@ class FluxApp {
         
         this.savedProject = null;
         this.autoSaveTimeout = null;
+        this.isResetting = false;
         this.katexStyles = "";
         this.whiteboard = null;
         this.pdfViewer = null; 
@@ -316,6 +331,7 @@ class FluxApp {
             clearTimeout(this.autoSaveTimeout);
             this.autoSaveTimeout = null;
         }
+        if (this.isResetting) return;
         if (!this.state.boardActive || !this.project || !this.project.boards || this.project.boards.length === 0) {
             return;
         }
@@ -365,8 +381,8 @@ class FluxApp {
             if (this.dom.blockGridToggle) this.dom.blockGridToggle.checked = isEnabled;
             if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(isEnabled);
         } else {
-            if (this.dom.blockGridToggle) this.dom.blockGridToggle.checked = true;
-            if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(true);
+            if (this.dom.blockGridToggle) this.dom.blockGridToggle.checked = false;
+            if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(false);
         }
 
         const savedLod = localStorage.getItem('flux-lod-threshold');
@@ -1389,7 +1405,16 @@ class FluxApp {
     async hardResetApp() { 
         if(!confirm("Reset app? This will clear all data.")) return; 
         try { 
-            await FluxDB.clearProject();
+            this.isResetting = true;
+            if (this.autoSaveTimeout) {
+                clearTimeout(this.autoSaveTimeout);
+                this.autoSaveTimeout = null;
+            }
+            this.state.boardActive = false;
+            this.project = { name: "Untitled Project", boards: [] };
+            this.savedProject = null;
+
+            await FluxDB.deleteDatabase();
             if(navigator.serviceWorker){ 
                 const rs = await navigator.serviceWorker.getRegistrations(); 
                 for(let r of rs) await r.unregister(); 
