@@ -26,6 +26,8 @@ class FluxPdfViewer {
             btnClose: document.getElementById('btn-close-pdf'),
             btnMinimize: document.getElementById('btn-minimize-pdf'),
             btnExport: document.getElementById('btn-export-pdf'),
+            btnFitWidth: document.getElementById('btn-fit-width-pdf'),
+            btnFitHeight: document.getElementById('btn-fit-height-pdf'),
             btnPrev: document.getElementById('btn-pdf-prev'),
             btnNext: document.getElementById('btn-pdf-next'),
             pill: document.getElementById('pdf-minimized-pill'),
@@ -104,6 +106,8 @@ class FluxPdfViewer {
         this.dom.btnMinimize.addEventListener('click', () => this.minimize());
         this.dom.pill.addEventListener('click', () => this.restore());
         this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
+        if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
+        if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
         this.dom.btnPrev.addEventListener('click', () => this.onPrevPage());
         this.dom.btnNext.addEventListener('click', () => this.onNextPage());
         
@@ -137,6 +141,14 @@ class FluxPdfViewer {
         if (this.dom.btnNext) {
             this.dom.btnNext.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnNext.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnFitWidth) {
+            this.dom.btnFitWidth.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitWidth.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnFitHeight) {
+            this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
         }
 
         this.setupPointerEvents();
@@ -567,6 +579,33 @@ class FluxPdfViewer {
         let target = Math.min(scaleX, scaleY);
         if (!allowOverscale && target > 1.25) target = 1.25;
         this.state.zoom = Math.max(0.05, target);
+        this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
+        this.state.panY = (containerH - this.state.pageHeight * this.state.zoom) / 2;
+        this.clampPan();
+        this.renderPage(this.state.currentPage);
+    }
+
+    fitWidth() {
+        if (!this.state.pageWidth || !this.state.pageHeight) return;
+        this.clearAllTouchState();
+        const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const padding = 40;
+        const targetZoom = (containerW - padding) / this.state.pageWidth;
+        this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
+        this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
+        this.state.panY = 20;
+        this.clampPan();
+        this.renderPage(this.state.currentPage);
+    }
+
+    fitHeight() {
+        if (!this.state.pageWidth || !this.state.pageHeight) return;
+        this.clearAllTouchState();
+        const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const containerH = this.dom.container.clientHeight || (window.innerHeight - 80);
+        const padding = 40;
+        const targetZoom = (containerH - padding) / this.state.pageHeight;
+        this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
         this.state.panY = (containerH - this.state.pageHeight * this.state.zoom) / 2;
         this.clampPan();

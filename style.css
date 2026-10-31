@@ -598,7 +598,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     letter-spacing: 1px;
 }
 
-.pdf-window-controls { display: flex; gap: 12px; justify-self: end; }
+.pdf-window-controls { display: flex; gap: 8px; justify-self: end; align-items: center; }
 
 .pdf-control-btn {
     width: 38px; height: 38px; border-radius: 10px;
