@@ -152,7 +152,7 @@ document.addEventListener('keydown', (e) => {
             app.createFormulaAction();
             break;
         case 'i':
-            // I = Image Tool (Triggers file picker)
+            // I = Image Tool (Opens image source modal)
             app.createImageAction();
             break;
     }

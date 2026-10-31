@@ -141,6 +141,10 @@ class FluxApp {
             colorModal: document.getElementById('color-modal'),
             strokeModal: document.getElementById('stroke-modal'),
             shapesModal: document.getElementById('shapes-modal'),
+            imageModal: document.getElementById('image-modal'),
+            btnCloseImage: document.getElementById('btn-close-image'),
+            btnImageClipboard: document.getElementById('btn-image-clipboard'),
+            btnImageFile: document.getElementById('btn-image-file'),
             
             // Markdown Editor
             editorOverlay: document.getElementById('markdown-editor-overlay'),
@@ -460,7 +464,28 @@ class FluxApp {
         });
         this.dom.btnStrokePicker.addEventListener('click', () => this.dom.strokeModal.classList.remove('hidden'));
         
-        [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes].forEach(b => b.addEventListener('click', () => b.closest('.modal-overlay').classList.add('hidden')));
+        [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage].forEach(b => {
+            if (b) b.addEventListener('click', () => b.closest('.modal-overlay').classList.add('hidden'));
+        });
+
+        if (this.dom.imageModal) {
+            this.dom.imageModal.addEventListener('click', (e) => {
+                if (e.target === this.dom.imageModal) this.dom.imageModal.classList.add('hidden');
+            });
+        }
+        if (this.dom.btnImageClipboard) {
+            this.dom.btnImageClipboard.addEventListener('click', () => {
+                this.dom.imageModal.classList.add('hidden');
+                this.pasteImageFromClipboard();
+            });
+        }
+        if (this.dom.btnImageFile) {
+            this.dom.btnImageFile.addEventListener('click', () => {
+                this.dom.imageModal.classList.add('hidden');
+                this.dom.imageInput.click();
+            });
+        }
+        window.addEventListener('paste', (e) => this.handleWindowPaste(e));
 
         this.dom.lodSlider.addEventListener('input', (e) => {
             const val = parseFloat(e.target.value);
@@ -724,18 +749,79 @@ class FluxApp {
         }
     }
 
-    createImageAction() { this.dom.imageInput.click(); }
+    createImageAction() {
+        if (this.dom.imageModal) {
+            this.dom.imageModal.classList.remove('hidden');
+        } else {
+            this.dom.imageInput.click();
+        }
+    }
     createAttachmentAction() { this.dom.pdfInput.click(); }
+
+    readBlobAndAddImage(blob) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            if (this.whiteboard) {
+                this.whiteboard.addImage(event.target.result);
+                this.selectTool('select');
+            }
+        };
+        reader.readAsDataURL(blob);
+    }
+
+    async pasteImageFromClipboard() {
+        if (!navigator.clipboard || !navigator.clipboard.read) {
+            alert("Clipboard image access is not supported by your browser. Please choose from device.");
+            return;
+        }
+
+        try {
+            const clipboardItems = await navigator.clipboard.read();
+            let foundImage = false;
+
+            for (const item of clipboardItems) {
+                const imageType = item.types.find(type => type.startsWith('image/'));
+                if (imageType) {
+                    const blob = await item.getType(imageType);
+                    this.readBlobAndAddImage(blob);
+                    foundImage = true;
+                    break;
+                }
+            }
+
+            if (!foundImage) {
+                alert("No image found in clipboard.");
+            }
+        } catch (err) {
+            console.warn("Clipboard access error:", err);
+            alert("Could not read image from clipboard. Make sure clipboard permission is granted.");
+        }
+    }
+
+    handleWindowPaste(e) {
+        const target = e.target;
+        const isTyping = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        if (isTyping || !this.state.boardActive) return;
+
+        const items = (e.clipboardData || window.clipboardData)?.items;
+        if (!items) return;
+
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.startsWith('image/')) {
+                const file = items[i].getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    this.readBlobAndAddImage(file);
+                    break;
+                }
+            }
+        }
+    }
 
     handleImageUpload(e) {
         const file = e.target.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            this.whiteboard.addImage(event.target.result);
-            this.selectTool('select');
-        };
-        reader.readAsDataURL(file);
+        this.readBlobAndAddImage(file);
         e.target.value = "";
     }
 

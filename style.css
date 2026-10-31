@@ -339,6 +339,20 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .shape-opt-btn:hover { background: var(--btn-hover-bg); border-color: var(--accent-color); transform: translateY(-3px); }
 .shape-opt-btn svg { width: 40px; height: 40px; }
 
+.image-source-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+}
+
+.image-source-btn {
+    min-height: 52px;
+    padding: 14px 18px;
+    font-size: 0.95rem;
+    justify-content: flex-start;
+}
+
 /* Generic Modal Overlay */
 .modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); z-index: 1500; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: all 0.3s; }
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
