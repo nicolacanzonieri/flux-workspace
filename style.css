@@ -90,7 +90,7 @@ body {
 /* Right Navigation (Settings, Home, Save) */
 .top-nav {
     position: absolute; top: calc(var(--safe-top) + 15px); right: calc(var(--safe-right) + 15px);
-    z-index: 3000; display: flex; align-items: center; justify-content: center;
+    z-index: 6000; display: flex; align-items: center; justify-content: center;
     background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border-color); border-radius: 50px; padding: 4px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); transition: all 0.5s var(--ease-out);
@@ -123,7 +123,7 @@ body {
 /* Left Navigation (Library) */
 .top-left-nav {
     position: absolute; top: calc(var(--safe-top) + 15px); left: calc(var(--safe-left) + 15px);
-    z-index: 3000; 
+    z-index: 6000; 
     display: flex; align-items: center; justify-content: center;
     background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border-color); border-radius: 50px; padding: 4px;
@@ -380,7 +380,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 
 /* Generic Modal Overlay */
-.modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); z-index: 1500; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: all 0.3s; }
+.modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); z-index: 7000; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: all 0.3s; }
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
 .modal-content { 
     background: var(--modal-bg); 
@@ -496,19 +496,31 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {
     position: fixed; 
-    top: 0; 
+    top: calc(var(--safe-top) + 75px); 
     left: 0; 
     width: 100vw;
     width: 100%; 
-    height: 100vh;
-    height: 100%; 
-    height: 100dvh;
+    height: calc(100% - (var(--safe-top) + 75px)); 
+    height: calc(100dvh - (var(--safe-top) + 75px));
     background-color: var(--bg-color); 
-    z-index: 5000;
+    z-index: 2000;
     display: flex; 
     flex-direction: column;
-    padding-top: var(--safe-top);
     transition: opacity 0.3s var(--ease-out), visibility 0.3s;
+}
+
+/* Clean backdrop for the top navigation bar when the PDF viewer is open */
+.pdf-overlay::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: calc(var(--safe-top) + 75px);
+    background-color: var(--bg-color);
+    border-bottom: 1px solid var(--border-color);
+    z-index: -1;
+    pointer-events: none;
 }
 
 .pdf-overlay.hidden { 
@@ -642,7 +654,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 
 /* Minimized Pill State */
 .pdf-pill {
-    position: fixed; top: calc(var(--safe-top) + 15px); left: 50%; transform: translateX(-50%); z-index: 2001;
+    position: fixed; top: calc(var(--safe-top) + 15px); left: 50%; transform: translateX(-50%); z-index: 6000;
     display: flex; align-items: center; gap: 10px;
     background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border-color); height: 44px; padding: 0 20px; border-radius: 50px;
