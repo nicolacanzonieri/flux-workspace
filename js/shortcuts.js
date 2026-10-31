@@ -47,6 +47,12 @@ document.addEventListener('keydown', (e) => {
             app.saveAndCloseFormulaEditor();
             return;
         }
+        // Case C: PDF Comment Modal is open
+        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.pdfViewer.saveCommentModal();
+            return;
+        }
     }
 
     // --- 2. GLOBAL SYSTEM SHORTCUTS ---
@@ -123,7 +129,12 @@ document.addEventListener('keydown', (e) => {
     }
     
     // --- 3. PDF VIEWER CONTEXT SHORTCUTS ---
-    if (isPdfOpen) {
+    const isPdfModalOpen = app.pdfViewer && (
+        (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) ||
+        (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden'))
+    );
+
+    if (isPdfOpen && !isPdfModalOpen && !isTyping) {
         if (e.key === 'ArrowRight') {
             e.preventDefault();
             app.pdfViewer.onNextPage();
@@ -135,7 +146,7 @@ document.addEventListener('keydown', (e) => {
             return;
         }
         if (e.key === 'Backspace' || e.key === 'Delete') {
-            if (app.pdfViewer.state.selectedAnnotId && !isTyping) {
+            if (app.pdfViewer.state.selectedAnnotId) {
                 e.preventDefault();
                 app.pdfViewer.deleteSelectedAnnotation();
             }
@@ -143,9 +154,19 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
-    // Escape key: Deselect current tool or close viewer
+    // Escape key: Deselect current tool, close comment modal, or close viewer
     if (e.key === 'Escape') {
         if (isPdfOpen) {
+            if (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+                e.preventDefault();
+                app.pdfViewer.closeCommentModal();
+                return;
+            }
+            if (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
+                e.preventDefault();
+                app.pdfViewer.dom.gotoModal.classList.add('hidden');
+                return;
+            }
             if (app.pdfViewer.state.activeTool) {
                 e.preventDefault();
                 app.pdfViewer.selectTool(null);
