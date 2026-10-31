@@ -1853,13 +1853,16 @@ class FluxWhiteboard {
         const btnBorderRadius = 8 * scale;
         const borderWidth = Math.max(1, 1 * scale); // Ensure at least 1px
 
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+
         const svgString = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="${el.width}" height="${el.height}">
-            <foreignObject width="100%" height="100%">
+        <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+            <foreignObject x="0" y="0" width="${w}" height="${h}">
                 <div xmlns="http://www.w3.org/1999/xhtml" style="
                     font-family: ${fontFamily};
-                    width: 100%;
-                    height: 100%;
+                    width: ${w}px;
+                    height: ${h}px;
                     display: flex;
                     align-items: center;
                     background: ${bgColor};
@@ -1869,8 +1872,15 @@ class FluxWhiteboard {
                     box-sizing: border-box;
                     gap: ${gap}px;
                     overflow: hidden;
+                    -webkit-text-size-adjust: 100% !important;
+                    text-size-adjust: 100% !important;
                 ">
                     <style>
+                        * {
+                            box-sizing: border-box;
+                            -webkit-text-size-adjust: 100% !important;
+                            text-size-adjust: 100% !important;
+                        }
                         .icon-wrapper {
                             display: flex; align-items: center; justify-content: center;
                             background: transparent; height: 100%; width: ${iconWrapperSize}px;
@@ -1883,6 +1893,7 @@ class FluxWhiteboard {
                         .title {
                             color: ${textColor}; font-size: ${fontSize}px; font-weight: 500;
                             margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                            line-height: 1.25;
                         }
                         .btn {
                             background: transparent; color: ${btnColor};
@@ -1890,6 +1901,7 @@ class FluxWhiteboard {
                             border-radius: ${btnBorderRadius}px; padding: ${btnPaddingY}px ${btnPaddingX}px;
                             font-size: ${btnFontSize}px; font-weight: 600; text-transform: uppercase;
                             letter-spacing: ${0.6 * scale}px; width: fit-content;
+                            line-height: 1.2;
                         }
                     </style>
                     <div class="icon-wrapper">
@@ -2077,32 +2089,78 @@ class FluxWhiteboard {
 
         const justifyVal = textAlign === 'center' ? 'center' : (textAlign === 'right' ? 'flex-end' : 'flex-start');
 
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+
         const svgString = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="${el.width}" height="${el.height}">
-            <foreignObject width="100%" height="100%">
+        <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+            <foreignObject x="0" y="0" width="${w}" height="${h}">
                 <div xmlns="http://www.w3.org/1999/xhtml" style="
                     font-family: ${fontFamily};
                     font-size: ${fontSize}px;
+                    line-height: 1.45;
                     color: ${color};
                     text-align: ${textAlign};
-                    width: 100%; height: 100%;
-                    overflow: hidden; word-wrap: break-word;
+                    width: ${w}px;
+                    min-width: ${w}px;
+                    max-width: ${w}px;
+                    height: ${h}px;
+                    overflow: hidden;
+                    word-wrap: break-word;
+                    overflow-wrap: break-word;
+                    word-break: break-word;
                     box-sizing: border-box;
                     padding: 4px 8px;
+                    -webkit-text-size-adjust: 100% !important;
+                    text-size-adjust: 100% !important;
+                    text-rendering: geometricPrecision;
+                    -webkit-font-smoothing: antialiased;
+                    -moz-osx-font-smoothing: grayscale;
                 ">
                     <style>
                         ${katexCSS}
-                        * { box-sizing: border-box; }
-                        p { margin: 0 0 0.5em 0; text-align: ${textAlign}; }
-                        h1, h2, h3, h4, h5, h6 { margin: 0 0 0.5em 0; font-weight: 600; line-height: 1.2; text-align: ${textAlign}; }
-                        h1 { font-size: 1.5em; } h2 { font-size: 1.3em; } h3 { font-size: 1.1em; }
+                        * {
+                            box-sizing: border-box;
+                            -webkit-text-size-adjust: 100% !important;
+                            text-size-adjust: 100% !important;
+                        }
+                        div, p, span, li, blockquote {
+                            line-height: 1.45;
+                            text-rendering: geometricPrecision;
+                            -webkit-font-smoothing: antialiased;
+                            -moz-osx-font-smoothing: grayscale;
+                        }
+                        p {
+                            margin: 0 0 0.5em 0;
+                            padding: 0;
+                            text-align: ${textAlign};
+                        }
+                        h1, h2, h3, h4, h5, h6 {
+                            margin: 0 0 0.45em 0;
+                            padding: 0;
+                            font-weight: 600;
+                            line-height: 1.25;
+                            text-align: ${textAlign};
+                        }
+                        h1 { font-size: 1.5em; }
+                        h2 { font-size: 1.3em; }
+                        h3 { font-size: 1.1em; }
                         ul, ol { 
                             margin: 0 0 0.5em 0; 
-                            padding-left: ${textAlign === 'left' ? '1.8em' : '0'}; 
+                            padding: 0;
+                            padding-left: ${textAlign === 'left' ? '1.6em' : '0'}; 
                             text-align: ${textAlign}; 
-                            ${textAlign !== 'left' ? 'list-style-position: inside;' : ''} 
+                            ${textAlign !== 'left' ? 'list-style-position: inside;' : 'list-style-position: outside;'} 
                         }
-                        li { margin-bottom: 0.25em; }
+                        ul ul, ol ol, ul ol, ol ul {
+                            margin: 0.15em 0;
+                            padding-left: 1.25em;
+                        }
+                        li {
+                            margin: 0 0 0.25em 0;
+                            padding: 0;
+                            line-height: 1.45;
+                        }
                         blockquote { 
                             ${textAlign === 'right' 
                                 ? `border-right: 3px solid ${color}; padding-right: 10px; padding-left: 0;` 
@@ -2110,24 +2168,41 @@ class FluxWhiteboard {
                                 ? `border-left: 2px solid ${color}; border-right: 2px solid ${color}; padding: 0 10px;`
                                 : `border-left: 3px solid ${color}; padding-left: 10px;`
                             }
-                            opacity: 0.8; margin: 0 0 0.5em 0; text-align: ${textAlign}; 
+                            opacity: 0.8;
+                            margin: 0 0 0.5em 0;
+                            text-align: ${textAlign}; 
                         }
-                        code { background: rgba(127,127,127,0.2); padding: 2px 4px; border-radius: 3px; font-family: monospace; }
+                        code {
+                            background: rgba(127,127,127,0.2);
+                            padding: 2px 4px;
+                            border-radius: 3px;
+                            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+                            font-size: 0.9em;
+                        }
                         .pure-formula-container, .katex-block-wrapper {
                             display: flex;
                             justify-content: ${justifyVal};
                             align-items: center;
                             width: 100%;
-                            margin: 0.4em 0;
+                            margin: 0.35em 0;
                         }
                         .katex-display { 
                             display: block !important; 
-                            margin: 0.3em 0 !important; 
+                            margin: 0.25em 0 !important; 
                             text-align: ${textAlign} !important; 
                             width: 100%;
                         }
                         .katex-display > .katex { text-align: initial; }
-                        .katex { font-size: 1.1em; color: ${color}; }
+                        .katex {
+                            font-size: 1.05em;
+                            color: ${color};
+                            line-height: 1.2;
+                            text-indent: 0;
+                            text-rendering: auto;
+                        }
+                        .katex .katex-html {
+                            line-height: 1.2;
+                        }
                         .katex-error { color: #ff4757 !important; }
                         .katex-mathml { display: none !important; }
                     </style>

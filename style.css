@@ -60,7 +60,13 @@ body.light-mode {
 }
 
 /* === 2. GLOBAL RESET & BASE STYLES === */
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+* { 
+    box-sizing: border-box; 
+    -webkit-tap-highlight-color: transparent; 
+    outline: none; 
+    -webkit-text-size-adjust: 100%; 
+    text-size-adjust: 100%; 
+}
 html, body { 
     margin: 0; 
     padding: 0; 
@@ -69,6 +75,8 @@ html, body {
     overflow: hidden; 
     user-select: none; 
     background-color: var(--bg-color); 
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
 }
 body { 
     color: var(--text-primary); 
