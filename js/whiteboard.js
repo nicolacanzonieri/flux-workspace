@@ -406,10 +406,12 @@ class FluxWhiteboard {
      */
     getState() {
         const cleanElements = this.elements.map(el => this.cleanElementForHistory(el));
+        const canvasW = this.canvas.clientWidth || window.innerWidth;
+        const canvasH = this.canvas.clientHeight || window.innerHeight;
 
         // Calculate world coordinates currently at the center of the viewport
-        const currentCenterX = (window.innerWidth / 2 - this.view.offsetX) / this.view.scale;
-        const currentCenterY = (window.innerHeight / 2 - this.view.offsetY) / this.view.scale;
+        const currentCenterX = (canvasW / 2 - this.view.offsetX) / this.view.scale;
+        const currentCenterY = (canvasH / 2 - this.view.offsetY) / this.view.scale;
 
         return {
             elements: JSON.parse(JSON.stringify(cleanElements)),
@@ -417,8 +419,8 @@ class FluxWhiteboard {
                 centerX: currentCenterX,
                 centerY: currentCenterY,
                 scale: this.view.scale,
-                viewportWidth: window.innerWidth,
-                viewportHeight: window.innerHeight,
+                viewportWidth: canvasW,
+                viewportHeight: canvasH,
                 offsetX: this.view.offsetX,
                 offsetY: this.view.offsetY
             }
@@ -432,26 +434,41 @@ class FluxWhiteboard {
      */
     loadState(state) {
         if (!state) return;
-        this.elements = (state.elements || []).map(el => this.cleanElementForHistory(el));
+        this.elements = (state.elements || []).map(el => {
+            const item = this.cleanElementForHistory(el);
+            if (item && item.type === 'line') {
+                const sw = item.strokeWidth || item.width || 3;
+                item.strokeWidth = sw;
+                item.width = sw;
+            }
+            return item;
+        });
         
         const scale = (state.view && state.view.scale) ? state.view.scale : 1;
         this.view.scale = Math.min(Math.max(scale, this.config.minScale), this.config.maxScale);
 
+        const canvasW = this.canvas.clientWidth || window.innerWidth;
+        const canvasH = this.canvas.clientHeight || window.innerHeight;
+
         if (state.view && state.view.centerX !== undefined && state.view.centerY !== undefined) {
             // Resolution-independent world center: positions elements consistently on any screen size
-            this.view.offsetX = (window.innerWidth / 2) - state.view.centerX * this.view.scale;
-            this.view.offsetY = (window.innerHeight / 2) - state.view.centerY * this.view.scale;
+            this.view.offsetX = (canvasW / 2) - state.view.centerX * this.view.scale;
+            this.view.offsetY = (canvasH / 2) - state.view.centerY * this.view.scale;
         } else if (state.view && state.view.offsetX !== undefined && state.view.offsetY !== undefined) {
             // Backward compatibility for legacy files: adapt from saved viewport size if present
-            const savedW = state.view.viewportWidth || window.innerWidth;
-            const savedH = state.view.viewportHeight || window.innerHeight;
+            const savedW = state.view.viewportWidth || canvasW;
+            const savedH = state.view.viewportHeight || canvasH;
             const legacyCenterX = (savedW / 2 - state.view.offsetX) / this.view.scale;
             const legacyCenterY = (savedH / 2 - state.view.offsetY) / this.view.scale;
-            this.view.offsetX = (window.innerWidth / 2) - legacyCenterX * this.view.scale;
-            this.view.offsetY = (window.innerHeight / 2) - legacyCenterY * this.view.scale;
+            this.view.offsetX = (canvasW / 2) - legacyCenterX * this.view.scale;
+            this.view.offsetY = (canvasH / 2) - legacyCenterY * this.view.scale;
         } else {
             this.centerOnElementsOrDefault();
         }
+
+        // Synchronize reference sizes so performResize doesn't apply unwanted delta drift
+        this._lastWindowWidth = canvasW;
+        this._lastWindowHeight = canvasH;
 
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
@@ -501,11 +518,27 @@ class FluxWhiteboard {
      */
     getPointerPos(e) {
         const rect = this.canvas.getBoundingClientRect();
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        let clientX = e.clientX;
+        let clientY = e.clientY;
+
+        if (e.touches && e.touches.length > 0) {
+            clientX = e.touches[0].clientX;
+            clientY = e.touches[0].clientY;
+        } else if (e.changedTouches && e.changedTouches.length > 0) {
+            clientX = e.changedTouches[0].clientX;
+            clientY = e.changedTouches[0].clientY;
+        }
+
+        const dpr = window.devicePixelRatio || 1;
+        const logicalWidth = this.canvas.width / dpr;
+        const logicalHeight = this.canvas.height / dpr;
+
+        const scaleX = rect.width > 0 ? (logicalWidth / rect.width) : 1;
+        const scaleY = rect.height > 0 ? (logicalHeight / rect.height) : 1;
+
         return {
-            x: clientX - rect.left,
-            y: clientY - rect.top
+            x: (clientX - rect.left) * scaleX,
+            y: (clientY - rect.top) * scaleY
         };
     }
 
@@ -606,6 +639,7 @@ class FluxWhiteboard {
             color, 
             isAutoColor: true, 
             width: 3, 
+            strokeWidth: 3,
             dashStyle: 'solid', 
             arrowStart: false, 
             arrowEnd: false,
@@ -1315,9 +1349,10 @@ class FluxWhiteboard {
         if (e.touches.length === 2) {
             e.preventDefault(); 
             this.interaction.isPanning = true;
-            this.interaction.initialTouchDistance = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
-            this.interaction.initialTouchCenter = { x: (e.touches[0].pageX + e.touches[1].pageX)/2, y: (e.touches[0].pageY + e.touches[1].pageY)/2 };
+            this.interaction.initialTouchDistance = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            this.interaction.initialTouchCenter = { x: (e.touches[0].clientX + e.touches[1].clientX)/2, y: (e.touches[0].clientY + e.touches[1].clientY)/2 };
         } else if (e.touches.length === 1) {
+            e.preventDefault(); 
             this.handleMouseDown(e); 
         }
     }
@@ -1359,8 +1394,9 @@ class FluxWhiteboard {
 
     performResize() {
         const dpr = window.devicePixelRatio || 1;
-        const width = window.innerWidth;
-        const height = window.innerHeight;
+        const rect = this.canvas.getBoundingClientRect();
+        const width = Math.round(rect.width || window.innerWidth);
+        const height = Math.round(rect.height || window.innerHeight);
         if (width === 0 || height === 0) return;
 
         // Keep the world point currently centered on screen stationary when resizing or rotating
@@ -1373,8 +1409,10 @@ class FluxWhiteboard {
         this._lastWindowWidth = width;
         this._lastWindowHeight = height;
 
-        this.canvas.width = width * dpr; 
-        this.canvas.height = height * dpr; 
+        this.canvas.style.width = `${width}px`;
+        this.canvas.style.height = `${height}px`;
+        this.canvas.width = Math.round(width * dpr); 
+        this.canvas.height = Math.round(height * dpr); 
         this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale
         this.ctx.scale(dpr, dpr); 
         this.ctx.imageSmoothingEnabled = true; 
@@ -1390,8 +1428,9 @@ class FluxWhiteboard {
         const blockState = this.updateActiveBlocks();
         const activeBlocks = blockState.activeBlocks;
 
-        // 2. Render dot grid across the visible viewport
-        if (this.config.gridEnabled) {
+        // 2. Render dot grid across the visible viewport (hidden when zoom optimization threshold is exceeded)
+        const isLowDetail = this.view.scale < this.config.lodThreshold;
+        if (this.config.gridEnabled && !isLowDetail) {
             this.drawBlockGrid(blockState.visibleBounds);
         }
 
@@ -1413,6 +1452,9 @@ class FluxWhiteboard {
     }
 
     drawBlockGrid(visibleBounds) {
+        // Disappear if zoom optimization threshold is exceeded
+        if (this.view.scale < this.config.lodThreshold) return;
+
         const gap = this.config.dotGap;
         const screenGap = gap * this.view.scale;
         if (screenGap < 8) return; // Prevent dense moire patterns

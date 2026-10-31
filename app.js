@@ -371,7 +371,12 @@ class FluxApp {
 
     loadSettings() {
         const t = localStorage.getItem('flux-theme'); 
-        if(t==='light'){ document.body.classList.add('light-mode'); this.dom.themeToggle.checked=true; }
+        if(t==='light'){ 
+            document.body.classList.add('light-mode'); 
+            this.dom.themeToggle.checked=true; 
+            const metaTheme = document.querySelector('meta[name="theme-color"]');
+            if (metaTheme) metaTheme.setAttribute('content', '#f0f2f5');
+        }
         
         const g = localStorage.getItem('flux-grid'); 
         if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
@@ -611,6 +616,8 @@ class FluxApp {
         this.dom.themeToggle.addEventListener('change', e => {
             const isL = e.target.checked; document.body.classList.toggle('light-mode', isL);
             localStorage.setItem('flux-theme', isL ? 'light' : 'dark'); 
+            const metaTheme = document.querySelector('meta[name="theme-color"]');
+            if (metaTheme) metaTheme.setAttribute('content', isL ? '#f0f2f5' : '#0f0f11');
             if(this.whiteboard) {
                 this.whiteboard.updateThemeColors(isL);
                 // Clear render caches
@@ -653,7 +660,12 @@ class FluxApp {
 
         const handleWidth = v => { 
             const n = Math.min(Math.max(parseInt(v)||1, 1), 50); 
-            this.updateSelectedProperty(el => { if(el.type==='shape') el.strokeWidth=n; else el.width=n; }); 
+            this.updateSelectedProperty(el => { 
+                if (el.type === 'shape' || el.type === 'line' || el.type === 'pen') {
+                    el.strokeWidth = n;
+                    el.width = n;
+                }
+            }); 
             this.syncStrokeUI(n); 
         };
         this.dom.strokeSlider.addEventListener('input', e => handleWidth(e.target.value));
