@@ -183,9 +183,32 @@ class FluxPdfViewer {
         }
     }
 
-    async dataUrlToArrayBuffer(dataUrl) {
-        const res = await fetch(dataUrl);
-        return await res.arrayBuffer();
+    async dataUrlToArrayBuffer(data) {
+        if (!data) return new ArrayBuffer(0);
+        if (data instanceof ArrayBuffer) return data;
+        if (data.buffer instanceof ArrayBuffer) return data.buffer;
+
+        if (typeof data === 'string') {
+            if (data.startsWith('data:')) {
+                try {
+                    const base64Index = data.indexOf('base64,');
+                    const base64 = base64Index !== -1 ? data.substring(base64Index + 7) : data;
+                    const cleanBase64 = base64.replace(/\s/g, '');
+                    const binaryStr = atob(cleanBase64);
+                    const len = binaryStr.length;
+                    const bytes = new Uint8Array(len);
+                    for (let i = 0; i < len; i++) {
+                        bytes[i] = binaryStr.charCodeAt(i);
+                    }
+                    return bytes.buffer;
+                } catch (e) {
+                    console.warn("Direct base64 decode failed, falling back to fetch:", e);
+                }
+            }
+            const res = await fetch(data);
+            return await res.arrayBuffer();
+        }
+        return new ArrayBuffer(0);
     }
 
     async open(element) {
@@ -193,7 +216,9 @@ class FluxPdfViewer {
 
         this.captureEditorFocus();
         if (document.activeElement) document.activeElement.blur();
-        if (this.dom.overlay.parentElement) document.body.appendChild(this.dom.overlay);
+        if (this.dom.overlay.parentElement !== document.body) {
+            document.body.appendChild(this.dom.overlay);
+        }
         
         this.elementId = element.id;
         this.fileName = element.name || "Document.pdf";
@@ -205,6 +230,8 @@ class FluxPdfViewer {
         this.dom.pillTitle.textContent = this.fileName;
         this.dom.overlay.classList.remove('hidden');
         this.dom.overlay.style.display = 'flex';
+        this.dom.overlay.style.visibility = 'visible';
+        this.dom.overlay.style.opacity = '1';
         this.dom.pill.classList.add('hidden');
         this.dom.overlay.focus();
         
@@ -217,12 +244,15 @@ class FluxPdfViewer {
             this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
             await this.sanitizeOriginalPdfBytes();
 
-            const loadingTask = pdfjsLib.getDocument({
-                data: new Uint8Array(this.originalPdfBytes.slice(0)),
-                cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
-                cMapPacked: true
-            });
-            
+            const docParams = {
+                data: new Uint8Array(this.originalPdfBytes.slice(0))
+            };
+            if (window.location.protocol.startsWith('http')) {
+                docParams.cMapUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
+                docParams.cMapPacked = true;
+            }
+
+            const loadingTask = pdfjsLib.getDocument(docParams);
             this.pdfDoc = await loadingTask.promise;
             this.state.totalPages = this.pdfDoc.numPages;
             this.state.currentPage = 1;
@@ -233,9 +263,10 @@ class FluxPdfViewer {
             this.state.pageHeight = unscaled.height;
 
             this.fitToViewport(false);
+            setTimeout(() => this.fitToViewport(false), 60);
         } catch (error) {
             console.error('Error loading PDF:', error);
-            alert("Could not load PDF. Check console.");
+            alert("Could not load PDF: " + (error.message || error));
             this.close();
         }
     }
@@ -243,6 +274,7 @@ class FluxPdfViewer {
     close() {
         this.saveAnnotations();
         this.dom.overlay.classList.add('hidden');
+        this.dom.overlay.style.display = 'none';
         this.dom.pill.classList.add('hidden');
         this.dom.bottomToolbar.classList.remove('hidden');
         this.pdfDoc = null;
@@ -450,8 +482,8 @@ class FluxPdfViewer {
 
     clampPan() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
-        const cW = this.dom.container.clientWidth;
-        const cH = this.dom.container.clientHeight;
+        const cW = this.dom.container.clientWidth || window.innerWidth;
+        const cH = this.dom.container.clientHeight || (window.innerHeight - 80);
         const pW = this.state.pageWidth * this.state.zoom;
         const pH = this.state.pageHeight * this.state.zoom;
 
@@ -477,8 +509,8 @@ class FluxPdfViewer {
     fitToViewport(allowOverscale = true) {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const containerW = this.dom.container.clientWidth;
-        const containerH = this.dom.container.clientHeight;
+        const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const containerH = this.dom.container.clientHeight || (window.innerHeight - 80);
         const scaleX = (containerW - 40) / this.state.pageWidth;
         const scaleY = (containerH - 40) / this.state.pageHeight;
         let target = Math.min(scaleX, scaleY);

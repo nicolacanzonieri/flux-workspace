@@ -940,10 +940,11 @@ class FluxWhiteboard {
         for (let i = this.elements.length - 1; i >= 0; i--) {
             const el = this.elements[i];
             if (el.type === 'pdf' && this.isPointInElement(mouse, el)) {
-                const btnXStart = el.x + (el.width * 0.20);
-                const btnXEnd = el.x + (el.width * 0.60);
-                const btnYStart = el.y + (el.height * 0.45);
-                const btnYEnd = el.y + (el.height * 0.90);
+                // Generous hit box for Preview button area (from icon edge to right side, lower half)
+                const btnXStart = el.x + (el.width * 0.15);
+                const btnXEnd = el.x + (el.width * 0.85);
+                const btnYStart = el.y + (el.height * 0.35);
+                const btnYEnd = el.y + (el.height * 0.95);
 
                 if (mouse.x >= btnXStart && mouse.x <= btnXEnd &&
                     mouse.y >= btnYStart && mouse.y <= btnYEnd) {
@@ -959,8 +960,9 @@ class FluxWhiteboard {
         const mouse = this.screenToWorld(pos.x, pos.y);
         const tool = window.flux ? window.flux.state.activeTool : 'select';
 
-        // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools)
-        if (e.button === 0 && (tool === 'select' || tool === 'pan')) {
+        // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools, mouse and touch)
+        const isLeftOrTouch = e.button === 0 || e.button === undefined;
+        if (isLeftOrTouch && (tool === 'select' || tool === 'pan')) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: pdfEl } }));
@@ -981,14 +983,20 @@ class FluxWhiteboard {
             return;
         }
 
-        // 3. DOUBLE CLICK DETECTION
+        // 3. DOUBLE CLICK DETECTION (Text editing & PDF Reader opening)
         const now = Date.now();
         if (now - this.interaction.lastClickTime < 300) {
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
-                if (this.isPointInElement(mouse, el) && el.type === 'text') {
-                    this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
-                    return;
+                if (this.isPointInElement(mouse, el)) {
+                    if (el.type === 'text') {
+                        this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
+                        return;
+                    }
+                    if (el.type === 'pdf') {
+                        this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: el } }));
+                        return;
+                    }
                 }
             }
         }
