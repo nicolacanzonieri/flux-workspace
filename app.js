@@ -195,6 +195,7 @@ class FluxApp {
 
             styleBtns: document.querySelectorAll('[data-style]'),
             arrowBtns: document.querySelectorAll('[data-arrow]'),
+            btnLineSnap: document.getElementById('btn-line-snap'),
             btnDuplicate: document.getElementById('btn-duplicate'),
             btnDelete: document.getElementById('btn-delete'),
             btnUndo: document.getElementById('btn-undo'),
@@ -211,7 +212,8 @@ class FluxApp {
             editingElementId: null,
             editingTextAlignment: 'left',
             libraryMode: 'boards',
-            dragSrcId: null // For Drag & Drop reordering
+            dragSrcId: null, // For Drag & Drop reordering
+            lineSnapActive: false
         };
 
         // Project Data Model
@@ -641,6 +643,21 @@ class FluxApp {
             btn.classList.toggle('active');
         }));
 
+        if (this.dom.btnLineSnap) {
+            this.dom.btnLineSnap.addEventListener('click', () => {
+                this.updateSelectedProperty(el => {
+                    if (el.type === 'line') {
+                        el.snapAngle = !el.snapAngle;
+                        this.state.lineSnapActive = el.snapAngle;
+                        if (el.snapAngle && this.whiteboard) {
+                            this.whiteboard.snapLineTo45(el);
+                            this.whiteboard.updateElementInBlocks(el);
+                        }
+                    }
+                });
+            });
+        }
+
         this.dom.btnDuplicate.addEventListener('click', () => this.whiteboard.duplicateSelected());
         this.dom.btnDelete.addEventListener('click', () => this.whiteboard.deleteSelected());
     }
@@ -1057,6 +1074,15 @@ class FluxApp {
                 document.getElementById('group-style').style.display = (isT || isI || isP) ? 'none' : 'flex';
                 document.getElementById('divider-arrows').style.display = isL ? 'block' : 'none';
                 document.getElementById('group-arrows').style.display = isL ? 'flex' : 'none';
+                
+                const dividerLineSnap = document.getElementById('divider-line-snap');
+                const groupLineSnap = document.getElementById('group-line-snap');
+                if (dividerLineSnap) dividerLineSnap.style.display = isL ? 'block' : 'none';
+                if (groupLineSnap) groupLineSnap.style.display = isL ? 'flex' : 'none';
+                if (isL && this.dom.btnLineSnap) {
+                    this.dom.btnLineSnap.classList.toggle('active', !!el.snapAngle);
+                }
+
                 this.dom.btnFillPicker.style.display = isS ? 'flex' : 'none';
                 this.dom.colorOptEmpty.style.display = isS ? 'flex' : 'none';
                 
@@ -1074,7 +1100,13 @@ class FluxApp {
 
     // --- TOOL ACTIONS ---
 
-    createLineAction() { if(this.whiteboard){ const isL = document.body.classList.contains('light-mode'); this.whiteboard.addLine(isL ? '#1a1a1d' : '#ffffff'); this.selectTool('select'); } }
+    createLineAction() {
+        if(this.whiteboard){
+            const isL = document.body.classList.contains('light-mode');
+            this.whiteboard.addLine(isL ? '#1a1a1d' : '#ffffff', !!this.state.lineSnapActive);
+            this.selectTool('select');
+        }
+    }
     
     createTextAction() { 
         if(this.whiteboard){ 

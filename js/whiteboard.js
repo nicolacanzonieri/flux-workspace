@@ -504,7 +504,7 @@ class FluxWhiteboard {
     // --- ELEMENT CREATION METHODS ---
     // These methods create specific element types and push them to the array.
 
-    addLine(color) {
+    addLine(color, snapAngle = false) {
         this.saveHistory();
         const center = this.screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
         const newLine = { 
@@ -517,7 +517,8 @@ class FluxWhiteboard {
             width: 3, 
             dashStyle: 'solid', 
             arrowStart: false, 
-            arrowEnd: false 
+            arrowEnd: false,
+            snapAngle: !!snapAngle
         };
 
         this.elements.push(newLine); 
@@ -526,6 +527,44 @@ class FluxWhiteboard {
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
+    }
+
+    /**
+     * @method snapLineTo45
+     * @description Snaps a line to the nearest 45-degree angle (horizontal, vertical, or 45° diagonal)
+     * keeping p1 as the origin anchor point.
+     * @param {Object} el - The line element to snap.
+     */
+    snapLineTo45(el) {
+        if (!el || el.type !== 'line') return;
+        const dx = el.p2.x - el.p1.x;
+        const dy = el.p2.y - el.p1.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.001) return;
+
+        const angle = Math.atan2(dy, dx);
+        const step = Math.PI / 4;
+        const normMod = ((Math.round(angle / step) % 8) + 8) % 8;
+
+        if (normMod === 0) {
+            el.p2.x = el.p1.x + dist;
+            el.p2.y = el.p1.y;
+        } else if (normMod === 2) {
+            el.p2.x = el.p1.x;
+            el.p2.y = el.p1.y + dist;
+        } else if (normMod === 4) {
+            el.p2.x = el.p1.x - dist;
+            el.p2.y = el.p1.y;
+        } else if (normMod === 6) {
+            el.p2.x = el.p1.x;
+            el.p2.y = el.p1.y - dist;
+        } else {
+            const dDiag = dist / Math.SQRT2;
+            const sx = (normMod === 1 || normMod === 7) ? 1 : -1;
+            const sy = (normMod === 1 || normMod === 3) ? 1 : -1;
+            el.p2.x = el.p1.x + sx * dDiag;
+            el.p2.y = el.p1.y + sy * dDiag;
+        }
     }
 
     startPath(color) {
@@ -1010,8 +1049,46 @@ class FluxWhiteboard {
         
         if (el.type === 'line') { 
             const key = handleIdx === 0 ? 'p1' : 'p2'; 
-            el[key].x = mouse.x; 
-            el[key].y = mouse.y; 
+            const otherKey = handleIdx === 0 ? 'p2' : 'p1';
+
+            if (el.snapAngle) {
+                const anchor = el[otherKey];
+                const dx = mouse.x - anchor.x;
+                const dy = mouse.y - anchor.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > 0.001) {
+                    const angle = Math.atan2(dy, dx);
+                    const step = Math.PI / 4;
+                    const normMod = ((Math.round(angle / step) % 8) + 8) % 8;
+
+                    if (normMod === 0) {
+                        el[key].x = anchor.x + dist;
+                        el[key].y = anchor.y;
+                    } else if (normMod === 2) {
+                        el[key].x = anchor.x;
+                        el[key].y = anchor.y + dist;
+                    } else if (normMod === 4) {
+                        el[key].x = anchor.x - dist;
+                        el[key].y = anchor.y;
+                    } else if (normMod === 6) {
+                        el[key].x = anchor.x;
+                        el[key].y = anchor.y - dist;
+                    } else {
+                        const dDiag = dist / Math.SQRT2;
+                        const sx = (normMod === 1 || normMod === 7) ? 1 : -1;
+                        const sy = (normMod === 1 || normMod === 3) ? 1 : -1;
+                        el[key].x = anchor.x + sx * dDiag;
+                        el[key].y = anchor.y + sy * dDiag;
+                    }
+                } else {
+                    el[key].x = mouse.x;
+                    el[key].y = mouse.y;
+                }
+            } else {
+                el[key].x = mouse.x; 
+                el[key].y = mouse.y; 
+            }
             return; 
         }
         

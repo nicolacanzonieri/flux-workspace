@@ -297,6 +297,8 @@ body { color: var(--text-primary); font-family: -apple-system, BlinkMacSystemFon
 .toolbar-scroll-container { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
 .toolbar-scroll-container::-webkit-scrollbar { display: none; }
 
+.toolbar-divider { width: 1px; height: 24px; background: var(--border-color); margin: 0 4px; opacity: 0.5; flex-shrink: 0; }
+
 .edit-group { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 8px; }
 
 .tool-btn { background: transparent; border: none; cursor: pointer !important; width: 50px; height: 50px; display: flex; justify-content: center; align-items: center; border-radius: 50px; color: var(--text-secondary); transition: all 0.2s ease; flex-shrink: 0; }
