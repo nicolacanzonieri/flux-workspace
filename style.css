@@ -558,7 +558,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     visibility: hidden; 
     pointer-events: none; 
 }
-=======
+
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {
     position: fixed; 
@@ -581,7 +581,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     visibility: hidden !important; 
     pointer-events: none !important; 
 }
-=======
+
 .pdf-overlay {
     position: fixed; 
     top: calc(var(--safe-top) + 75px); 
@@ -614,24 +614,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     z-index: 20; 
 }
 
-.pdf-header-title-group {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    justify-self: start;
-    overflow: hidden;
-}
-
-.pdf-history-pill {
-    margin-left: 0;
-    padding: 2px 4px;
-}
-
-.pdf-history-pill .history-btn {
-    width: 32px !important;
-    height: 32px !important;
-}
-
 .pdf-title {
     font-size: 0.9rem; 
     color: var(--text-primary); 
@@ -639,7 +621,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     overflow: hidden; 
     text-overflow: ellipsis; 
     white-space: nowrap; 
-    max-width: 220px;
+    max-width: 250px;
+    justify-self: start;
 }
 
 .pdf-pagination-container {
@@ -724,14 +707,29 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 
 .pdf-toolbar {
-    position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
-    display: flex; flex-direction: row; align-items: center; gap: 8px;
-    background: var(--modal-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-    padding: 8px 12px; border-radius: 20px; border: 1px solid var(--border-color);
-    box-shadow: 0 10px 40px rgba(0,0,0,0.5); z-index: 105; transition: all 0.3s ease;
+    position: absolute; 
+    bottom: 0; 
+    left: 0; 
+    right: 0;
+    width: 100%;
+    transform: translateZ(0);
+    display: flex; 
+    flex-direction: row; 
+    align-items: center; 
+    justify-content: center;
+    gap: 8px;
+    background: var(--surface-color); 
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    padding: 8px 16px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    border-radius: 0;
+    border: none;
+    border-top: 1px solid var(--border-color);
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25); 
+    z-index: 105; 
+    will-change: backdrop-filter;
 }
-
-.pdf-toolbar:hover { bottom: 32px; box-shadow: 0 15px 50px rgba(0,0,0,0.6); }
 
 .pdf-tool-btn {
     width: 44px; height: 44px; border-radius: 12px; background: transparent;
