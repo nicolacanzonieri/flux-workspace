@@ -125,6 +125,20 @@ class FluxPdfViewer {
             });
         });
 
+        const pdfToolbar = this.dom.container ? this.dom.container.querySelector('.pdf-toolbar') : null;
+        if (pdfToolbar) {
+            pdfToolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
+            pdfToolbar.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnPrev) {
+            this.dom.btnPrev.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnPrev.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnNext) {
+            this.dom.btnNext.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnNext.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
         this.setupPointerEvents();
         this.setupResizeBoxEvents();
 
@@ -173,9 +187,12 @@ class FluxPdfViewer {
 
     selectTool(tool) {
         this.clearAllTouchState();
+        if (tool === 'highlighter') tool = 'highlight';
         this.state.activeTool = tool;
         this.dom.toolBtns.forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-pdf-tool') === tool);
+            const btnTool = btn.getAttribute('data-pdf-tool');
+            const isMatch = btnTool === tool || (tool === 'highlight' && btnTool === 'highlighter');
+            btn.classList.toggle('active', isMatch);
         });
         
         this.dom.container.classList.remove('tool-pan', 'tool-move', 'tool-highlight', 'tool-comment', 'tool-resize', 'tool-eraser');
@@ -605,6 +622,9 @@ class FluxPdfViewer {
 
     openGotoModal() {
         if (!this.pdfDoc) return;
+        if (this.dom.gotoModal && this.dom.gotoModal.parentElement !== document.body) {
+            document.body.appendChild(this.dom.gotoModal);
+        }
         this.dom.gotoRangeText.textContent = `Enter a number between 1 and ${this.pdfDoc.numPages}`;
         this.dom.gotoInput.value = this.state.currentPage;
         this.dom.gotoInput.max = this.pdfDoc.numPages;
@@ -685,6 +705,9 @@ class FluxPdfViewer {
     openCommentModal(annotId, currentText = '') {
         this.state.activeEditingCommentId = annotId;
         this.dom.commentTextarea.value = currentText || '';
+        if (this.dom.commentModal && this.dom.commentModal.parentElement !== document.body) {
+            document.body.appendChild(this.dom.commentModal);
+        }
         this.dom.commentModal.classList.remove('hidden');
         setTimeout(() => this.dom.commentTextarea.focus(), 60);
     }
@@ -1003,6 +1026,13 @@ class FluxPdfViewer {
         this.saveAnnotations();
     }
 
+    isPointInsideWrapper(clientX, clientY) {
+        if (!this.dom.wrapper) return false;
+        const rect = this.dom.wrapper.getBoundingClientRect();
+        return clientX >= rect.left && clientX <= rect.right &&
+               clientY >= rect.top && clientY <= rect.bottom;
+    }
+
     getPageNormalizedCoord(clientX, clientY) {
         const pageRect = this.dom.wrapper.getBoundingClientRect();
         const x = (clientX - pageRect.left) / pageRect.width;
@@ -1028,6 +1058,15 @@ class FluxPdfViewer {
 
     handlePointerDown(e) {
         if (!this.pdfDoc) return;
+        if (e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .modal-overlay, .annotation-comment-marker')) {
+            return;
+        }
+
+        const isOnPage = !!e.target.closest('.pdf-canvas-wrapper');
+        if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment') && !isOnPage) {
+            return;
+        }
+
         this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (this.state.activePointers.size >= 2) {
@@ -1262,7 +1301,7 @@ class FluxPdfViewer {
             }
             this.state.drawStartNorm = null;
         } else if (this.state.activeTool === 'comment') {
-            if (distDragged < 8) {
+            if (distDragged < 8 && this.isPointInsideWrapper(e.clientX, e.clientY)) {
                 const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
                 this.state.pendingCommentCoord = pageCoord;
                 this.openCommentModal(null, '');

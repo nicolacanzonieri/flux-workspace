@@ -619,6 +619,44 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     touch-action: none;
 }
 
+/* PDF Viewer Tool Cursors */
+.pdf-container.tool-pan { cursor: grab; }
+.pdf-container.tool-pan:active { cursor: grabbing; }
+.pdf-container.tool-pan .pdf-canvas-wrapper,
+.pdf-container.tool-pan #pdf-render-canvas {
+    cursor: grab;
+}
+.pdf-container.tool-pan:active .pdf-canvas-wrapper,
+.pdf-container.tool-pan:active #pdf-render-canvas {
+    cursor: grabbing;
+}
+
+.pdf-container.tool-highlight,
+.pdf-container.tool-highlight .pdf-canvas-wrapper,
+.pdf-container.tool-highlight #pdf-render-canvas,
+.pdf-container.tool-highlight #pdf-annotation-layer {
+    cursor: crosshair !important;
+}
+
+.pdf-container.tool-comment,
+.pdf-container.tool-comment .pdf-canvas-wrapper,
+.pdf-container.tool-comment #pdf-render-canvas,
+.pdf-container.tool-comment #pdf-annotation-layer {
+    cursor: crosshair;
+}
+
+.pdf-container.tool-eraser,
+.pdf-container.tool-eraser .pdf-canvas-wrapper,
+.pdf-container.tool-eraser #pdf-render-canvas,
+.pdf-container.tool-eraser #pdf-annotation-layer {
+    cursor: crosshair;
+}
+
+#pdf-comment-modal,
+#pdf-goto-modal {
+    z-index: 9500 !important;
+}
+
 #pdf-page-indicator {
     background: var(--glass-bg); padding: 6px 14px; border-radius: 12px;
     border: 1px solid var(--border-color); cursor: pointer;
@@ -714,9 +752,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .annotation-highlight {
     position: absolute;
     background-color: rgba(250, 204, 21, 0.45);
-    border-radius: 4px;
+    border-radius: 3px;
     pointer-events: none;
-    mix-blend-mode: multiply;
     z-index: 6;
 }
 .pdf-container.tool-resize .annotation-highlight { pointer-events: auto; cursor: pointer; }
