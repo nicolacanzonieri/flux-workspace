@@ -183,6 +183,10 @@ class FluxApp {
             btnEditText: document.getElementById('btn-edit-text'),
             btnTextSizeUp: document.getElementById('btn-text-size-up'),
             btnTextSizeDown: document.getElementById('btn-text-size-down'),
+            btnAlignLeft: document.getElementById('btn-text-align-left'),
+            btnAlignCenter: document.getElementById('btn-text-align-center'),
+            btnAlignRight: document.getElementById('btn-text-align-right'),
+            mdAlignBtns: document.querySelectorAll('.md-align-btn'),
 
             styleBtns: document.querySelectorAll('[data-style]'),
             arrowBtns: document.querySelectorAll('[data-arrow]'),
@@ -200,6 +204,7 @@ class FluxApp {
             pickingMode: 'stroke', // 'stroke' or 'fill'
             activeBoardId: null,
             editingElementId: null,
+            editingTextAlignment: 'left',
             libraryMode: 'boards',
             dragSrcId: null // For Drag & Drop reordering
         };
@@ -456,14 +461,40 @@ class FluxApp {
             localStorage.setItem('flux-lod-threshold', val);
         });
 
-        // --- TEXT EDITING ---
+        // --- TEXT EDITING & ALIGNMENT ---
         this.dom.btnEditText.addEventListener('click', () => {
             const sel = this.whiteboard.interaction.selectedElements[0];
             if (sel) this.routeToEditor(sel);
         });
 
+        [this.dom.btnAlignLeft, this.dom.btnAlignCenter, this.dom.btnAlignRight].forEach(btn => {
+            if (btn) {
+                btn.addEventListener('click', () => {
+                    const align = btn.getAttribute('data-align');
+                    this.updateSelectedProperty(el => {
+                        if (el.type === 'text') {
+                            el.textAlign = align;
+                            el.renderedImage = null;
+                        }
+                    });
+                });
+            }
+        });
+
+        this.dom.mdAlignBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                const align = btn.getAttribute('data-align');
+                this.setTextAlignmentInEditor(align);
+            });
+        });
+
         this.dom.btnCloseEditor.addEventListener('click', () => this.saveAndCloseMarkdownEditor());
-        this.dom.mdBtns.forEach(btn => btn.addEventListener('click', (e) => { e.preventDefault(); this.handleMarkdownButton(btn.getAttribute('data-md')); }));
+        this.dom.mdBtns.forEach(btn => {
+            if (!btn.classList.contains('md-align-btn')) {
+                btn.addEventListener('click', (e) => { e.preventDefault(); this.handleMarkdownButton(btn.getAttribute('data-md')); });
+            }
+        });
 
         this.dom.btnCloseFormula.addEventListener('click', () => this.saveAndCloseFormulaEditor());
         this.dom.latexBtns.forEach(btn => btn.addEventListener('click', (e) => { e.preventDefault(); this.handleLatexButton(btn.getAttribute('data-latex')); }));
@@ -711,10 +742,20 @@ class FluxApp {
         else this.openMarkdownEditor();
     }
 
+    setTextAlignmentInEditor(align) {
+        this.state.editingTextAlignment = align;
+        this.dom.mdInput.style.textAlign = align;
+        this.dom.mdAlignBtns.forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-align') === align);
+        });
+    }
+
     openMarkdownEditor() {
         const el = this.whiteboard.interaction.selectedElements[0];
         if (!el || el.type !== 'text') return;
         this.state.editingElementId = el.id;
+        const currentAlign = el.textAlign || 'left';
+        this.setTextAlignmentInEditor(currentAlign);
         this.dom.mdInput.value = el.content;
         
         this.dom.editorOverlay.classList.remove('hidden');
@@ -727,10 +768,16 @@ class FluxApp {
     saveAndCloseMarkdownEditor() {
         const text = this.dom.mdInput.value;
         const elId = this.state.editingElementId;
+        const align = this.state.editingTextAlignment || 'left';
         this.whiteboard.saveHistory();
         if (elId && this.whiteboard) {
             const el = this.whiteboard.elements.find(e => e.id === elId);
-            if (el) { el.content = text; el.renderedImage = null; this.whiteboard.render(); }
+            if (el) { 
+                el.content = text; 
+                el.textAlign = align;
+                el.renderedImage = null; 
+                this.whiteboard.render(); 
+            }
         }
         this.state.editingElementId = null;
         this.dom.editorOverlay.classList.add('hidden');
@@ -791,7 +838,12 @@ class FluxApp {
         this.whiteboard.saveHistory();
         if (elId && this.whiteboard) {
             const el = this.whiteboard.elements.find(e => e.id === elId);
-            if (el) { el.content = `$$ ${rawLatex} $$`; el.renderedImage = null; this.whiteboard.render(); }
+            if (el) { 
+                el.content = `$$ ${rawLatex} $$`; 
+                if (!el.textAlign) el.textAlign = 'center';
+                el.renderedImage = null; 
+                this.whiteboard.render(); 
+            }
         }
         this.state.editingElementId = null;
         this.dom.formulaOverlay.classList.add('hidden');
@@ -804,10 +856,24 @@ class FluxApp {
     handleLatexButton(latex) {
         const input = this.dom.formulaInput;
         const start = input.selectionStart;
-        let insertText = latex, cursorOffset = latex.length;
-        if (latex.includes('{}')) cursorOffset = latex.indexOf('{}') + 1; 
-        else if (latex.endsWith('{}')) cursorOffset = latex.length - 1;
-        input.setRangeText(insertText);
+        const end = input.selectionEnd;
+        const selected = input.value.substring(start, end);
+        
+        let insertText = latex;
+        let cursorOffset = latex.length;
+
+        if (selected.length > 0 && latex.includes('{}')) {
+            insertText = latex.replace('{}', `{${selected}}`);
+            cursorOffset = insertText.length;
+        } else if (latex.includes('{}')) {
+            cursorOffset = latex.indexOf('{}') + 1;
+        } else if (latex.includes('  ')) {
+            cursorOffset = latex.indexOf('  ') + 1;
+        } else if (latex.endsWith('{}')) {
+            cursorOffset = latex.length - 1;
+        }
+
+        input.setRangeText(insertText, start, end, 'end');
         input.focus();
         input.setSelectionRange(start + cursorOffset, start + cursorOffset);
     }
@@ -873,6 +939,14 @@ class FluxApp {
                 // Show/Hide groups based on element type
                 this.dom.dividerTextActions.style.display = isT ? 'block' : 'none';
                 this.dom.groupTextActions.style.display = isT ? 'flex' : 'none';
+
+                if (isT) {
+                    const currentAlign = el.textAlign || 'left';
+                    if (this.dom.btnAlignLeft) this.dom.btnAlignLeft.classList.toggle('active', currentAlign === 'left');
+                    if (this.dom.btnAlignCenter) this.dom.btnAlignCenter.classList.toggle('active', currentAlign === 'center');
+                    if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', currentAlign === 'right');
+                }
+
                 document.getElementById('divider-stroke').style.display = (isT || isI || isP) ? 'none' : 'block';
                 document.getElementById('group-stroke').style.display = (isT || isI || isP) ? 'none' : 'flex';
                 document.getElementById('divider-style').style.display = (isT || isI || isP) ? 'none' : 'block';

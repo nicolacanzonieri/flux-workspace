@@ -297,6 +297,7 @@ class FluxWhiteboard {
             color, 
             isAutoColor: true, 
             fontSize: 16, 
+            textAlign: 'left',
             renderedImage: null 
         };
 
@@ -321,6 +322,7 @@ class FluxWhiteboard {
             color, 
             isAutoColor: true, 
             fontSize: 16, 
+            textAlign: 'center',
             renderedImage: null 
         };
         
@@ -1153,30 +1155,145 @@ class FluxWhiteboard {
     }
 
     /**
+     * @method normalizeLatex
+     * @description Pre-processes LaTeX code by unescaping entities and converting
+     * common document environments (align, equation, etc.) to KaTeX-compatible ones.
+     */
+    normalizeLatex(tex) {
+        if (!tex) return "";
+        let clean = tex;
+
+        // Unescape HTML entities that might have been escaped previously
+        clean = clean.replace(/&amp;/g, '&')
+                     .replace(/&lt;/g, '<')
+                     .replace(/&gt;/g, '>')
+                     .replace(/&quot;/g, '"')
+                     .replace(/&#39;/g, "'");
+
+        // Convert standard AMS document environments to KaTeX-supported blocks
+        clean = clean.replace(/\\begin\{align\*?\}/g, '\\begin{aligned}')
+                     .replace(/\\end\{align\*?\}/g, '\\end{aligned}')
+                     .replace(/\\begin\{equation\*?\}/g, '\\begin{aligned}')
+                     .replace(/\\end\{equation\*?\}/g, '\\end{aligned}')
+                     .replace(/\\begin\{eqnarray\*?\}/g, '\\begin{aligned}')
+                     .replace(/\\end\{eqnarray\*?\}/g, '\\end{aligned}')
+                     .replace(/\\begin\{split\*?\}/g, '\\begin{aligned}')
+                     .replace(/\\end\{split\*?\}/g, '\\end{aligned}')
+                     .replace(/\\begin\{gather\*?\}/g, '\\begin{gathered}')
+                     .replace(/\\end\{gather\*?\}/g, '\\end{gathered}')
+                     .replace(/\\begin\{multline\*?\}/g, '\\begin{gathered}')
+                     .replace(/\\end\{multline\*?\}/g, '\\end{gathered}');
+
+        // Strip unsupported non-rendering commands often present in copied LaTeX
+        clean = clean.replace(/\\label\{[^}]*\}/g, '')
+                     .replace(/\\nonumber/g, '')
+                     .replace(/\\notag/g, '');
+
+        return clean.trim();
+    }
+
+    /**
+     * @method renderLatexSnippet
+     * @description Renders a single LaTeX formula using KaTeX with rich macros and error tolerance.
+     */
+    renderLatexSnippet(rawTex, displayMode) {
+        if (!window.katex) return rawTex;
+        const cleanTex = this.normalizeLatex(rawTex);
+        try {
+            return window.katex.renderToString(cleanTex, {
+                displayMode: displayMode,
+                throwOnError: false,
+                errorColor: '#ff4757',
+                strict: false,
+                trust: true,
+                macros: FluxWhiteboard.KATEX_MACROS
+            });
+        } catch (e) {
+            console.warn("KaTeX render error:", e);
+            return `<span class="katex-error" style="color: #ff4757;">${rawTex}</span>`;
+        }
+    }
+
+    /**
+     * @method processMarkdownWithMath
+     * @description Pre-extracts LaTeX formulas before Marked parses markdown.
+     * Prevents markdown parser from stripping backslashes, matrices, underscores or asterisks.
+     */
+    processMarkdownWithMath(content) {
+        if (!content) return "";
+
+        // 1. Temporarily extract code blocks so math inside code blocks remains literal
+        const codeBlocks = [];
+        let text = content.replace(/(```[\s\S]*?```|`[^`\n]+`)/g, (match) => {
+            const token = `%%FLUX_CODE_${codeBlocks.length}%%`;
+            codeBlocks.push(match);
+            return token;
+        });
+
+        // 2. Extract and pre-render Display Math: $$ ... $$ or \[ ... \]
+        const displayMathBlocks = [];
+        text = text.replace(/(?:\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\])/g, (match, tex1, tex2) => {
+            const rawTex = tex1 !== undefined ? tex1 : tex2;
+            const token = `%%FLUX_MDISPLAY_${displayMathBlocks.length}%%`;
+            displayMathBlocks.push(this.renderLatexSnippet(rawTex, true));
+            return `\n\n${token}\n\n`;
+        });
+
+        // 3. Extract and pre-render Inline Math: $ ... $ or \( ... \)
+        const inlineMathBlocks = [];
+        text = text.replace(/(?:\$([^\$\n]+?)\$|\\\(([\s\S]*?)\\\))/g, (match, tex1, tex2) => {
+            const rawTex = tex1 !== undefined ? tex1 : tex2;
+            if (!rawTex || !rawTex.trim()) return match;
+            const token = `%%FLUX_MINLINE_${inlineMathBlocks.length}%%`;
+            inlineMathBlocks.push(this.renderLatexSnippet(rawTex, false));
+            return token;
+        });
+
+        // 4. Restore code blocks
+        text = text.replace(/%%FLUX_CODE_(\d+)%%/g, (_, idx) => codeBlocks[Number(idx)]);
+
+        // 5. Parse Markdown with marked
+        let html = window.marked ? window.marked.parse(text) : `<p>${text}</p>`;
+
+        // 6. Restore pre-rendered math HTML
+        html = html.replace(/<p>\s*%%FLUX_MDISPLAY_(\d+)%%\s*<\/p>/g, (_, idx) => `<div class="katex-block-wrapper">${displayMathBlocks[Number(idx)]}</div>`);
+        html = html.replace(/%%FLUX_MDISPLAY_(\d+)%%/g, (_, idx) => `<div class="katex-block-wrapper">${displayMathBlocks[Number(idx)]}</div>`);
+        html = html.replace(/%%FLUX_MINLINE_(\d+)%%/g, (_, idx) => inlineMathBlocks[Number(idx)]);
+
+        return html;
+    }
+
+    /**
      * @method renderMarkdownToImage
      * @description Converts Markdown + LaTeX content into an SVG image.
-     * Uses `marked` library for MD and `katex` for math.
+     * Supports text alignment (left, center, right) and comprehensive math formulas.
      */
     renderMarkdownToImage(el) {
         if (el.isRendering) return;
         el.isRendering = true;
-        
-        let htmlContent = window.marked ? window.marked.parse(el.content) : `<p>${el.content}</p>`;
 
-        // Parse Math (LaTeX)
-        if (window.katex) {
-            htmlContent = htmlContent.replace(/\$\$([\s\S]*?)\$\$/g, (match, tex) => {
-                try { return window.katex.renderToString(tex, { displayMode: true, throwOnError: false }); } catch(e){ return match; }
-            });
-            htmlContent = htmlContent.replace(/\$([^\$\n]+?)\$/g, (match, tex) => {
-                try { return window.katex.renderToString(tex, { displayMode: false, throwOnError: false }); } catch(e){ return match; }
-            });
-        }
-
-        const fontSize = el.fontSize;
-        const color = el.color;
+        const content = el.content || "";
+        const textAlign = el.textAlign || 'left';
+        const fontSize = el.fontSize || 16;
+        const color = el.color || (document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff');
         const fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
         const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
+
+        let htmlContent = "";
+
+        // Check if content is exclusively a LaTeX block ($$ ... $$)
+        const trimmed = content.trim();
+        const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4;
+
+        if (isPureDisplayMath) {
+            const rawLatex = trimmed.substring(2, trimmed.length - 2).trim();
+            const rendered = this.renderLatexSnippet(rawLatex, true);
+            htmlContent = `<div class="pure-formula-container">${rendered}</div>`;
+        } else {
+            htmlContent = this.processMarkdownWithMath(content);
+        }
+
+        const justifyVal = textAlign === 'center' ? 'center' : (textAlign === 'right' ? 'flex-end' : 'flex-start');
 
         const svgString = `
         <svg xmlns="http://www.w3.org/2000/svg" width="${el.width}" height="${el.height}">
@@ -1185,17 +1302,49 @@ class FluxWhiteboard {
                     font-family: ${fontFamily};
                     font-size: ${fontSize}px;
                     color: ${color};
+                    text-align: ${textAlign};
                     width: 100%; height: 100%;
                     overflow: hidden; word-wrap: break-word;
+                    box-sizing: border-box;
                 ">
                     <style>
                         ${katexCSS}
-                        p { margin: 0 0 0.5em 0; }
-                        h1, h2, h3 { margin: 0 0 0.5em 0; font-weight: 600; line-height: 1.2; }
+                        * { box-sizing: border-box; }
+                        p { margin: 0 0 0.5em 0; text-align: ${textAlign}; }
+                        h1, h2, h3, h4, h5, h6 { margin: 0 0 0.5em 0; font-weight: 600; line-height: 1.2; text-align: ${textAlign}; }
                         h1 { font-size: 1.5em; } h2 { font-size: 1.3em; } h3 { font-size: 1.1em; }
-                        ul, ol { margin: 0 0 0.5em 0; padding-left: 1.2em; }
-                        blockquote { border-left: 3px solid ${color}; padding-left: 10px; opacity: 0.8; margin: 0; }
+                        ul, ol { 
+                            margin: 0 0 0.5em 0; 
+                            padding-left: ${textAlign === 'left' ? '1.2em' : '0'}; 
+                            text-align: ${textAlign}; 
+                            ${textAlign !== 'left' ? 'list-style-position: inside;' : ''} 
+                        }
+                        blockquote { 
+                            ${textAlign === 'right' 
+                                ? `border-right: 3px solid ${color}; padding-right: 10px; padding-left: 0;` 
+                                : textAlign === 'center'
+                                ? `border-left: 2px solid ${color}; border-right: 2px solid ${color}; padding: 0 10px;`
+                                : `border-left: 3px solid ${color}; padding-left: 10px;`
+                            }
+                            opacity: 0.8; margin: 0 0 0.5em 0; text-align: ${textAlign}; 
+                        }
                         code { background: rgba(127,127,127,0.2); padding: 2px 4px; border-radius: 3px; font-family: monospace; }
+                        .pure-formula-container, .katex-block-wrapper {
+                            display: flex;
+                            justify-content: ${justifyVal};
+                            align-items: center;
+                            width: 100%;
+                            margin: 0.4em 0;
+                        }
+                        .katex-display { 
+                            display: block !important; 
+                            margin: 0.3em 0 !important; 
+                            text-align: ${textAlign} !important; 
+                            width: 100%;
+                        }
+                        .katex-display > .katex { text-align: initial; }
+                        .katex { font-size: 1.1em; color: ${color}; }
+                        .katex-error { color: #ff4757 !important; }
                         .katex-mathml { display: none !important; }
                     </style>
                     ${htmlContent}
@@ -1274,3 +1423,99 @@ class FluxWhiteboard {
     
     setGridEnabled(on) { this.config.gridEnabled = on; this.render(); }
 }
+
+/**
+ * @static FluxWhiteboard.KATEX_MACROS
+ * @description Comprehensive package of macros extending KaTeX support for
+ * calculus, linear algebra, physics, statistics, and international conventions.
+ */
+FluxWhiteboard.KATEX_MACROS = {
+    // Sets & Number Systems
+    "\\R": "\\mathbb{R}",
+    "\\N": "\\mathbb{N}",
+    "\\Z": "\\mathbb{Z}",
+    "\\Q": "\\mathbb{Q}",
+    "\\C": "\\mathbb{C}",
+    "\\K": "\\mathbb{K}",
+    "\\H": "\\mathbb{H}",
+    "\\F": "\\mathbb{F}",
+    "\\P": "\\mathbb{P}",
+    "\\E": "\\mathbb{E}",
+    "\\Complex": "\\mathbb{C}",
+    "\\Real": "\\mathbb{R}",
+    "\\Nat": "\\mathbb{N}",
+    "\\Integer": "\\mathbb{Z}",
+
+    // Calculus, Derivatives & Vector Analysis
+    "\\dd": "\\mathrm{d}#1",
+    "\\diff": "\\mathrm{d}",
+    "\\dv": "\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}",
+    "\\pdv": "\\frac{\\partial #1}{\\partial #2}",
+    "\\grad": "\\nabla",
+    "\\curl": "\\nabla \\times",
+    "\\divergence": "\\nabla \\cdot",
+    "\\laplacian": "\\nabla^2",
+    "\\eval": "\\left.#1\\right|",
+
+    // Linear Algebra & Vectors
+    "\\bm": "\\boldsymbol{#1}",
+    "\\bold": "\\mathbf{#1}",
+    "\\vec": "\\mathbf{#1}",
+    "\\tr": "\\operatorname{tr}",
+    "\\trace": "\\operatorname{tr}",
+    "\\rank": "\\operatorname{rank}",
+    "\\diag": "\\operatorname{diag}",
+    "\\det": "\\operatorname{det}",
+    "\\span": "\\operatorname{span}",
+    "\\identity": "\\mathbb{I}",
+    "\\trans": "^{\\top}",
+    "\\transpose": "^{\\top}",
+
+    // Brackets, Norms & Delimiters
+    "\\abs": "\\left|#1\\right|",
+    "\\norm": "\\left\\|#1\\right\\|",
+    "\\floor": "\\left\\lfloor#1\\right\\rfloor",
+    "\\ceil": "\\left\\lceil#1\\right\\rceil",
+    "\\set": "\\left\\{#1\\right\\}",
+    "\\llbracket": "[\\![",
+    "\\rrbracket": "]\\!]",
+    "\\braket": "\\left\\langle #1 \\middle| #2 \\right\\rangle",
+    "\\bra": "\\left\\langle #1 \\right|",
+    "\\ket": "\\left| #1 \\right\\rangle",
+
+    // Probability & Statistics
+    "\\var": "\\operatorname{Var}",
+    "\\Var": "\\operatorname{Var}",
+    "\\cov": "\\operatorname{Cov}",
+    "\\Cov": "\\operatorname{Cov}",
+    "\\corr": "\\operatorname{Corr}",
+
+    // Optimization & Functions
+    "\\argmax": "\\operatorname*{arg\\,max}",
+    "\\argmin": "\\operatorname*{arg\\,min}",
+
+    // European / Italian Notations
+    "\\sen": "\\operatorname{sen}",
+    "\\tg": "\\operatorname{tg}",
+    "\\ctg": "\\operatorname{ctg}",
+    "\\arcsen": "\\operatorname{arcsen}",
+    "\\arctg": "\\operatorname{arctg}",
+    "\\arcctg": "\\operatorname{arcctg}",
+    "\\sh": "\\operatorname{sh}",
+    "\\ch": "\\operatorname{ch}",
+    "\\th": "\\operatorname{th}",
+    "\\cth": "\\operatorname{cth}",
+
+    // Math Operators & Helpers
+    "\\coloneqq": "\\mathrel{\\vcenter{:}}=",
+    "\\eqqcolon": "=\\mathrel{\\vcenter{:}}",
+    "\\degree": "^\\circ",
+    "\\deg": "\\operatorname{deg}",
+    "\\celsius": "^\\circ\\mathrm{C}",
+    "\\Re": "\\operatorname{Re}",
+    "\\Im": "\\operatorname{Im}",
+    "\\sgn": "\\operatorname{sgn}",
+    "\\sign": "\\operatorname{sign}",
+    "\\const": "\\operatorname{const}",
+    "\\defeq": "\\stackrel{\\mathrm{def}}{=}"
+};
