@@ -939,11 +939,12 @@ class FluxWhiteboard {
     getPdfPreviewHit(mouse) {
         for (let i = this.elements.length - 1; i >= 0; i--) {
             const el = this.elements[i];
-            if (el.type === 'pdf' && this.isPointInElement(mouse, el)) {
-                const btnXStart = el.x + (el.width * 0.20);
-                const btnXEnd = el.x + (el.width * 0.60);
-                const btnYStart = el.y + (el.height * 0.45);
-                const btnYEnd = el.y + (el.height * 0.90);
+            if (el.type === 'pdf') {
+                const scale = el.width / 310;
+                const btnXStart = el.x + (66 * scale);
+                const btnXEnd = el.x + (164 * scale);
+                const btnYStart = el.y + (42 * scale);
+                const btnYEnd = el.y + (74 * scale);
 
                 if (mouse.x >= btnXStart && mouse.x <= btnXEnd &&
                     mouse.y >= btnYStart && mouse.y <= btnYEnd) {
@@ -959,8 +960,9 @@ class FluxWhiteboard {
         const mouse = this.screenToWorld(pos.x, pos.y);
         const tool = window.flux ? window.flux.state.activeTool : 'select';
 
-        // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools)
-        if (e.button === 0 && (tool === 'select' || tool === 'pan')) {
+        // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools, mouse and touch)
+        const isLeftOrTouch = e.button === 0 || e.button === undefined || e.button === -1;
+        if (isLeftOrTouch && (tool === 'select' || tool === 'pan' || !tool)) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: pdfEl } }));
@@ -981,14 +983,16 @@ class FluxWhiteboard {
             return;
         }
 
-        // 3. DOUBLE CLICK DETECTION
+        // 3. DOUBLE CLICK DETECTION (Text editing)
         const now = Date.now();
         if (now - this.interaction.lastClickTime < 300) {
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
-                if (this.isPointInElement(mouse, el) && el.type === 'text') {
-                    this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
-                    return;
+                if (this.isPointInElement(mouse, el)) {
+                    if (el.type === 'text') {
+                        this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
+                        return;
+                    }
                 }
             }
         }
@@ -1060,7 +1064,7 @@ class FluxWhiteboard {
         
         // 1. CURSOR HOVER LOGIC (PDF Button works in both Select and Pan modes)
         let cursorSet = false;
-        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan')) {
+        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.style.cursor = 'pointer';

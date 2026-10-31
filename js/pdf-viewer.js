@@ -1,11 +1,11 @@
 /**
  * @class FluxPdfViewer
- * @description Manages the PDF overlay interface.
+ * @description Manages the PDF overlay interface seamlessly integrating Lens functionality.
  * Features:
- * - PDF Rendering using pdf.js
- * - Pagination and Zoom
- * - Annotation System (Highlight, Eraser)
- * - ID-based persistence to ensure annotations are saved to the correct Project Board element.
+ * - PDF Rendering using pdf.js (double-buffering for performance)
+ * - PDF-Lib for saving annotations to PDF native streams
+ * - Highlights and Comments
+ * - Infinite Canvas Zoom and Pan
  */
 class FluxPdfViewer {
     constructor() {
@@ -14,118 +14,162 @@ class FluxPdfViewer {
             container: document.querySelector('.pdf-container'),
             wrapper: document.querySelector('.pdf-canvas-wrapper'),
             
-            // Layer 1: The rendered PDF Page
             canvas: document.getElementById('pdf-render-canvas'),
-            ctx: document.getElementById('pdf-render-canvas').getContext('2d'),
-            
-            // Layer 2: Annotations (Canvas overlay)
-            annotationCanvas: document.getElementById('pdf-annotation-canvas'),
-            annotationCtx: document.getElementById('pdf-annotation-canvas').getContext('2d'),
+            annotationLayer: document.getElementById('pdf-annotation-layer'),
+            selectionBox: document.getElementById('pdf-selection-box'),
+            resizeBox: document.getElementById('pdf-resize-box'),
             
             bottomToolbar: document.getElementById('toolbar'),
 
-            // UI Controls
             title: document.getElementById('pdf-viewer-title'),
             indicator: document.getElementById('pdf-page-indicator'),
             btnClose: document.getElementById('btn-close-pdf'),
             btnMinimize: document.getElementById('btn-minimize-pdf'),
+            btnExport: document.getElementById('btn-export-pdf'),
+            btnFitWidth: document.getElementById('btn-fit-width-pdf'),
+            btnFitHeight: document.getElementById('btn-fit-height-pdf'),
             btnPrev: document.getElementById('btn-pdf-prev'),
             btnNext: document.getElementById('btn-pdf-next'),
             pill: document.getElementById('pdf-minimized-pill'),
             pillTitle: document.getElementById('pdf-pill-title'),
             toolBtns: document.querySelectorAll('.pdf-tool-btn'),
 
-            // Goto Page Modal
             gotoModal: document.getElementById('pdf-goto-modal'),
             gotoInput: document.getElementById('input-goto-page'),
             gotoConfirm: document.getElementById('btn-confirm-goto'),
             gotoClose: document.getElementById('btn-close-goto'),
-            gotoRangeText: document.getElementById('goto-page-range')
+            gotoRangeText: document.getElementById('goto-page-range'),
+
+            commentModal: document.getElementById('pdf-comment-modal'),
+            commentTextarea: document.getElementById('pdf-comment-textarea'),
+            commentSave: document.getElementById('btn-save-pdf-comment'),
+            commentClose: document.getElementById('btn-close-pdf-comment')
         };
         
         this.pdfDoc = null;
-        this.pageNum = 1;
-        this.pageRendering = false;
-        this.pageNumPending = null;
+        this.originalPdfBytes = null;
+        this.elementId = null;
         this.fileName = "Document.pdf";
 
         this.lastActiveEditor = null;
         this.lastCaretStart = 0;
         this.lastCaretEnd = 0;
 
-        // Reference to the whiteboard element ID to save data back
-        this.elementId = null;
-
-        // Viewport & Interaction State
         this.state = {
+            currentPage: 1,
+            totalPages: 0,
+            activeTool: 'pan',
+
             zoom: 1,
-            minZoom: 0.1,
-            maxZoom: 5,
-            translateX: 0,
-            translateY: 0,
-            activePdfTool: 'select', 
-            isDragging: false, 
-            isDrawingAnnotation: false, 
-            lastMouseX: 0,
-            lastMouseY: 0,
-            annotationStart: { x: 0, y: 0 },
-            currentAnnotationRect: null,
-            baseWidth: 0, 
-            baseHeight: 0,
-            renderScale: 2.5,  // High DPI rendering
-            zoomSensitivity: 0.008, 
-            panSensitivity: 1.1,
-            initialPinchDist: 0,
-            initialPinchZoom: 1
+            renderedZoom: 1,
+            panX: 0,
+            panY: 0,
+            pageWidth: 0,
+            pageHeight: 0,
+            renderTask: null,
+            lastRenderedDpr: window.devicePixelRatio || 1,
+
+            annotations: [],
+            undoStack: [],
+            redoStack: [],
+
+            isInteracting: false,
+            isPinching: false,
+            pointerDownPos: { x: 0, y: 0 },
+            stageStartPos: { x: 0, y: 0 },
+            drawStartNorm: null,
+            activePointers: new Map(),
+
+            prevPinchDist: 0,
+            prevPinchMidX: 0,
+            prevPinchMidY: 0,
+
+            pendingCommentCoord: null,
+            activeEditingCommentId: null,
+
+            selectedAnnotId: null,
+            isResizing: false,
+            isMovingSelected: false,
+            moveToolPendingDeselect: false,
+            hasPushedHistoryForDrag: false,
+            activeResizeHandle: null,
+            resizeStartClient: { x: 0, y: 0 },
+            resizeInitialBounds: null
         };
 
-        this.annotations = []; 
+        this.renderDebounceTimer = null;
         this.init();
     }
 
     init() {
-        // UI Bindings
         this.dom.btnClose.addEventListener('click', () => this.close());
         this.dom.btnMinimize.addEventListener('click', () => this.minimize());
         this.dom.pill.addEventListener('click', () => this.restore());
+        this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
+        if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
+        if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
         this.dom.btnPrev.addEventListener('click', () => this.onPrevPage());
         this.dom.btnNext.addEventListener('click', () => this.onNextPage());
         
-        // Goto Page Modal
         this.dom.indicator.addEventListener('click', () => this.openGotoModal());
         this.dom.gotoClose.addEventListener('click', () => this.dom.gotoModal.classList.add('hidden'));
         this.dom.gotoConfirm.addEventListener('click', () => this.handleGotoPage());
         
-        // Tool Selection
+        this.dom.commentClose.addEventListener('click', () => this.closeCommentModal());
+        this.dom.commentSave.addEventListener('click', () => this.saveCommentModal());
+
         this.dom.toolBtns.forEach(btn => {
             btn.addEventListener('click', () => {
-                this.selectTool(btn.getAttribute('data-pdf-tool'));
+                const tool = btn.getAttribute('data-pdf-tool');
+                if (this.state.activeTool === tool) {
+                    this.selectTool(null);
+                } else {
+                    this.selectTool(tool);
+                }
             });
         });
 
-        // Mouse Events
-        this.dom.container.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
-        this.dom.container.addEventListener('mousedown', (e) => this.handleMouseDown(e));
-        window.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-        window.addEventListener('mouseup', (e) => this.handleMouseUp(e));
+        const pdfToolbar = this.dom.container ? this.dom.container.querySelector('.pdf-toolbar') : null;
+        if (pdfToolbar) {
+            pdfToolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
+            pdfToolbar.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnPrev) {
+            this.dom.btnPrev.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnPrev.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnNext) {
+            this.dom.btnNext.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnNext.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnFitWidth) {
+            this.dom.btnFitWidth.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitWidth.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnFitHeight) {
+            this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
 
-        // Touch Events
-        this.dom.container.addEventListener('touchstart', (e) => this.handleTouchStart(e), { passive: false });
-        this.dom.container.addEventListener('touchmove', (e) => this.handleTouchMove(e), { passive: false });
-        this.dom.container.addEventListener('touchend', (e) => this.handleTouchEnd(e));
+        this.setupPointerEvents();
+        this.setupResizeBoxEvents();
 
-        // Modal inputs
         this.dom.gotoModal.addEventListener('click', (e) => {
             if (e.target === this.dom.gotoModal) this.dom.gotoModal.classList.add('hidden');
         });
         this.dom.gotoInput.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') this.handleGotoPage();
         });
+        this.dom.commentModal.addEventListener('click', (e) => {
+            if (e.target === this.dom.commentModal) this.closeCommentModal();
+        });
 
-        // Auto-recalculate bounds on window resize & orientation change
         const handlePdfResize = () => {
             if(!this.dom.overlay.classList.contains('hidden') && this.pdfDoc) {
-                this.recalculateBounds();
+                this.clampPan();
+                this.updateTransform();
+                this.updateResizeBox();
+                this.scheduleReRender(100);
             }
         };
         window.addEventListener('resize', handlePdfResize);
@@ -133,507 +177,46 @@ class FluxPdfViewer {
             setTimeout(handlePdfResize, 100);
             setTimeout(handlePdfResize, 350);
         });
-        if (window.visualViewport) {
-            window.visualViewport.addEventListener('resize', handlePdfResize);
-        }
     }
 
-    /**
-     * @method saveAnnotations
-     * @description Saves current annotations back to the global Project state.
-     * Uses ID lookup to find the correct element even if it's on a background board.
-     */
     saveAnnotations() {
         if (!this.elementId || !window.flux) return;
-
-        // Create a deep copy of current annotations
-        const newAnnotations = JSON.parse(JSON.stringify(this.annotations));
-        let savedCount = 0;
-
-        // 1. Update the PROJECT DATA (Source of Truth)
+        const newAnnotations = JSON.parse(JSON.stringify(this.state.annotations));
         if (window.flux.project && window.flux.project.boards) {
             window.flux.project.boards.forEach(board => {
                 const targetElement = board.elements.find(el => el.id === this.elementId);
-                if (targetElement) {
-                    targetElement.annotations = newAnnotations;
-                    savedCount++;
-                }
+                if (targetElement) targetElement.annotations = newAnnotations;
             });
         }
-
-        // 2. Update the ACTIVE CANVAS (Visual State)
         if (window.flux.whiteboard) {
             const liveElement = window.flux.whiteboard.elements.find(el => el.id === this.elementId);
-            if (liveElement) {
-                liveElement.annotations = newAnnotations;
-                savedCount++;
-            }
+            if (liveElement) liveElement.annotations = newAnnotations;
         }
-
-        console.log(`PDF Annotations saved. Updated ${savedCount} references for ID: ${this.elementId}`);
         if (window.flux && window.flux.scheduleAutoSave) {
             window.flux.scheduleAutoSave();
         }
     }
 
     selectTool(tool) {
-        this.state.activePdfTool = tool;
+        this.clearAllTouchState();
+        if (tool === 'highlighter') tool = 'highlight';
+        this.state.activeTool = tool;
         this.dom.toolBtns.forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-pdf-tool') === tool);
+            const btnTool = btn.getAttribute('data-pdf-tool');
+            const isMatch = btnTool === tool || (tool === 'highlight' && btnTool === 'highlighter');
+            btn.classList.toggle('active', isMatch);
         });
-        this.state.isDragging = false;
-        this.state.isDrawingAnnotation = false;
-        this.dom.container.style.cursor = tool === 'select' ? 'default' : 'crosshair';
         
-        this.drawAnnotations();
-    }
-
-    /**
-     * @method open
-     * @description Loads a PDF element into the viewer.
-     * @param {Object} element - The PDF element object from the whiteboard.
-     */
-    async open(element) {
-        if (!element || !element.src) {
-            console.error("Invalid PDF element passed to open()");
-            return;
+        this.dom.container.classList.remove('tool-pan', 'tool-move', 'tool-highlight', 'tool-comment', 'tool-resize', 'tool-eraser');
+        if (tool && (tool === 'pan' || tool === 'move' || tool === 'highlight' || tool === 'comment' || tool === 'resize' || tool === 'eraser')) {
+            this.dom.container.classList.add(`tool-${tool}`);
         }
 
-        this.captureEditorFocus();
-
-        // Remove focus from keyboard (markdown editor)
-        if (document.activeElement) document.activeElement.blur();
-
-        // Ensure overlay is in the DOM
-        if(this.dom.overlay.parentElement) {
-            document.body.appendChild(this.dom.overlay);
-        }
-
-        console.log("PDF Viewer: Opening", element.name);
-        
-        this.elementId = element.id;
-        this.fileName = element.name || "Document.pdf";
-        
-        // Load existing annotations or init empty
-        this.annotations = element.annotations ? JSON.parse(JSON.stringify(element.annotations)) : [];
-
-        // Update UI
-        this.dom.title.textContent = this.fileName;
-        this.dom.pillTitle.textContent = this.fileName;
-        
-        this.dom.overlay.classList.remove('hidden');
-        this.dom.overlay.style.display = 'flex';
-        this.dom.pill.classList.add('hidden');
-
-        this.dom.overlay.focus();
-        
-        // Reset View
-        this.state.translateX = 0;
-        this.state.translateY = 0;
-        this.state.zoom = 1;
-
-        try {
-            if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
-
-            const loadingTask = pdfjsLib.getDocument(element.src);
-            this.pdfDoc = await loadingTask.promise;
-            this.pageNum = 1;
-            await this.renderPage(this.pageNum);
-            this.resetToFit();
-        } catch (error) {
-            console.error('Error loading PDF:', error);
-            alert("Could not load PDF. Check console.");
-            this.close();
-        }
-    }
-
-    close() {
-        this.saveAnnotations();
-        this.dom.overlay.classList.add('hidden');
-        this.dom.pill.classList.add('hidden');
-        this.dom.bottomToolbar.classList.remove('hidden');
-        
-        // Cleanup
-        this.pdfDoc = null;
-        this.annotations = []; 
-        this.elementId = null;
-        this.dom.ctx.clearRect(0, 0, this.dom.canvas.width, this.dom.canvas.height);
-        this.dom.annotationCtx.clearRect(0, 0, this.dom.annotationCanvas.width, this.dom.annotationCanvas.height);
-    }
-
-    minimize() {
-        this.saveAnnotations();
-        this.dom.overlay.classList.add('hidden');
-        this.dom.pill.classList.remove('hidden');
-        this.dom.bottomToolbar.classList.remove('hidden');
-
-        if (this.lastActiveEditor) {
-            const el = this.lastActiveEditor;
-            const start = this.lastCaretStart;
-            const end = this.lastCaretEnd;
-
-            const overlay = el.closest('.editor-overlay');
-            if (overlay && !overlay.classList.contains('hidden')) {
-                setTimeout(() => {
-                    el.focus();
-                    el.setSelectionRange(start, end);
-                }, 50);
-            }
-        }
-    }
-
-    restore() {
-        this.captureEditorFocus();
-
-        if(this.dom.overlay.parentElement) {
-            document.body.appendChild(this.dom.overlay);
-        }
-
-        // Remove focus from keyboard (markdown editor)
-        if (document.activeElement) document.activeElement.blur();
-
-        this.dom.pill.classList.add('hidden');
-        this.dom.overlay.classList.remove('hidden');
-        this.dom.overlay.style.display = 'flex';
-
-        this.dom.overlay.focus();
-
-        if(this.pdfDoc) {
-            this.recalculateBounds();
-        }
-    }
-
-    // --- COORDINATE MATH ---
-
-    /**
-     * @method screenToBase
-     * @description Converts screen client coordinates to PDF base coordinates (0 to baseWidth).
-     * Compensates for CSS Scale and Translate transforms.
-     */
-    screenToBase(clientX, clientY) {
-        const rect = this.dom.wrapper.getBoundingClientRect();
-        
-        // Relative to the wrapper visual size
-        const relX = clientX - rect.left;
-        const relY = clientY - rect.top;
-        
-        // Calculate the scale factor between visual pixels and PDF base points
-        const scaleX = this.state.baseWidth / rect.width;
-        const scaleY = this.state.baseHeight / rect.height;
-
-        return { 
-            x: relX * scaleX, 
-            y: relY * scaleY 
-        };
-    }
-
-    // --- MOUSE INTERACTION ---
-
-    handleMouseDown(e) {
-        if (e.button !== undefined && e.button !== 0) return;
-        
-        if (this.state.activePdfTool === 'select') {
-            // Pan Mode
-            this.state.isDragging = true;
-            this.state.lastMouseX = e.clientX;
-            this.state.lastMouseY = e.clientY;
-            this.dom.container.style.cursor = 'grabbing';
+        if (tool !== 'resize' && tool !== 'move') {
+            this.selectAnnotationForResize(null);
         } else {
-            // Annotation Mode
-            this.state.isDrawingAnnotation = true;
-            this.state.annotationStart = this.screenToBase(e.clientX, e.clientY);
-            this.state.currentAnnotationRect = { 
-                x: this.state.annotationStart.x, 
-                y: this.state.annotationStart.y, 
-                w: 0, 
-                h: 0 
-            };
+            this.updateResizeBox();
         }
-    }
-
-    handleMouseMove(e) {
-        if (this.state.isDragging) {
-            const dx = e.clientX - this.state.lastMouseX;
-            const dy = e.clientY - this.state.lastMouseY;
-            this.state.translateX += dx;
-            this.state.translateY += dy;
-            this.state.lastMouseX = e.clientX;
-            this.state.lastMouseY = e.clientY;
-            this.clampTranslation();
-            this.applyTransform();
-        } else if (this.state.isDrawingAnnotation) {
-            const current = this.screenToBase(e.clientX, e.clientY);
-            this.state.currentAnnotationRect = {
-                x: Math.min(this.state.annotationStart.x, current.x),
-                y: Math.min(this.state.annotationStart.y, current.y),
-                w: Math.abs(current.x - this.state.annotationStart.x),
-                h: Math.abs(current.y - this.state.annotationStart.y)
-            };
-            this.drawAnnotations();
-        }
-    }
-
-    handleMouseUp(e) {
-        if (this.state.isDrawingAnnotation) this.finalizeAnnotation();
-        this.state.isDragging = false;
-        this.state.isDrawingAnnotation = false;
-        if(this.state.activePdfTool === 'select') this.dom.container.style.cursor = 'default';
-    }
-
-    openGotoModal() {
-        if (!this.pdfDoc) return;
-        this.dom.gotoModal.style.zIndex = 7000;
-        this.dom.gotoRangeText.textContent = `Enter a number between 1 and ${this.pdfDoc.numPages}`;
-        this.dom.gotoInput.value = this.pageNum;
-        this.dom.gotoInput.max = this.pdfDoc.numPages;
-        this.dom.gotoModal.classList.remove('hidden');
-        setTimeout(() => this.dom.gotoInput.select(), 100);
-    }
-
-    handleGotoPage() {
-        const targetPage = parseInt(this.dom.gotoInput.value);
-        if (targetPage >= 1 && targetPage <= this.pdfDoc.numPages) {
-            this.dom.gotoModal.classList.add('hidden');
-            if (targetPage !== this.pageNum) {
-                this.renderPage(targetPage);
-            }
-        } else {
-            alert(`Invalid page. Please enter a number between 1 and ${this.pdfDoc.numPages}`);
-        }
-    }
-
-    finalizeAnnotation() {
-        const rect = this.state.currentAnnotationRect;
-        // Ignore tiny accidental clicks
-        if (!rect || (rect.w < 1 && rect.h < 1)) {
-            this.state.currentAnnotationRect = null;
-            this.drawAnnotations();
-            return;
-        }
-
-        if (this.state.activePdfTool === 'highlighter') {
-            // Add new highlight
-            this.annotations.push({
-                page: this.pageNum,
-                x: rect.x,
-                y: rect.y,
-                w: rect.w,
-                h: rect.h,
-                type: 'highlight'
-            });
-        } else if (this.state.activePdfTool === 'eraser') {
-            // Remove intersecting highlights (AABB check)
-            this.annotations = this.annotations.filter(ann => {
-                if (ann.page !== this.pageNum) return true; 
-                
-                const noOverlap = (
-                    rect.x > ann.x + ann.w ||
-                    rect.x + rect.w < ann.x ||
-                    rect.y > ann.y + ann.h ||
-                    rect.y + rect.h < ann.y
-                );
-                
-                return noOverlap;
-            });
-        }
-
-        this.state.currentAnnotationRect = null;
-        this.drawAnnotations();
-    }
-
-    // --- RENDERING ---
-
-    async renderPage(num) {
-        if (!this.pdfDoc) return;
-        this.pageRendering = true;
-        this.pageNum = num;
-
-        const page = await this.pdfDoc.getPage(num);
-        
-        // 1. Calculate natural dimensions
-        const unscaledViewport = page.getViewport({ scale: 1 });
-        this.state.baseWidth = unscaledViewport.width;
-        this.state.baseHeight = unscaledViewport.height;
-
-        // 2. High DPI Render scale setup
-        const renderScale = this.state.renderScale; 
-        const renderViewport = page.getViewport({ scale: renderScale });
-        
-        // 3. Setup Wrapper Dimensions
-        this.dom.wrapper.style.width = `${this.state.baseWidth}px`;
-        this.dom.wrapper.style.height = `${this.state.baseHeight}px`;
-
-        // 4. Setup PDF Canvas
-        this.dom.canvas.height = renderViewport.height;
-        this.dom.canvas.width = renderViewport.width;
-        this.dom.canvas.style.width = `${this.state.baseWidth}px`;
-        this.dom.canvas.style.height = `${this.state.baseHeight}px`;
-
-        // 5. Setup Annotation Canvas (Overlay)
-        this.dom.annotationCanvas.height = renderViewport.height;
-        this.dom.annotationCanvas.width = renderViewport.width;
-        this.dom.annotationCanvas.style.width = `${this.state.baseWidth}px`;
-        this.dom.annotationCanvas.style.height = `${this.state.baseHeight}px`;
-
-        try {
-            await page.render({ canvasContext: this.dom.ctx, viewport: renderViewport }).promise;
-            this.pageRendering = false;
-            
-            if (this.state.zoom === 1) {
-                this.resetToFit();
-            } else {
-                this.applyTransform();
-            }
-            
-            this.drawAnnotations();
-            
-            if (this.pageNumPending !== null) {
-                this.renderPage(this.pageNumPending);
-                this.pageNumPending = null;
-            }
-        } catch(e) {
-            this.pageRendering = false;
-        }
-        this.updatePaginationUI();
-    }
-
-    drawAnnotations() {
-        if (!this.pdfDoc) return;
-        
-        const ctx = this.dom.annotationCtx;
-        const scale = this.state.renderScale; // e.g. 2.5
-        
-        // Clear
-        ctx.clearRect(0, 0, this.dom.annotationCanvas.width, this.dom.annotationCanvas.height);
-        
-        // 1. Draw stored highlights for this page
-        this.annotations.forEach(ann => {
-            if (ann.page === this.pageNum && ann.type === 'highlight') {
-                ctx.fillStyle = 'rgba(255, 255, 0, 0.4)'; // Transparent yellow
-                ctx.fillRect(ann.x * scale, ann.y * scale, ann.w * scale, ann.h * scale);
-            }
-        });
-
-        // 2. Draw current interaction rectangle (Preview)
-        const rect = this.state.currentAnnotationRect;
-        if (this.state.isDrawingAnnotation && rect) {
-            ctx.save();
-            if (this.state.activePdfTool === 'highlighter') {
-                ctx.fillStyle = 'rgba(255, 255, 0, 0.4)';
-                ctx.fillRect(rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale);
-                ctx.strokeStyle = '#e6e600';
-                ctx.lineWidth = 1 * scale;
-                ctx.strokeRect(rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale);
-            } else if (this.state.activePdfTool === 'eraser') {
-                ctx.fillStyle = 'rgba(255, 0, 0, 0.2)';
-                ctx.fillRect(rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale);
-                ctx.strokeStyle = 'rgba(255, 0, 0, 0.8)';
-                ctx.lineWidth = 2 * scale;
-                ctx.setLineDash([5 * scale, 5 * scale]);
-                ctx.strokeRect(rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale);
-            }
-            ctx.restore();
-        }
-    }
-
-    // --- HELPER FUNCTIONS ---
-
-    handleWheel(e) {
-        e.preventDefault();
-        // Zoom on Ctrl+Wheel
-        if (e.ctrlKey) {
-            const zoomFactor = Math.exp(-e.deltaY * 0.01);
-            this.zoomAtPoint(zoomFactor, e.clientX, e.clientY);
-        } else {
-            // Pan
-            this.state.translateX -= e.deltaX;
-            this.state.translateY -= e.deltaY;
-            this.clampTranslation();
-            this.applyTransform();
-        }
-    }
-
-    zoomAtPoint(factor, clientX, clientY) {
-        const oldZoom = this.state.zoom;
-        let newZoom = Math.max(this.state.minZoom, Math.min(oldZoom * factor, this.state.maxZoom));
-        if (newZoom === oldZoom) return;
-        
-        const rect = this.dom.container.getBoundingClientRect();
-        const mouseX = clientX - rect.left - rect.width / 2;
-        const mouseY = clientY - rect.top - rect.height / 2;
-        
-        // Adjust translation to keep point under mouse
-        const scaleChange = newZoom / oldZoom;
-        this.state.translateX -= (mouseX - this.state.translateX) * (scaleChange - 1);
-        this.state.translateY -= (mouseY - this.state.translateY) * (scaleChange - 1);
-        
-        this.state.zoom = newZoom;
-        this.clampTranslation();
-        this.applyTransform();
-    }
-
-    /**
-     * @method clampTranslation
-     * @description Handles movement limits. If the PDF is smaller than the container 
-     * (e.g. horizontally), it centers it automatically.
-     */
-    clampTranslation() {
-        const currentW = this.state.baseWidth * this.state.zoom;
-        const currentH = this.state.baseHeight * this.state.zoom;
-        const containerW = this.dom.container.clientWidth;
-        const containerH = this.dom.container.clientHeight;
-        
-        const clamp = (val, min, max) => Math.min(Math.max(val, min), max);
-        
-        if (currentW <= containerW) {
-            this.state.translateX = 0;
-        } else {
-            const maxTx = (currentW - containerW) / 2;
-            this.state.translateX = clamp(this.state.translateX, -maxTx, maxTx);
-        }
-        
-        if (currentH <= containerH) {
-            this.state.translateY = 0;
-        } else {
-            const maxTy = (currentH - containerH) / 2;
-            this.state.translateY = clamp(this.state.translateY, -maxTy, maxTy);
-        }
-    }
-
-    applyTransform() {
-        this.dom.wrapper.style.transform = `translate(-50%, -50%) translate3d(${this.state.translateX}px, ${this.state.translateY}px, 0) scale(${this.state.zoom})`;
-    }
-
-    /**
-     * @method resetToFit
-     * @description Fits the page centered in the container, regardless of orientation.
-     */
-    resetToFit() {
-        if (!this.state.baseWidth || !this.state.baseHeight) return;
-
-        const containerW = this.dom.container.clientWidth;
-        const containerH = this.dom.container.clientHeight;
-        if (!containerW || !containerH) return;
-        
-        const scaleW = (containerW * 0.90) / this.state.baseWidth;
-        const scaleH = (containerH * 0.90) / this.state.baseHeight;
-
-        const fitScale = Math.min(scaleW, scaleH);
-
-        this.state.minZoom = fitScale * 0.5;
-        this.state.zoom = fitScale;
-        
-        this.state.translateX = 0;
-        this.state.translateY = 0;
-        
-        this.applyTransform();
-    }
-
-    recalculateBounds() {
-        if (!this.state.baseWidth) return;
-        this.state.minZoom = Math.min(this.dom.container.clientWidth / this.state.baseWidth, this.dom.container.clientHeight / this.state.baseHeight) * 0.95;
-        if (this.state.zoom < this.state.minZoom) this.state.zoom = this.state.minZoom;
-        this.clampTranslation(); this.applyTransform();
     }
 
     captureEditorFocus() {
@@ -647,42 +230,1452 @@ class FluxPdfViewer {
         }
     }
 
-    // --- TOUCH HANDLERS ---
-    
-    handleTouchStart(e) {
-        if (e.touches.length === 1) {
-            this.handleMouseDown(e.touches[0]);
-        } else if (e.touches.length === 2) {
-            this.state.isDragging = false;
-            this.state.isDrawingAnnotation = false;
-            this.state.initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            this.state.initialPinchZoom = this.state.zoom;
+    async dataUrlToArrayBuffer(data) {
+        if (!data) return new ArrayBuffer(0);
+        if (data instanceof ArrayBuffer) return data;
+        if (data.buffer instanceof ArrayBuffer) return data.buffer;
+
+        if (typeof data === 'string') {
+            try {
+                // Il metodo nativo del browser è il più sicuro se non bloccato dalle policy (CORS/CSP)
+                const res = await fetch(data);
+                return await res.arrayBuffer();
+            } catch (err) {
+                console.warn("Fetch failed, falling back to manual base64 decode:", err);
+                if (data.startsWith('data:')) {
+                    const base64Index = data.indexOf('base64,');
+                    if (base64Index !== -1) {
+                        const base64 = data.substring(base64Index + 7);
+                        const binaryStr = atob(base64.replace(/\s/g, ''));
+                        const len = binaryStr.length;
+                        const bytes = new Uint8Array(len);
+                        for (let i = 0; i < len; i++) {
+                            bytes[i] = binaryStr.charCodeAt(i);
+                        }
+                        return bytes.buffer;
+                    }
+                }
+            }
+        }
+        return new ArrayBuffer(0);
+    }
+
+    async open(element) {
+        if (!element || !element.src) {
+            alert("This PDF element contains no file data (src is missing).");
+            return;
+        }
+
+        this.captureEditorFocus();
+        if (document.activeElement) document.activeElement.blur();
+        if (this.dom.overlay.parentElement !== document.body) {
+            document.body.appendChild(this.dom.overlay);
+        }
+        
+        this.elementId = element.id;
+        this.fileName = element.name || "Document.pdf";
+        this.state.annotations = element.annotations ? JSON.parse(JSON.stringify(element.annotations)) : [];
+        this.state.undoStack = [];
+        this.state.redoStack = [];
+
+        this.dom.title.textContent = this.fileName;
+        this.dom.pillTitle.textContent = this.fileName;
+        this.dom.overlay.classList.remove('hidden');
+        this.dom.overlay.style.display = 'flex';
+        this.dom.overlay.style.visibility = 'visible';
+        this.dom.overlay.style.opacity = '1';
+        this.dom.pill.classList.add('hidden');
+        this.dom.overlay.focus();
+        
+        this.syncHistoryUI();
+        this.selectTool('pan');
+        this.clearAllTouchState();
+
+        try {
+            if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
+
+            this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
+            await this.sanitizeOriginalPdfBytes();
+
+            // Usando new Uint8Array() senza chiamare un metodo slice() previene TypeErrors
+            // se originalPdfBytes ritorna un oggetto di cui manca il metodo nativo
+            const docParams = {
+                data: new Uint8Array(this.originalPdfBytes)
+            };
+            
+            if (window.location.protocol.startsWith('http')) {
+                docParams.cMapUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
+                docParams.cMapPacked = true;
+            }
+
+            const loadingTask = pdfjsLib.getDocument(docParams);
+            this.pdfDoc = await loadingTask.promise;
+            this.state.totalPages = this.pdfDoc.numPages;
+            this.state.currentPage = 1;
+
+            const firstPage = await this.pdfDoc.getPage(1);
+            const unscaled = firstPage.getViewport({ scale: 1 });
+            this.state.pageWidth = unscaled.width;
+            this.state.pageHeight = unscaled.height;
+
+            this.fitToViewport(false);
+            setTimeout(() => this.fitToViewport(false), 60);
+        } catch (error) {
+            console.error('Error loading PDF:', error);
+            alert("Could not render PDF: " + (error.message || error));
+            // Non chiudiamo forzatamente l'overlay in caso di errore, permettendo all'utente di uscirne volontariamente o riprovare
         }
     }
 
-    handleTouchMove(e) {
-        if (e.cancelable) e.preventDefault();
-        if (e.touches.length === 1) {
-            this.handleMouseMove(e.touches[0]);
-        } else if (e.touches.length === 2) {
-            const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-            const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-            if (this.state.initialPinchDist) {
-                this.zoomAtPoint(dist / this.state.initialPinchDist / (this.state.zoom / this.state.initialPinchZoom), centerX, centerY);
+    close() {
+        this.saveAnnotations();
+        this.dom.overlay.classList.add('hidden');
+        this.dom.overlay.style.display = 'none';
+        this.dom.overlay.style.visibility = 'hidden';
+        this.dom.overlay.style.opacity = '0';
+        this.dom.pill.classList.add('hidden');
+        if (window.flux && window.flux.state.boardActive) {
+            this.dom.bottomToolbar.classList.remove('hidden');
+        } else {
+            this.dom.bottomToolbar.classList.add('hidden');
+        }
+        this.pdfDoc = null;
+        this.originalPdfBytes = null;
+        this.elementId = null;
+        this.state.annotations = [];
+        this.clearAllTouchState();
+    }
+
+    minimize() {
+        this.saveAnnotations();
+        this.dom.overlay.classList.add('hidden');
+        this.dom.overlay.style.display = 'none';
+        this.dom.overlay.style.visibility = 'hidden';
+        this.dom.overlay.style.opacity = '0';
+        this.dom.pill.classList.remove('hidden');
+        if (window.flux && window.flux.state.boardActive) {
+            this.dom.bottomToolbar.classList.remove('hidden');
+        } else {
+            this.dom.bottomToolbar.classList.add('hidden');
+        }
+        if (this.lastActiveEditor) {
+            const el = this.lastActiveEditor;
+            const start = this.lastCaretStart;
+            const end = this.lastCaretEnd;
+            const overlay = el.closest('.editor-overlay');
+            if (overlay && !overlay.classList.contains('hidden')) {
+                setTimeout(() => { el.focus(); el.setSelectionRange(start, end); }, 50);
             }
         }
     }
 
-    handleTouchEnd(e) { this.handleMouseUp(e); }
+    restore() {
+        this.captureEditorFocus();
+        if (document.activeElement) document.activeElement.blur();
+        if (this.dom.overlay.parentElement) document.body.appendChild(this.dom.overlay);
+        this.dom.pill.classList.add('hidden');
+        this.dom.overlay.classList.remove('hidden');
+        this.dom.overlay.style.display = 'flex';
+        this.dom.overlay.style.visibility = 'visible';
+        this.dom.overlay.style.opacity = '1';
+        this.dom.bottomToolbar.classList.add('hidden');
+        this.dom.overlay.focus();
+        if (this.pdfDoc) {
+            this.clampPan();
+            this.updateTransform();
+            this.updateResizeBox();
+        }
+    }
 
-    onPrevPage() { if (this.pageNum > 1 && !this.pageRendering) this.renderPage(this.pageNum - 1); }
-    onNextPage() { if (this.pageNum < this.pdfDoc.numPages && !this.pageRendering) this.renderPage(this.pageNum + 1); }
+    async sanitizeOriginalPdfBytes() {
+        try {
+            if (window.PDFLib && this.originalPdfBytes) {
+                const pdfLibDoc = await window.PDFLib.PDFDocument.load(this.originalPdfBytes, { ignoreEncryption: true });
+                const subject = pdfLibDoc.getSubject();
+                if (subject && subject.startsWith('LENS_DATA:')) {
+                    const json = subject.replace('LENS_DATA:', '');
+                    const loaded = JSON.parse(json);
+                    if (Array.isArray(loaded)) {
+                        const existingIds = new Set(this.state.annotations.map(a => a.id));
+                        for (const item of loaded) {
+                            if (!existingIds.has(item.id)) this.state.annotations.push(item);
+                        }
+                    }
+                }
 
-    updatePaginationUI() {
-        if(!this.pdfDoc) return;
-        this.dom.indicator.textContent = `${this.pageNum} / ${this.pdfDoc.numPages}`;
-        this.dom.btnPrev.disabled = this.pageNum <= 1;
-        this.dom.btnNext.disabled = this.pageNum >= this.pdfDoc.numPages;
+                const pages = pdfLibDoc.getPages();
+                for (let p = 0; p < pages.length; p++) {
+                    const page = pages[p];
+                    const { width: pW, height: pH } = page.getSize();
+                    const annots = page.node.Annots();
+                    if (annots) {
+                        const count = annots.size();
+                        for (let i = count - 1; i >= 0; i--) {
+                            const annotRef = annots.get(i);
+                            const annotObj = pdfLibDoc.context.lookup(annotRef);
+                            if (annotObj && annotObj.get) {
+                                const isLens = annotObj.get(window.PDFLib.PDFName.of('LensAnnot'));
+                                const subtypeObj = annotObj.get(window.PDFLib.PDFName.of('Subtype'));
+                                const subtype = subtypeObj ? (subtypeObj.name || (subtypeObj.decodeText ? subtypeObj.decodeText() : '')) : '';
+
+                                if (subtype === 'Text' && !isLens) {
+                                    const rect = annotObj.get(window.PDFLib.PDFName.of('Rect'));
+                                    const contents = annotObj.get(window.PDFLib.PDFName.of('Contents'));
+                                    if (rect && rect.size && rect.size() >= 4) {
+                                        const r0 = rect.get(0).asNumber ? rect.get(0).asNumber() : rect.get(0).number;
+                                        const r1 = rect.get(1).asNumber ? rect.get(1).asNumber() : rect.get(1).number;
+                                        const r2 = rect.get(2).asNumber ? rect.get(2).asNumber() : rect.get(2).number;
+                                        const r3 = rect.get(3).asNumber ? rect.get(3).asNumber() : rect.get(3).number;
+                                        const midX = (r0 + r2) / 2;
+                                        const midY = (r1 + r3) / 2;
+                                        const normX = midX / pW;
+                                        const normY = (pH - midY) / pH;
+                                        const textVal = contents ? (contents.decodeText ? contents.decodeText() : (contents.value || '')) : '';
+                                        const alreadyExists = this.state.annotations.some(a =>
+                                            a.page === (p + 1) && Math.abs(a.x - normX) < 0.02 && Math.abs(a.y - normY) < 0.02
+                                        );
+                                        if (!alreadyExists) {
+                                            this.state.annotations.push({
+                                                id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                                                type: 'comment',
+                                                page: p + 1,
+                                                x: normX,
+                                                y: normY,
+                                                width: 28 / pW,
+                                                height: 28 / pH,
+                                                text: textVal
+                                            });
+                                        }
+                                    }
+                                }
+                                if (isLens) annots.remove(i);
+                            }
+                        }
+                    }
+                }
+                this.originalPdfBytes = await pdfLibDoc.save();
+            }
+        } catch (e) {
+            console.debug('No annotations to sanitize:', e);
+        }
+    }
+
+    async renderPage(pageNum) {
+        if (!this.pdfDoc) return;
+        if (this.state.renderTask) {
+            try { this.state.renderTask.cancel(); } catch (e) {}
+            this.state.renderTask = null;
+        }
+
+        const page = await this.pdfDoc.getPage(pageNum);
+        const unscaledViewport = page.getViewport({ scale: 1 });
+        this.state.pageWidth = unscaledViewport.width;
+        this.state.pageHeight = unscaledViewport.height;
+
+        const dpr = window.devicePixelRatio || 1;
+        const currentZoom = this.state.zoom || 1;
+
+        const displayW = Math.round(this.state.pageWidth * currentZoom);
+        const displayH = Math.round(this.state.pageHeight * currentZoom);
+
+        let pixelW = Math.round(displayW * dpr);
+        let pixelH = Math.round(displayH * dpr);
+        let renderScale = currentZoom * dpr;
+
+        const maxPixels = 25 * 1024 * 1024;
+        if (pixelW * pixelH > maxPixels) {
+            const factor = Math.sqrt(maxPixels / (pixelW * pixelH));
+            pixelW = Math.round(pixelW * factor);
+            pixelH = Math.round(pixelH * factor);
+            renderScale = renderScale * factor;
+        }
+
+        const viewport = page.getViewport({ scale: renderScale });
+
+        const offscreen = document.createElement('canvas');
+        offscreen.width = viewport.width;
+        offscreen.height = viewport.height;
+        const ctx = offscreen.getContext('2d', { alpha: false });
+
+        const renderTask = page.render({
+            canvasContext: ctx,
+            viewport: viewport,
+            annotationMode: 0
+        });
+        this.state.renderTask = renderTask;
+
+        try {
+            await renderTask.promise;
+        } catch (err) {
+            if (err && (err.name === 'RenderingCancelledException' || (err.message && err.message.includes('cancelled')))) return;
+            console.error('Render error:', err);
+            return;
+        } finally {
+            if (this.state.renderTask === renderTask) this.state.renderTask = null;
+        }
+
+        this.dom.canvas.width = viewport.width;
+        this.dom.canvas.height = viewport.height;
+        this.dom.canvas.style.width = `${displayW}px`;
+        this.dom.canvas.style.height = `${displayH}px`;
+
+        this.dom.wrapper.style.width = `${displayW}px`;
+        this.dom.wrapper.style.height = `${displayH}px`;
+
+        const visibleCtx = this.dom.canvas.getContext('2d', { alpha: false });
+        if (visibleCtx.imageSmoothingEnabled !== undefined) {
+            visibleCtx.imageSmoothingEnabled = true;
+            visibleCtx.imageSmoothingQuality = 'high';
+        }
+        visibleCtx.drawImage(offscreen, 0, 0);
+
+        this.state.renderedZoom = currentZoom;
+        this.state.lastRenderedDpr = dpr;
+        
+        this.dom.indicator.textContent = `${this.state.currentPage} / ${this.state.totalPages}`;
+        this.dom.btnPrev.disabled = this.state.currentPage <= 1;
+        this.dom.btnNext.disabled = this.state.currentPage >= this.state.totalPages;
+
+        this.updateTransform();
+        this.renderAnnotations();
+        this.updateResizeBox();
+    }
+
+    scheduleReRender(delay = 120) {
+        clearTimeout(this.renderDebounceTimer);
+        if (delay === 0) {
+            this.renderPage(this.state.currentPage);
+            return;
+        }
+        this.renderDebounceTimer = setTimeout(() => {
+            this.renderPage(this.state.currentPage);
+        }, delay);
+    }
+
+    clampPan() {
+        if (!this.state.pageWidth || !this.state.pageHeight) return;
+        const cW = this.dom.container.clientWidth || window.innerWidth;
+        const cH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
+        const pW = this.state.pageWidth * this.state.zoom;
+        const pH = this.state.pageHeight * this.state.zoom;
+
+        const marginX = Math.min(60, pW * 0.25);
+        const marginY = Math.min(60, pH * 0.25);
+
+        const minX = marginX - pW;
+        const maxX = cW - marginX;
+        const minY = marginY - pH;
+        const maxY = cH - marginY;
+
+        this.state.panX = Math.max(minX, Math.min(maxX, this.state.panX));
+        this.state.panY = Math.max(minY, Math.min(maxY, this.state.panY));
+    }
+
+    updateTransform() {
+        const dpr = window.devicePixelRatio || 1;
+        const snappedX = Math.round(this.state.panX * dpr) / dpr;
+        const snappedY = Math.round(this.state.panY * dpr) / dpr;
+        this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px)`;
+    }
+
+    fitToViewport(allowOverscale = true) {
+        if (!this.state.pageWidth || !this.state.pageHeight) return;
+        this.clearAllTouchState();
+        const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const containerH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
+        const scaleX = (containerW - 40) / this.state.pageWidth;
+        const scaleY = (containerH - 40) / this.state.pageHeight;
+        let target = Math.min(scaleX, scaleY);
+        if (!allowOverscale && target > 1.25) target = 1.25;
+        this.state.zoom = Math.max(0.05, target);
+        this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
+        this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
+        this.clampPan();
+        this.renderPage(this.state.currentPage);
+    }
+
+    fitWidth() {
+        if (!this.state.pageWidth || !this.state.pageHeight) return;
+        this.clearAllTouchState();
+        const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const padding = 40;
+        const targetZoom = (containerW - padding) / this.state.pageWidth;
+        this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
+        this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
+        this.state.panY = 20;
+        this.clampPan();
+        this.renderPage(this.state.currentPage);
+    }
+
+    fitHeight() {
+        if (!this.state.pageWidth || !this.state.pageHeight) return;
+        this.clearAllTouchState();
+        const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const containerH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
+        const padding = 40;
+        const targetZoom = (containerH - padding) / this.state.pageHeight;
+        this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
+        this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
+        this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
+        this.clampPan();
+        this.renderPage(this.state.currentPage);
+    }
+
+    zoomAtPoint(factor, clientX, clientY) {
+        const rect = this.dom.container.getBoundingClientRect();
+        const currentZoom = this.state.zoom;
+        const newZoom = Math.max(0.1, Math.min(currentZoom * factor, 12));
+        if (newZoom === currentZoom) return;
+
+        const mouseX = clientX - rect.left;
+        const mouseY = clientY - rect.top;
+
+        this.state.panX = mouseX - (mouseX - this.state.panX) * (newZoom / currentZoom);
+        this.state.panY = mouseY - (mouseY - this.state.panY) * (newZoom / currentZoom);
+        this.state.zoom = newZoom;
+        this.clampPan();
+
+        const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
+        const dpr = window.devicePixelRatio || 1;
+        const snappedX = Math.round(this.state.panX * dpr) / dpr;
+        const snappedY = Math.round(this.state.panY * dpr) / dpr;
+        this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px) scale(${tempScale})`;
+
+        this.scheduleReRender(100);
+    }
+
+    onPrevPage() {
+        if (!this.pdfDoc) return;
+        this.clearAllTouchState();
+        const target = Math.max(1, this.state.currentPage - 1);
+        if (target === this.state.currentPage) return;
+        this.state.currentPage = target;
+        this.state.selectedAnnotId = null;
+        this.updateResizeBox();
+        this.renderPage(this.state.currentPage);
+        this.saveAnnotations();
+    }
+
+    onNextPage() {
+        if (!this.pdfDoc) return;
+        this.clearAllTouchState();
+        const target = Math.min(this.state.totalPages, this.state.currentPage + 1);
+        if (target === this.state.currentPage) return;
+        this.state.currentPage = target;
+        this.state.selectedAnnotId = null;
+        this.updateResizeBox();
+        this.renderPage(this.state.currentPage);
+        this.saveAnnotations();
+    }
+
+    openGotoModal() {
+        if (!this.pdfDoc) return;
+        if (this.dom.gotoModal && this.dom.gotoModal.parentElement !== document.body) {
+            document.body.appendChild(this.dom.gotoModal);
+        }
+        this.dom.gotoRangeText.textContent = `Enter a number between 1 and ${this.pdfDoc.numPages}`;
+        this.dom.gotoInput.value = this.state.currentPage;
+        this.dom.gotoInput.max = this.pdfDoc.numPages;
+        this.dom.gotoModal.classList.remove('hidden');
+        setTimeout(() => this.dom.gotoInput.select(), 100);
+    }
+
+    handleGotoPage() {
+        const targetPage = parseInt(this.dom.gotoInput.value);
+        if (targetPage >= 1 && targetPage <= this.pdfDoc.numPages) {
+            this.dom.gotoModal.classList.add('hidden');
+            if (targetPage !== this.state.currentPage) {
+                this.state.currentPage = targetPage;
+                this.state.selectedAnnotId = null;
+                this.updateResizeBox();
+                this.renderPage(targetPage);
+                this.saveAnnotations();
+            }
+        } else {
+            alert(`Invalid page. Please enter a number between 1 and ${this.pdfDoc.numPages}`);
+        }
+    }
+
+    renderAnnotations() {
+        this.dom.annotationLayer.innerHTML = '';
+        const currentAnnots = this.state.annotations.filter(a => a.page === this.state.currentPage);
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+        currentAnnots.forEach(annot => {
+            if (annot.type === 'highlight') {
+                const el = document.createElement('div');
+                el.className = 'annotation-highlight';
+                el.style.left = `${annot.x * currentW}px`;
+                el.style.top = `${annot.y * currentH}px`;
+                el.style.width = `${annot.width * currentW}px`;
+                el.style.height = `${annot.height * currentH}px`;
+                el.dataset.id = annot.id;
+
+                el.addEventListener('click', (e) => {
+                    if (this.state.activeTool === 'resize' || this.state.activeTool === 'move') {
+                        e.stopPropagation();
+                        this.selectAnnotationForResize(annot.id);
+                    }
+                });
+
+                this.dom.annotationLayer.appendChild(el);
+            } else if (annot.type === 'comment') {
+                const marker = document.createElement('div');
+                marker.className = 'annotation-comment-marker';
+
+                const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+                marker.style.left = `${annot.x * currentW}px`;
+                marker.style.top = `${annot.y * currentH}px`;
+                marker.style.width = `${curSize}px`;
+                marker.style.height = `${curSize}px`;
+                marker.style.borderRadius = `${curSize / 2}px`;
+                marker.title = annot.text || 'Comment';
+                marker.dataset.id = annot.id;
+
+                const iconSize = Math.max(12, Math.round(curSize * 0.58));
+                marker.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>`;
+
+                marker.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (this.state.activeTool === 'resize' || this.state.activeTool === 'move') {
+                        this.selectAnnotationForResize(annot.id);
+                    } else {
+                        this.openCommentModal(annot.id, annot.text);
+                    }
+                });
+
+                this.dom.annotationLayer.appendChild(marker);
+            }
+        });
+    }
+
+    openCommentModal(annotId, currentText = '') {
+        this.state.activeEditingCommentId = annotId;
+        this.dom.commentTextarea.value = currentText || '';
+        if (this.dom.commentModal && this.dom.commentModal.parentElement !== document.body) {
+            document.body.appendChild(this.dom.commentModal);
+        }
+        this.dom.commentModal.classList.remove('hidden');
+        setTimeout(() => this.dom.commentTextarea.focus(), 60);
+    }
+
+    closeCommentModal() {
+        this.dom.commentModal.classList.add('hidden');
+        this.state.activeEditingCommentId = null;
+        this.state.pendingCommentCoord = null;
+        this.clearAllTouchState();
+    }
+
+    saveCommentModal() {
+        const text = this.dom.commentTextarea.value.trim();
+        this.pushHistoryState();
+
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+        if (this.state.activeEditingCommentId) {
+            const annot = this.state.annotations.find(a => a.id === this.state.activeEditingCommentId);
+            if (annot) annot.text = text;
+        } else if (this.state.pendingCommentCoord) {
+            const defaultSize = 28;
+            const defaultW = defaultSize / (currentW || 600);
+            const defaultH = defaultSize / (currentH || 800);
+            const newAnnot = {
+                id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                type: 'comment',
+                page: this.state.currentPage,
+                x: this.state.pendingCommentCoord.x,
+                y: this.state.pendingCommentCoord.y,
+                width: defaultW,
+                height: defaultH,
+                text: text
+            };
+            this.state.annotations.push(newAnnot);
+        }
+        this.closeCommentModal();
+        this.renderAnnotations();
+        this.saveAnnotations();
+    }
+
+    selectAnnotationForResize(annotId) {
+        this.state.selectedAnnotId = annotId;
+        this.updateResizeBox();
+    }
+
+    updateResizeBox() {
+        if (!this.dom.resizeBox) return;
+        if ((this.state.activeTool !== 'resize' && this.state.activeTool !== 'move') || !this.state.selectedAnnotId) {
+            this.dom.resizeBox.style.display = 'none';
+            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode');
+            return;
+        }
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot) {
+            this.state.selectedAnnotId = null;
+            this.dom.resizeBox.style.display = 'none';
+            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode');
+            return;
+        }
+
+        this.dom.resizeBox.classList.toggle('move-mode', this.state.activeTool === 'move');
+
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+        let pxLeft, pxTop, pxW, pxH;
+        if (annot.type === 'highlight') {
+            this.dom.resizeBox.classList.remove('comment-selected');
+            pxLeft = annot.x * currentW;
+            pxTop = annot.y * currentH;
+            pxW = annot.width * currentW;
+            pxH = annot.height * currentH;
+        } else if (annot.type === 'comment') {
+            this.dom.resizeBox.classList.add('comment-selected');
+            const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+            pxLeft = annot.x * currentW - curSize / 2;
+            pxTop = annot.y * currentH - curSize / 2;
+            pxW = curSize;
+            pxH = curSize;
+        }
+
+        this.dom.resizeBox.style.display = 'block';
+        this.dom.resizeBox.style.left = `${pxLeft}px`;
+        this.dom.resizeBox.style.top = `${pxTop}px`;
+        this.dom.resizeBox.style.width = `${pxW}px`;
+        this.dom.resizeBox.style.height = `${pxH}px`;
+    }
+
+    findAnnotationAt(normX, normY) {
+        const pageAnnots = this.state.annotations.filter(a => a.page === this.state.currentPage);
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+        for (let i = pageAnnots.length - 1; i >= 0; i--) {
+            const ann = pageAnnots[i];
+            if (ann.type === 'highlight') {
+                if (normX >= ann.x && normX <= ann.x + ann.width && normY >= ann.y && normY <= ann.y + ann.height) {
+                    return ann;
+                }
+            } else if (ann.type === 'comment') {
+                const sizeW = ann.width ? ann.width : (28 / (currentW || 600));
+                const sizeH = ann.height ? ann.height : (28 / (currentH || 800));
+                const halfW = sizeW / 2;
+                const halfH = sizeH / 2;
+                if (normX >= ann.x - halfW && normX <= ann.x + halfW && normY >= ann.y - halfH && normY <= ann.y + halfH) {
+                    return ann;
+                }
+            }
+        }
+        return null;
+    }
+
+    startMoveOperation(e, annot) {
+        this.state.isMovingSelected = true;
+        this.state.resizeStartClient = { x: e.clientX, y: e.clientY };
+        this.state.hasPushedHistoryForDrag = false;
+
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+        let left, top, width, height;
+        if (annot.type === 'highlight') {
+            left = annot.x * currentW;
+            top = annot.y * currentH;
+            width = annot.width * currentW;
+            height = annot.height * currentH;
+        } else {
+            const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+            left = annot.x * currentW - curSize / 2;
+            top = annot.y * currentH - curSize / 2;
+            width = curSize;
+            height = curSize;
+        }
+        this.state.resizeInitialBounds = { left, top, width, height };
+    }
+
+    handleResizePointerMove(e) {
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || !this.state.resizeInitialBounds) return;
+
+        if (!this.state.hasPushedHistoryForDrag) {
+            this.pushHistoryState();
+            this.state.hasPushedHistoryForDrag = true;
+        }
+
+        const dx = e.clientX - this.state.resizeStartClient.x;
+        const dy = e.clientY - this.state.resizeStartClient.y;
+        const b = this.state.resizeInitialBounds;
+        const handle = this.state.activeResizeHandle || 'se';
+
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+        if (annot.type === 'comment') {
+            const minSize = 16;
+            const initSize = Math.max(b.width, b.height);
+            let newSize = initSize;
+            let finalLeft = b.left;
+            let finalTop = b.top;
+
+            if (handle === 'se') {
+                const d = (dx + dy) / 2;
+                const maxSize = Math.min(currentW - b.left, currentH - b.top);
+                newSize = Math.max(minSize, Math.min(maxSize, initSize + d));
+                finalLeft = b.left;
+                finalTop = b.top;
+            } else if (handle === 'nw') {
+                const d = (-dx - dy) / 2;
+                const anchorRight = b.left + b.width;
+                const anchorBottom = b.top + b.height;
+                const maxSize = Math.min(anchorRight, anchorBottom);
+                newSize = Math.max(minSize, Math.min(maxSize, initSize + d));
+                finalLeft = anchorRight - newSize;
+                finalTop = anchorBottom - newSize;
+            } else if (handle === 'ne') {
+                const d = (dx - dy) / 2;
+                const anchorLeft = b.left;
+                const anchorBottom = b.top + b.height;
+                const maxSize = Math.min(currentW - anchorLeft, anchorBottom);
+                newSize = Math.max(minSize, Math.min(maxSize, initSize + d));
+                finalLeft = anchorLeft;
+                finalTop = anchorBottom - newSize;
+            } else if (handle === 'sw') {
+                const d = (-dx + dy) / 2;
+                const anchorRight = b.left + b.width;
+                const anchorTop = b.top;
+                const maxSize = Math.min(anchorRight, currentH - anchorTop);
+                newSize = Math.max(minSize, Math.min(maxSize, initSize + d));
+                finalLeft = anchorRight - newSize;
+                finalTop = anchorTop;
+            }
+
+            annot.width = newSize / currentW;
+            annot.height = newSize / currentH;
+            annot.x = (finalLeft + newSize / 2) / currentW;
+            annot.y = (finalTop + newSize / 2) / currentH;
+
+            this.updateResizeBox();
+            this.renderAnnotations();
+            return;
+        }
+
+        const minW = 14;
+        const minH = 14;
+
+        let newLeft = b.left;
+        let newTop = b.top;
+        let newRight = b.left + b.width;
+        let newBottom = b.top + b.height;
+
+        if (handle.includes('w')) newLeft = Math.min(b.left + b.width - minW, b.left + dx);
+        if (handle.includes('e')) newRight = Math.max(b.left + minW, b.left + b.width + dx);
+        if (handle.includes('n')) newTop = Math.min(b.top + b.height - minH, b.top + dy);
+        if (handle.includes('s')) newBottom = Math.max(b.top + minH, b.top + b.height + dy);
+
+        const finalLeft = Math.max(0, Math.min(newLeft, currentW - minW));
+        const finalTop = Math.max(0, Math.min(newTop, currentH - minH));
+        const finalW = Math.max(minW, Math.min(currentW - finalLeft, newRight - newLeft));
+        const finalH = Math.max(minH, Math.min(currentH - finalTop, newBottom - newTop));
+
+        annot.x = finalLeft / currentW;
+        annot.y = finalTop / currentH;
+        annot.width = finalW / currentW;
+        annot.height = finalH / currentH;
+
+        this.updateResizeBox();
+        this.renderAnnotations();
+    }
+
+    finishResizeOperation() {
+        this.state.isResizing = false;
+        this.state.activeResizeHandle = null;
+        this.state.resizeInitialBounds = null;
+        if (this.state.hasPushedHistoryForDrag) {
+            this.saveAnnotations();
+            this.state.hasPushedHistoryForDrag = false;
+        }
+        this.updateResizeBox();
+        this.renderAnnotations();
+    }
+
+    handleMovePointerMove(e) {
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || !this.state.resizeInitialBounds) return;
+
+        if (!this.state.hasPushedHistoryForDrag) {
+            this.pushHistoryState();
+            this.state.hasPushedHistoryForDrag = true;
+        }
+
+        const dx = e.clientX - this.state.resizeStartClient.x;
+        const dy = e.clientY - this.state.resizeStartClient.y;
+        const b = this.state.resizeInitialBounds;
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+        const finalLeft = Math.max(0, Math.min(currentW - b.width, b.left + dx));
+        const finalTop = Math.max(0, Math.min(currentH - b.height, b.top + dy));
+
+        if (annot.type === 'highlight') {
+            annot.x = finalLeft / currentW;
+            annot.y = finalTop / currentH;
+        } else if (annot.type === 'comment') {
+            annot.x = (finalLeft + b.width / 2) / currentW;
+            annot.y = (finalTop + b.height / 2) / currentH;
+        }
+
+        this.updateResizeBox();
+        this.renderAnnotations();
+    }
+
+    finishMoveOperation() {
+        this.state.isMovingSelected = false;
+        this.state.resizeInitialBounds = null;
+        if (this.state.hasPushedHistoryForDrag) {
+            this.saveAnnotations();
+            this.state.hasPushedHistoryForDrag = false;
+        }
+        this.updateResizeBox();
+        this.renderAnnotations();
+    }
+
+    syncHistoryUI() {
+        if (window.flux && window.flux.syncHistoryUI) {
+            window.flux.syncHistoryUI();
+        }
+    }
+
+    pushHistoryState() {
+        this.state.undoStack.push(JSON.stringify(this.state.annotations));
+        if (this.state.undoStack.length > 60) this.state.undoStack.shift();
+        this.state.redoStack = [];
+        this.syncHistoryUI();
+    }
+
+    undo() {
+        if (this.state.undoStack.length === 0) return;
+        this.state.redoStack.push(JSON.stringify(this.state.annotations));
+        this.state.annotations = JSON.parse(this.state.undoStack.pop());
+        this.renderAnnotations();
+        this.updateResizeBox();
+        this.saveAnnotations();
+        this.syncHistoryUI();
+    }
+
+    redo() {
+        if (this.state.redoStack.length === 0) return;
+        this.state.undoStack.push(JSON.stringify(this.state.annotations));
+        this.state.annotations = JSON.parse(this.state.redoStack.pop());
+        this.renderAnnotations();
+        this.updateResizeBox();
+        this.saveAnnotations();
+        this.syncHistoryUI();
+    }
+
+    deleteSelectedAnnotation() {
+        if (!this.state.selectedAnnotId) return;
+        this.pushHistoryState();
+        this.state.annotations = this.state.annotations.filter(a => a.id !== this.state.selectedAnnotId);
+        this.state.selectedAnnotId = null;
+        this.updateResizeBox();
+        this.renderAnnotations();
+        this.saveAnnotations();
+    }
+
+    isPointInsideWrapper(clientX, clientY) {
+        if (!this.dom.wrapper) return false;
+        const rect = this.dom.wrapper.getBoundingClientRect();
+        return clientX >= rect.left && clientX <= rect.right &&
+               clientY >= rect.top && clientY <= rect.bottom;
+    }
+
+    getPageNormalizedCoord(clientX, clientY) {
+        const pageRect = this.dom.wrapper.getBoundingClientRect();
+        const x = (clientX - pageRect.left) / pageRect.width;
+        const y = (clientY - pageRect.top) / pageRect.height;
+        return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    }
+
+    rectsIntersect(r1, r2) {
+        return !(r2.x > r1.x + r1.width || r2.x + r2.width < r1.x || r2.y > r1.y + r1.height || r2.y + r2.height < r1.y);
+    }
+
+    clearAllTouchState() {
+        this.state.activePointers.clear();
+        this.state.isPinching = false;
+        this.state.prevPinchDist = 0;
+        this.state.prevPinchMidX = 0;
+        this.state.prevPinchMidY = 0;
+        this.state.isInteracting = false;
+        this.state.isMovingSelected = false;
+        this.state.drawStartNorm = null;
+        if (this.dom.selectionBox) this.dom.selectionBox.style.display = 'none';
+    }
+
+    handlePointerDown(e) {
+        if (!this.pdfDoc) return;
+        if (e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .modal-overlay, .annotation-comment-marker')) {
+            return;
+        }
+
+        const isOnPage = !!e.target.closest('.pdf-canvas-wrapper');
+        if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment') && !isOnPage) {
+            return;
+        }
+
+        this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (this.state.activePointers.size >= 2) {
+            clearTimeout(this.renderDebounceTimer);
+            this.state.isPinching = true;
+            this.state.isInteracting = false;
+            this.state.isMovingSelected = false;
+            this.state.moveToolPendingDeselect = false;
+            this.dom.selectionBox.style.display = 'none';
+
+            const pts = Array.from(this.state.activePointers.values());
+            this.state.prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            this.state.prevPinchMidX = (pts[0].x + pts[1].x) / 2;
+            this.state.prevPinchMidY = (pts[0].y + pts[1].y) / 2;
+            return;
+        }
+
+        if (this.state.activePointers.size === 1) {
+            this.state.isPinching = false;
+            this.state.isInteracting = true;
+            this.state.pointerDownPos = { x: e.clientX, y: e.clientY };
+            this.state.stageStartPos = { x: this.state.panX, y: this.state.panY };
+            this.state.moveToolPendingDeselect = false;
+
+            const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+            const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+            if (this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser') {
+                const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                this.state.drawStartNorm = pageCoord;
+                this.dom.selectionBox.className = this.state.activeTool === 'highlight' ? 'highlight-mode' : 'eraser-mode';
+                this.dom.selectionBox.style.display = 'block';
+                this.dom.selectionBox.style.left = `${pageCoord.x * currentW}px`;
+                this.dom.selectionBox.style.top = `${pageCoord.y * currentH}px`;
+                this.dom.selectionBox.style.width = '0px';
+                this.dom.selectionBox.style.height = '0px';
+            } else if (this.state.activeTool === 'resize') {
+                const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
+                if (hit) this.selectAnnotationForResize(hit.id);
+                else this.selectAnnotationForResize(null);
+            } else if (this.state.activeTool === 'move') {
+                const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
+                if (hit) {
+                    this.selectAnnotationForResize(hit.id);
+                    this.state.moveToolPendingDeselect = false;
+                    this.startMoveOperation(e, hit);
+                } else if (this.state.selectedAnnotId) {
+                    this.state.moveToolPendingDeselect = true;
+                    const currentSel = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+                    if (currentSel) this.startMoveOperation(e, currentSel);
+                }
+            }
+        }
+    }
+
+    handlePointerMove(e) {
+        if (!this.state.activePointers.has(e.pointerId)) return;
+        this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (this.state.activePointers.size >= 2) {
+            const pts = Array.from(this.state.activePointers.values());
+            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            const midX = (pts[0].x + pts[1].x) / 2;
+            const midY = (pts[0].y + pts[1].y) / 2;
+
+            if (this.state.prevPinchDist > 0 && dist > 0) {
+                const scaleFactor = dist / this.state.prevPinchDist;
+                const newZoom = Math.max(0.05, Math.min(12, this.state.zoom * scaleFactor));
+                const k = newZoom / this.state.zoom;
+
+                const rect = this.dom.container.getBoundingClientRect();
+                const vx = midX - rect.left;
+                const vy = midY - rect.top;
+                const prevVx = this.state.prevPinchMidX - rect.left;
+                const prevVy = this.state.prevPinchMidY - rect.top;
+
+                this.state.panX = prevVx - (prevVx - this.state.panX) * k;
+                this.state.panY = prevVy - (prevVy - this.state.panY) * k;
+                this.state.zoom = newZoom;
+                this.state.panX += (vx - prevVx);
+                this.state.panY += (vy - prevVy);
+                this.clampPan();
+
+                const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
+                const dpr = window.devicePixelRatio || 1;
+                const snappedX = Math.round(this.state.panX * dpr) / dpr;
+                const snappedY = Math.round(this.state.panY * dpr) / dpr;
+                this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px) scale(${tempScale})`;
+            }
+
+            this.state.prevPinchDist = dist;
+            this.state.prevPinchMidX = midX;
+            this.state.prevPinchMidY = midY;
+            return;
+        }
+
+        if (this.state.isPinching || !this.state.isInteracting) return;
+
+        const dx = e.clientX - this.state.pointerDownPos.x;
+        const dy = e.clientY - this.state.pointerDownPos.y;
+
+        if (this.state.activeTool === 'move' && this.state.isMovingSelected) {
+            const dist = Math.hypot(dx, dy);
+            if (dist > 4) {
+                this.state.moveToolPendingDeselect = false;
+                this.handleMovePointerMove(e);
+            }
+            return;
+        }
+
+        if (this.state.activeTool === 'pan') {
+            this.state.panX = this.state.stageStartPos.x + dx;
+            this.state.panY = this.state.stageStartPos.y + dy;
+            this.clampPan();
+            this.updateTransform();
+        } else if (this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser') {
+            if (!this.state.drawStartNorm) return;
+            const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
+            const minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
+            const minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
+            const width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
+            const height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
+
+            const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+            const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+            this.dom.selectionBox.style.left = `${minX * currentW}px`;
+            this.dom.selectionBox.style.top = `${minY * currentH}px`;
+            this.dom.selectionBox.style.width = `${width * currentW}px`;
+            this.dom.selectionBox.style.height = `${height * currentH}px`;
+        }
+    }
+
+    handlePointerUp(e) {
+        this.state.activePointers.delete(e.pointerId);
+
+        if (this.state.isPinching) {
+            if (this.state.activePointers.size === 0) {
+                this.state.isPinching = false;
+                this.state.prevPinchDist = 0;
+                this.state.isInteracting = false;
+                this.dom.selectionBox.style.display = 'none';
+                this.renderPage(this.state.currentPage);
+            } else {
+                this.state.prevPinchDist = 0;
+            }
+            return;
+        }
+
+        if (!this.state.isInteracting) return;
+        this.state.isInteracting = false;
+
+        const distDragged = Math.hypot(e.clientX - this.state.pointerDownPos.x, e.clientY - this.state.pointerDownPos.y);
+
+        if (this.state.activeTool === 'move') {
+            if (this.state.moveToolPendingDeselect) {
+                this.selectAnnotationForResize(null);
+                this.state.isMovingSelected = false;
+                this.state.resizeInitialBounds = null;
+                this.state.moveToolPendingDeselect = false;
+            } else if (this.state.isMovingSelected) {
+                this.finishMoveOperation();
+            }
+            return;
+        }
+
+        if (this.state.activeTool === 'highlight') {
+            this.dom.selectionBox.style.display = 'none';
+            if (distDragged > 5 && this.state.drawStartNorm) {
+                const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                const minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
+                const minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
+                const width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
+                const height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
+
+                if (width > 0.002 && height > 0.002) {
+                    this.pushHistoryState();
+                    this.state.annotations.push({
+                        id: 'hl_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                        type: 'highlight',
+                        page: this.state.currentPage,
+                        x: minX,
+                        y: minY,
+                        width: width,
+                        height: height
+                    });
+                    this.renderAnnotations();
+                    this.saveAnnotations();
+                }
+            }
+            this.state.drawStartNorm = null;
+        } else if (this.state.activeTool === 'eraser') {
+            this.dom.selectionBox.style.display = 'none';
+            if (distDragged > 5 && this.state.drawStartNorm) {
+                const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                const minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
+                const minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
+                const width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
+                const height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
+                const eraserRect = { x: minX, y: minY, width, height };
+
+                const prevCount = this.state.annotations.length;
+                const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+                const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+                const newAnnots = this.state.annotations.filter(ann => {
+                    if (ann.page !== this.state.currentPage) return true;
+                    let annotRect;
+                    if (ann.type === 'highlight') {
+                        annotRect = { x: ann.x, y: ann.y, width: ann.width, height: ann.height };
+                    } else if (ann.type === 'comment') {
+                        const annSize = ann.width ? ann.width * currentW : (ann.height ? ann.height * currentH : 28);
+                        const annW = annSize / currentW;
+                        const annH = annSize / currentH;
+                        annotRect = { x: ann.x - annW / 2, y: ann.y - annH / 2, width: annW, height: annH };
+                    }
+                    return !this.rectsIntersect(eraserRect, annotRect);
+                });
+
+                if (newAnnots.length < prevCount) {
+                    this.pushHistoryState();
+                    this.state.annotations = newAnnots;
+                    if (this.state.selectedAnnotId && !newAnnots.some(a => a.id === this.state.selectedAnnotId)) {
+                        this.state.selectedAnnotId = null;
+                        this.updateResizeBox();
+                    }
+                    this.renderAnnotations();
+                    this.saveAnnotations();
+                }
+            }
+            this.state.drawStartNorm = null;
+        } else if (this.state.activeTool === 'comment') {
+            if (distDragged < 8 && this.isPointInsideWrapper(e.clientX, e.clientY)) {
+                const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                this.state.pendingCommentCoord = pageCoord;
+                this.openCommentModal(null, '');
+            }
+        }
+    }
+
+    handlePointerCancel(e) {
+        this.state.activePointers.delete(e.pointerId);
+        if (this.state.activePointers.size === 0) {
+            this.state.isPinching = false;
+            this.state.prevPinchDist = 0;
+            this.state.isInteracting = false;
+            this.state.isMovingSelected = false;
+            this.state.moveToolPendingDeselect = false;
+            this.state.drawStartNorm = null;
+            this.dom.selectionBox.style.display = 'none';
+        }
+    }
+
+    handleWheel(e) {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) {
+            const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+            this.zoomAtPoint(zoomFactor, e.clientX, e.clientY);
+        } else if (e.shiftKey) {
+            this.state.panX -= e.deltaY || e.deltaX;
+            this.clampPan();
+            this.updateTransform();
+        } else {
+            this.state.panX -= e.deltaX;
+            this.state.panY -= e.deltaY;
+            this.clampPan();
+            this.updateTransform();
+        }
+    }
+
+    setupPointerEvents() {
+        this.dom.container.addEventListener('pointerdown', (e) => this.handlePointerDown(e));
+        window.addEventListener('pointermove', (e) => this.handlePointerMove(e));
+        window.addEventListener('pointerup', (e) => this.handlePointerUp(e));
+        window.addEventListener('pointercancel', (e) => this.handlePointerCancel(e));
+        
+        this.dom.container.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
+        
+        this.dom.container.addEventListener('touchend', (e) => {
+            if (e.touches && e.touches.length === 0) this.clearAllTouchState();
+        }, { passive: true });
+        this.dom.container.addEventListener('touchcancel', (e) => {
+            if (e.touches && e.touches.length === 0) this.clearAllTouchState();
+        }, { passive: true });
+        this.dom.container.addEventListener('touchstart', (e) => {
+            if (e.touches && e.touches.length === 1 && this.state.activePointers.size > 1) this.clearAllTouchState();
+        }, { passive: true });
+    }
+
+    setupResizeBoxEvents() {
+        if (!this.dom.resizeBox) return;
+
+        this.dom.resizeBox.querySelectorAll('.resize-handle').forEach((handleEl) => {
+            handleEl.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+                if (!annot) return;
+
+                this.state.isResizing = true;
+                this.state.activeResizeHandle = handleEl.dataset.handle;
+                this.state.resizeStartClient = { x: e.clientX, y: e.clientY };
+                this.state.hasPushedHistoryForDrag = false;
+
+                const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+                const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+
+                let left, top, width, height;
+                if (annot.type === 'highlight') {
+                    left = annot.x * currentW;
+                    top = annot.y * currentH;
+                    width = annot.width * currentW;
+                    height = annot.height * currentH;
+                } else {
+                    const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+                    left = annot.x * currentW - curSize / 2;
+                    top = annot.y * currentH - curSize / 2;
+                    width = curSize;
+                    height = curSize;
+                }
+                this.state.resizeInitialBounds = { left, top, width, height };
+
+                if (handleEl.setPointerCapture) {
+                    try { handleEl.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+            });
+
+            handleEl.addEventListener('pointermove', (e) => {
+                if (!this.state.isResizing) return;
+                e.stopPropagation();
+                this.handleResizePointerMove(e);
+            });
+
+            handleEl.addEventListener('pointerup', (e) => {
+                if (!this.state.isResizing) return;
+                e.stopPropagation();
+                this.finishResizeOperation();
+                if (handleEl.releasePointerCapture) {
+                    try { handleEl.releasePointerCapture(e.pointerId); } catch (_) {}
+                }
+            });
+
+            handleEl.addEventListener('pointercancel', () => {
+                if (!this.state.isResizing) return;
+                this.finishResizeOperation();
+            });
+        });
+
+        this.dom.resizeBox.addEventListener('pointerdown', (e) => {
+            if (e.target.classList.contains('resize-handle')) return;
+            e.stopPropagation();
+            const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+            if (!annot) return;
+
+            this.state.moveToolPendingDeselect = false;
+            this.startMoveOperation(e, annot);
+
+            if (this.dom.resizeBox.setPointerCapture) {
+                try { this.dom.resizeBox.setPointerCapture(e.pointerId); } catch (_) {}
+            }
+        });
+
+        this.dom.resizeBox.addEventListener('pointermove', (e) => {
+            if (!this.state.isMovingSelected) return;
+            e.stopPropagation();
+            this.handleMovePointerMove(e);
+        });
+
+        this.dom.resizeBox.addEventListener('pointerup', (e) => {
+            if (!this.state.isMovingSelected) return;
+            e.stopPropagation();
+            this.finishMoveOperation();
+            if (this.dom.resizeBox.releasePointerCapture) {
+                try { this.dom.resizeBox.releasePointerCapture(e.pointerId); } catch (_) {}
+            }
+        });
+
+        this.dom.resizeBox.addEventListener('pointercancel', () => {
+            if (!this.state.isMovingSelected) return;
+            this.finishMoveOperation();
+        });
+    }
+
+    createCommentAppearanceStream(pdfDoc, w, h) {
+        const r = Math.min(w, h) / 2;
+        const cx = w / 2;
+        const cy = h / 2;
+        const k = r * 0.55228475;
+
+        const ops = [
+            'q',
+            '0.008 0.518 0.780 rg',
+            '0.008 0.518 0.780 RG',
+            '1 w',
+            `${cx} ${cy + r} m`,
+            `${(cx + k).toFixed(2)} ${cy + r} ${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${cx + r} ${cy} c`,
+            `${cx + r} ${(cy - k).toFixed(2)} ${(cx + k).toFixed(2)} ${cy - r} ${cx} ${cy - r} c`,
+            `${(cx - k).toFixed(2)} ${cy - r} ${cx - r} ${(cy - k).toFixed(2)} ${cx - r} ${cy} c`,
+            `${cx - r} ${(cy + k).toFixed(2)} ${(cx - k).toFixed(2)} ${cy + r} ${cx} ${cy + r} c`,
+            'B',
+            '1 1 1 rg',
+            '1 1 1 RG',
+            `${Math.max(1, r * 0.14).toFixed(2)} w`,
+            '1 J 1 j',
+            `${(cx - r * 0.42).toFixed(2)} ${(cy - r * 0.22).toFixed(2)} m`,
+            `${(cx - r * 0.48).toFixed(2)} ${(cy - r * 0.50).toFixed(2)} l`,
+            `${(cx - r * 0.20).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
+            `${(cx + r * 0.44).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
+            `${(cx + r * 0.44).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
+            `${(cx - r * 0.42).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
+            'h',
+            'B',
+            '0.008 0.518 0.780 RG',
+            `${Math.max(1, r * 0.12).toFixed(2)} w`,
+            `${(cx - r * 0.22).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} m ${(cx + r * 0.24).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} l S`,
+            `${(cx - r * 0.22).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} m ${(cx + r * 0.10).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} l S`,
+            'Q'
+        ].join('\n');
+
+        const stream = pdfDoc.context.stream(ops, {
+            Type: 'XObject',
+            Subtype: 'Form',
+            FormType: 1,
+            BBox: [0, 0, w, h],
+            Resources: {}
+        });
+        return pdfDoc.context.register(stream);
+    }
+
+    async exportAnnotatedPDF() {
+        if (!this.originalPdfBytes || !window.PDFLib) {
+            alert('No PDF loaded or PDF-Lib not available.');
+            return;
+        }
+
+        try {
+            const { PDFDocument, PDFName, PDFString } = window.PDFLib;
+            const pdfDoc = await PDFDocument.load(this.originalPdfBytes, { ignoreEncryption: true });
+            const pages = pdfDoc.getPages();
+
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const dateStr = `D:${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+
+            for (let p = 0; p < pages.length; p++) {
+                const pageIndex = p + 1;
+                const pdfPage = pages[p];
+                const { width: pW, height: pH } = pdfPage.getSize();
+                const pageAnnots = this.state.annotations.filter(a => a.page === pageIndex);
+
+                for (const ann of pageAnnots) {
+                    if (ann.type === 'highlight') {
+                        const rectX = ann.x * pW;
+                        const rectY = pH - (ann.y + ann.height) * pH;
+                        const rectW = ann.width * pW;
+                        const rectH = ann.height * pH;
+
+                        const annotDict = pdfDoc.context.obj({
+                            Type: 'Annot',
+                            Subtype: 'Highlight',
+                            Rect: [rectX, rectY, rectX + rectW, rectY + rectH],
+                            QuadPoints: [
+                                rectX, rectY + rectH,
+                                rectX + rectW, rectY + rectH,
+                                rectX, rectY,
+                                rectX + rectW, rectY
+                            ],
+                            C: [1, 0.85, 0.1],
+                            CA: 0.45,
+                            F: 4,
+                            LensAnnot: true
+                        });
+                        const annotRef = pdfDoc.context.register(annotDict);
+                        let existingAnnots = pdfPage.node.Annots();
+                        if (!existingAnnots) {
+                            existingAnnots = pdfDoc.context.obj([]);
+                            pdfPage.node.set(PDFName.of('Annots'), existingAnnots);
+                        }
+                        existingAnnots.push(annotRef);
+
+                    } else if (ann.type === 'comment') {
+                        const ptX = ann.x * pW;
+                        const ptY = pH - ann.y * pH;
+                        const curSize = ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24);
+                        const halfSize = curSize / 2;
+                        const rect = [ptX - halfSize, ptY - halfSize, ptX + halfSize, ptY + halfSize];
+
+                        const apStreamRef = this.createCommentAppearanceStream(pdfDoc, curSize, curSize);
+
+                        const textAnnot = pdfDoc.context.obj({
+                            Type: 'Annot',
+                            Subtype: 'Text',
+                            Rect: rect,
+                            Contents: PDFString.of(ann.text || ''),
+                            T: PDFString.of('Lens Comment'),
+                            M: PDFString.of(dateStr),
+                            Name: PDFName.of('Comment'),
+                            C: [0.01, 0.52, 0.78],
+                            F: 4,
+                            AP: pdfDoc.context.obj({
+                                N: apStreamRef
+                            }),
+                            LensAnnot: true
+                        });
+                        const textRef = pdfDoc.context.register(textAnnot);
+
+                        const popupW = 180;
+                        const popupH = 80;
+                        const popupRect = [
+                            Math.min(pW - popupW - 10, ptX + halfSize + 4),
+                            Math.max(10, ptY - popupH / 2),
+                            Math.min(pW - 10, ptX + halfSize + 4 + popupW),
+                            Math.max(10, ptY - popupH / 2) + popupH
+                        ];
+
+                        const popupAnnot = pdfDoc.context.obj({
+                            Type: 'Annot',
+                            Subtype: 'Popup',
+                            Rect: popupRect,
+                            Parent: textRef,
+                            Open: false,
+                            LensAnnot: true
+                        });
+                        const popupRef = pdfDoc.context.register(popupAnnot);
+                        textAnnot.set(PDFName.of('Popup'), popupRef);
+
+                        let existingAnnots = pdfPage.node.Annots();
+                        if (!existingAnnots) {
+                            existingAnnots = pdfDoc.context.obj([]);
+                            pdfPage.node.set(PDFName.of('Annots'), existingAnnots);
+                        }
+                        existingAnnots.push(textRef);
+                        existingAnnots.push(popupRef);
+                    }
+                }
+            }
+
+            pdfDoc.setSubject('LENS_DATA:' + JSON.stringify(this.state.annotations));
+            const savedBytes = await pdfDoc.save();
+
+            const blob = new Blob([savedBytes], { type: 'application/pdf' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = this.fileName.replace(/\.pdf$/i, '') + '_annotated.pdf';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+        } catch (err) {
+            console.error('Export error:', err);
+            alert('Failed to export annotated PDF.');
+        }
     }
 }

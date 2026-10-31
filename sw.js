@@ -5,7 +5,7 @@
  * Uses a "Stale-While-Revalidate" strategy for assets.
  */
 
-const CACHE_NAME = 'flux-core-v15';
+const CACHE_NAME = 'flux-core-v23';
 const ASSETS = [
     './', 
     './index.html', 
@@ -116,8 +116,8 @@ self.addEventListener('activate', evt => {
 
 // --- FETCH EVENT ---
 self.addEventListener('fetch', evt => {
-    // Only handle GET requests
-    if (evt.request.method !== 'GET') return;
+    // Only handle GET requests and http/https schemes (bypass data: and blob: URLs)
+    if (evt.request.method !== 'GET' || !evt.request.url.startsWith('http')) return;
 
     evt.respondWith(
         caches.match(evt.request).then(cachedResponse => {

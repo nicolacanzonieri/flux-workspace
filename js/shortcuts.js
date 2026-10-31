@@ -47,13 +47,25 @@ document.addEventListener('keydown', (e) => {
             app.saveAndCloseFormulaEditor();
             return;
         }
+        // Case C: PDF Comment Modal is open
+        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.pdfViewer.saveCommentModal();
+            return;
+        }
     }
 
     // --- 2. GLOBAL SYSTEM SHORTCUTS ---
 
+    const isPdfOpen = app.pdfViewer && !app.pdfViewer.dom.overlay.classList.contains('hidden');
+
     // Undo (Cmd/Ctrl + Z)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
-        if (app.state.boardActive && !isTyping && app.whiteboard) {
+        if (isPdfOpen && !isTyping) {
+            e.preventDefault();
+            app.pdfViewer.undo();
+            return;
+        } else if (app.state.boardActive && !isTyping && app.whiteboard) {
             e.preventDefault();
             app.whiteboard.undo();
             return;
@@ -63,7 +75,11 @@ document.addEventListener('keydown', (e) => {
     // Redo (Cmd/Ctrl + Shift + Z or Cmd/Ctrl + Y)
     if (((isCmdOrCtrl && e.shiftKey && (e.key === 'z' || e.key === 'Z')) || 
          (isCmdOrCtrl && (e.key === 'y' || e.key === 'Y')))) {
-        if (app.state.boardActive && !isTyping && app.whiteboard) {
+        if (isPdfOpen && !isTyping) {
+            e.preventDefault();
+            app.pdfViewer.redo();
+            return;
+        } else if (app.state.boardActive && !isTyping && app.whiteboard) {
             e.preventDefault();
             app.whiteboard.redo();
             return;
@@ -112,10 +128,13 @@ document.addEventListener('keydown', (e) => {
         return;
     }
     
-    const isPdfOpen = app.pdfViewer && !app.pdfViewer.dom.overlay.classList.contains('hidden');
-
     // --- 3. PDF VIEWER CONTEXT SHORTCUTS ---
-    if (isPdfOpen) {
+    const isPdfModalOpen = app.pdfViewer && (
+        (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) ||
+        (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden'))
+    );
+
+    if (isPdfOpen && !isPdfModalOpen && !isTyping) {
         if (e.key === 'ArrowRight') {
             e.preventDefault();
             app.pdfViewer.onNextPage();
@@ -125,6 +144,50 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             app.pdfViewer.onPrevPage();
             return;
+        }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+            if (app.pdfViewer.state.selectedAnnotId) {
+                e.preventDefault();
+                app.pdfViewer.deleteSelectedAnnotation();
+            }
+            return;
+        }
+    }
+
+    // Escape key: Deselect current tool, close comment modal, or close viewer
+    if (e.key === 'Escape') {
+        if (isPdfOpen) {
+            if (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+                e.preventDefault();
+                app.pdfViewer.closeCommentModal();
+                return;
+            }
+            if (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
+                e.preventDefault();
+                app.pdfViewer.dom.gotoModal.classList.add('hidden');
+                return;
+            }
+            if (app.pdfViewer.state.activeTool) {
+                e.preventDefault();
+                app.pdfViewer.selectTool(null);
+                return;
+            }
+            e.preventDefault();
+            app.pdfViewer.close();
+            return;
+        } else if (app.state.boardActive && !isTyping) {
+            if (app.state.activeTool) {
+                e.preventDefault();
+                app.deselectTool();
+                return;
+            }
+            if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
+                e.preventDefault();
+                app.whiteboard.interaction.selectedElements = [];
+                app.whiteboard.render();
+                app.updateEditBar();
+                return;
+            }
         }
     }
 
@@ -146,13 +209,16 @@ document.addEventListener('keydown', (e) => {
 
     switch (e.key.toLowerCase()) {
         case '1':
-            app.selectTool('select');
+            if (app.state.activeTool === 'select') app.deselectTool();
+            else app.selectTool('select');
             break;
         case '2':
-            app.selectTool('pan');
+            if (app.state.activeTool === 'pan') app.deselectTool();
+            else app.selectTool('pan');
             break;
         case '3':
-            app.selectTool('pen');
+            if (app.state.activeTool === 'pen') app.deselectTool();
+            else app.selectTool('pen');
             break;
         case 'l':
             // L = Line Tool

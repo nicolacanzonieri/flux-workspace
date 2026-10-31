@@ -51,6 +51,9 @@
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
     </script>
     
+    <!-- PDF-Lib for saving annotated PDFs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+
     <!-- JSZip for saving/loading projects -->
     <script src="lib/jszip/jszip.min.js"></script>
 
@@ -113,6 +116,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/></svg>
                 </div>
             </button>
+            <div class="nav-separator"></div>
 
             <!-- Undo/Redo Controls -->
             <div class="history-pill">
@@ -586,23 +590,6 @@
             </div>
         </div>
 
-        <!-- === GOTO PAGE MODAL (PDF) === -->
-        <div id="pdf-goto-modal" class="modal-overlay hidden">
-            <div class="modal-content small-modal">
-                <div class="modal-header">
-                    <h2>Go to Page</h2>
-                    <button id="btn-close-goto" class="close-btn">×</button>
-                </div>
-                <div class="stroke-controls">
-                    <div class="numeric-input-group">
-                        <input type="number" id="input-goto-page" min="1" value="1">
-                    </div>
-                    <p id="goto-page-range" style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 5px;"></p>
-                    <button id="btn-confirm-goto" class="flux-btn" style="margin-top: 15px; min-height: 44px; padding: 10px;">Go</button>
-                </div>
-            </div>
-        </div>
-
         <!-- === CANVAS ELEMENT === -->
         <canvas id="flux-canvas" class="hidden"></canvas>
         
@@ -629,6 +616,23 @@
                 <span id="pdf-page-indicator">1 / 1</span>
             </div>
             <div class="pdf-window-controls">
+                <button id="btn-export-pdf" class="icon-btn pdf-control-btn" title="Export Annotated PDF">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </button>
+                <button id="btn-fit-width-pdf" class="icon-btn pdf-control-btn" title="Fit to Width">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="18 8 22 12 18 16"/>
+                        <polyline points="6 8 2 12 6 16"/>
+                        <line x1="2" x2="22" y1="12" y2="12"/>
+                    </svg>
+                </button>
+                <button id="btn-fit-height-pdf" class="icon-btn pdf-control-btn" title="Fit to Height">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="8 18 12 22 16 18"/>
+                        <polyline points="8 6 12 2 16 6"/>
+                        <line x1="12" x2="12" y1="2" y2="22"/>
+                    </svg>
+                </button>
                 <button id="btn-minimize-pdf" class="icon-btn pdf-control-btn" title="Minimize">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minus-icon lucide-minus"><path d="M5 12h14"/></svg>
                 </button>
@@ -641,15 +645,25 @@
         <div class="pdf-container">
             <!-- PDF Floating Toolbar -->
             <div class="pdf-toolbar">
-                <button class="pdf-tool-btn active" data-pdf-tool="select" title="Select">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mouse-pointer2-icon lucide-mouse-pointer-2"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>
-                </button>
-                <div class="pdf-tool-separator"></div>
-                <button class="pdf-tool-btn" data-pdf-tool="highlighter" title="Highlighter">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-highlighter-icon lucide-highlighter"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+                <button class="pdf-tool-btn active" data-pdf-tool="pan" title="Pan (Hand)">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
                 </button>
                 <button class="pdf-tool-btn" data-pdf-tool="eraser" title="Eraser">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eraser-icon lucide-eraser"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
+                </button>
+                <div class="pdf-tool-separator"></div>
+                <button class="pdf-tool-btn" data-pdf-tool="highlight" title="Highlighter">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-highlighter-icon lucide-highlighter"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+                </button>
+                <button class="pdf-tool-btn" data-pdf-tool="comment" title="Add Comment Pin">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>
+                </button>
+                <div class="pdf-tool-separator"></div>
+                <button class="pdf-tool-btn" data-pdf-tool="move" title="Move Object">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/></svg>
+                </button>
+                <button class="pdf-tool-btn" data-pdf-tool="resize" title="Resize Tool">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
                 </button>
             </div>
 
@@ -661,12 +675,50 @@
             <!-- Canvas Wrapper: Stacked Rendering and Annotation Layer -->
             <div class="pdf-canvas-wrapper">
                 <canvas id="pdf-render-canvas"></canvas>
-                <canvas id="pdf-annotation-canvas"></canvas>
+                <div id="pdf-annotation-layer"></div>
+                <div id="pdf-selection-box"></div>
+                <div id="pdf-resize-box">
+                    <div class="resize-handle nw" data-handle="nw"></div>
+                    <div class="resize-handle ne" data-handle="ne"></div>
+                    <div class="resize-handle se" data-handle="se"></div>
+                    <div class="resize-handle sw" data-handle="sw"></div>
+                </div>
             </div>
 
             <button id="btn-pdf-next" class="pdf-nav-btn right" aria-label="Next Page">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right-icon lucide-arrow-right"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
+        </div>
+    </div>
+
+    <!-- === GOTO PAGE MODAL (PDF) === -->
+    <div id="pdf-goto-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>Go to Page</h2>
+                <button id="btn-close-goto" class="close-btn">×</button>
+            </div>
+            <div class="stroke-controls">
+                <div class="numeric-input-group">
+                    <input type="number" id="input-goto-page" min="1" value="1">
+                </div>
+                <p id="goto-page-range" style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 5px;"></p>
+                <button id="btn-confirm-goto" class="flux-btn" style="margin-top: 15px; min-height: 44px; padding: 10px;">Go</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- === PDF COMMENT MODAL === -->
+    <div id="pdf-comment-modal" class="modal-overlay hidden">
+        <div class="modal-content comment-modal">
+            <div class="modal-header">
+                <h2>Annotation Comment</h2>
+                <button id="btn-close-pdf-comment" class="close-btn">×</button>
+            </div>
+            <textarea id="pdf-comment-textarea" class="markdown-textarea" placeholder="Type plain text comment here..."></textarea>
+            <div class="modal-actions" style="display:flex; justify-content:flex-end; gap:10px;">
+                <button id="btn-save-pdf-comment" class="flux-btn" style="min-height: 44px; padding: 10px 24px;">Save Comment</button>
+            </div>
         </div>
     </div>
 

@@ -401,6 +401,12 @@ class FluxApp {
     }
 
     syncHistoryUI() {
+        const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
+        if (isPdfOpen) {
+            this.dom.btnUndo.disabled = this.pdfViewer.state.undoStack.length === 0;
+            this.dom.btnRedo.disabled = this.pdfViewer.state.redoStack.length === 0;
+            return;
+        }
         if (!this.whiteboard) return;
         this.dom.btnUndo.disabled = this.whiteboard.history.undoStack.length === 0;
         this.dom.btnRedo.disabled = this.whiteboard.history.redoStack.length === 0;
@@ -476,8 +482,22 @@ class FluxApp {
         });
 
         // --- HISTORY ---
-        this.dom.btnUndo.addEventListener('click', () => this.whiteboard.undo());
-        this.dom.btnRedo.addEventListener('click', () => this.whiteboard.redo());
+        this.dom.btnUndo.addEventListener('click', () => {
+            const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
+            if (isPdfOpen) {
+                this.pdfViewer.undo();
+            } else if (this.whiteboard) {
+                this.whiteboard.undo();
+            }
+        });
+        this.dom.btnRedo.addEventListener('click', () => {
+            const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
+            if (isPdfOpen) {
+                this.pdfViewer.redo();
+            } else if (this.whiteboard) {
+                this.whiteboard.redo();
+            }
+        });
 
         // --- TOOLBAR BUTTONS ---
         this.dom.toolBtns.forEach(btn => btn.addEventListener('click', () => {
@@ -488,7 +508,13 @@ class FluxApp {
             else if(t === 'formula') this.createFormulaAction();
             else if(t === 'image') this.createImageAction();
             else if(t === 'attachment') this.createAttachmentAction();
-            else this.selectTool(t);
+            else {
+                if (this.state.activeTool === t) {
+                    this.deselectTool();
+                } else {
+                    this.selectTool(t);
+                }
+            }
         }));
 
         // --- FILE INPUTS ---
@@ -597,7 +623,7 @@ class FluxApp {
         this.dom.canvas.addEventListener('flux-pdf-preview', (e) => {
             const el = e.detail.element;
             
-            if (el && el.type === 'pdf' && this.pdfViewer) {
+            if (el && el.type === 'pdf') {
                 this.dom.editBar.classList.add('hidden');
                 this.dom.toolbar.classList.add('hidden');
                 
@@ -606,8 +632,11 @@ class FluxApp {
                     this.whiteboard.render();
                 }
 
-                if (el.src) {
+                if (el.src && this.pdfViewer) {
                     this.pdfViewer.open(el);
+                } else if (!this.pdfViewer) {
+                    console.error("PDF Viewer is not initialized.");
+                    alert("PDF Viewer non inizializzato correttamente. Controlla la console.");
                 }
             }
         });
@@ -1360,11 +1389,25 @@ class FluxApp {
     }
 
     selectTool(t) {
+        if (!t) {
+            this.deselectTool();
+            return;
+        }
         this.state.activeTool = t; 
         this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === t));
         if(this.whiteboard){ 
             this.whiteboard.render(); 
             if(t !== 'select'){ this.dom.editBar.classList.add('hidden'); this.whiteboard.interaction.selectedElements = []; } 
+        }
+    }
+
+    deselectTool() {
+        this.state.activeTool = null;
+        this.dom.toolBtns.forEach(btn => btn.classList.remove('active'));
+        if(this.whiteboard){ 
+            this.dom.editBar.classList.add('hidden'); 
+            this.whiteboard.interaction.selectedElements = [];
+            this.whiteboard.render(); 
         }
     }
 
@@ -1411,19 +1454,20 @@ class FluxApp {
         this.autoSaveProject();
         this.project = { name: "Untitled Project", boards: [] };
         this.state.activeBoardId = null;
+        this.state.boardActive = false; 
+
+        if (this.pdfViewer) {
+            this.pdfViewer.close();
+        }
+
         this.dom.canvas.classList.add('hidden'); 
         this.dom.toolbar.classList.add('hidden'); 
         this.dom.editBar.classList.add('hidden'); 
         this.dom.btnHome.classList.add('hidden');
         this.dom.btnSave.classList.add('hidden'); 
         this.dom.libNav.classList.add('hidden'); 
-        this.state.boardActive = false; 
         this.dom.menu.classList.remove('hidden'); 
         this.renderLibrary();
-        
-        if (this.pdfViewer) {
-            this.pdfViewer.close();
-        }
 
         this.checkSavedProject();
     }
