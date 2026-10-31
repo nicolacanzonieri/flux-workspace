@@ -334,7 +334,11 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'hidden';
         this.dom.overlay.style.opacity = '0';
         this.dom.pill.classList.add('hidden');
-        this.dom.bottomToolbar.classList.remove('hidden');
+        if (window.flux && window.flux.state.boardActive) {
+            this.dom.bottomToolbar.classList.remove('hidden');
+        } else {
+            this.dom.bottomToolbar.classList.add('hidden');
+        }
         this.pdfDoc = null;
         this.originalPdfBytes = null;
         this.elementId = null;
@@ -349,7 +353,11 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'hidden';
         this.dom.overlay.style.opacity = '0';
         this.dom.pill.classList.remove('hidden');
-        this.dom.bottomToolbar.classList.remove('hidden');
+        if (window.flux && window.flux.state.boardActive) {
+            this.dom.bottomToolbar.classList.remove('hidden');
+        } else {
+            this.dom.bottomToolbar.classList.add('hidden');
+        }
         if (this.lastActiveEditor) {
             const el = this.lastActiveEditor;
             const start = this.lastCaretStart;

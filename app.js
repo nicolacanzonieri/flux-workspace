@@ -1454,19 +1454,20 @@ class FluxApp {
         this.autoSaveProject();
         this.project = { name: "Untitled Project", boards: [] };
         this.state.activeBoardId = null;
+        this.state.boardActive = false; 
+
+        if (this.pdfViewer) {
+            this.pdfViewer.close();
+        }
+
         this.dom.canvas.classList.add('hidden'); 
         this.dom.toolbar.classList.add('hidden'); 
         this.dom.editBar.classList.add('hidden'); 
         this.dom.btnHome.classList.add('hidden');
         this.dom.btnSave.classList.add('hidden'); 
         this.dom.libNav.classList.add('hidden'); 
-        this.state.boardActive = false; 
         this.dom.menu.classList.remove('hidden'); 
         this.renderLibrary();
-        
-        if (this.pdfViewer) {
-            this.pdfViewer.close();
-        }
 
         this.checkSavedProject();
     }

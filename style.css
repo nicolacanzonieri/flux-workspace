@@ -331,7 +331,12 @@ body {
     transition: transform 0.6s var(--ease-out), opacity 0.4s;
     will-change: transform, backdrop-filter;
 }
-.bottom-toolbar.hidden { transform: translate(-50%, 120px); opacity: 0; pointer-events: none; }
+.bottom-toolbar.hidden { 
+    display: none !important;
+    transform: translate(-50%, 120px); 
+    opacity: 0; 
+    pointer-events: none; 
+}
 
 /* Contextual Edit Bar (appears above tool) */
 .edit-toolbar {
