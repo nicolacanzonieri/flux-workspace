@@ -31,7 +31,7 @@
     
     --border-color: rgba(255, 255, 255, 0.1);
     --btn-hover-bg: rgba(0, 210, 255, 0.08);
-    --glass-bg: rgba(255, 255, 255, 0.03);
+    --glass-bg: rgba(25, 25, 30, 0.65);
 
     --grid-dot-color: rgba(255, 255, 255, 0.15);
     
@@ -56,7 +56,7 @@ body.light-mode {
     --border-color: rgba(0, 0, 0, 0.1);
     --btn-hover-bg: rgba(0, 122, 255, 0.08);
     --grid-dot-color: rgba(0, 0, 0, 0.1);
-    --glass-bg: rgba(255, 255, 255, 0.5);
+    --glass-bg: rgba(255, 255, 255, 0.65);
 }
 
 /* === 2. GLOBAL RESET & BASE STYLES === */
@@ -98,10 +98,14 @@ body {
 .top-nav {
     position: absolute; top: 15px; right: calc(var(--safe-right) + 15px);
     z-index: 6000; display: flex; align-items: center; justify-content: center;
-    background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: var(--glass-bg); 
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     border: 1px solid var(--border-color); border-radius: 50px; padding: 4px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); transition: all 0.5s var(--ease-out);
-    gap: 0; overflow: hidden;
+    gap: 0;
+    transform: translateZ(0);
+    will-change: transform, backdrop-filter;
 }
 
 .nav-separator { 
@@ -132,10 +136,14 @@ body {
     position: absolute; top: 15px; left: calc(var(--safe-left) + 15px);
     z-index: 6000; 
     display: flex; align-items: center; justify-content: center;
-    background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: var(--glass-bg); 
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     border: 1px solid var(--border-color); border-radius: 50px; padding: 4px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
     transition: transform 0.5s var(--ease-out), opacity 0.4s;
+    transform: translateZ(0);
+    will-change: transform, backdrop-filter;
 }
 .top-left-nav.hidden { transform: translateX(-20px); opacity: 0; pointer-events: none; }
 
@@ -242,12 +250,13 @@ body {
     display: flex;
     align-items: center;
     background: var(--glass-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     border: 1px solid var(--border-color);
     border-radius: 50px;
     padding: 4px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    transform: translateZ(0);
 }
 
 .history-btn {
@@ -276,9 +285,10 @@ body {
     height: auto; 
     opacity: 0; 
     transition: opacity 1s ease-in; 
-    overflow: hidden;
 }
-#app.visible { opacity: 1; }
+#app.visible { 
+    opacity: 1; 
+}
 .menu-container { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: 90%; max-width: 480px; padding: 20px; display: flex; flex-direction: column; align-items: center; z-index: 10; transition: opacity 0.5s ease, transform 0.8s var(--ease-out); }
 .menu-container.hidden { opacity: 0; pointer-events: none; transform: translate(-50%, -40%); }
 .app-title { font-weight: 200; font-size: 4.5rem; letter-spacing: -3px; margin: 0; transition: all 1.2s var(--ease-out); opacity: 0; }
@@ -290,7 +300,7 @@ body {
 .fade-content.invisible { opacity: 0; transform: translateY(15px); }
 .fade-content.fade-in { opacity: 1; transform: translateY(0); }
 .action-buttons { display: flex; flex-direction: column; gap: 18px; width: 100%; }
-.flux-btn { position: relative; width: 100%; min-height: 64px; flex-shrink: 0; background: var(--glass-bg); border: 1px solid var(--border-color); color: var(--text-primary); padding: 20px 32px; border-radius: 18px; font-size: 1.15rem; cursor: pointer; transition: all 0.3s var(--ease-out); display: flex; align-items: center; justify-content: center; gap: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15); }
+.flux-btn { position: relative; width: 100%; min-height: 64px; flex-shrink: 0; background: var(--glass-bg); border: 1px solid var(--border-color); color: var(--text-primary); padding: 20px 32px; border-radius: 18px; font-size: 1.15rem; cursor: pointer; transition: all 0.3s var(--ease-out); display: flex; align-items: center; justify-content: center; gap: 14px; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15); transform: translateZ(0); }
 .flux-btn:not(.danger-btn):hover { background: var(--btn-hover-bg); border-color: var(--accent-color); box-shadow: 0 0 30px var(--accent-glow); transform: translateY(-3px); }
 .flux-btn:active { transform: scale(0.97) translateY(0); }.flux-btn.danger-btn { border-color: rgba(255, 71, 87, 0.3); color: var(--danger-color); }
 .flux-btn.danger-btn:hover { background: rgba(255, 71, 87, 0.1); border-color: var(--danger-color); box-shadow: 0 0 30px var(--danger-glow); transform: translateY(-3px); }
@@ -303,16 +313,18 @@ body {
 .bottom-toolbar {
     position: absolute; 
     bottom: 20px; 
-    left: 50%; transform: translateX(-50%);
+    left: 50%; 
+    transform: translateX(-50%) translateZ(0);
     z-index: 100; max-width: 90%; 
     background: var(--glass-bg); 
-    backdrop-filter: blur(20px); 
     -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px); 
     border: 1px solid var(--border-color); 
     border-radius: 100px; 
     padding: 6px; 
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
     transition: transform 0.6s var(--ease-out), opacity 0.4s;
+    will-change: transform, backdrop-filter;
 }
 .bottom-toolbar.hidden { transform: translate(-50%, 120px); opacity: 0; pointer-events: none; }
 
@@ -320,10 +332,15 @@ body {
 .edit-toolbar {
     position: absolute; 
     bottom: 90px; 
-    left: 50%; transform: translateX(-50%);
-    z-index: 110; max-width: 95%; background: var(--glass-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    left: 50%; 
+    transform: translateX(-50%) translateZ(0);
+    z-index: 110; max-width: 95%; 
+    background: var(--glass-bg); 
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
     border: 1px solid var(--border-color); border-radius: 100px; padding: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     transition: all 0.4s var(--ease-out); display: flex; align-items: center;
+    will-change: transform, backdrop-filter;
 }
 .edit-toolbar.hidden { transform: translate(-50%, 40px) scale(0.9); opacity: 0; pointer-events: none; }
 
@@ -731,12 +748,17 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 
 /* Minimized Pill State */
 .pdf-pill {
-    position: fixed; top: calc(var(--safe-top) + 15px); left: 50%; transform: translateX(-50%); z-index: 6000;
+    position: fixed; top: calc(var(--safe-top) + 15px); left: 50%; 
+    transform: translateX(-50%) translateZ(0); 
+    z-index: 6000;
     display: flex; align-items: center; gap: 10px;
-    background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: var(--glass-bg); 
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     border: 1px solid var(--border-color); height: 44px; padding: 0 20px; border-radius: 50px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); cursor: pointer; transition: all 0.5s var(--ease-out);
     color: var(--text-primary); max-width: 300px;
+    will-change: transform, backdrop-filter;
 }
 
 .pdf-pill:hover {
@@ -825,6 +847,8 @@ canvas {
     height: 100%; 
     touch-action: none; 
     background-color: var(--bg-color); 
+    background-image: linear-gradient(transparent, transparent);
+    transform: translateZ(0);
 }
 canvas.hidden { display: none; }
 canvas.panning { cursor: grabbing !important; }
