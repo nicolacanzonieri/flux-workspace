@@ -1,6 +1,7 @@
 .DS_Store
 
 # Personal tools
-repo-to-txt.sh
-repo-to-txt.py
-repo_txt.txt
+code.py
+ai_answer.txt
+ai_prompt.txt
+.code_state.json
