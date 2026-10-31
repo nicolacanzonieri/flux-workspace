@@ -433,6 +433,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     max-height: 80vh; 
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
+#settings-modal .modal-content { max-width: 500px; }
 .small-modal { max-width: 320px; padding: 25px; }
 
 .comment-modal {
@@ -490,6 +491,60 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .setting-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 .description { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 15px; line-height: 1.4; }
 .settings-scroll-area { overflow-y: auto; padding-right: 10px; flex: 1; }
+
+/* Shortcuts List in Settings */
+.shortcuts-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+}
+.shortcut-group-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--accent-color);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-top: 12px;
+    margin-bottom: 2px;
+}
+.shortcut-group-title:first-child {
+    margin-top: 0;
+}
+.shortcut-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 3px 0;
+    gap: 12px;
+}
+.shortcut-desc {
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+.shortcut-keys {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+.shortcut-keys kbd {
+    display: inline-block;
+    padding: 2px 6px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-primary);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    text-align: center;
+    min-width: 18px;
+}
 .settings-scroll-area::-webkit-scrollbar { width: 6px; }
 .settings-scroll-area::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 10px; }
 
