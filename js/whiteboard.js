@@ -268,7 +268,7 @@ class FluxWhiteboard {
      */
     updateActiveBlocks() {
         const topLeft = this.screenToWorld(0, 0);
-        const bottomRight = this.screenToWorld(window.innerWidth, window.innerHeight);
+        const bottomRight = this.screenToWorld(this._lastWindowWidth, this._lastWindowHeight);
 
         const bs = this.config.blockSize;
         const minBx = Math.floor(topLeft.x / bs);
@@ -406,8 +406,8 @@ class FluxWhiteboard {
      */
     getState() {
         const cleanElements = this.elements.map(el => this.cleanElementForHistory(el));
-        const canvasW = this.canvas.clientWidth || window.innerWidth;
-        const canvasH = this.canvas.clientHeight || window.innerHeight;
+        const canvasW = this.canvas.clientWidth || this._lastWindowWidth;
+        const canvasH = this.canvas.clientHeight || this._lastWindowHeight;
 
         // Calculate world coordinates currently at the center of the viewport
         const currentCenterX = (canvasW / 2 - this.view.offsetX) / this.view.scale;
@@ -447,8 +447,8 @@ class FluxWhiteboard {
         const scale = (state.view && state.view.scale) ? state.view.scale : 1;
         this.view.scale = Math.min(Math.max(scale, this.config.minScale), this.config.maxScale);
 
-        const canvasW = this.canvas.clientWidth || window.innerWidth;
-        const canvasH = this.canvas.clientHeight || window.innerHeight;
+        const canvasW = this.canvas.clientWidth || this._lastWindowWidth;
+        const canvasH = this.canvas.clientHeight || this._lastWindowHeight;
 
         if (state.view && state.view.centerX !== undefined && state.view.centerY !== undefined) {
             // Resolution-independent world center: positions elements consistently on any screen size
@@ -490,13 +490,13 @@ class FluxWhiteboard {
             if (minX !== Infinity && maxX !== -Infinity) {
                 const midX = (minX + maxX) / 2;
                 const midY = (minY + maxY) / 2;
-                this.view.offsetX = (window.innerWidth / 2) - midX * this.view.scale;
-                this.view.offsetY = (window.innerHeight / 2) - midY * this.view.scale;
+                this.view.offsetX = (this._lastWindowWidth / 2) - midX * this.view.scale;
+                this.view.offsetY = (this._lastWindowHeight / 2) - midY * this.view.scale;
                 return;
             }
         }
-        this.view.offsetX = window.innerWidth / 2;
-        this.view.offsetY = window.innerHeight / 2;
+        this.view.offsetX = this._lastWindowWidth / 2;
+        this.view.offsetY = this._lastWindowHeight / 2;
         this.view.scale = 1;
     }
 
@@ -504,8 +504,8 @@ class FluxWhiteboard {
         this.elements = []; 
         this.interaction.selectedElements = []; 
         this.interaction.selectionBox = null;
-        this.view.offsetX = window.innerWidth / 2; 
-        this.view.offsetY = window.innerHeight / 2; 
+        this.view.offsetX = this._lastWindowWidth / 2; 
+        this.view.offsetY = this._lastWindowHeight / 2; 
         this.view.scale = 1;
         this.rebuildSpatialBlocks();
         this.render();
@@ -630,7 +630,7 @@ class FluxWhiteboard {
 
     addLine(color, snapAngle = false) {
         this.saveHistory();
-        const center = this.screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
         const newLine = { 
             id: Date.now(), 
             type: 'line', 
@@ -712,7 +712,7 @@ class FluxWhiteboard {
 
     addShape(shapeType, color) {
         this.saveHistory();
-        const center = this.screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
         const newShape = { 
             id: Date.now(), 
             type: 'shape', 
@@ -739,7 +739,7 @@ class FluxWhiteboard {
 
     addText(color) {
         this.saveHistory();
-        const center = this.screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
         const newText = { 
             id: Date.now(), 
             type: 'text', 
@@ -765,7 +765,7 @@ class FluxWhiteboard {
 
     addFormula(color) {
         this.saveHistory();
-        const center = this.screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
         const newFormula = { 
             id: Date.now(), 
             type: 'text', 
@@ -791,7 +791,7 @@ class FluxWhiteboard {
 
     addImage(src) {
         this.saveHistory();
-        const center = this.screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
         const newImg = { id: Date.now(), type: 'image', src, x: center.x - 150, y: center.y - 150, width: 300, height: 300, imgObj: null };
         
         // Preload image to calculate aspect ratio
@@ -821,7 +821,7 @@ class FluxWhiteboard {
      */
     addPDF(fileName, fileUrl) {
         this.saveHistory();
-        const center = this.screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
         
         const newPDF = {
             id: Date.now(),
@@ -1394,12 +1394,13 @@ class FluxWhiteboard {
 
     performResize() {
         const dpr = window.devicePixelRatio || 1;
-        const rect = this.canvas.getBoundingClientRect();
         
-        // Ensure robust fallback sizes during orientation changes
-        const width = Math.round(rect.width > 0 ? rect.width : window.innerWidth);
-        const safeTop = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
-        const height = Math.round(rect.height > 0 ? rect.height : (window.innerHeight - safeTop));
+        // Force the layout engine to determine dimensions instead of manually feeding them
+        this.canvas.style.width = '100%';
+        this.canvas.style.height = '100%';
+        
+        const width = this.canvas.clientWidth;
+        const height = this.canvas.clientHeight;
         
         if (width === 0 || height === 0) return;
 
@@ -1413,8 +1414,6 @@ class FluxWhiteboard {
         this._lastWindowWidth = width;
         this._lastWindowHeight = height;
 
-        this.canvas.style.width = `${width}px`;
-        this.canvas.style.height = `${height}px`;
         this.canvas.width = Math.round(width * dpr); 
         this.canvas.height = Math.round(height * dpr); 
         this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale
@@ -1427,8 +1426,8 @@ class FluxWhiteboard {
         const dpr = window.devicePixelRatio || 1;
         // Clear background
         this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg-color').trim();
-        // Overfill canvas to prevent black areas showing during orientation change lag
-        this.ctx.fillRect(0, 0, (this.canvas.width / dpr) + 500, (this.canvas.height / dpr) + 500);
+        // Overfill canvas heavily to prevent black areas showing during orientation change lag
+        this.ctx.fillRect(-1000, -1000, (this.canvas.width / dpr) + 2000, (this.canvas.height / dpr) + 2000);
 
         // 1. Frequently calculate active blocks (ON) vs inactive blocks (OFF)
         const blockState = this.updateActiveBlocks();
@@ -1566,7 +1565,7 @@ class FluxWhiteboard {
         const width = 290;
         const height = 76;
         const x = 20;
-        const y = window.innerHeight - 85 - height;
+        const y = this._lastWindowHeight - 85 - height;
 
         const dpr = window.devicePixelRatio || 1;
 
@@ -1619,7 +1618,7 @@ class FluxWhiteboard {
     isElementInView(el) {
         const margin = 50; 
         const topLeft = this.screenToWorld(-margin, -margin);
-        const bottomRight = this.screenToWorld(window.innerWidth + margin, window.innerHeight + margin);
+        const bottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
 
         const bounds = this.getElementBounds(el);
         if (!bounds) return true;
@@ -1833,7 +1832,7 @@ class FluxWhiteboard {
         if (el.isRendering) return;
         el.isRendering = true;
 
-        const fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        const fontFamily = "Arial, Helvetica, sans-serif";
         const isLight = document.body.classList.contains('light-mode');
         
         // Colors derived from main CSS logic but inline for SVG
@@ -1886,6 +1885,9 @@ class FluxWhiteboard {
                             box-sizing: border-box;
                             -webkit-text-size-adjust: 100% !important;
                             text-size-adjust: 100% !important;
+                            letter-spacing: 0px !important;
+                            word-spacing: 0px !important;
+                            font-variant-ligatures: none !important;
                         }
                         .icon-wrapper {
                             display: flex; align-items: center; justify-content: center;
@@ -2076,7 +2078,7 @@ class FluxWhiteboard {
         const textAlign = el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
         const color = el.color || (document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff');
-        const fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        const fontFamily = "Arial, Helvetica, sans-serif";
         const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
 
         let htmlContent = "";
@@ -2137,6 +2139,9 @@ class FluxWhiteboard {
                             box-sizing: border-box;
                             -webkit-text-size-adjust: 100% !important;
                             text-size-adjust: 100% !important;
+                            letter-spacing: 0px !important;
+                            word-spacing: 0px !important;
+                            font-variant-ligatures: none !important;
                         }
                         div, p, span, li, blockquote {
                             line-height: ${lh}px !important;
