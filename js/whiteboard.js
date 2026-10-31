@@ -1488,14 +1488,42 @@ class FluxWhiteboard {
             if (el.type === 'line') {
                 const sP1 = this.worldToScreen(el.p1.x, el.p1.y);
                 const sP2 = this.worldToScreen(el.p2.x, el.p2.y);
-                this.ctx.beginPath(); 
-                this.ctx.moveTo(sP1.x, sP1.y); 
-                this.ctx.lineTo(sP2.x, sP2.y); 
-                this.ctx.stroke();
-                
+                const strokeVal = el.strokeWidth || el.width || 3;
+                const hL = (strokeVal * 4 + 6) * this.view.scale;
+                const arrowAltitude = hL * Math.cos(Math.PI / 6);
+
+                const dx = sP2.x - sP1.x;
+                const dy = sP2.y - sP1.y;
+                const len = Math.hypot(dx, dy);
+
+                let startTrim = 0;
+                let endTrim = 0;
+
                 if (!isLowDetail) {
-                    if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, el.color, el.width);
-                    if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, el.color, el.width);
+                    if (el.arrowStart) startTrim = arrowAltitude;
+                    if (el.arrowEnd) endTrim = arrowAltitude;
+                }
+
+                if (len > 0.001) {
+                    const ux = dx / len;
+                    const uy = dy / len;
+
+                    if (startTrim + endTrim < len) {
+                        const startX = sP1.x + ux * startTrim;
+                        const startY = sP1.y + uy * startTrim;
+                        const endX = sP2.x - ux * endTrim;
+                        const endY = sP2.y - uy * endTrim;
+
+                        this.ctx.beginPath();
+                        this.ctx.moveTo(startX, startY);
+                        this.ctx.lineTo(endX, endY);
+                        this.ctx.stroke();
+                    }
+                }
+
+                if (!isLowDetail) {
+                    if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, el.color, strokeVal);
+                    if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, el.color, strokeVal);
                 }
                 if (isSelected) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
             } else {
@@ -1937,11 +1965,17 @@ class FluxWhiteboard {
     }
 
     drawArrowhead(f, t, c, w) {
-        const hL=(w*4+6)*this.view.scale, a=Math.atan2(t.y-f.y,t.x-f.x), sT=this.worldToScreen(t.x,t.y);
-        this.ctx.beginPath(); this.ctx.moveTo(sT.x, sT.y);
-        this.ctx.lineTo(sT.x-hL*Math.cos(a-Math.PI/6), sT.y-hL*Math.sin(a-Math.PI/6));
-        this.ctx.lineTo(sT.x-hL*Math.cos(a+Math.PI/6), sT.y-hL*Math.sin(a+Math.PI/6));
-        this.ctx.closePath(); this.ctx.fillStyle=c; this.ctx.fill();
+        const strokeVal = w || 3;
+        const hL = (strokeVal * 4 + 6) * this.view.scale;
+        const a = Math.atan2(t.y - f.y, t.x - f.x);
+        const sT = this.worldToScreen(t.x, t.y);
+        this.ctx.beginPath();
+        this.ctx.moveTo(sT.x, sT.y);
+        this.ctx.lineTo(sT.x - hL * Math.cos(a - Math.PI / 6), sT.y - hL * Math.sin(a - Math.PI / 6));
+        this.ctx.lineTo(sT.x - hL * Math.cos(a + Math.PI / 6), sT.y - hL * Math.sin(a + Math.PI / 6));
+        this.ctx.closePath();
+        this.ctx.fillStyle = c;
+        this.ctx.fill();
     }
 
     drawSelectionBox(sPos, sW, sH, el) {
