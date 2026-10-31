@@ -410,6 +410,27 @@ class FluxApp {
         this.dom.btnOpen.addEventListener('click', () => this.dom.fileInput.click());
         this.dom.fileInput.addEventListener('change', (e) => this.handleFileUpload(e));
 
+        // Drag & Drop project files or documents onto window
+        window.addEventListener('dragover', (e) => {
+            if (e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) {
+                e.preventDefault();
+            }
+        });
+
+        window.addEventListener('drop', (e) => {
+            const files = e.dataTransfer?.files;
+            if (!files || files.length === 0) return;
+            const file = files[0];
+            const lowerName = file.name.toLowerCase();
+            if (lowerName.endsWith('.zip') || lowerName.endsWith('.json') || lowerName.endsWith('.flux')) {
+                e.preventDefault();
+                this.loadProjectFile(file);
+            } else if (lowerName.endsWith('.pdf') && this.state.boardActive && this.whiteboard) {
+                e.preventDefault();
+                this.handlePdfUpload({ target: { files: [file], value: '' } });
+            }
+        });
+
         // --- LIBRARY UI ---
         this.dom.btnLibToggle.addEventListener('click', (e) => { 
             e.stopPropagation(); 
@@ -667,40 +688,52 @@ class FluxApp {
     handleFileUpload(e) {
         const file = e.target.files[0];
         if (!file) return;
-
-        if (file.name.endsWith('.zip')) {
-             if (window.JSZip) {
-                 const zip = new JSZip();
-                 zip.loadAsync(file).then(contents => {
-                     const jsonFileName = Object.keys(contents.files).find(name => name.endsWith('.json'));
-                     if (jsonFileName) {
-                         return zip.file(jsonFileName).async("string");
-                     } else {
-                         throw new Error("No JSON project file found in the ZIP archive.");
-                     }
-                 }).then(jsonContent => {
-                     this.loadProjectFromJSON(jsonContent);
-                 }).catch(err => {
-                     console.error(err);
-                     alert("Error reading ZIP file: " + err.message);
-                 });
-             } else {
-                 alert("JSZip library not loaded.");
-             }
-        } else {
-            // Legacy support for single JSON files
-            const reader = new FileReader();
-            reader.onload = (event) => this.loadProjectFromJSON(event.target.result);
-            reader.readAsText(file);
-        }
+        this.loadProjectFile(file);
         e.target.value = "";
     }
 
-    loadProjectFromJSON(jsonString) {
+    loadProjectFile(file) {
+        if (!file) return;
+        const lastDot = file.name.lastIndexOf('.');
+        const baseFileName = (lastDot > 0 ? file.name.substring(0, lastDot) : file.name).trim();
+
+        if (file.name.endsWith('.zip')) {
+            if (window.JSZip) {
+                const zip = new JSZip();
+                zip.loadAsync(file).then(contents => {
+                    const jsonFileName = Object.keys(contents.files).find(name => name.endsWith('.json'));
+                    if (jsonFileName) {
+                        return zip.file(jsonFileName).async("string");
+                    } else {
+                        throw new Error("No JSON project file found in the ZIP archive.");
+                    }
+                }).then(jsonContent => {
+                    this.loadProjectFromJSON(jsonContent, baseFileName);
+                }).catch(err => {
+                    console.error(err);
+                    alert("Error reading ZIP file: " + err.message);
+                });
+            } else {
+                alert("JSZip library not loaded.");
+            }
+        } else {
+            // Legacy support for single JSON files
+            const reader = new FileReader();
+            reader.onload = (event) => this.loadProjectFromJSON(event.target.result, baseFileName);
+            reader.readAsText(file);
+        }
+    }
+
+    loadProjectFromJSON(jsonString, projectName) {
         try {
             const data = JSON.parse(jsonString);
             if (data.boards && Array.isArray(data.boards)) {
                 this.project = data;
+                if (projectName) {
+                    this.project.name = projectName;
+                } else if (!this.project.name) {
+                    this.project.name = "Untitled Project";
+                }
                 if (this.project.boards.length > 0) {
                     this.loadProjectAndStart();
                     this.autoSaveProject();
@@ -744,9 +777,14 @@ class FluxApp {
 
         try {
             const zip = new JSZip();
+            const rawName = (this.project.name || "flux-project").trim();
+            const safeName = rawName.toLowerCase() === "untitled project"
+                ? "untitled_project"
+                : (rawName.replace(/[/\\?%*:|"<>]/g, '_').trim() || "flux-project");
+
+            this.project.name = safeName;
             const projectData = JSON.stringify(this.project, null, 2);
-            const safeName = (this.project.name || "flux-project").replace(/[^a-z0-9]/gi, '_').toLowerCase();
-            
+
             zip.file(`${safeName}.json`, projectData);
             zip.file("readme.txt", "Generated by Flux Workspace.\nImport this .json file back into Flux to restore your work.");
 
