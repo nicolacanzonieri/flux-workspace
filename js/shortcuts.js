@@ -50,6 +50,25 @@ document.addEventListener('keydown', (e) => {
     }
 
     // --- 2. GLOBAL SYSTEM SHORTCUTS ---
+
+    // Undo (Cmd/Ctrl + Z)
+    if (isCmdOrCtrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+        if (app.state.boardActive && !isTyping && app.whiteboard) {
+            e.preventDefault();
+            app.whiteboard.undo();
+            return;
+        }
+    }
+
+    // Redo (Cmd/Ctrl + Shift + Z or Cmd/Ctrl + Y)
+    if (((isCmdOrCtrl && e.shiftKey && (e.key === 'z' || e.key === 'Z')) || 
+         (isCmdOrCtrl && (e.key === 'y' || e.key === 'Y')))) {
+        if (app.state.boardActive && !isTyping && app.whiteboard) {
+            e.preventDefault();
+            app.whiteboard.redo();
+            return;
+        }
+    }
     
     // Save Project (Cmd/Ctrl + S)
     if (isCmdOrCtrl && (e.key === 's' || e.key === 'S')) {

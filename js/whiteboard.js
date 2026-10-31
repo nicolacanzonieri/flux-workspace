@@ -61,6 +61,10 @@ class FluxWhiteboard {
             // Double click detection
             lastClickTime: 0,
             
+            // Deferred drag history tracking
+            hasMovedDuringDrag: false,
+            pendingHistorySnapshot: null,
+
             // Proportional scaling data snapshot
             initialWidth: 0, 
             initialHeight: 0, 
@@ -70,7 +74,7 @@ class FluxWhiteboard {
 
         // History System
         this.history = {
-            undoStack: [],
+            undoStack: [], // Array of clean JSON strings
             redoStack: [],
             maxDepth: 50
         };
@@ -366,7 +370,16 @@ class FluxWhiteboard {
      * @description Sets up event listeners for mouse, touch, and resize events.
      */
     init() {
-        window.addEventListener('resize', () => this.resize());
+        const onResize = () => this.resize();
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(onResize, 100);
+            setTimeout(onResize, 350);
+            setTimeout(onResize, 550);
+        });
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', onResize);
+        }
         
         // Mouse Events
         this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
@@ -454,15 +467,31 @@ class FluxWhiteboard {
      * @method saveHistory
      * @description Snapshots the current elements array to the undo stack.
      */
+    /**
+     * @method cleanElementForHistory
+     * @description Strips DOM instances (Image, Canvas) and runtime flags so they never
+     * serialize to empty `{}` objects or break Canvas rendering upon undo/redo.
+     */
+    cleanElementForHistory(el) {
+        if (!el) return null;
+        const copy = { ...el };
+        delete copy.renderedImage;
+        delete copy.imgObj;
+        delete copy.isRendering;
+        return copy;
+    }
+
+    serializeForHistory(elements) {
+        return JSON.stringify(elements.map(el => this.cleanElementForHistory(el)));
+    }
+
     saveHistory() {
-        const snapshot = JSON.stringify(this.elements);
-        // Avoid duplicate states
+        const snapshot = this.serializeForHistory(this.elements);
         if (this.history.undoStack.length > 0 && this.history.undoStack[this.history.undoStack.length - 1] === snapshot) return;
         
         this.history.undoStack.push(snapshot);
         this.history.redoStack = []; 
         
-        // Limit stack size
         if (this.history.undoStack.length > this.history.maxDepth) this.history.undoStack.shift();
         
         if(window.flux) {
@@ -473,13 +502,18 @@ class FluxWhiteboard {
 
     undo() {
         if (this.history.undoStack.length === 0) return;
-        this.history.redoStack.push(JSON.stringify(this.elements));
+        const currentSnapshot = this.serializeForHistory(this.elements);
+        this.history.redoStack.push(currentSnapshot);
+        
         const previousState = this.history.undoStack.pop();
-        this.elements = JSON.parse(previousState);
+        const parsed = JSON.parse(previousState);
+        this.elements = parsed.map(el => this.cleanElementForHistory(el));
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
         this.render();
+        
         if(window.flux) {
+            window.flux.saveCurrentBoardState();
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
             window.flux.scheduleAutoSave();
@@ -488,13 +522,18 @@ class FluxWhiteboard {
 
     redo() {
         if (this.history.redoStack.length === 0) return;
-        this.history.undoStack.push(JSON.stringify(this.elements));
+        const currentSnapshot = this.serializeForHistory(this.elements);
+        this.history.undoStack.push(currentSnapshot);
+        
         const nextState = this.history.redoStack.pop();
-        this.elements = JSON.parse(nextState);
+        const parsed = JSON.parse(nextState);
+        this.elements = parsed.map(el => this.cleanElementForHistory(el));
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
         this.render();
+        
         if(window.flux) {
+            window.flux.saveCurrentBoardState();
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
             window.flux.scheduleAutoSave();
@@ -807,12 +846,43 @@ class FluxWhiteboard {
         this.view.offsetY = pointer.y - mouseWorld.y * this.view.scale;
     }
 
+    /**
+     * @method getPdfPreviewHit
+     * @description Detects if the click or touch hits the "Preview" button inside a PDF element card.
+     */
+    getPdfPreviewHit(mouse) {
+        for (let i = this.elements.length - 1; i >= 0; i--) {
+            const el = this.elements[i];
+            if (el.type === 'pdf' && this.isPointInElement(mouse, el)) {
+                const btnXStart = el.x + (el.width * 0.20);
+                const btnXEnd = el.x + (el.width * 0.60);
+                const btnYStart = el.y + (el.height * 0.45);
+                const btnYEnd = el.y + (el.height * 0.90);
+
+                if (mouse.x >= btnXStart && mouse.x <= btnXEnd &&
+                    mouse.y >= btnYStart && mouse.y <= btnYEnd) {
+                    return el;
+                }
+            }
+        }
+        return null;
+    }
+
     handleMouseDown(e) {
         const pos = this.getPointerPos(e);
         const mouse = this.screenToWorld(pos.x, pos.y);
-        const tool = window.flux.state.activeTool;
+        const tool = window.flux ? window.flux.state.activeTool : 'select';
 
-        // 1. PANNING (Middle click or Space+Drag or Pan Tool)
+        // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools)
+        if (e.button === 0 && (tool === 'select' || tool === 'pan')) {
+            const pdfEl = this.getPdfPreviewHit(mouse);
+            if (pdfEl) {
+                this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: pdfEl } }));
+                return;
+            }
+        }
+
+        // 2. PANNING (Middle click, Shift+Drag, or Pan Tool)
         const clientX = e.touches ? e.touches[0].clientX : e.clientX;
         const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
@@ -825,13 +895,12 @@ class FluxWhiteboard {
             return;
         }
 
-        // 2. DOUBLE CLICK DETECTION
+        // 3. DOUBLE CLICK DETECTION
         const now = Date.now();
         if (now - this.interaction.lastClickTime < 300) {
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
                 if (this.isPointInElement(mouse, el) && el.type === 'text') {
-                    // Triggers text editing
                     this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
                     return;
                 }
@@ -839,29 +908,29 @@ class FluxWhiteboard {
         }
         this.interaction.lastClickTime = now;
 
-        // 3. PEN TOOL
+        // 4. PEN TOOL
         if (tool === 'pen') {
             this.saveHistory();
             this.interaction.selectedElements = [];
             const isLight = document.body.classList.contains('light-mode');
             this.startPath(isLight ? '#1a1a1d' : '#ffffff');
             this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y });
-            this.render(); return;
+            this.render(); 
+            return;
         }
 
-        // 4. RESIZE HANDLES
+        // 5. RESIZE HANDLES
         for (const el of this.interaction.selectedElements) {
             const handles = this.getElementHandles(el);
             for (let i = 0; i < handles.length; i++) {
                 const h = handles[i];
-                // Check distance to handle in screen pixels
                 if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
-                    this.saveHistory();
                     this.interaction.isDraggingHandle = true; 
                     this.interaction.draggedElement = el;
                     this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i; 
+                    this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+                    this.interaction.hasMovedDuringDrag = false;
                     
-                    // Store initial state for proportional resizing
                     this.interaction.initialWidth = el.width || 0;
                     this.interaction.initialHeight = el.height || 0;
                     this.interaction.aspectRatio = (el.width / el.height) || 1;
@@ -871,38 +940,23 @@ class FluxWhiteboard {
             }
         }
 
-        // 5. ELEMENT SELECTION & DRAGGING
+        // 6. ELEMENT SELECTION & DRAGGING
         if (tool === 'select') {
             let hitFound = false;
-            // Reverse loop to select top-most element first
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
                 if (this.isPointInElement(mouse, el)) {
-                    
-                    // PDF Preview Button Specific Detection
-                    if (el.type === 'pdf') {
-                        const btnXStart = el.x + (el.width * 0.20);
-                        const btnXEnd = el.x + (el.width * 0.60);
-                        const btnYStart = el.y + (el.height * 0.45);
-                        const btnYEnd = el.y + (el.height * 0.90);
-
-                        if (mouse.x >= btnXStart && mouse.x <= btnXEnd &&
-                            mouse.y >= btnYStart && mouse.y <= btnYEnd) {
-                            // Triggers the PDF Viewer
-                            this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: el } }));
-                            return; 
-                        }
+                    if (!this.interaction.selectedElements.includes(el)) {
+                        this.interaction.selectedElements = [el];
                     }
-
-                    if (!this.interaction.selectedElements.includes(el)) this.interaction.selectedElements = [el];
-                    this.saveHistory();
                     this.interaction.isDraggingElements = true; 
                     this.interaction.dragLastWorldPos = mouse;
+                    this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+                    this.interaction.hasMovedDuringDrag = false;
                     hitFound = true; 
                     break;
                 }
             }
-            // If background clicked, start marquee selection
             if (!hitFound) { 
                 this.interaction.selectedElements = []; 
                 this.interaction.isSelecting = true; 
@@ -916,27 +970,19 @@ class FluxWhiteboard {
     handleMouseMove(e) {
         const pos = this.getPointerPos(e);
         const mouse = this.screenToWorld(pos.x, pos.y);
+        const tool = window.flux ? window.flux.state.activeTool : 'select';
         
-        // 1. CURSOR HOVER LOGIC (PDF Button)
+        // 1. CURSOR HOVER LOGIC (PDF Button works in both Select and Pan modes)
         let cursorSet = false;
-        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && window.flux.state.activeTool === 'select') {
-            for (let i = this.elements.length - 1; i >= 0; i--) {
-                const el = this.elements[i];
-                if (el.type === 'pdf' && this.isPointInElement(mouse, el)) {
-                    const btnXStart = el.x + (el.width * 0.20);
-                    const btnXEnd = el.x + (el.width * 0.60);
-                    const btnYStart = el.y + (el.height * 0.45);
-                    const btnYEnd = el.y + (el.height * 0.90);
-                    if (mouse.x >= btnXStart && mouse.x <= btnXEnd && mouse.y >= btnYStart && mouse.y <= btnYEnd) {
-                        this.canvas.style.cursor = 'pointer';
-                        cursorSet = true;
-                        break;
-                    }
-                }
+        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan')) {
+            const pdfEl = this.getPdfPreviewHit(mouse);
+            if (pdfEl) {
+                this.canvas.style.cursor = 'pointer';
+                cursorSet = true;
             }
         }
         if (!cursorSet && !this.interaction.isPanning) {
-            this.canvas.style.cursor = 'default';
+            this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
         }
 
         // 2. PANNING
@@ -947,27 +993,39 @@ class FluxWhiteboard {
             this.view.offsetY += clientY - this.interaction.lastMouseY;
             this.interaction.lastMouseX = clientX; 
             this.interaction.lastMouseY = clientY; 
-            this.render(); return;
+            this.render(); 
+            return;
         }
 
         // 3. DRAWING
         if (this.interaction.isDrawingPath) { 
             this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y }); 
             this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render(); return; 
+            this.render(); 
+            return; 
         }
         
         // 4. RESIZING
         if (this.interaction.isDraggingHandle) { 
+            if (!this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
+                this.commitPendingDragHistory();
+                this.interaction.hasMovedDuringDrag = true;
+            }
             this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse); 
             this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render(); return; 
+            this.render(); 
+            return; 
         }
         
         // 5. DRAGGING ELEMENTS
         if (this.interaction.isDraggingElements) {
             const dx = mouse.x - this.interaction.dragLastWorldPos.x;
             const dy = mouse.y - this.interaction.dragLastWorldPos.y;
+
+            if ((Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) && !this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
+                this.commitPendingDragHistory();
+                this.interaction.hasMovedDuringDrag = true;
+            }
             
             this.interaction.selectedElements.forEach(el => {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
@@ -976,14 +1034,27 @@ class FluxWhiteboard {
                 this.updateElementInBlocks(el);
             });
             this.interaction.dragLastWorldPos = mouse; 
-            this.render(); return;
+            this.render(); 
+            return;
         }
 
         // 6. MARQUEE SELECTION
         if (this.interaction.isSelecting) { 
             this.interaction.selectionBox.currentX = mouse.x; 
             this.interaction.selectionBox.currentY = mouse.y; 
-            this.render(); return; 
+            this.render(); 
+            return; 
+        }
+    }
+
+    commitPendingDragHistory() {
+        if (!this.interaction.pendingHistorySnapshot) return;
+        const snapshot = this.interaction.pendingHistorySnapshot;
+        if (this.history.undoStack.length === 0 || this.history.undoStack[this.history.undoStack.length - 1] !== snapshot) {
+            this.history.undoStack.push(snapshot);
+            this.history.redoStack = [];
+            if (this.history.undoStack.length > this.history.maxDepth) this.history.undoStack.shift();
+            if (window.flux) window.flux.syncHistoryUI();
         }
     }
 
@@ -1005,6 +1076,8 @@ class FluxWhiteboard {
         this.interaction.isDraggingElements = false;
         this.interaction.draggedElement = null; 
         this.interaction.draggedHandle = null;
+        this.interaction.pendingHistorySnapshot = null;
+        this.interaction.hasMovedDuringDrag = false;
         
         this.canvas.classList.remove('panning'); 
         if (wasInteracting) {
@@ -1224,10 +1297,23 @@ class FluxWhiteboard {
     // --- RENDERING PIPELINE ---
 
     resize() { 
-        // Handle High DPI displays
-        this.canvas.width = window.innerWidth * devicePixelRatio; 
-        this.canvas.height = window.innerHeight * devicePixelRatio; 
-        this.ctx.scale(devicePixelRatio, devicePixelRatio); 
+        this.performResize();
+        // Run on next animation frame and timeouts to handle orientation animation transitions gracefully
+        requestAnimationFrame(() => this.performResize());
+        clearTimeout(this._resizeTimer);
+        this._resizeTimer = setTimeout(() => this.performResize(), 150);
+        setTimeout(() => this.performResize(), 350);
+    }
+
+    performResize() {
+        const dpr = window.devicePixelRatio || 1;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        if (width === 0 || height === 0) return;
+        this.canvas.width = width * dpr; 
+        this.canvas.height = height * dpr; 
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale
+        this.ctx.scale(dpr, dpr); 
         this.ctx.imageSmoothingEnabled = true; 
         this.render(); 
     }
@@ -1547,13 +1633,14 @@ class FluxWhiteboard {
             const sW = el.width * this.view.scale;
             const sH = el.height * this.view.scale;
 
-            if (isLowDetail && (el.type === 'text' || el.type === 'pdf')) {
-                this.ctx.fillStyle = el.color || (document.body.classList.contains('light-mode') ? '#ccc' : '#333');
+            if (isLowDetail && (el.type === 'text' || el.type === 'pdf' || el.type === 'image')) {
+                const placeholderColor = el.color || (document.body.classList.contains('light-mode') ? '#999999' : '#555555');
+                this.ctx.fillStyle = placeholderColor;
                 this.ctx.globalAlpha = 0.15;
                 this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
                 this.ctx.globalAlpha = 1;
                 this.ctx.lineWidth = 1;
-                this.ctx.strokeStyle = this.ctx.fillStyle;
+                this.ctx.strokeStyle = placeholderColor;
                 this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
             } 
             else if (el.type === 'shape') {
@@ -1589,10 +1676,10 @@ class FluxWhiteboard {
         const sW = el.width * this.view.scale;
         const sH = el.height * this.view.scale;
 
-        if (el.imgObj) {
+        if (el.imgObj instanceof HTMLImageElement && el.imgObj.complete && el.imgObj.naturalWidth > 0) {
             this.ctx.drawImage(el.imgObj, sPos.x, sPos.y, sW, sH);
         } else {
-            // Lazy load image if not cached
+            el.imgObj = null;
             const img = new Image();
             img.onload = () => { el.imgObj = img; this.render(); };
             img.src = el.src;
@@ -1606,9 +1693,10 @@ class FluxWhiteboard {
         const sW = el.width * this.view.scale;
         const sH = el.height * this.view.scale;
 
-        if (el.renderedImage) {
+        if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
             this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
         } else {
+            el.renderedImage = null;
             this.renderPDFToImage(el);
         }
 
@@ -1735,9 +1823,10 @@ class FluxWhiteboard {
         
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
 
-        if (el.renderedImage) {
+        if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
             this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
         } else {
+            el.renderedImage = null;
             this.renderMarkdownToImage(el);
         }
     }
@@ -1894,6 +1983,7 @@ class FluxWhiteboard {
                     width: 100%; height: 100%;
                     overflow: hidden; word-wrap: break-word;
                     box-sizing: border-box;
+                    padding: 4px 8px;
                 ">
                     <style>
                         ${katexCSS}
@@ -1903,10 +1993,11 @@ class FluxWhiteboard {
                         h1 { font-size: 1.5em; } h2 { font-size: 1.3em; } h3 { font-size: 1.1em; }
                         ul, ol { 
                             margin: 0 0 0.5em 0; 
-                            padding-left: ${textAlign === 'left' ? '1.2em' : '0'}; 
+                            padding-left: ${textAlign === 'left' ? '1.8em' : '0'}; 
                             text-align: ${textAlign}; 
                             ${textAlign !== 'left' ? 'list-style-position: inside;' : ''} 
                         }
+                        li { margin-bottom: 0.25em; }
                         blockquote { 
                             ${textAlign === 'right' 
                                 ? `border-right: 3px solid ${color}; padding-right: 10px; padding-left: 0;` 

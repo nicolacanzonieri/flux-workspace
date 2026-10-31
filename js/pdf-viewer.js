@@ -122,12 +122,20 @@ class FluxPdfViewer {
             if (e.key === 'Enter') this.handleGotoPage();
         });
 
-        // Auto-recalculate bounds on window resize
-        window.addEventListener('resize', () => {
+        // Auto-recalculate bounds on window resize & orientation change
+        const handlePdfResize = () => {
             if(!this.dom.overlay.classList.contains('hidden') && this.pdfDoc) {
                 this.recalculateBounds();
             }
+        };
+        window.addEventListener('resize', handlePdfResize);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(handlePdfResize, 100);
+            setTimeout(handlePdfResize, 350);
         });
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', handlePdfResize);
+        }
     }
 
     /**
