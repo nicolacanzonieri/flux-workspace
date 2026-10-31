@@ -360,6 +360,7 @@ class FluxApp {
             this.savedProject = await FluxDB.loadProject();
         }
         if (this.savedProject && this.savedProject.boards && this.savedProject.boards.length > 0) {
+            this.state.activeBoardId = null;
             this.project = this.savedProject;
             this.loadProjectAndStart();
         } else {
@@ -744,6 +745,7 @@ class FluxApp {
         try {
             const data = JSON.parse(jsonString);
             if (data.boards && Array.isArray(data.boards)) {
+                this.state.activeBoardId = null; // Prevent overwriting newly loaded project boards with stale board state
                 this.project = data;
                 if (projectName) {
                     this.project.name = projectName;
@@ -1355,6 +1357,7 @@ class FluxApp {
     }
 
     startNewBoard() {
+        this.state.activeBoardId = null;
         this.project = { name: "Untitled Project", boards: [] };
         this.addNewBoardToProject("Initial Board");
         this.dom.menu.classList.add('hidden'); 
@@ -1373,7 +1376,18 @@ class FluxApp {
         this.saveCurrentBoardState();
         const id = Date.now();
         const boardName = name || `Board ${this.project.boards.length + 1}`;
-        const newBoard = { id, name: boardName, elements: [], view: { offsetX: window.innerWidth / 2, offsetY: window.innerHeight / 2, scale: 1 } };
+        const newBoard = { 
+            id, 
+            name: boardName, 
+            elements: [], 
+            view: { 
+                centerX: 0, 
+                centerY: 0, 
+                scale: 1, 
+                offsetX: window.innerWidth / 2, 
+                offsetY: window.innerHeight / 2 
+            } 
+        };
         this.project.boards.push(newBoard);
         this.state.activeBoardId = id;
         if(this.whiteboard) this.whiteboard.clearBoard();

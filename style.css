@@ -496,15 +496,18 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {
     position: fixed; 
-    top: calc(var(--safe-top) + 80px); 
+    top: 0; 
     left: 0; 
+    width: 100vw;
     width: 100%; 
-    height: calc(100% - (var(--safe-top) + 80px));
-    height: calc(100dvh - (var(--safe-top) + 80px));
+    height: 100vh;
+    height: 100%; 
+    height: 100dvh;
     background-color: var(--bg-color); 
-    z-index: 2000;
+    z-index: 5000;
     display: flex; 
     flex-direction: column;
+    padding-top: var(--safe-top);
     transition: opacity 0.3s var(--ease-out), visibility 0.3s;
 }
 
@@ -557,9 +560,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .pdf-control-btn.danger-hover:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(255, 71, 87, 0.1); }
 
 .pdf-container {
-    flex: 1; position: relative; overflow: hidden;
-    display: flex; justify-content: center; align-items: center;
-    background: var(--bg-color); padding-bottom: 0;
+    flex: 1; 
+    position: relative; 
+    overflow: hidden;
+    background: var(--bg-color); 
+    padding-bottom: 0;
     touch-action: none;
 }
 
@@ -613,22 +618,22 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .pdf-nav-btn:disabled { opacity: 0.2; cursor: default; }
 
 .pdf-canvas-wrapper {
-    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
     border: none; 
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr;
-    align-items: center;
-    justify-items: center;
     transform-origin: center center;
     will-change: transform;
     background-color: #ffffff;
 }
 
 .pdf-canvas-wrapper > canvas {
-    grid-area: 1 / 1;
-    width: auto;
-    height: auto;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
     display: block;
 }
 

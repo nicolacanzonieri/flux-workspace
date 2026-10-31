@@ -39,6 +39,9 @@ class FluxWhiteboard {
             scale: 1 
         };
 
+        this._lastWindowWidth = window.innerWidth;
+        this._lastWindowHeight = window.innerHeight;
+
         // Interaction State
         this.interaction = {
             isPanning: false, 
@@ -402,33 +405,82 @@ class FluxWhiteboard {
      * @returns {Object} Clean serializable state object.
      */
     getState() {
-        const cleanElements = this.elements.map(el => {
-            const copy = { ...el };
-            // Remove cached DOM image objects to allow JSON stringification
-            if (copy.renderedImage) delete copy.renderedImage;
-            if (copy.imgObj) delete copy.imgObj; 
-            return copy;
-        });
+        const cleanElements = this.elements.map(el => this.cleanElementForHistory(el));
+
+        // Calculate world coordinates currently at the center of the viewport
+        const currentCenterX = (window.innerWidth / 2 - this.view.offsetX) / this.view.scale;
+        const currentCenterY = (window.innerHeight / 2 - this.view.offsetY) / this.view.scale;
 
         return {
             elements: JSON.parse(JSON.stringify(cleanElements)),
-            view: { ...this.view }
+            view: {
+                centerX: currentCenterX,
+                centerY: currentCenterY,
+                scale: this.view.scale,
+                viewportWidth: window.innerWidth,
+                viewportHeight: window.innerHeight,
+                offsetX: this.view.offsetX,
+                offsetY: this.view.offsetY
+            }
         };
     }
 
     /**
      * @method loadState
-     * @description Loads a previously saved state and re-renders the board.
+     * @description Loads a previously saved state, adapting camera centering to current device viewport.
      * @param {Object} state - The state object loaded from JSON.
      */
     loadState(state) {
         if (!state) return;
-        this.elements = state.elements || [];
-        // Default view centers the board if missing
-        this.view = state.view || { offsetX: window.innerWidth / 2, offsetY: window.innerHeight / 2, scale: 1 };
+        this.elements = (state.elements || []).map(el => this.cleanElementForHistory(el));
+        
+        const scale = (state.view && state.view.scale) ? state.view.scale : 1;
+        this.view.scale = Math.min(Math.max(scale, this.config.minScale), this.config.maxScale);
+
+        if (state.view && state.view.centerX !== undefined && state.view.centerY !== undefined) {
+            // Resolution-independent world center: positions elements consistently on any screen size
+            this.view.offsetX = (window.innerWidth / 2) - state.view.centerX * this.view.scale;
+            this.view.offsetY = (window.innerHeight / 2) - state.view.centerY * this.view.scale;
+        } else if (state.view && state.view.offsetX !== undefined && state.view.offsetY !== undefined) {
+            // Backward compatibility for legacy files: adapt from saved viewport size if present
+            const savedW = state.view.viewportWidth || window.innerWidth;
+            const savedH = state.view.viewportHeight || window.innerHeight;
+            const legacyCenterX = (savedW / 2 - state.view.offsetX) / this.view.scale;
+            const legacyCenterY = (savedH / 2 - state.view.offsetY) / this.view.scale;
+            this.view.offsetX = (window.innerWidth / 2) - legacyCenterX * this.view.scale;
+            this.view.offsetY = (window.innerHeight / 2) - legacyCenterY * this.view.scale;
+        } else {
+            this.centerOnElementsOrDefault();
+        }
+
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
         this.render();
+    }
+
+    centerOnElementsOrDefault() {
+        if (this.elements.length > 0) {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const el of this.elements) {
+                const b = this.getElementBounds(el);
+                if (b) {
+                    if (b.minX < minX) minX = b.minX;
+                    if (b.maxX > maxX) maxX = b.maxX;
+                    if (b.minY < minY) minY = b.minY;
+                    if (b.maxY > maxY) maxY = b.maxY;
+                }
+            }
+            if (minX !== Infinity && maxX !== -Infinity) {
+                const midX = (minX + maxX) / 2;
+                const midY = (minY + maxY) / 2;
+                this.view.offsetX = (window.innerWidth / 2) - midX * this.view.scale;
+                this.view.offsetY = (window.innerHeight / 2) - midY * this.view.scale;
+                return;
+            }
+        }
+        this.view.offsetX = window.innerWidth / 2;
+        this.view.offsetY = window.innerHeight / 2;
+        this.view.scale = 1;
     }
 
     clearBoard() {
@@ -1310,6 +1362,17 @@ class FluxWhiteboard {
         const width = window.innerWidth;
         const height = window.innerHeight;
         if (width === 0 || height === 0) return;
+
+        // Keep the world point currently centered on screen stationary when resizing or rotating
+        if (this._lastWindowWidth && this._lastWindowHeight) {
+            const dx = (width - this._lastWindowWidth) / 2;
+            const dy = (height - this._lastWindowHeight) / 2;
+            this.view.offsetX += dx;
+            this.view.offsetY += dy;
+        }
+        this._lastWindowWidth = width;
+        this._lastWindowHeight = height;
+
         this.canvas.width = width * dpr; 
         this.canvas.height = height * dpr; 
         this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale

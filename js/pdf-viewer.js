@@ -238,7 +238,8 @@ class FluxPdfViewer {
             const loadingTask = pdfjsLib.getDocument(element.src);
             this.pdfDoc = await loadingTask.promise;
             this.pageNum = 1;
-            this.renderPage(this.pageNum);
+            await this.renderPage(this.pageNum);
+            this.resetToFit();
         } catch (error) {
             console.error('Error loading PDF:', error);
             alert("Could not load PDF. Check console.");
@@ -458,13 +459,17 @@ class FluxPdfViewer {
         const renderScale = this.state.renderScale; 
         const renderViewport = page.getViewport({ scale: renderScale });
         
-        // 3. Setup PDF Canvas
+        // 3. Setup Wrapper Dimensions
+        this.dom.wrapper.style.width = `${this.state.baseWidth}px`;
+        this.dom.wrapper.style.height = `${this.state.baseHeight}px`;
+
+        // 4. Setup PDF Canvas
         this.dom.canvas.height = renderViewport.height;
         this.dom.canvas.width = renderViewport.width;
         this.dom.canvas.style.width = `${this.state.baseWidth}px`;
         this.dom.canvas.style.height = `${this.state.baseHeight}px`;
 
-        // 4. Setup Annotation Canvas (Overlay)
+        // 5. Setup Annotation Canvas (Overlay)
         this.dom.annotationCanvas.height = renderViewport.height;
         this.dom.annotationCanvas.width = renderViewport.width;
         this.dom.annotationCanvas.style.width = `${this.state.baseWidth}px`;
@@ -474,8 +479,11 @@ class FluxPdfViewer {
             await page.render({ canvasContext: this.dom.ctx, viewport: renderViewport }).promise;
             this.pageRendering = false;
             
-            // Auto-fit only on initial load
-            if(this.state.zoom === 1) this.resetToFit();
+            if (this.state.zoom === 1) {
+                this.resetToFit();
+            } else {
+                this.applyTransform();
+            }
             
             this.drawAnnotations();
             
@@ -593,18 +601,19 @@ class FluxPdfViewer {
     }
 
     applyTransform() {
-        this.dom.wrapper.style.transform = `translate3d(${this.state.translateX}px, ${this.state.translateY}px, 0) scale(${this.state.zoom})`;
+        this.dom.wrapper.style.transform = `translate(-50%, -50%) translate3d(${this.state.translateX}px, ${this.state.translateY}px, 0) scale(${this.state.zoom})`;
     }
 
     /**
      * @method resetToFit
-     * @description Fits the page to the container, regardless of orientation.
+     * @description Fits the page centered in the container, regardless of orientation.
      */
     resetToFit() {
         if (!this.state.baseWidth || !this.state.baseHeight) return;
 
         const containerW = this.dom.container.clientWidth;
         const containerH = this.dom.container.clientHeight;
+        if (!containerW || !containerH) return;
         
         const scaleW = (containerW * 0.90) / this.state.baseWidth;
         const scaleH = (containerH * 0.90) / this.state.baseHeight;
