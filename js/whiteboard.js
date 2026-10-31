@@ -939,12 +939,12 @@ class FluxWhiteboard {
     getPdfPreviewHit(mouse) {
         for (let i = this.elements.length - 1; i >= 0; i--) {
             const el = this.elements[i];
-            if (el.type === 'pdf' && this.isPointInElement(mouse, el)) {
-                // Generous hit box for Preview button area (from icon edge to right side, lower half)
-                const btnXStart = el.x + (el.width * 0.15);
-                const btnXEnd = el.x + (el.width * 0.85);
-                const btnYStart = el.y + (el.height * 0.35);
-                const btnYEnd = el.y + (el.height * 0.95);
+            if (el.type === 'pdf') {
+                const scale = el.width / 310;
+                const btnXStart = el.x + (66 * scale);
+                const btnXEnd = el.x + (164 * scale);
+                const btnYStart = el.y + (42 * scale);
+                const btnYEnd = el.y + (74 * scale);
 
                 if (mouse.x >= btnXStart && mouse.x <= btnXEnd &&
                     mouse.y >= btnYStart && mouse.y <= btnYEnd) {
@@ -983,7 +983,7 @@ class FluxWhiteboard {
             return;
         }
 
-        // 3. DOUBLE CLICK DETECTION (Text editing & PDF Reader opening)
+        // 3. DOUBLE CLICK DETECTION (Text editing)
         const now = Date.now();
         if (now - this.interaction.lastClickTime < 300) {
             for (let i = this.elements.length - 1; i >= 0; i--) {
@@ -991,10 +991,6 @@ class FluxWhiteboard {
                 if (this.isPointInElement(mouse, el)) {
                     if (el.type === 'text') {
                         this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
-                        return;
-                    }
-                    if (el.type === 'pdf') {
-                        this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: el } }));
                         return;
                     }
                 }

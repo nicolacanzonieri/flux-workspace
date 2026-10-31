@@ -28,6 +28,8 @@ class FluxPdfViewer {
             btnExport: document.getElementById('btn-export-pdf'),
             btnFitWidth: document.getElementById('btn-fit-width-pdf'),
             btnFitHeight: document.getElementById('btn-fit-height-pdf'),
+            btnUndo: document.getElementById('btn-pdf-undo'),
+            btnRedo: document.getElementById('btn-pdf-redo'),
             btnPrev: document.getElementById('btn-pdf-prev'),
             btnNext: document.getElementById('btn-pdf-next'),
             pill: document.getElementById('pdf-minimized-pill'),
@@ -108,6 +110,8 @@ class FluxPdfViewer {
         this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
         if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
         if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
+        if (this.dom.btnUndo) this.dom.btnUndo.addEventListener('click', () => this.undo());
+        if (this.dom.btnRedo) this.dom.btnRedo.addEventListener('click', () => this.redo());
         this.dom.btnPrev.addEventListener('click', () => this.onPrevPage());
         this.dom.btnNext.addEventListener('click', () => this.onNextPage());
         
@@ -149,6 +153,14 @@ class FluxPdfViewer {
         if (this.dom.btnFitHeight) {
             this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnUndo) {
+            this.dom.btnUndo.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnUndo.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnRedo) {
+            this.dom.btnRedo.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnRedo.addEventListener('mousedown', (e) => e.stopPropagation());
         }
 
         this.setupPointerEvents();
@@ -287,6 +299,7 @@ class FluxPdfViewer {
         this.dom.pill.classList.add('hidden');
         this.dom.overlay.focus();
         
+        this.syncHistoryUI();
         this.selectTool('pan');
         this.clearAllTouchState();
 
@@ -1031,10 +1044,21 @@ class FluxPdfViewer {
         this.renderAnnotations();
     }
 
+    syncHistoryUI() {
+        const canUndo = this.state.undoStack.length > 0;
+        const canRedo = this.state.redoStack.length > 0;
+        if (this.dom.btnUndo) this.dom.btnUndo.disabled = !canUndo;
+        if (this.dom.btnRedo) this.dom.btnRedo.disabled = !canRedo;
+        if (window.flux && window.flux.syncHistoryUI) {
+            window.flux.syncHistoryUI();
+        }
+    }
+
     pushHistoryState() {
         this.state.undoStack.push(JSON.stringify(this.state.annotations));
         if (this.state.undoStack.length > 60) this.state.undoStack.shift();
         this.state.redoStack = [];
+        this.syncHistoryUI();
     }
 
     undo() {
@@ -1044,6 +1068,7 @@ class FluxPdfViewer {
         this.renderAnnotations();
         this.updateResizeBox();
         this.saveAnnotations();
+        this.syncHistoryUI();
     }
 
     redo() {
@@ -1053,6 +1078,7 @@ class FluxPdfViewer {
         this.renderAnnotations();
         this.updateResizeBox();
         this.saveAnnotations();
+        this.syncHistoryUI();
     }
 
     deleteSelectedAnnotation() {

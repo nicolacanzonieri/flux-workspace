@@ -401,6 +401,12 @@ class FluxApp {
     }
 
     syncHistoryUI() {
+        const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
+        if (isPdfOpen) {
+            this.dom.btnUndo.disabled = this.pdfViewer.state.undoStack.length === 0;
+            this.dom.btnRedo.disabled = this.pdfViewer.state.redoStack.length === 0;
+            return;
+        }
         if (!this.whiteboard) return;
         this.dom.btnUndo.disabled = this.whiteboard.history.undoStack.length === 0;
         this.dom.btnRedo.disabled = this.whiteboard.history.redoStack.length === 0;
@@ -476,8 +482,22 @@ class FluxApp {
         });
 
         // --- HISTORY ---
-        this.dom.btnUndo.addEventListener('click', () => this.whiteboard.undo());
-        this.dom.btnRedo.addEventListener('click', () => this.whiteboard.redo());
+        this.dom.btnUndo.addEventListener('click', () => {
+            const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
+            if (isPdfOpen) {
+                this.pdfViewer.undo();
+            } else if (this.whiteboard) {
+                this.whiteboard.undo();
+            }
+        });
+        this.dom.btnRedo.addEventListener('click', () => {
+            const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
+            if (isPdfOpen) {
+                this.pdfViewer.redo();
+            } else if (this.whiteboard) {
+                this.whiteboard.redo();
+            }
+        });
 
         // --- TOOLBAR BUTTONS ---
         this.dom.toolBtns.forEach(btn => btn.addEventListener('click', () => {

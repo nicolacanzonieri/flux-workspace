@@ -610,7 +610,18 @@
     <!-- === PDF VIEWER OVERLAY === -->
     <div id="pdf-viewer-overlay" class="pdf-overlay hidden" tabindex="-1">
         <div class="pdf-header">
-            <span id="pdf-viewer-title" class="pdf-title">Document.pdf</span>
+            <div class="pdf-header-title-group">
+                <span id="pdf-viewer-title" class="pdf-title">Document.pdf</span>
+                <div class="history-pill pdf-history-pill">
+                    <button id="btn-pdf-undo" class="icon-btn history-btn" aria-label="Undo" title="Undo (Cmd/Ctrl + Z)" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+                    </button>
+                    <div class="nav-separator"></div>
+                    <button id="btn-pdf-redo" class="icon-btn history-btn" aria-label="Redo" title="Redo (Cmd/Ctrl + Shift + Z)" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+                    </button>
+                </div>
+            </div>
             <div class="pdf-pagination-container">
                 <span id="pdf-page-indicator">1 / 1</span>
             </div>
@@ -643,8 +654,8 @@
                 <button class="pdf-tool-btn active" data-pdf-tool="pan" title="Pan (Hand)">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
                 </button>
-                <button class="pdf-tool-btn" data-pdf-tool="move" title="Move Object">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/></svg>
+                <button class="pdf-tool-btn" data-pdf-tool="eraser" title="Eraser">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eraser-icon lucide-eraser"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
                 </button>
                 <div class="pdf-tool-separator"></div>
                 <button class="pdf-tool-btn" data-pdf-tool="highlight" title="Highlighter">
@@ -654,11 +665,11 @@
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>
                 </button>
                 <div class="pdf-tool-separator"></div>
+                <button class="pdf-tool-btn" data-pdf-tool="move" title="Move Object">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/></svg>
+                </button>
                 <button class="pdf-tool-btn" data-pdf-tool="resize" title="Resize Tool">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
-                </button>
-                <button class="pdf-tool-btn" data-pdf-tool="eraser" title="Eraser">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eraser-icon lucide-eraser"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
                 </button>
             </div>
 
@@ -705,14 +716,14 @@
 
     <!-- === PDF COMMENT MODAL === -->
     <div id="pdf-comment-modal" class="modal-overlay hidden">
-        <div class="modal-content small-modal">
+        <div class="modal-content comment-modal">
             <div class="modal-header">
                 <h2>Annotation Comment</h2>
                 <button id="btn-close-pdf-comment" class="close-btn">×</button>
             </div>
-            <textarea id="pdf-comment-textarea" class="markdown-textarea" placeholder="Type plain text comment here..." style="height: 130px; resize: vertical; margin-bottom:15px; border: 1px solid var(--border-color);"></textarea>
+            <textarea id="pdf-comment-textarea" class="markdown-textarea" placeholder="Type plain text comment here..."></textarea>
             <div class="modal-actions" style="display:flex; justify-content:flex-end; gap:10px;">
-                <button id="btn-save-pdf-comment" class="flux-btn" style="min-height: 40px; padding: 10px 20px;">Save Comment</button>
+                <button id="btn-save-pdf-comment" class="flux-btn" style="min-height: 44px; padding: 10px 24px;">Save Comment</button>
             </div>
         </div>
     </div>
