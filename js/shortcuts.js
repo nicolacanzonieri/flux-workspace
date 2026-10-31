@@ -51,9 +51,15 @@ document.addEventListener('keydown', (e) => {
 
     // --- 2. GLOBAL SYSTEM SHORTCUTS ---
 
+    const isPdfOpen = app.pdfViewer && !app.pdfViewer.dom.overlay.classList.contains('hidden');
+
     // Undo (Cmd/Ctrl + Z)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
-        if (app.state.boardActive && !isTyping && app.whiteboard) {
+        if (isPdfOpen && !isTyping) {
+            e.preventDefault();
+            app.pdfViewer.undo();
+            return;
+        } else if (app.state.boardActive && !isTyping && app.whiteboard) {
             e.preventDefault();
             app.whiteboard.undo();
             return;
@@ -63,7 +69,11 @@ document.addEventListener('keydown', (e) => {
     // Redo (Cmd/Ctrl + Shift + Z or Cmd/Ctrl + Y)
     if (((isCmdOrCtrl && e.shiftKey && (e.key === 'z' || e.key === 'Z')) || 
          (isCmdOrCtrl && (e.key === 'y' || e.key === 'Y')))) {
-        if (app.state.boardActive && !isTyping && app.whiteboard) {
+        if (isPdfOpen && !isTyping) {
+            e.preventDefault();
+            app.pdfViewer.redo();
+            return;
+        } else if (app.state.boardActive && !isTyping && app.whiteboard) {
             e.preventDefault();
             app.whiteboard.redo();
             return;
@@ -112,8 +122,6 @@ document.addEventListener('keydown', (e) => {
         return;
     }
     
-    const isPdfOpen = app.pdfViewer && !app.pdfViewer.dom.overlay.classList.contains('hidden');
-
     // --- 3. PDF VIEWER CONTEXT SHORTCUTS ---
     if (isPdfOpen) {
         if (e.key === 'ArrowRight') {
@@ -124,6 +132,13 @@ document.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowLeft') {
             e.preventDefault();
             app.pdfViewer.onPrevPage();
+            return;
+        }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+            if (app.pdfViewer.state.selectedAnnotId && !isTyping) {
+                e.preventDefault();
+                app.pdfViewer.deleteSelectedAnnotation();
+            }
             return;
         }
     }

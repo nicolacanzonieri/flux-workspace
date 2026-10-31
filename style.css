@@ -657,11 +657,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 
 .pdf-canvas-wrapper {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    top: 0;
+    left: 0;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
     border: none; 
-    transform-origin: center center;
+    transform-origin: 0 0;
     will-change: transform;
     background-color: #ffffff;
 }
@@ -697,7 +697,68 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 
 .pill-text { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* === 11. CANVAS & UTILITY CLASSES === */
+/* === 11. PDF ANNOTATIONS (LENS INTEGRATION) === */
+.annotation-highlight {
+    position: absolute;
+    background-color: rgba(250, 204, 21, 0.45);
+    border-radius: 4px;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+}
+.pdf-container.tool-resize .annotation-highlight { pointer-events: auto; cursor: pointer; }
+.pdf-container.tool-move .annotation-highlight { pointer-events: auto; cursor: move; }
+.pdf-container.tool-move .annotation-comment-marker { cursor: move; }
+
+.annotation-comment-marker {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #0284c7;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+    transform: translate(-50%, -50%);
+    transition: background-color 0.15s ease;
+    z-index: 10;
+    pointer-events: auto;
+    touch-action: none;
+}
+.annotation-comment-marker:hover { background: #38bdf8; }
+.annotation-comment-marker svg { pointer-events: none; }
+
+#pdf-annotation-layer {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
+}
+#pdf-selection-box {
+    position: absolute; display: none; pointer-events: none; z-index: 20;
+}
+#pdf-selection-box.highlight-mode { background: rgba(250, 204, 21, 0.4); border: 1px dashed #ca8a04; border-radius: 4px; }
+#pdf-selection-box.eraser-mode { background: rgba(239, 68, 68, 0.35); border: 2px dashed #ef4444; border-radius: 4px; }
+
+#pdf-resize-box {
+    position: absolute; display: none; border: 2px dashed var(--accent-color);
+    background: rgba(0, 210, 255, 0.08); pointer-events: auto; z-index: 25;
+    cursor: move; touch-action: none; box-sizing: border-box;
+}
+#pdf-resize-box.move-mode { border: 2px solid var(--accent-color); background: rgba(0, 210, 255, 0.14); cursor: move; }
+#pdf-resize-box.move-mode .resize-handle { display: none !important; }
+#pdf-resize-box.comment-selected { border-radius: 50%; }
+
+.resize-handle {
+    position: absolute; width: 14px; height: 14px; background: #fff;
+    border: 2.5px solid var(--accent-color); border-radius: 50%; z-index: 26;
+    touch-action: none;
+}
+.resize-handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
+.resize-handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
+.resize-handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+.resize-handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+
+/* === 12. CANVAS & UTILITY CLASSES === */
 canvas { 
     display: block; 
     position: absolute;
