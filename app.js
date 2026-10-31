@@ -1,4 +1,92 @@
 /**
+ * @object FluxDB
+ * @description IndexedDB persistence layer for local workspace autosave.
+ */
+const FluxDB = {
+    dbName: 'FluxWorkspaceDB',
+    storeName: 'workspace',
+    version: 1,
+
+    open() {
+        return new Promise((resolve, reject) => {
+            if (!window.indexedDB) {
+                reject(new Error("IndexedDB not supported"));
+                return;
+            }
+            const req = indexedDB.open(this.dbName, this.version);
+            req.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(this.storeName)) {
+                    db.createObjectStore(this.storeName);
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    },
+
+    async saveProject(project) {
+        try {
+            const cleanProject = JSON.parse(JSON.stringify(project));
+            const db = await this.open();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.storeName, 'readwrite');
+                const store = tx.objectStore(this.storeName);
+                const req = store.put(cleanProject, 'current_workspace');
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            });
+        } catch (err) {
+            try {
+                localStorage.setItem('flux_saved_workspace', JSON.stringify(project));
+            } catch (e) {
+                console.warn("FluxDB storage fallback failed:", e);
+            }
+        }
+    },
+
+    async loadProject() {
+        try {
+            const db = await this.open();
+            const project = await new Promise((resolve, reject) => {
+                const tx = db.transaction(this.storeName, 'readonly');
+                const store = tx.objectStore(this.storeName);
+                const req = store.get('current_workspace');
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => reject(req.error);
+            });
+            if (project) return project;
+        } catch (err) {
+            console.warn("FluxDB load error, trying fallback:", err);
+        }
+
+        try {
+            const local = localStorage.getItem('flux_saved_workspace');
+            return local ? JSON.parse(local) : null;
+        } catch (e) {
+            return null;
+        }
+    },
+
+    async clearProject() {
+        try {
+            const db = await this.open();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(this.storeName, 'readwrite');
+                const store = tx.objectStore(this.storeName);
+                const req = store.delete('current_workspace');
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            });
+        } catch (err) {}
+
+        try {
+            localStorage.removeItem('flux_saved_workspace');
+        } catch (e) {}
+    }
+};
+
+/**
  * @class FluxApp
  * @description Main Application Controller for Flux Workspace.
  * Orchestrates:
@@ -22,6 +110,7 @@ class FluxApp {
             editBar: document.getElementById('edit-bar'),
             
             // Buttons
+            btnContinue: document.getElementById('btn-continue'),
             btnNew: document.getElementById('btn-new-board'),
             btnOpen: document.getElementById('btn-open-file'),
             btnSettings: document.getElementById('btn-settings-toggle'),
@@ -127,6 +216,8 @@ class FluxApp {
         this.dom.lodSlider = document.getElementById('input-lod-threshold');
         this.dom.lodValueDisplay = document.getElementById('lod-value');
         
+        this.savedProject = null;
+        this.autoSaveTimeout = null;
         this.katexStyles = "";
         this.whiteboard = null;
         this.pdfViewer = null; 
@@ -144,6 +235,7 @@ class FluxApp {
         if(typeof FluxPdfViewer !== 'undefined') this.pdfViewer = new FluxPdfViewer();
         
         this.loadSettings(); 
+        await this.checkSavedProject();
         this.revealApplication(); 
         this.bindEvents();
     }
@@ -194,6 +286,57 @@ class FluxApp {
                 board.elements = currentState.elements;
                 board.view = currentState.view;
             }
+            this.project.activeBoardId = this.state.activeBoardId;
+        }
+    }
+
+    scheduleAutoSave() {
+        if (this.autoSaveTimeout) {
+            clearTimeout(this.autoSaveTimeout);
+        }
+        this.autoSaveTimeout = setTimeout(() => {
+            this.autoSaveProject();
+        }, 500);
+    }
+
+    autoSaveProject() {
+        if (this.autoSaveTimeout) {
+            clearTimeout(this.autoSaveTimeout);
+            this.autoSaveTimeout = null;
+        }
+        if (!this.state.boardActive || !this.project || !this.project.boards || this.project.boards.length === 0) {
+            return;
+        }
+        this.saveCurrentBoardState();
+        FluxDB.saveProject(this.project);
+    }
+
+    async checkSavedProject() {
+        try {
+            const saved = await FluxDB.loadProject();
+            if (saved && saved.boards && Array.isArray(saved.boards) && saved.boards.length > 0) {
+                this.savedProject = saved;
+                if (this.dom.btnContinue) this.dom.btnContinue.classList.remove('hidden');
+            } else {
+                this.savedProject = null;
+                if (this.dom.btnContinue) this.dom.btnContinue.classList.add('hidden');
+            }
+        } catch (e) {
+            this.savedProject = null;
+            if (this.dom.btnContinue) this.dom.btnContinue.classList.add('hidden');
+        }
+    }
+
+    async continueSavedWorkspace() {
+        if (!this.savedProject) {
+            this.savedProject = await FluxDB.loadProject();
+        }
+        if (this.savedProject && this.savedProject.boards && this.savedProject.boards.length > 0) {
+            this.project = this.savedProject;
+            this.loadProjectAndStart();
+        } else {
+            alert("No saved workspace found.");
+            if (this.dom.btnContinue) this.dom.btnContinue.classList.add('hidden');
         }
     }
 
@@ -225,12 +368,20 @@ class FluxApp {
      */
     bindEvents() {
         // --- NAVIGATION ---
+        if (this.dom.btnContinue) {
+            this.dom.btnContinue.addEventListener('click', () => this.continueSavedWorkspace());
+        }
         this.dom.btnNew.addEventListener('click', () => this.startNewBoard());
         
         this.dom.btnHome.addEventListener('click', () => {
-            if(confirm("Are you sure you want to return to Home? Unsaved progress will be lost if you haven't downloaded the project.")) {
+            if(confirm("Are you sure you want to return to Home? Your progress is saved locally and can be resumed with Continue.")) {
                 this.returnToHome();
             }
+        });
+
+        window.addEventListener('beforeunload', () => this.autoSaveProject());
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') this.autoSaveProject();
         });
 
         this.dom.btnSave.addEventListener('click', () => this.downloadProjectZip());
@@ -461,6 +612,7 @@ class FluxApp {
                 this.project = data;
                 if (this.project.boards.length > 0) {
                     this.loadProjectAndStart();
+                    this.autoSaveProject();
                 }
             } else {
                 alert("Invalid project file format.");
@@ -481,8 +633,12 @@ class FluxApp {
         this.state.boardActive = true;
         this.renderLibrary();
         
-        if (this.project.boards.length > 0) {
-            this.switchToBoard(this.project.boards[0].id);
+        const targetBoardId = (this.project.activeBoardId && this.project.boards.some(b => b.id === this.project.activeBoardId))
+            ? this.project.activeBoardId
+            : (this.project.boards.length > 0 ? this.project.boards[0].id : null);
+
+        if (targetBoardId) {
+            this.switchToBoard(targetBoardId);
         }
         if(this.whiteboard) this.whiteboard.resize();
     }
@@ -580,6 +736,7 @@ class FluxApp {
         this.dom.editorOverlay.classList.add('hidden');
         this.dom.toolbar.classList.remove('hidden');
         this.updateEditBar();
+        this.scheduleAutoSave();
     }
 
     handleMarkdownButton(type) {
@@ -641,6 +798,7 @@ class FluxApp {
         this.dom.toolbar.classList.remove('hidden');
         this.updateEditBar();
         this.selectTool('select');
+        this.scheduleAutoSave();
     }
 
     handleLatexButton(latex) {
@@ -676,7 +834,14 @@ class FluxApp {
 
     // --- UI HELPERS ---
 
-    syncStrokeUI(v) { this.dom.btnStrokePicker.textContent = `${v}px`; this.dom.strokeSlider.value = v; this.dom.strokeNumber.value = v; }
+    syncStrokeUI(v) {
+        const label = `${v}px`;
+        if (this.dom.btnStrokePicker.textContent.trim() !== label) {
+            this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">${label}</span>`;
+        }
+        this.dom.strokeSlider.value = v;
+        this.dom.strokeNumber.value = v;
+    }
     syncPickerButtonAppearance(btn, c, isA) { if(isA){ btn.className='color-dot auto'; btn.style.background=''; } else if(c==='transparent'){ btn.className='color-dot transparent'; btn.style.background=''; } else { btn.className='color-dot'; btn.style.background=c; } }
     
     updateSelectedProperty(cb) { 
@@ -780,6 +945,7 @@ class FluxApp {
                 if(newName && newName.trim() !== "") { 
                     board.name = newName.trim(); 
                     this.renderLibrary();
+                    this.autoSaveProject();
                 }
             });
             
@@ -787,9 +953,16 @@ class FluxApp {
                 e.stopPropagation();
                 if(confirm(`Are you sure you want to delete "${board.name}"?`)) {
                     this.project.boards = this.project.boards.filter(b => b.id !== board.id);
-                    if (this.project.boards.length === 0) this.returnToHome();
-                    else if(this.state.activeBoardId === board.id) this.switchToBoard(this.project.boards[0].id);
-                    else this.renderLibrary();
+                    if (this.project.boards.length === 0) {
+                        FluxDB.clearProject();
+                        this.returnToHome();
+                    } else if(this.state.activeBoardId === board.id) {
+                        this.switchToBoard(this.project.boards[0].id);
+                        this.autoSaveProject();
+                    } else {
+                        this.renderLibrary();
+                        this.autoSaveProject();
+                    }
                 }
             });
 
@@ -918,7 +1091,8 @@ class FluxApp {
     }
 
     startNewBoard() {
-        if (this.project.boards.length === 0) this.addNewBoardToProject("Initial Board");
+        this.project = { name: "Untitled Project", boards: [] };
+        this.addNewBoardToProject("Initial Board");
         this.dom.menu.classList.add('hidden'); 
         this.dom.canvas.classList.remove('hidden');
         this.dom.toolbar.classList.remove('hidden'); 
@@ -928,6 +1102,7 @@ class FluxApp {
         if(this.whiteboard) this.whiteboard.resize();
         this.state.boardActive = true; 
         this.renderLibrary();
+        this.autoSaveProject();
     }
 
     addNewBoardToProject(name) {
@@ -939,9 +1114,11 @@ class FluxApp {
         this.state.activeBoardId = id;
         if(this.whiteboard) this.whiteboard.clearBoard();
         this.renderLibrary();
+        this.autoSaveProject();
     }
 
     returnToHome() {
+        this.autoSaveProject();
         this.project = { name: "Untitled Project", boards: [] };
         this.state.activeBoardId = null;
         this.dom.canvas.classList.add('hidden'); 
@@ -957,11 +1134,14 @@ class FluxApp {
         if (this.pdfViewer) {
             this.pdfViewer.close();
         }
+
+        this.checkSavedProject();
     }
 
     async hardResetApp() { 
         if(!confirm("Reset app? This will clear all data.")) return; 
         try { 
+            await FluxDB.clearProject();
             if(navigator.serviceWorker){ 
                 const rs = await navigator.serviceWorker.getRegistrations(); 
                 for(let r of rs) await r.unregister(); 

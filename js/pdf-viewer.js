@@ -163,6 +163,9 @@ class FluxPdfViewer {
         }
 
         console.log(`PDF Annotations saved. Updated ${savedCount} references for ID: ${this.elementId}`);
+        if (window.flux && window.flux.scheduleAutoSave) {
+            window.flux.scheduleAutoSave();
+        }
     }
 
     selectTool(tool) {

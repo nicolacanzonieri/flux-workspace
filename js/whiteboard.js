@@ -180,7 +180,10 @@ class FluxWhiteboard {
         // Limit stack size
         if (this.history.undoStack.length > this.history.maxDepth) this.history.undoStack.shift();
         
-        if(window.flux) window.flux.syncHistoryUI();
+        if(window.flux) {
+            window.flux.syncHistoryUI();
+            window.flux.scheduleAutoSave();
+        }
     }
 
     undo() {
@@ -190,7 +193,11 @@ class FluxWhiteboard {
         this.elements = JSON.parse(previousState);
         this.interaction.selectedElements = [];
         this.render();
-        if(window.flux) { window.flux.syncHistoryUI(); window.flux.updateEditBar(); }
+        if(window.flux) {
+            window.flux.syncHistoryUI();
+            window.flux.updateEditBar();
+            window.flux.scheduleAutoSave();
+        }
     }
 
     redo() {
@@ -200,7 +207,11 @@ class FluxWhiteboard {
         this.elements = JSON.parse(nextState);
         this.interaction.selectedElements = [];
         this.render();
-        if(window.flux) { window.flux.syncHistoryUI(); window.flux.updateEditBar(); }
+        if(window.flux) {
+            window.flux.syncHistoryUI();
+            window.flux.updateEditBar();
+            window.flux.scheduleAutoSave();
+        }
     }
 
     // --- ELEMENT CREATION METHODS ---
@@ -636,6 +647,12 @@ class FluxWhiteboard {
     }
 
     handleMouseUp() {
+        const wasInteracting = this.interaction.isSelecting || 
+                               this.interaction.isDrawingPath || 
+                               this.interaction.isPanning || 
+                               this.interaction.isDraggingHandle || 
+                               this.interaction.isDraggingElements;
+
         if (this.interaction.isSelecting) this.finalizeSelection();
         if (this.interaction.isDrawingPath) this.interaction.selectedElements = [this.interaction.draggedElement];
         
@@ -649,8 +666,13 @@ class FluxWhiteboard {
         this.interaction.draggedHandle = null;
         
         this.canvas.classList.remove('panning'); 
-        this.render();
-        if(window.flux) window.flux.updateEditBar();
+        if (wasInteracting) {
+            this.render();
+            if(window.flux) {
+                window.flux.updateEditBar();
+                window.flux.scheduleAutoSave();
+            }
+        }
     }
 
     // --- ELEMENT MANIPULATION ---

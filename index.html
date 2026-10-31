@@ -162,6 +162,12 @@
             <div id="menu-content" class="fade-content invisible">
                 <p class="app-subtitle">Digital Workspace</p>
                 <div class="action-buttons">
+                    <button id="btn-continue" class="flux-btn hidden">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                            <polygon points="6 3 20 12 6 21 6 3"/>
+                        </svg>
+                        <span class="label">Continue</span>
+                    </button>
                     <button id="btn-new-board" class="flux-btn">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                             <path d="M5 12h14"/><path d="M12 5v14"/>
@@ -258,7 +264,7 @@
                 <!-- Stroke/Style Controls -->
                 <div class="toolbar-divider" id="divider-stroke"></div>
                 <div class="edit-group" id="group-stroke">
-                    <button id="btn-stroke-picker" class="tool-btn text-btn" title="Change thickness">3px</button>
+                    <button id="btn-stroke-picker" class="tool-btn text-btn" title="Change thickness"><span style="pointer-events: none;">3px</span></button>
                 </div>
                 <div class="toolbar-divider" id="divider-style"></div>
                 <div class="edit-group" id="group-style">
