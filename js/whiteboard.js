@@ -71,6 +71,7 @@ class FluxWhiteboard {
             // Proportional scaling data snapshot
             initialWidth: 0, 
             initialHeight: 0, 
+            snappedPoint: null,
             aspectRatio: 1, 
             initialFontSize: 16
         };
@@ -628,7 +629,7 @@ class FluxWhiteboard {
     // --- ELEMENT CREATION METHODS ---
     // These methods create specific element types and push them to the array.
 
-    addLine(color, snapAngle = false) {
+    addLine(color, snapAngle = false, snapEndpoints = false) {
         this.saveHistory();
         const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
         const newLine = { 
@@ -643,7 +644,8 @@ class FluxWhiteboard {
             dashStyle: 'solid', 
             arrowStart: false, 
             arrowEnd: false,
-            snapAngle: !!snapAngle
+            snapAngle: !!snapAngle,
+            snapEndpoints: !!snapEndpoints
         };
 
         this.elements.push(newLine); 
@@ -652,6 +654,31 @@ class FluxWhiteboard {
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
+    }
+
+    snapLineEndpoints(el) {
+        if (!el || el.type !== 'line') return;
+        const snapThreshold = 30 / this.view.scale;
+
+        ['p1', 'p2'].forEach(key => {
+            let closestDist = Infinity;
+            let bestTarget = null;
+            for (let i = 0; i < this.elements.length; i++) {
+                const other = this.elements[i];
+                if (other === el || other.type !== 'line') continue;
+                [other.p1, other.p2].forEach(pt => {
+                    const d = Math.hypot(el[key].x - pt.x, el[key].y - pt.y);
+                    if (d <= snapThreshold && d < closestDist) {
+                        closestDist = d;
+                        bestTarget = pt;
+                    }
+                });
+            }
+            if (bestTarget) {
+                el[key].x = bestTarget.x;
+                el[key].y = bestTarget.y;
+            }
+        });
     }
 
     /**
@@ -1168,6 +1195,7 @@ class FluxWhiteboard {
         this.interaction.draggedHandle = null;
         this.interaction.pendingHistorySnapshot = null;
         this.interaction.hasMovedDuringDrag = false;
+        this.interaction.snappedPoint = null;
         
         this.canvas.classList.remove('panning'); 
         if (wasInteracting) {
@@ -1214,10 +1242,47 @@ class FluxWhiteboard {
             const key = handleIdx === 0 ? 'p1' : 'p2'; 
             const otherKey = handleIdx === 0 ? 'p2' : 'p1';
 
-            if (el.snapAngle) {
+            let targetX = mouse.x;
+            let targetY = mouse.y;
+            let didSnapEndpoint = false;
+
+            if (el.snapEndpoints) {
+                const snapScreenRadius = 26;
+                const snapWorldRadius = snapScreenRadius / this.view.scale;
+                let closestDist = Infinity;
+                let bestEndpoint = null;
+
+                for (let i = 0; i < this.elements.length; i++) {
+                    const other = this.elements[i];
+                    if (other === el || other.type !== 'line') continue;
+
+                    const candidates = [other.p1, other.p2];
+                    for (let c = 0; c < candidates.length; c++) {
+                        const pt = candidates[c];
+                        const d = Math.hypot(targetX - pt.x, targetY - pt.y);
+                        if (d <= snapWorldRadius && d < closestDist) {
+                            closestDist = d;
+                            bestEndpoint = pt;
+                        }
+                    }
+                }
+
+                if (bestEndpoint) {
+                    targetX = bestEndpoint.x;
+                    targetY = bestEndpoint.y;
+                    didSnapEndpoint = true;
+                    this.interaction.snappedPoint = { x: targetX, y: targetY };
+                } else {
+                    this.interaction.snappedPoint = null;
+                }
+            } else {
+                this.interaction.snappedPoint = null;
+            }
+
+            if (!didSnapEndpoint && el.snapAngle) {
                 const anchor = el[otherKey];
-                const dx = mouse.x - anchor.x;
-                const dy = mouse.y - anchor.y;
+                const dx = targetX - anchor.x;
+                const dy = targetY - anchor.y;
                 const dist = Math.hypot(dx, dy);
 
                 if (dist > 0.001) {
@@ -1245,12 +1310,12 @@ class FluxWhiteboard {
                         el[key].y = anchor.y + sy * dDiag;
                     }
                 } else {
-                    el[key].x = mouse.x;
-                    el[key].y = mouse.y;
+                    el[key].x = targetX;
+                    el[key].y = targetY;
                 }
             } else {
-                el[key].x = mouse.x; 
-                el[key].y = mouse.y; 
+                el[key].x = targetX; 
+                el[key].y = targetY; 
             }
             return; 
         }
@@ -1454,7 +1519,21 @@ class FluxWhiteboard {
         // 5. Render marquee selection
         this.drawSelectionMarquee();
 
-        // 6. Real-time spatial monitor HUD (visible when block borders are enabled)
+        // 6. Render magnetic snap indicator
+        if (this.interaction.snappedPoint) {
+            const sp = this.worldToScreen(this.interaction.snappedPoint.x, this.interaction.snappedPoint.y);
+            this.ctx.save();
+            this.ctx.beginPath();
+            this.ctx.arc(sp.x, sp.y, 8, 0, Math.PI * 2);
+            this.ctx.fillStyle = 'rgba(0, 210, 255, 0.25)';
+            this.ctx.fill();
+            this.ctx.strokeStyle = '#00d2ff';
+            this.ctx.lineWidth = 2;
+            this.ctx.stroke();
+            this.ctx.restore();
+        }
+
+        // 7. Real-time spatial monitor HUD (visible when block borders are enabled)
         if (this.config.showBlockBorders) {
             this.drawBlockHUD(activeBlocks.length, blockState.inactiveCount, blockState.emptyVisibleCount);
         }
@@ -1520,32 +1599,24 @@ class FluxWhiteboard {
                 const sH = bs * this.view.scale;
 
                 if (block && block.elements && block.elements.size > 0) {
-                    // --- ACTIVE CONTENT BLOCK [ON] ---
-                    // Highlight with accent border and subtle background tint
-                    this.ctx.fillStyle = isLight ? 'rgba(0, 122, 255, 0.04)' : 'rgba(0, 210, 255, 0.05)';
+                    this.ctx.fillStyle = isLight ? 'rgba(0, 122, 255, 0.03)' : 'rgba(0, 210, 255, 0.04)';
                     this.ctx.fillRect(screenPos.x, screenPos.y, sW, sH);
 
-                    this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.55)' : 'rgba(0, 210, 255, 0.55)';
-                    this.ctx.lineWidth = 2;
-                    this.ctx.setLineDash([8, 6]);
+                    this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.4)' : 'rgba(0, 210, 255, 0.4)';
+                    this.ctx.lineWidth = 1.5;
+                    this.ctx.setLineDash([5, 5]);
                     this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
 
-                    this.ctx.font = 'bold 11px monospace';
+                    this.ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
                     this.ctx.fillStyle = isLight ? '#007aff' : '#00d2ff';
-                    const label = `Block (${bx}, ${by}) • ACTIVE [ON] (${block.elements.size} items)`;
-                    this.ctx.fillText(label, screenPos.x + 10, screenPos.y + 18);
-                } else {
-                    // --- EMPTY SECTOR (NOT ACTIVE) ---
-                    // Very faint border marking empty void space
-                    this.ctx.strokeStyle = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.06)';
-                    this.ctx.lineWidth = 1;
-                    this.ctx.setLineDash([3, 4]);
-                    this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
-
-                    this.ctx.font = '10px monospace';
-                    this.ctx.fillStyle = isLight ? 'rgba(0, 0, 0, 0.25)' : 'rgba(255, 255, 255, 0.22)';
-                    const label = `Block (${bx}, ${by}) • [EMPTY]`;
+                    const count = block.elements.size;
+                    const label = `[ ${bx},${by} ]  ·  ${count} ${count === 1 ? 'item' : 'items'}`;
                     this.ctx.fillText(label, screenPos.x + 8, screenPos.y + 16);
+                } else {
+                    this.ctx.strokeStyle = isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.04)';
+                    this.ctx.lineWidth = 1;
+                    this.ctx.setLineDash([3, 6]);
+                    this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
                 }
             }
         }
@@ -1555,66 +1626,68 @@ class FluxWhiteboard {
 
     drawBlockHUD(activeCount, inactiveCount, emptyCount) {
         const isLight = document.body.classList.contains('light-mode');
-        const bg = isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(18, 18, 22, 0.94)';
-        const border = isLight ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.15)';
-        const textMain = isLight ? '#1a1a1d' : '#ffffff';
-        const accent = isLight ? '#007aff' : '#00d2ff';
-        const dimText = isLight ? '#666666' : '#888899';
+        const bg = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(22, 22, 26, 0.88)';
+        const border = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.1)';
+        const textMain = isLight ? '#1f2328' : '#f0f3f6';
+        const textMuted = isLight ? '#656d76' : '#8b949e';
+        const accent = isLight ? '#0969da' : '#58a6ff';
+        const dotColor = activeCount > 0 ? '#2da44e' : '#6e7781';
 
         const renderedEl = this.metrics.renderedElements;
         const culledEl = this.metrics.culledElements;
 
         const padX = 14;
         const padY = 10;
-        const width = 290;
-        const height = 76;
-        const x = 20;
-        const y = this._lastWindowHeight - 85 - height;
+        const width = 248;
+        const height = 54;
+        const x = 16;
+        const y = this._lastWindowHeight - 80 - height;
 
         const dpr = window.devicePixelRatio || 1;
 
         this.ctx.save();
-        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // High-DPI screen space coordinates
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        // Panel background
+        // Backdrop panel
         this.ctx.fillStyle = bg;
         this.ctx.strokeStyle = border;
         this.ctx.lineWidth = 1;
         this.ctx.beginPath();
         if (typeof this.ctx.roundRect === 'function') {
-            this.ctx.roundRect(x, y, width, height, 12);
+            this.ctx.roundRect(x, y, width, height, 10);
         } else {
             this.ctx.rect(x, y, width, height);
         }
         this.ctx.fill();
         this.ctx.stroke();
 
-        // Header: Title
-        this.ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        // Status indicator dot
+        this.ctx.beginPath();
+        this.ctx.arc(x + padX + 3, y + padY + 6, 3.5, 0, Math.PI * 2);
+        this.ctx.fillStyle = dotColor;
+        this.ctx.fill();
+
+        // Header
+        this.ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         this.ctx.fillStyle = accent;
-        this.ctx.fillText(`⚡ SPATIAL BLOCK ENGINE`, x + padX, y + padY + 11);
+        this.ctx.fillText('SPATIAL ENGINE', x + padX + 13, y + padY + 9);
 
-        // Row 1: Content Blocks (Active vs Inactive)
-        this.ctx.font = '600 11px monospace';
+        // Blocks metric on the right
+        this.ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
         this.ctx.fillStyle = textMain;
-        this.ctx.fillText(`Active: `, x + padX, y + padY + 28);
-        this.ctx.fillStyle = activeCount > 0 ? '#2ed573' : dimText;
-        this.ctx.fillText(`${activeCount} [ON]`, x + padX + 52, y + padY + 28);
+        this.ctx.fillText(`${activeCount} active`, x + padX + 112, y + padY + 9);
+        this.ctx.fillStyle = textMuted;
+        this.ctx.fillText(`· ${inactiveCount} off`, x + padX + 162, y + padY + 9);
 
+        // Subline: Element metrics
+        this.ctx.font = '400 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        this.ctx.fillStyle = textMuted;
+        this.ctx.fillText(`Items: `, x + padX, y + padY + 28);
         this.ctx.fillStyle = textMain;
-        this.ctx.fillText(`| Inactive: `, x + padX + 104, y + padY + 28);
-        this.ctx.fillStyle = inactiveCount > 0 ? '#ff4757' : dimText;
-        this.ctx.fillText(`${inactiveCount} [OFF]`, x + padX + 184, y + padY + 28);
-
-        // Row 2: Empty blocks in view
-        this.ctx.font = '500 10px monospace';
-        this.ctx.fillStyle = dimText;
-        this.ctx.fillText(`Empty in view: ${emptyCount} (not active)`, x + padX, y + padY + 44);
-
-        // Row 3: Element metrics (rendered vs culled)
-        this.ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        this.ctx.fillStyle = dimText;
-        this.ctx.fillText(`Rendered items: ${renderedEl}  •  Culled: ${culledEl} (total ${this.elements.length})`, x + padX, y + padY + 59);
+        this.ctx.fillText(`${renderedEl} rendered`, x + padX + 34, y + padY + 28);
+        this.ctx.fillStyle = textMuted;
+        this.ctx.fillText(`· ${culledEl} culled`, x + padX + 96, y + padY + 28);
+        this.ctx.fillText(`(total ${this.elements.length})`, x + padX + 154, y + padY + 28);
 
         this.ctx.restore();
     }

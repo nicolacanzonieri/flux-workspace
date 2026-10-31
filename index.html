@@ -358,6 +358,14 @@
                             <path d="M5 19l12-12"/>
                         </svg>
                     </button>
+                    <button id="btn-line-endpoint-snap" class="tool-btn mini" title="Magnetic Endpoint Snap (Snap to other line endpoints)">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="5" cy="6" r="3"/>
+                            <circle cx="19" cy="18" r="3"/>
+                            <path d="M8 6h5a4 4 0 0 1 4 4v5"/>
+                            <path d="m15 13 2 2 2-2"/>
+                        </svg>
+                    </button>
                 </div>
 
                 <!-- Element Actions -->
@@ -405,182 +413,6 @@
                 <button class="tool-btn" data-tool="attachment" title="Attachment">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg lucide lucide-paperclip-icon lucide-paperclip"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg>
                 </button>
-            </div>
-        </div>
-
-        <!-- === SETTINGS MODAL === -->
-        <div id="settings-modal" class="modal-overlay hidden">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2>Settings</h2>
-                    <button id="btn-close-settings" class="close-btn">×</button>
-                </div>
-                <div class="settings-scroll-area">
-                    <div class="setting-section">
-                        <h3>General</h3>
-                        <div class="setting-row">
-                            <label>Appearance</label>
-                            <div class="toggle-wrapper">
-                                <input type="checkbox" id="theme-toggle">
-                                <label for="theme-toggle" class="eclipse-toggle">
-                                    <span class="eclipse-moon"></span>
-                                    <span class="eclipse-sun"></span>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="setting-section">
-                        <h3>Board</h3>
-                        <div class="setting-row">
-                            <label for="grid-toggle">Show Dot Grid</label>
-                            <div class="toggle-wrapper">
-                                <input type="checkbox" id="grid-toggle" checked>
-                                <label for="grid-toggle" class="grid-toggle-label">
-                                    <div class="grid-pattern"></div>
-                                    <div class="grid-knob"></div>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="setting-section">
-                        <h3>Performance</h3>
-                        <div class="setting-row">
-                            <label for="block-grid-toggle">Show Active Blocks</label>
-                            <div class="toggle-wrapper">
-                                <input type="checkbox" id="block-grid-toggle">
-                                <label for="block-grid-toggle" class="grid-toggle-label">
-                                    <div class="grid-pattern"></div>
-                                    <div class="grid-knob"></div>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="setting-row">
-                            <label for="input-lod-threshold">Zoom Optimization</label>
-                            <span id="lod-value" style="font-size: 0.8rem; color: var(--accent-color);">0.20</span>
-                        </div>
-                        <div class="slider-group">
-                            <input type="range" id="input-lod-threshold" min="0.05" max="0.60" step="0.05" value="0.20">
-                            <p class="description">Simplifies text and documents when zooming out to improve performance.</p>
-                        </div>
-                    </div>
-                    <div class="setting-section">
-                        <h3>Keyboard Shortcuts</h3>
-                        <div class="shortcuts-list">
-                            <div class="shortcut-group-title">General</div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Save Project</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>S</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Toggle Library</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>L</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Undo</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Z</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Redo</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></span>
-                            </div>
-
-                            <div class="shortcut-group-title">Tools</div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Select Tool</span>
-                                <span class="shortcut-keys"><kbd>1</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Pan Tool</span>
-                                <span class="shortcut-keys"><kbd>2</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Pen Tool</span>
-                                <span class="shortcut-keys"><kbd>3</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Line Tool</span>
-                                <span class="shortcut-keys"><kbd>L</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Shapes</span>
-                                <span class="shortcut-keys"><kbd>S</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Text Note</span>
-                                <span class="shortcut-keys"><kbd>T</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">LaTeX Formula</span>
-                                <span class="shortcut-keys"><kbd>E</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Insert Image</span>
-                                <span class="shortcut-keys"><kbd>I</kbd></span>
-                            </div>
-
-                            <div class="shortcut-group-title">Canvas & Selection</div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Duplicate Selected</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>D</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Delete Selected</span>
-                                <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Pan Canvas</span>
-                                <span class="shortcut-keys"><kbd>Space</kbd> + Drag</span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Zoom Canvas</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> + Scroll</span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Edit Text / Formula</span>
-                                <span class="shortcut-keys">Double Click</span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Deselect / Cancel</span>
-                                <span class="shortcut-keys"><kbd>Esc</kbd></span>
-                            </div>
-
-                            <div class="shortcut-group-title">Editors & Comments</div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Save & Close Editor</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Indent (4 spaces)</span>
-                                <span class="shortcut-keys"><kbd>Tab</kbd></span>
-                            </div>
-
-                            <div class="shortcut-group-title">PDF Viewer</div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Minimize / Restore</span>
-                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>M</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Next / Previous Page</span>
-                                <span class="shortcut-keys"><kbd>→</kbd> / <kbd>←</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Delete Annotation</span>
-                                <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
-                                <span class="shortcut-desc">Close Viewer</span>
-                                <span class="shortcut-keys"><kbd>Esc</kbd></span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="setting-section danger">
-                        <h3>System</h3>
-                        <p class="description">Force update and clear all local caches.</p>
-                        <button id="btn-hard-reset" class="flux-btn danger-btn">
-                            ⚠️ Reset App & Update
-                        </button>
-                    </div>
-                </div>
             </div>
         </div>
 
@@ -707,6 +539,194 @@
         <input type="file" id="image-input" accept="image/*" style="display: none;" />
         <input type="file" id="pdf-input" accept=".pdf" style="display: none;" />
     </main>
+
+    <!-- === SETTINGS MODAL === -->
+    <div id="settings-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Settings</h2>
+                <button id="btn-close-settings" class="close-btn">×</button>
+            </div>
+            <div class="settings-scroll-area">
+                <div class="setting-section">
+                    <h3>General</h3>
+                    <div class="setting-row">
+                        <label>Appearance</label>
+                        <div class="toggle-wrapper">
+                            <input type="checkbox" id="theme-toggle">
+                            <label for="theme-toggle" class="eclipse-toggle">
+                                <span class="eclipse-moon"></span>
+                                <span class="eclipse-sun"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="setting-section">
+                    <h3>Board</h3>
+                    <div class="setting-row">
+                        <label for="grid-toggle">Show Dot Grid</label>
+                        <div class="toggle-wrapper">
+                            <input type="checkbox" id="grid-toggle" checked>
+                            <label for="grid-toggle" class="grid-toggle-label">
+                                <div class="grid-pattern"></div>
+                                <div class="grid-knob"></div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="setting-section">
+                    <h3>Performance</h3>
+                    <div class="setting-row">
+                        <label for="block-grid-toggle">Show Active Blocks</label>
+                        <div class="toggle-wrapper">
+                            <input type="checkbox" id="block-grid-toggle">
+                            <label for="block-grid-toggle" class="grid-toggle-label">
+                                <div class="grid-pattern"></div>
+                                <div class="grid-knob"></div>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label for="input-lod-threshold">Zoom Optimization</label>
+                        <span id="lod-value" style="font-size: 0.8rem; color: var(--accent-color);">0.20</span>
+                    </div>
+                    <div class="slider-group">
+                        <input type="range" id="input-lod-threshold" min="0.05" max="0.60" step="0.05" value="0.20">
+                        <p class="description">Simplifies text and documents when zooming out to improve performance.</p>
+                    </div>
+                </div>
+                <div class="setting-section">
+                    <h3>Keyboard Shortcuts</h3>
+                    <div class="shortcuts-list">
+                        <div class="shortcut-group-title">General</div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Save Project</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>S</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Toggle Library</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>L</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Undo</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Z</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Redo</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></span>
+                        </div>
+
+                        <div class="shortcut-group-title">Tools</div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Select Tool</span>
+                            <span class="shortcut-keys"><kbd>1</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Pan Tool</span>
+                            <span class="shortcut-keys"><kbd>2</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Pen Tool</span>
+                            <span class="shortcut-keys"><kbd>3</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Line Tool</span>
+                            <span class="shortcut-keys"><kbd>L</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Shapes</span>
+                            <span class="shortcut-keys"><kbd>S</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Text Note</span>
+                            <span class="shortcut-keys"><kbd>T</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">LaTeX Formula</span>
+                            <span class="shortcut-keys"><kbd>E</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Insert Image</span>
+                            <span class="shortcut-keys"><kbd>I</kbd></span>
+                        </div>
+
+                        <div class="shortcut-group-title">Canvas & Selection</div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Duplicate Selected</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>D</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Delete Selected</span>
+                            <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Pan Canvas</span>
+                            <span class="shortcut-keys"><kbd>Space</kbd> + Drag</span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Zoom Canvas</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> + Scroll</span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Edit Text / Formula</span>
+                            <span class="shortcut-keys">Double Click</span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Deselect / Cancel</span>
+                            <span class="shortcut-keys"><kbd>Esc</kbd></span>
+                        </div>
+
+                        <div class="shortcut-group-title">Editors & Comments</div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Save & Close Editor</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Indent (4 spaces)</span>
+                            <span class="shortcut-keys"><kbd>Tab</kbd></span>
+                        </div>
+
+                        <div class="shortcut-group-title">PDF Viewer</div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Minimize / Restore</span>
+                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>M</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Next / Previous Page</span>
+                            <span class="shortcut-keys"><kbd>→</kbd> / <kbd>←</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Delete Annotation</span>
+                            <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
+                        </div>
+                        <div class="shortcut-row">
+                            <span class="shortcut-desc">Close Viewer</span>
+                            <span class="shortcut-keys"><kbd>Esc</kbd></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="setting-section">
+                    <h3>Updates & Version</h3>
+                    <p class="description">Download the latest version of Flux from the network without losing your notes, boards, or settings.</p>
+                    <button id="btn-soft-update" class="flux-btn" style="min-height: 48px; padding: 12px 20px; font-size: 0.95rem;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" x2="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        <span class="label">Update App (Keep Data)</span>
+                    </button>
+                </div>
+                <div class="setting-section danger">
+                    <h3>System</h3>
+                    <p class="description">Force reset and clear all local caches and saved boards.</p>
+                    <button id="btn-hard-reset" class="flux-btn danger-btn">
+                        ⚠️ Reset App & Update
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- === PDF MINIMIZED PILL === -->
     <div id="pdf-minimized-pill" class="pdf-pill hidden">

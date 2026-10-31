@@ -176,16 +176,16 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.close();
             return;
         } else if (app.state.boardActive && !isTyping) {
-            if (app.state.activeTool) {
-                e.preventDefault();
-                app.deselectTool();
-                return;
-            }
             if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
                 e.preventDefault();
                 app.whiteboard.interaction.selectedElements = [];
                 app.whiteboard.render();
                 app.updateEditBar();
+                return;
+            }
+            if (app.state.activeTool !== 'select') {
+                e.preventDefault();
+                app.selectTool('select');
                 return;
             }
         }
@@ -209,16 +209,13 @@ document.addEventListener('keydown', (e) => {
 
     switch (e.key.toLowerCase()) {
         case '1':
-            if (app.state.activeTool === 'select') app.deselectTool();
-            else app.selectTool('select');
+            app.selectTool('select');
             break;
         case '2':
-            if (app.state.activeTool === 'pan') app.deselectTool();
-            else app.selectTool('pan');
+            app.selectTool('pan');
             break;
         case '3':
-            if (app.state.activeTool === 'pen') app.deselectTool();
-            else app.selectTool('pen');
+            app.selectTool('pen');
             break;
         case 'l':
             // L = Line Tool

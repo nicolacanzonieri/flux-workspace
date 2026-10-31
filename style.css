@@ -433,6 +433,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     max-height: 80vh; 
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
+#settings-modal {
+    z-index: 9600 !important;
+}
 #settings-modal .modal-content { max-width: 500px; }
 .small-modal { max-width: 320px; padding: 25px; }
 

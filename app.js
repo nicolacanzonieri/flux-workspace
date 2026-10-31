@@ -149,6 +149,7 @@ class FluxApp {
             // Modals & Tools
             btnCloseSettings: document.getElementById('btn-close-settings'),
             btnHardReset: document.getElementById('btn-hard-reset'),
+            btnSoftUpdate: document.getElementById('btn-soft-update'),
             toolBtns: document.querySelectorAll('.bottom-toolbar .tool-btn'),
             
             settingsModal: document.getElementById('settings-modal'),
@@ -210,6 +211,7 @@ class FluxApp {
             styleBtns: document.querySelectorAll('[data-style]'),
             arrowBtns: document.querySelectorAll('[data-arrow]'),
             btnLineSnap: document.getElementById('btn-line-snap'),
+            btnLineEndpointSnap: document.getElementById('btn-line-endpoint-snap'),
             btnDuplicate: document.getElementById('btn-duplicate'),
             btnDelete: document.getElementById('btn-delete'),
             btnUndo: document.getElementById('btn-undo'),
@@ -227,7 +229,8 @@ class FluxApp {
             editingTextAlignment: 'left',
             libraryMode: 'boards',
             dragSrcId: null, // For Drag & Drop reordering
-            lineSnapActive: false
+            lineSnapActive: false,
+            lineEndpointSnapActive: false
         };
 
         // Project Data Model
@@ -509,11 +512,7 @@ class FluxApp {
             else if(t === 'image') this.createImageAction();
             else if(t === 'attachment') this.createAttachmentAction();
             else {
-                if (this.state.activeTool === t) {
-                    this.deselectTool();
-                } else {
-                    this.selectTool(t);
-                }
+                this.selectTool(t);
             }
         }));
 
@@ -669,6 +668,9 @@ class FluxApp {
             });
         }
         
+        if (this.dom.btnSoftUpdate) {
+            this.dom.btnSoftUpdate.addEventListener('click', () => this.checkForUpdatesAndKeepData());
+        }
         this.dom.btnHardReset.addEventListener('click', () => this.hardResetApp());
 
         // --- ATTRIBUTE HANDLERS ---
@@ -730,6 +732,21 @@ class FluxApp {
                         this.state.lineSnapActive = el.snapAngle;
                         if (el.snapAngle && this.whiteboard) {
                             this.whiteboard.snapLineTo45(el);
+                            this.whiteboard.updateElementInBlocks(el);
+                        }
+                    }
+                });
+            });
+        }
+
+        if (this.dom.btnLineEndpointSnap) {
+            this.dom.btnLineEndpointSnap.addEventListener('click', () => {
+                this.updateSelectedProperty(el => {
+                    if (el.type === 'line') {
+                        el.snapEndpoints = !el.snapEndpoints;
+                        this.state.lineEndpointSnapActive = el.snapEndpoints;
+                        if (el.snapEndpoints && this.whiteboard) {
+                            this.whiteboard.snapLineEndpoints(el);
                             this.whiteboard.updateElementInBlocks(el);
                         }
                     }
@@ -1179,6 +1196,9 @@ class FluxApp {
                 if (isL && this.dom.btnLineSnap) {
                     this.dom.btnLineSnap.classList.toggle('active', !!el.snapAngle);
                 }
+                if (isL && this.dom.btnLineEndpointSnap) {
+                    this.dom.btnLineEndpointSnap.classList.toggle('active', !!el.snapEndpoints);
+                }
 
                 this.dom.btnFillPicker.style.display = isS ? 'flex' : 'none';
                 this.dom.colorOptEmpty.style.display = isS ? 'flex' : 'none';
@@ -1200,7 +1220,11 @@ class FluxApp {
     createLineAction() {
         if(this.whiteboard){
             const isL = document.body.classList.contains('light-mode');
-            this.whiteboard.addLine(isL ? '#1a1a1d' : '#ffffff', !!this.state.lineSnapActive);
+            this.whiteboard.addLine(
+                isL ? '#1a1a1d' : '#ffffff', 
+                !!this.state.lineSnapActive, 
+                !!this.state.lineEndpointSnapActive
+            );
             this.selectTool('select');
         }
     }
@@ -1389,25 +1413,62 @@ class FluxApp {
     }
 
     selectTool(t) {
-        if (!t) {
-            this.deselectTool();
-            return;
-        }
-        this.state.activeTool = t; 
-        this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === t));
+        const finalTool = t || 'select';
+        this.state.activeTool = finalTool; 
+        this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === finalTool));
         if(this.whiteboard){ 
             this.whiteboard.render(); 
-            if(t !== 'select'){ this.dom.editBar.classList.add('hidden'); this.whiteboard.interaction.selectedElements = []; } 
+            if(finalTool !== 'select'){ this.dom.editBar.classList.add('hidden'); this.whiteboard.interaction.selectedElements = []; } 
         }
     }
 
     deselectTool() {
-        this.state.activeTool = null;
-        this.dom.toolBtns.forEach(btn => btn.classList.remove('active'));
-        if(this.whiteboard){ 
-            this.dom.editBar.classList.add('hidden'); 
-            this.whiteboard.interaction.selectedElements = [];
-            this.whiteboard.render(); 
+        this.selectTool('select');
+    }
+
+    async checkForUpdatesAndKeepData() {
+        if (!navigator.onLine) {
+            alert("You appear to be offline. Please connect to the internet to check for updates.");
+            return;
+        }
+
+        const btn = this.dom.btnSoftUpdate;
+        const originalHTML = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="label">Updating files...</span>`;
+        }
+
+        try {
+            this.autoSaveProject();
+
+            if (window.caches) {
+                const keys = await caches.keys();
+                for (const key of keys) {
+                    await caches.delete(key);
+                }
+            }
+
+            if (navigator.serviceWorker) {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                for (const reg of regs) {
+                    await reg.update().catch(() => {});
+                }
+            }
+
+            if (btn) {
+                btn.innerHTML = `<span class="label">Reloading...</span>`;
+            }
+            setTimeout(() => {
+                location.reload(true);
+            }, 400);
+        } catch (e) {
+            console.error("Update check failed:", e);
+            alert("Could not complete update: " + (e.message || e));
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+            }
         }
     }
 
