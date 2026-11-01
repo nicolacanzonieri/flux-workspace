@@ -1085,8 +1085,8 @@ class FluxApp {
 
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
-        const content = el.content.trim();
-        if (content.startsWith('$$') && content.endsWith('$$')) this.openFormulaEditor();
+        const content = (el.content || '').trim();
+        if (content.startsWith('$$') && content.endsWith('$$') && content.length >= 4) this.openFormulaEditor();
         else this.openMarkdownEditor();
     }
 
@@ -1104,7 +1104,14 @@ class FluxApp {
         this.state.editingElementId = el.id;
         const currentAlign = el.textAlign || 'left';
         this.setTextAlignmentInEditor(currentAlign);
-        this.dom.mdInput.value = el.content;
+
+        const defaultPlaceholder = (this.whiteboard && this.whiteboard.constructor.DEFAULT_TEXT_PLACEHOLDER) 
+            || "# New Text\nType **Markdown** or $LaTeX$ here...";
+        const placeholderText = el.placeholder || defaultPlaceholder;
+        const isPlaceholder = !el.content || !el.content.trim() || el.content === defaultPlaceholder;
+
+        this.dom.mdInput.value = isPlaceholder ? '' : el.content;
+        this.dom.mdInput.placeholder = placeholderText;
         
         this.dom.editorOverlay.classList.remove('hidden');
         this.dom.editBar.classList.add('hidden');

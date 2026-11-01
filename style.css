@@ -695,6 +695,10 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     padding-bottom: 20px;
 }
 .markdown-textarea:focus { outline: none; }
+.markdown-textarea::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.6;
+}
 
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {

@@ -807,7 +807,8 @@ class FluxWhiteboard {
         const newText = { 
             id: Date.now(), 
             type: 'text', 
-            content: "# New Text\nType **Markdown** or $LaTeX$ here...", 
+            content: "", 
+            placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
             x: center.x - 125, 
             y: center.y - 75, 
             width: 250, 
@@ -2260,7 +2261,10 @@ class FluxWhiteboard {
         if (el.isRendering) return;
         el.isRendering = true;
 
-        const content = el.content || "";
+        const rawContent = (el.content !== undefined && el.content !== null) ? el.content : "";
+        const defaultPlaceholder = FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER;
+        const isPlaceholder = !rawContent.trim() || rawContent === defaultPlaceholder;
+        const content = isPlaceholder ? (el.placeholder || defaultPlaceholder) : rawContent;
         const textAlign = el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
         const isLight = document.body.classList.contains('light-mode');
@@ -2315,6 +2319,7 @@ class FluxWhiteboard {
                     word-break: break-word;
                     box-sizing: border-box;
                     padding: 4px 8px;
+                    ${isPlaceholder ? 'opacity: 0.6;' : ''}
                     -webkit-text-size-adjust: 100% !important;
                     text-size-adjust: 100% !important;
                     text-rendering: geometricPrecision;
@@ -2502,6 +2507,12 @@ class FluxWhiteboard {
  * @description Comprehensive package of macros extending KaTeX support for
  * calculus, linear algebra, physics, statistics, and international conventions.
  */
+/**
+ * @static FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER
+ * @description Standard default text template shown as placeholder in new text blocks.
+ */
+FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER = "# New Text\nType **Markdown** or $LaTeX$ here...";
+
 FluxWhiteboard.KATEX_MACROS = {
     // Sets & Number Systems
     "\\R": "\\mathbb{R}",
