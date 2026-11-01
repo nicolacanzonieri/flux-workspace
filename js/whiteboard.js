@@ -728,17 +728,16 @@ class FluxWhiteboard {
         }
     }
 
-    startPath(color) {
+    startPath(color, isAutoColor = true, width = 3, dashStyle = 'solid') {
         const newLine = { 
             id: Date.now(), 
             type: 'pen', 
             points: [], 
             color, 
-            isAutoColor: true, 
-            width: 3, 
-            strokeWidth: 3,
-            dashStyle: 
-            'solid' 
+            isAutoColor: !!isAutoColor, 
+            width: width, 
+            strokeWidth: width,
+            dashStyle: dashStyle 
         };
         
         this.elements.push(newLine); 
@@ -1040,7 +1039,24 @@ class FluxWhiteboard {
             this.saveHistory();
             this.interaction.selectedElements = [];
             const isLight = document.body.classList.contains('light-mode');
-            this.startPath(isLight ? '#1a1a1d' : '#ffffff');
+            let penColor = isLight ? '#1a1a1d' : '#ffffff';
+            let isAuto = true;
+            let strokeWidth = 3;
+            let dashStyle = 'solid';
+
+            if (window.flux && window.flux.state) {
+                if (window.flux.state.penIsAuto) {
+                    penColor = isLight ? '#1a1a1d' : '#ffffff';
+                    isAuto = true;
+                } else if (window.flux.state.penColor) {
+                    penColor = window.flux.state.penColor;
+                    isAuto = false;
+                }
+                if (window.flux.state.penWidth) strokeWidth = window.flux.state.penWidth;
+                if (window.flux.state.penDashStyle) dashStyle = window.flux.state.penDashStyle;
+            }
+
+            this.startPath(penColor, isAuto, strokeWidth, dashStyle);
             this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y });
             this.render(); 
             return;
@@ -1758,6 +1774,7 @@ class FluxWhiteboard {
         
         // Lines and pen lines
         if (el.type === 'line' || el.type === 'pen') {
+            const isLight = document.body.classList.contains('light-mode');
             this.ctx.strokeStyle = el.color;
             this.ctx.lineWidth = (el.strokeWidth || el.width || 3) * this.view.scale;
             this.ctx.lineCap = 'round'; 
@@ -1787,6 +1804,21 @@ class FluxWhiteboard {
                     if (el.arrowEnd) endTrim = arrowAltitude;
                 }
 
+                if (isSelected) {
+                    this.ctx.save();
+                    const glowColor = isLight ? '#007aff' : '#00d2ff';
+                    this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                    this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
+                    this.ctx.shadowColor = glowColor;
+                    this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
+                    this.ctx.setLineDash([]);
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(sP1.x, sP1.y);
+                    this.ctx.lineTo(sP2.x, sP2.y);
+                    this.ctx.stroke();
+                    this.ctx.restore();
+                }
+
                 if (len > 0.001) {
                     const ux = dx / len;
                     const uy = dy / len;
@@ -1811,6 +1843,26 @@ class FluxWhiteboard {
                 if (isSelected) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
             } else {
                 if (el.points && el.points.length > 0) {
+                    const strokeVal = el.strokeWidth || el.width || 3;
+                    if (isSelected) {
+                        this.ctx.save();
+                        const glowColor = isLight ? '#007aff' : '#00d2ff';
+                        this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                        this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
+                        this.ctx.shadowColor = glowColor;
+                        this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
+                        this.ctx.setLineDash([]);
+                        this.ctx.beginPath();
+                        const stGlow = this.worldToScreen(el.points[0].x, el.points[0].y);
+                        this.ctx.moveTo(stGlow.x, stGlow.y);
+                        for (let i = 1; i < el.points.length; i++) {
+                            const spGlow = this.worldToScreen(el.points[i].x, el.points[i].y);
+                            this.ctx.lineTo(spGlow.x, spGlow.y);
+                        }
+                        this.ctx.stroke();
+                        this.ctx.restore();
+                    }
+
                     this.ctx.beginPath(); 
                     const st = this.worldToScreen(el.points[0].x, el.points[0].y); 
                     this.ctx.moveTo(st.x, st.y);

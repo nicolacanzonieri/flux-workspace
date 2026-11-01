@@ -58,7 +58,7 @@ class FluxPdfViewer {
         this.state = {
             currentPage: 1,
             totalPages: 0,
-            activeTool: 'pan',
+            activeTool: null,
 
             zoom: 1,
             renderedZoom: 1,
@@ -288,7 +288,7 @@ class FluxPdfViewer {
         this.dom.overlay.focus();
         
         this.syncHistoryUI();
-        this.selectTool('pan');
+        this.selectTool(null);
         this.clearAllTouchState();
 
         try {
@@ -598,11 +598,12 @@ class FluxPdfViewer {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
         const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const containerH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
         const padding = 40;
         const targetZoom = (containerW - padding) / this.state.pageWidth;
         this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = 20;
+        this.state.panY = (containerH - this.state.pageHeight * this.state.zoom) / 2;
         this.clampPan();
         this.renderPage(this.state.currentPage);
     }

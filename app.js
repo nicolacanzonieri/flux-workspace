@@ -230,7 +230,11 @@ class FluxApp {
             libraryMode: 'boards',
             dragSrcId: null, // For Drag & Drop reordering
             lineSnapActive: false,
-            lineEndpointSnapActive: false
+            lineEndpointSnapActive: false,
+            penColor: 'auto',
+            penIsAuto: true,
+            penWidth: 3,
+            penDashStyle: 'solid'
         };
 
         // Project Data Model
@@ -400,6 +404,21 @@ class FluxApp {
             this.whiteboard.config.lodThreshold = val;
             this.dom.lodSlider.value = val;
             this.dom.lodValueDisplay.textContent = val.toFixed(2);
+        }
+
+        const savedPenColor = localStorage.getItem('flux-pen-color');
+        const savedPenIsAuto = localStorage.getItem('flux-pen-is-auto');
+        if (savedPenColor !== null) {
+            this.state.penColor = savedPenColor;
+            this.state.penIsAuto = savedPenIsAuto === 'true';
+        }
+        const savedPenWidth = localStorage.getItem('flux-pen-width');
+        if (savedPenWidth !== null) {
+            this.state.penWidth = parseInt(savedPenWidth, 10) || 3;
+        }
+        const savedPenStyle = localStorage.getItem('flux-pen-style');
+        if (savedPenStyle !== null) {
+            this.state.penDashStyle = savedPenStyle;
         }
     }
 
@@ -676,29 +695,49 @@ class FluxApp {
         // --- ATTRIBUTE HANDLERS ---
         this.dom.colorDots.forEach(dot => dot.addEventListener('click', () => {
             const color = dot.getAttribute('data-color');
-            this.updateSelectedProperty(el => {
-                if(this.state.pickingMode === 'stroke') {
-                    if(color === 'auto') { el.color = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoColor = true; }
-                    else { el.color = color; el.isAutoColor = false; }
-                } else {
-                    if(color === 'auto') { el.fillColor = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoFill = true; }
-                    else { el.fillColor = color; el.isAutoFill = false; }
-                }
-                if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
-            });
+            const isAuto = (color === 'auto');
+            if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+                this.updateSelectedProperty(el => {
+                    if(this.state.pickingMode === 'stroke') {
+                        if(isAuto) { el.color = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoColor = true; }
+                        else { el.color = color; el.isAutoColor = false; }
+                        if (el.type === 'pen') {
+                            this.state.penColor = color;
+                            this.state.penIsAuto = isAuto;
+                            localStorage.setItem('flux-pen-color', color);
+                            localStorage.setItem('flux-pen-is-auto', isAuto);
+                        }
+                    } else {
+                        if(color === 'auto') { el.fillColor = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoFill = true; }
+                        else { el.fillColor = color; el.isAutoFill = false; }
+                    }
+                    if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
+                });
+            } else if (this.state.activeTool === 'pen') {
+                this.state.penColor = color;
+                this.state.penIsAuto = isAuto;
+                localStorage.setItem('flux-pen-color', color);
+                localStorage.setItem('flux-pen-is-auto', isAuto);
+                this.updateEditBar();
+            }
             this.dom.colorModal.classList.add('hidden');
         }));
 
         const handleWidth = v => { 
             const n = Math.min(Math.max(parseInt(v)||1, 1), 50); 
-            this.updateSelectedProperty(el => { 
-                if (el.type === 'shape') {
-                    el.strokeWidth = n;
-                } else if (el.type === 'line' || el.type === 'pen') {
-                    el.strokeWidth = n;
-                    el.width = n;
-                }
-            }); 
+            if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+                this.updateSelectedProperty(el => { 
+                    if (el.type === 'shape') {
+                        el.strokeWidth = n;
+                    } else if (el.type === 'line' || el.type === 'pen') {
+                        el.strokeWidth = n;
+                        el.width = n;
+                    }
+                }); 
+            } else if (this.state.activeTool === 'pen') {
+                this.state.penWidth = n;
+                localStorage.setItem('flux-pen-width', n);
+            }
             this.syncStrokeUI(n); 
         };
         this.dom.strokeSlider.addEventListener('input', e => handleWidth(e.target.value));
@@ -716,14 +755,25 @@ class FluxApp {
         this.dom.btnTextSizeDown.addEventListener('click', () => this.updateSelectedProperty(el => { el.fontSize = Math.max(8, el.fontSize - 2); if(el.type === 'text') el.renderedImage = null; }));
 
         this.dom.styleBtns.forEach(btn => btn.addEventListener('click', () => {
-            const s = btn.getAttribute('data-style'); this.updateSelectedProperty(el => el.dashStyle = s);
+            const s = btn.getAttribute('data-style'); 
+            if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+                this.updateSelectedProperty(el => el.dashStyle = s);
+            } else if (this.state.activeTool === 'pen') {
+                this.state.penDashStyle = s;
+                localStorage.setItem('flux-pen-style', s);
+                this.updateEditBar();
+            }
             this.dom.styleBtns.forEach(b => b.classList.toggle('active', b === btn));
         }));
 
         this.dom.arrowBtns.forEach(btn => btn.addEventListener('click', () => {
             const t = btn.getAttribute('data-arrow'); 
-            this.updateSelectedProperty(el => { if(t==='start') el.arrowStart=!el.arrowStart; if(t==='end') el.arrowEnd=!el.arrowEnd; }); 
-            btn.classList.toggle('active');
+            this.updateSelectedProperty(el => { 
+                if (el.type === 'line') {
+                    if (t === 'start') el.arrowStart = !el.arrowStart; 
+                    if (t === 'end') el.arrowEnd = !el.arrowEnd; 
+                }
+            }); 
         }));
 
         if (this.dom.btnLineSnap) {
@@ -1172,6 +1222,12 @@ class FluxApp {
         const sel = this.whiteboard.interaction.selectedElements;
         if(sel.length > 0) {
             this.dom.editBar.classList.remove('hidden');
+            if (this.dom.btnDuplicate && this.dom.btnDuplicate.parentElement) {
+                this.dom.btnDuplicate.parentElement.style.display = 'flex';
+                if (this.dom.btnDuplicate.parentElement.previousElementSibling && this.dom.btnDuplicate.parentElement.previousElementSibling.classList.contains('toolbar-divider')) {
+                    this.dom.btnDuplicate.parentElement.previousElementSibling.style.display = 'block';
+                }
+            }
             if(sel.length === 1) {
                 const el = sel[0];
                 const isL = el.type === 'line', isS = el.type === 'shape', isT = el.type === 'text', isI = el.type === 'image', isP = el.type === 'pdf';
@@ -1193,6 +1249,16 @@ class FluxApp {
                 document.getElementById('group-style').style.display = (isT || isI || isP) ? 'none' : 'flex';
                 document.getElementById('divider-arrows').style.display = isL ? 'block' : 'none';
                 document.getElementById('group-arrows').style.display = isL ? 'flex' : 'none';
+
+                if (isL) {
+                    this.dom.arrowBtns.forEach(b => {
+                        const t = b.getAttribute('data-arrow');
+                        if (t === 'start') b.classList.toggle('active', !!el.arrowStart);
+                        if (t === 'end') b.classList.toggle('active', !!el.arrowEnd);
+                    });
+                } else {
+                    this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
+                }
                 
                 const dividerLineSnap = document.getElementById('divider-line-snap');
                 const groupLineSnap = document.getElementById('group-line-snap');
@@ -1220,6 +1286,42 @@ class FluxApp {
                     this.syncPickerButtonAppearance(this.dom.btnColorPicker, el.color, el.isAutoColor);
                 } else {
                     this.dom.btnColorPicker.style.display = 'none'; 
+                }
+            }
+        } else if (this.state.activeTool === 'pen') {
+            this.dom.editBar.classList.remove('hidden');
+
+            this.dom.dividerTextActions.style.display = 'none';
+            this.dom.groupTextActions.style.display = 'none';
+
+            document.getElementById('divider-stroke').style.display = 'block';
+            document.getElementById('group-stroke').style.display = 'flex';
+            this.syncStrokeUI(this.state.penWidth || 3);
+
+            document.getElementById('divider-style').style.display = 'block';
+            document.getElementById('group-style').style.display = 'flex';
+            const currentStyle = this.state.penDashStyle || 'solid';
+            this.dom.styleBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-style') === currentStyle));
+
+            document.getElementById('divider-arrows').style.display = 'none';
+            document.getElementById('group-arrows').style.display = 'none';
+            this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
+
+            const dividerLineSnap = document.getElementById('divider-line-snap');
+            const groupLineSnap = document.getElementById('group-line-snap');
+            if (dividerLineSnap) dividerLineSnap.style.display = 'none';
+            if (groupLineSnap) groupLineSnap.style.display = 'none';
+
+            this.dom.btnFillPicker.style.display = 'none';
+            this.dom.colorOptEmpty.style.display = 'none';
+
+            this.dom.btnColorPicker.style.display = 'flex';
+            this.syncPickerButtonAppearance(this.dom.btnColorPicker, this.state.penColor, this.state.penIsAuto);
+
+            if (this.dom.btnDuplicate && this.dom.btnDuplicate.parentElement) {
+                this.dom.btnDuplicate.parentElement.style.display = 'none';
+                if (this.dom.btnDuplicate.parentElement.previousElementSibling && this.dom.btnDuplicate.parentElement.previousElementSibling.classList.contains('toolbar-divider')) {
+                    this.dom.btnDuplicate.parentElement.previousElementSibling.style.display = 'none';
                 }
             }
         } else this.dom.editBar.classList.add('hidden');
@@ -1428,7 +1530,13 @@ class FluxApp {
         this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === finalTool));
         if(this.whiteboard){ 
             this.whiteboard.render(); 
-            if(finalTool !== 'select'){ this.dom.editBar.classList.add('hidden'); this.whiteboard.interaction.selectedElements = []; } 
+            if(finalTool !== 'select' && finalTool !== 'pen'){ 
+                this.dom.editBar.classList.add('hidden'); 
+                this.whiteboard.interaction.selectedElements = []; 
+            } else if (finalTool === 'pen') {
+                this.whiteboard.interaction.selectedElements = [];
+                this.updateEditBar();
+            }
         }
     }
 
