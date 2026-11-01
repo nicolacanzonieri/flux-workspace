@@ -130,17 +130,17 @@ body {
     background: var(--glass-bg); 
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
-    border: 1px solid var(--border-color); border-radius: 50px; padding: 4px;
+    border: 1px solid var(--border-color); border-radius: 50px; padding: 3px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); transition: all 0.5s var(--ease-out);
     gap: 0;
-    height: 54px;
+    height: 42px;
     box-sizing: border-box;
     transform: translateZ(0);
     will-change: transform, backdrop-filter;
 }
 
 .nav-separator { 
-    width: 1px; height: 20px; background: var(--border-color); margin: 0 4px; 
+    width: 1px; height: 16px; background: var(--border-color); margin: 0 3px; 
     opacity: 0.5; transition: opacity 0.3s, width 0.4s var(--ease-out); 
     flex-shrink: 0; 
 }
@@ -148,7 +148,7 @@ body {
 /* Collapsible Buttons Animation Logic */
 .home-btn, 
 #btn-save-project { 
-    width: 44px; opacity: 1; overflow: hidden;
+    width: 36px; opacity: 1; overflow: hidden;
     transition: width 0.5s var(--ease-out), opacity 0.3s, margin 0.5s var(--ease-out); 
 }
 
@@ -170,18 +170,32 @@ body {
     background: var(--glass-bg); 
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
-    border: 1px solid var(--border-color); border-radius: 50px; padding: 4px;
+    border: 1px solid var(--border-color); border-radius: 50px; padding: 3px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
     transition: transform 0.5s var(--ease-out), opacity 0.4s;
     transform: translateZ(0);
     will-change: transform, backdrop-filter;
-    height: 54px;
+    height: 42px;
     box-sizing: border-box;
     gap: 0;
 }
 .top-left-nav.hidden { transform: translateX(-20px); opacity: 0; pointer-events: none; }
 
 .top-left-nav .icon-btn { border: none; background: transparent; }
+
+/* Top Nav Compact Sizing for Buttons and Icons */
+.top-nav .icon-btn,
+.top-left-nav .icon-btn {
+    width: 36px;
+    height: 36px;
+}
+.top-nav .icon-btn svg,
+.top-left-nav .icon-btn svg,
+.top-nav .icon-svg,
+.top-left-nav .icon-svg {
+    width: 18px;
+    height: 18px;
+}
 
 /* Standard Circular Icon Button */
 .icon-btn { background: var(--glass-bg); border: 1px solid var(--border-color); cursor: pointer; width: 44px; height: 44px; display: flex; justify-content: center; align-items: center; border-radius: 50%; color: var(--text-secondary); transition: all 0.3s ease; flex-shrink: 0; }
@@ -190,7 +204,7 @@ body {
 
 /* === 5. LIBRARY POPUP & LIST ITEMS === */
 .library-popup {
-    position: absolute; top: 65px; left: 0; width: 280px; max-height: 70vh;
+    position: absolute; top: 52px; left: 0; width: 280px; max-height: 70vh;
     background: var(--modal-bg); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
     border: 1px solid var(--border-color); border-radius: 24px;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column;
@@ -290,12 +304,12 @@ body {
     box-shadow: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    height: 44px;
+    height: 36px;
 }
 
 .history-btn {
-    width: 44px !important;
-    height: 44px !important;
+    width: 36px !important;
+    height: 36px !important;
     border: none !important;
     background: transparent !important;
 }
@@ -306,7 +320,7 @@ body {
     filter: grayscale(1);
 }
 
-.history-pill .nav-separator { height: 20px; margin: 0 4px; }
+.history-pill .nav-separator { height: 16px; margin: 0 3px; }
 
 /* === 6. HOME MENU (Start Screen) === */
 #app { 
@@ -1270,11 +1284,11 @@ body.light-mode #btn-export-pdf:hover {
     position: fixed; top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px); left: 50%; 
     transform: translateX(-50%) translateZ(0); 
     z-index: 6000;
-    display: flex; align-items: center; gap: 10px;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
     background: var(--glass-bg); 
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
-    border: 1px solid var(--border-color); height: 44px; padding: 0 20px; border-radius: 50px;
+    border: 1px solid var(--border-color); height: 42px; padding: 0 16px; border-radius: 50px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); cursor: pointer; transition: all 0.5s var(--ease-out);
     color: var(--text-primary); max-width: 300px;
     will-change: transform, backdrop-filter;
@@ -1292,13 +1306,13 @@ body.light-mode #btn-export-pdf:hover {
 /* Narrow screen / iPhone adaptation: minimized PDF pill collapses into a dot with document icon */
 @media (max-width: 640px) {
     .pdf-pill {
-        width: 44px;
-        height: 44px;
+        width: 42px;
+        height: 42px;
         padding: 0;
         border-radius: 50%;
         justify-content: center;
         gap: 0;
-        max-width: 44px;
+        max-width: 42px;
     }
     .pdf-pill .pill-text {
         display: none !important;
