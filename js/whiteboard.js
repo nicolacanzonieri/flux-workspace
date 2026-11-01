@@ -638,9 +638,25 @@ class FluxWhiteboard {
     // --- ELEMENT CREATION METHODS ---
     // These methods create specific element types and push them to the array.
 
+    getVisibleCenterScreen() {
+        let sx = this._lastWindowWidth / 2;
+        let sy = this._lastWindowHeight / 2;
+
+        if (window.flux && window.flux.pdfViewer && window.flux.pdfViewer.isSplit()) {
+            const sm = window.flux.pdfViewer.state.splitMode;
+            if (sm === 'left') sx = this._lastWindowWidth * 0.75;
+            else if (sm === 'right') sx = this._lastWindowWidth * 0.25;
+            else if (sm === 'top') sy = this._lastWindowHeight * 0.75;
+            else if (sm === 'bottom') sy = this._lastWindowHeight * 0.25;
+        }
+
+        return { x: sx, y: sy };
+    }
+
     addLine(color, snapAngle = false, snapEndpoints = false) {
         this.saveHistory();
-        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newLine = { 
             id: Date.now(), 
             type: 'line', 
@@ -748,7 +764,8 @@ class FluxWhiteboard {
 
     addShape(shapeType, color) {
         this.saveHistory();
-        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newShape = { 
             id: Date.now(), 
             type: 'shape', 
@@ -775,7 +792,8 @@ class FluxWhiteboard {
 
     addText(color) {
         this.saveHistory();
-        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newText = { 
             id: Date.now(), 
             type: 'text', 
@@ -801,7 +819,8 @@ class FluxWhiteboard {
 
     addFormula(color) {
         this.saveHistory();
-        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newFormula = { 
             id: Date.now(), 
             type: 'text', 
@@ -827,7 +846,8 @@ class FluxWhiteboard {
 
     addImage(src) {
         this.saveHistory();
-        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newImg = { id: Date.now(), type: 'image', src, x: center.x - 150, y: center.y - 150, width: 300, height: 300, imgObj: null };
         
         // Preload image to calculate aspect ratio
@@ -857,7 +877,8 @@ class FluxWhiteboard {
      */
     addPDF(fileName, fileUrl) {
         this.saveHistory();
-        const center = this.screenToWorld(this._lastWindowWidth / 2, this._lastWindowHeight / 2);
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
         
         const newPDF = {
             id: Date.now(),
@@ -995,6 +1016,11 @@ class FluxWhiteboard {
         const pos = this.getPointerPos(e);
         const mouse = this.screenToWorld(pos.x, pos.y);
         const tool = window.flux ? window.flux.state.activeTool : 'select';
+
+        if (window.flux && window.flux.pdfViewer) {
+            window.flux.pdfViewer.state.lastInteracted = 'whiteboard';
+            window.flux.syncHistoryUI();
+        }
 
         // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools, mouse and touch)
         const isLeftOrTouch = e.button === 0 || e.button === undefined || e.button === -1;

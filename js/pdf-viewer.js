@@ -28,6 +28,7 @@ class FluxPdfViewer {
             btnExport: document.getElementById('btn-export-pdf'),
             btnFitWidth: document.getElementById('btn-fit-width-pdf'),
             btnFitHeight: document.getElementById('btn-fit-height-pdf'),
+            btnSplit: document.getElementById('btn-split-pdf'),
             btnPrev: document.getElementById('btn-pdf-prev'),
             btnNext: document.getElementById('btn-pdf-next'),
             pill: document.getElementById('pdf-minimized-pill'),
@@ -59,6 +60,9 @@ class FluxPdfViewer {
             currentPage: 1,
             totalPages: 0,
             activeTool: null,
+            splitMode: null, // null | 'left' | 'right' | 'top' | 'bottom'
+            lastSplitMode: null,
+            lastInteracted: 'pdf',
 
             zoom: 1,
             renderedZoom: 1,
@@ -108,6 +112,7 @@ class FluxPdfViewer {
         this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
         if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
         if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
+        if (this.dom.btnSplit) this.dom.btnSplit.addEventListener('click', () => this.toggleSplit());
         this.dom.btnPrev.addEventListener('click', () => this.onPrevPage());
         this.dom.btnNext.addEventListener('click', () => this.onNextPage());
         
@@ -150,6 +155,15 @@ class FluxPdfViewer {
             this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
         }
+        if (this.dom.btnSplit) {
+            this.dom.btnSplit.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnSplit.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
+        this.dom.overlay.addEventListener('pointerdown', () => {
+            this.state.lastInteracted = 'pdf';
+            if (window.flux) window.flux.syncHistoryUI();
+        });
 
         this.setupPointerEvents();
         this.setupResizeBoxEvents();
@@ -166,6 +180,16 @@ class FluxPdfViewer {
 
         const handlePdfResize = () => {
             if(!this.dom.overlay.classList.contains('hidden') && this.pdfDoc) {
+                const isLandscape = window.innerWidth >= window.innerHeight;
+                if (this.state.splitMode) {
+                    if (isLandscape && (this.state.splitMode === 'top' || this.state.splitMode === 'bottom')) {
+                        this.setSplitMode(this.state.splitMode === 'top' ? 'left' : 'right');
+                        return;
+                    } else if (!isLandscape && (this.state.splitMode === 'left' || this.state.splitMode === 'right')) {
+                        this.setSplitMode(this.state.splitMode === 'left' ? 'top' : 'bottom');
+                        return;
+                    }
+                }
                 this.clampPan();
                 this.updateTransform();
                 this.updateResizeBox();
@@ -327,8 +351,81 @@ class FluxPdfViewer {
         }
     }
 
+    isSplit() {
+        return this.state.splitMode !== null;
+    }
+
+    toggleSplit() {
+        const isLandscape = window.innerWidth >= window.innerHeight;
+        if (!this.state.splitMode) {
+            this.setSplitMode(isLandscape ? 'left' : 'top');
+        } else if (this.state.splitMode === 'left') {
+            this.setSplitMode('right');
+        } else if (this.state.splitMode === 'right') {
+            this.setSplitMode(null);
+        } else if (this.state.splitMode === 'top') {
+            this.setSplitMode('bottom');
+        } else if (this.state.splitMode === 'bottom') {
+            this.setSplitMode(null);
+        } else {
+            this.setSplitMode(null);
+        }
+    }
+
+    setSplitMode(mode) {
+        this.state.splitMode = mode;
+
+        document.body.classList.remove('pdf-split-left', 'pdf-split-right', 'pdf-split-top', 'pdf-split-bottom');
+        this.dom.overlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode');
+
+        if (mode) {
+            this.dom.overlay.classList.add('split-mode', `split-${mode}`);
+            document.body.classList.add(`pdf-split-${mode}`);
+
+            if (this.dom.btnSplit) {
+                this.dom.btnSplit.classList.add('active');
+                let nextTitle = "Full Screen";
+                if (mode === 'left') nextTitle = "Switch to Right Half";
+                else if (mode === 'top') nextTitle = "Switch to Bottom Half";
+                this.dom.btnSplit.title = nextTitle;
+            }
+
+            if (window.flux && window.flux.state.boardActive) {
+                this.dom.bottomToolbar.classList.remove('hidden');
+                window.flux.updateEditBar();
+            }
+        } else {
+            if (this.dom.btnSplit) {
+                this.dom.btnSplit.classList.remove('active');
+                this.dom.btnSplit.title = "Split Screen";
+            }
+
+            if (window.flux) {
+                this.dom.bottomToolbar.classList.add('hidden');
+                window.flux.dom.editBar.classList.add('hidden');
+            }
+        }
+
+        requestAnimationFrame(() => {
+            this.clampPan();
+            this.fitToViewport(false);
+            this.updateTransform();
+            this.updateResizeBox();
+        });
+        setTimeout(() => {
+            this.clampPan();
+            this.fitToViewport(false);
+            this.updateTransform();
+            this.updateResizeBox();
+            if (window.flux && window.flux.whiteboard) {
+                window.flux.whiteboard.render();
+            }
+        }, 120);
+    }
+
     close() {
         this.saveAnnotations();
+        this.setSplitMode(null);
         this.dom.overlay.classList.add('hidden');
         this.dom.overlay.style.display = 'none';
         this.dom.overlay.style.visibility = 'hidden';
@@ -348,6 +445,10 @@ class FluxPdfViewer {
 
     minimize() {
         this.saveAnnotations();
+        if (this.state.splitMode) {
+            this.state.lastSplitMode = this.state.splitMode;
+            this.setSplitMode(null);
+        }
         this.dom.overlay.classList.add('hidden');
         this.dom.overlay.style.display = 'none';
         this.dom.overlay.style.visibility = 'hidden';
@@ -378,12 +479,19 @@ class FluxPdfViewer {
         this.dom.overlay.style.display = 'flex';
         this.dom.overlay.style.visibility = 'visible';
         this.dom.overlay.style.opacity = '1';
-        this.dom.bottomToolbar.classList.add('hidden');
         this.dom.overlay.focus();
-        if (this.pdfDoc) {
-            this.clampPan();
-            this.updateTransform();
-            this.updateResizeBox();
+
+        if (this.state.lastSplitMode) {
+            const sm = this.state.lastSplitMode;
+            this.state.lastSplitMode = null;
+            this.setSplitMode(sm);
+        } else {
+            this.dom.bottomToolbar.classList.add('hidden');
+            if (this.pdfDoc) {
+                this.clampPan();
+                this.updateTransform();
+                this.updateResizeBox();
+            }
         }
     }
 

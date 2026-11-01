@@ -61,7 +61,7 @@ document.addEventListener('keydown', (e) => {
 
     // Undo (Cmd/Ctrl + Z)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
-        if (isPdfOpen && !isTyping) {
+        if (isPdfOpen && !isTyping && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf')) {
             e.preventDefault();
             app.pdfViewer.undo();
             return;
@@ -75,7 +75,7 @@ document.addEventListener('keydown', (e) => {
     // Redo (Cmd/Ctrl + Shift + Z or Cmd/Ctrl + Y)
     if (((isCmdOrCtrl && e.shiftKey && (e.key === 'z' || e.key === 'Z')) || 
          (isCmdOrCtrl && (e.key === 'y' || e.key === 'Y')))) {
-        if (isPdfOpen && !isTyping) {
+        if (isPdfOpen && !isTyping && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf')) {
             e.preventDefault();
             app.pdfViewer.redo();
             return;

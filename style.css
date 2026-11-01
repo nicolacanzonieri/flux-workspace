@@ -630,27 +630,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 .markdown-textarea:focus { outline: none; }
 
-.pdf-overlay {
-    position: fixed; 
-    top: calc(var(--safe-top) + 75px); 
-    bottom: 0;
-    left: 0; 
-    right: 0;
-    width: 100%; 
-    height: auto; 
-    background-color: var(--bg-color); 
-    z-index: 2000;
-    display: flex; 
-    flex-direction: column;
-    transition: opacity 0.3s var(--ease-out), visibility 0.3s;
-}
-
-.pdf-overlay.hidden { 
-    opacity: 0; 
-    visibility: hidden; 
-    pointer-events: none; 
-}
-
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {
     position: fixed; 
@@ -664,35 +643,149 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     z-index: 2000;
     display: flex; 
     flex-direction: column;
-    transition: opacity 0.3s var(--ease-out), visibility 0.3s;
-}
-
-.pdf-overlay.hidden { 
-    display: none !important;
-    opacity: 0 !important; 
-    visibility: hidden !important; 
-    pointer-events: none !important; 
-}
-
-.pdf-overlay {
-    position: fixed; 
-    top: calc(var(--safe-top) + 75px); 
-    bottom: 0;
-    left: 0; 
-    right: 0;
-    width: 100%; 
-    height: auto; 
-    background-color: var(--bg-color); 
-    z-index: 2000;
-    display: flex; 
-    flex-direction: column;
-    transition: opacity 0.3s var(--ease-out), visibility 0.3s;
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out);
 }
 
 .pdf-overlay.hidden { 
     opacity: 0; 
     visibility: hidden; 
     pointer-events: none; 
+}
+
+/* Split-screen layout modes for PDF Viewer */
+.pdf-overlay.split-left {
+    left: 0 !important;
+    right: auto !important;
+    width: 50% !important;
+    top: calc(var(--safe-top) + 75px) !important;
+    bottom: 0 !important;
+    height: auto !important;
+    border-right: 1px solid var(--border-color);
+    box-shadow: 12px 0 35px rgba(0, 0, 0, 0.35);
+}
+
+.pdf-overlay.split-right {
+    left: 50% !important;
+    right: 0 !important;
+    width: 50% !important;
+    top: calc(var(--safe-top) + 75px) !important;
+    bottom: 0 !important;
+    height: auto !important;
+    border-left: 1px solid var(--border-color);
+    box-shadow: -12px 0 35px rgba(0, 0, 0, 0.35);
+}
+
+.pdf-overlay.split-top {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: calc(var(--safe-top) + 75px) !important;
+    bottom: auto !important;
+    height: calc((100% - (var(--safe-top) + 75px)) * 0.5) !important;
+    border-bottom: 1px solid var(--border-color);
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+}
+
+.pdf-overlay.split-bottom {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: auto !important;
+    bottom: 0 !important;
+    height: calc((100% - (var(--safe-top) + 75px)) * 0.5) !important;
+    border-top: 1px solid var(--border-color);
+    box-shadow: 0 -12px 35px rgba(0, 0, 0, 0.35);
+}
+
+/* Compact header in split mode */
+.pdf-overlay.split-mode .pdf-header {
+    padding: 8px 12px;
+    gap: 6px;
+}
+.pdf-overlay.split-mode .pdf-title {
+    max-width: 110px;
+    font-size: 0.8rem;
+}
+.pdf-overlay.split-mode .pdf-control-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+.pdf-overlay.split-mode .pdf-control-btn svg {
+    width: 16px;
+    height: 16px;
+}
+.pdf-overlay.split-mode .pdf-pagination-container {
+    font-size: 0.82rem;
+}
+.pdf-overlay.split-mode #pdf-page-indicator {
+    padding: 4px 8px;
+    border-radius: 8px;
+}
+.pdf-overlay.split-mode .pdf-toolbar {
+    padding: 6px 8px;
+    gap: 4px;
+    overflow-x: auto;
+}
+.pdf-overlay.split-mode .pdf-tool-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+}
+.pdf-overlay.split-mode .pdf-tool-btn svg {
+    width: 18px;
+    height: 18px;
+}
+.pdf-overlay.split-mode .pdf-nav-btn {
+    width: 36px;
+    height: 36px;
+}
+.pdf-overlay.split-mode .pdf-nav-btn.left { left: 8px; }
+.pdf-overlay.split-mode .pdf-nav-btn.right { right: 8px; }
+
+/* Whiteboard Toolbars repositioning in split mode */
+body.pdf-split-left .bottom-toolbar {
+    left: 75% !important;
+    transform: translateX(-50%) translateZ(0) !important;
+    max-width: 48% !important;
+}
+body.pdf-split-left .edit-toolbar {
+    left: 75% !important;
+    transform: translateX(-50%) translateZ(0) !important;
+    max-width: 48% !important;
+}
+
+body.pdf-split-right .bottom-toolbar {
+    left: 25% !important;
+    transform: translateX(-50%) translateZ(0) !important;
+    max-width: 48% !important;
+}
+body.pdf-split-right .edit-toolbar {
+    left: 25% !important;
+    transform: translateX(-50%) translateZ(0) !important;
+    max-width: 48% !important;
+}
+
+body.pdf-split-top .bottom-toolbar {
+    bottom: 20px !important;
+    left: 50% !important;
+    transform: translateX(-50%) translateZ(0) !important;
+}
+body.pdf-split-top .edit-toolbar {
+    bottom: 90px !important;
+    left: 50% !important;
+    transform: translateX(-50%) translateZ(0) !important;
+}
+
+body.pdf-split-bottom .bottom-toolbar {
+    bottom: calc((100% - (var(--safe-top) + 75px)) * 0.5 + 20px) !important;
+    left: 50% !important;
+    transform: translateX(-50%) translateZ(0) !important;
+}
+body.pdf-split-bottom .edit-toolbar {
+    bottom: calc((100% - (var(--safe-top) + 75px)) * 0.5 + 90px) !important;
+    left: 50% !important;
+    transform: translateX(-50%) translateZ(0) !important;
 }
 
 .pdf-header {

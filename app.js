@@ -424,7 +424,12 @@ class FluxApp {
 
     syncHistoryUI() {
         const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
-        if (isPdfOpen) {
+        if (isPdfOpen && !this.pdfViewer.isSplit()) {
+            this.dom.btnUndo.disabled = this.pdfViewer.state.undoStack.length === 0;
+            this.dom.btnRedo.disabled = this.pdfViewer.state.redoStack.length === 0;
+            return;
+        }
+        if (isPdfOpen && this.pdfViewer.isSplit() && this.pdfViewer.state.lastInteracted === 'pdf') {
             this.dom.btnUndo.disabled = this.pdfViewer.state.undoStack.length === 0;
             this.dom.btnRedo.disabled = this.pdfViewer.state.redoStack.length === 0;
             return;
@@ -506,7 +511,7 @@ class FluxApp {
         // --- HISTORY ---
         this.dom.btnUndo.addEventListener('click', () => {
             const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
-            if (isPdfOpen) {
+            if (isPdfOpen && (!this.pdfViewer.isSplit() || this.pdfViewer.state.lastInteracted === 'pdf')) {
                 this.pdfViewer.undo();
             } else if (this.whiteboard) {
                 this.whiteboard.undo();
@@ -514,7 +519,7 @@ class FluxApp {
         });
         this.dom.btnRedo.addEventListener('click', () => {
             const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
-            if (isPdfOpen) {
+            if (isPdfOpen && (!this.pdfViewer.isSplit() || this.pdfViewer.state.lastInteracted === 'pdf')) {
                 this.pdfViewer.redo();
             } else if (this.whiteboard) {
                 this.whiteboard.redo();
@@ -1211,9 +1216,9 @@ class FluxApp {
     }
 
     updateEditBar() {
-        // If an editor is open or PDF is open, hide the bar
+        // If an editor is open or PDF is open (and not in split mode), hide the bar
         const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
-        if (this.state.editingElementId || isPdfOpen) { 
+        if (this.state.editingElementId || (isPdfOpen && !this.pdfViewer.isSplit())) { 
             this.dom.editBar.classList.add('hidden'); 
             return; 
         }
