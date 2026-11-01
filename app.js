@@ -179,6 +179,13 @@ class FluxApp {
             btnCloseShapes: document.getElementById('btn-close-shapes'),
             
             themeToggle: document.getElementById('theme-toggle'),
+            portraitMarginToggle: document.getElementById('portrait-margin-toggle'),
+            portraitMarginControls: document.getElementById('portrait-margin-controls'),
+            portraitMarginValue: document.getElementById('portrait-margin-value'),
+            portraitMarginSlider: document.getElementById('input-portrait-margin-slider'),
+            portraitMarginNumber: document.getElementById('input-portrait-margin-number'),
+            btnPortraitMarginMinus: document.getElementById('btn-portrait-margin-minus'),
+            btnPortraitMarginPlus: document.getElementById('btn-portrait-margin-plus'),
             gridToggle: document.getElementById('grid-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
@@ -369,6 +376,7 @@ class FluxApp {
         if (this.savedProject && this.savedProject.boards && this.savedProject.boards.length > 0) {
             this.state.activeBoardId = null;
             this.project = this.savedProject;
+            this.syncProjectThemeColors(this.project);
             this.loadProjectAndStart();
         } else {
             alert("No saved workspace found.");
@@ -380,10 +388,20 @@ class FluxApp {
         const t = localStorage.getItem('flux-theme'); 
         if(t==='light'){ 
             document.body.classList.add('light-mode'); 
-            this.dom.themeToggle.checked=true; 
+            if (this.dom.themeToggle) this.dom.themeToggle.checked = true; 
             const metaTheme = document.querySelector('meta[name="theme-color"]');
             if (metaTheme) metaTheme.setAttribute('content', '#f0f2f5');
         }
+
+        const savedPortraitMargin = localStorage.getItem('flux-portrait-margin-enabled');
+        const isMarginEnabled = savedPortraitMargin === 'true';
+        if (this.dom.portraitMarginToggle) {
+            this.dom.portraitMarginToggle.checked = isMarginEnabled;
+        }
+        const savedMarginVal = localStorage.getItem('flux-portrait-margin-value');
+        const marginVal = savedMarginVal !== null ? parseInt(savedMarginVal, 10) : 30;
+        this.setPortraitMarginValue(marginVal);
+        this.setPortraitMarginEnabled(isMarginEnabled);
         
         const g = localStorage.getItem('flux-grid'); 
         if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
@@ -666,19 +684,40 @@ class FluxApp {
 
         // --- PREFERENCES ---
         this.dom.themeToggle.addEventListener('change', e => {
-            const isL = e.target.checked; document.body.classList.toggle('light-mode', isL);
-            localStorage.setItem('flux-theme', isL ? 'light' : 'dark'); 
-            const metaTheme = document.querySelector('meta[name="theme-color"]');
-            if (metaTheme) metaTheme.setAttribute('content', isL ? '#f0f2f5' : '#0f0f11');
-            if(this.whiteboard) {
-                this.whiteboard.updateThemeColors(isL);
-                // Clear render caches
-                this.whiteboard.elements.forEach(el => { 
-                    if(el.type === 'text' || el.type === 'pdf') el.renderedImage = null; 
-                });
-                this.whiteboard.render();
-            }
+            this.applyTheme(e.target.checked);
         });
+
+        if (this.dom.portraitMarginToggle) {
+            this.dom.portraitMarginToggle.addEventListener('change', e => {
+                this.setPortraitMarginEnabled(e.target.checked);
+            });
+        }
+
+        if (this.dom.portraitMarginSlider) {
+            this.dom.portraitMarginSlider.addEventListener('input', e => {
+                this.setPortraitMarginValue(e.target.value);
+            });
+        }
+
+        if (this.dom.portraitMarginNumber) {
+            this.dom.portraitMarginNumber.addEventListener('change', e => {
+                this.setPortraitMarginValue(e.target.value);
+            });
+        }
+
+        if (this.dom.btnPortraitMarginMinus) {
+            this.dom.btnPortraitMarginMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.portraitMarginNumber.value, 10) || 0;
+                this.setPortraitMarginValue(current - 5);
+            });
+        }
+
+        if (this.dom.btnPortraitMarginPlus) {
+            this.dom.btnPortraitMarginPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.portraitMarginNumber.value, 10) || 0;
+                this.setPortraitMarginValue(current + 5);
+            });
+        }
 
         this.dom.gridToggle.addEventListener('change', e => { 
             localStorage.setItem('flux-grid', e.target.checked); 
@@ -868,6 +907,7 @@ class FluxApp {
                     this.project.name = "Untitled Project";
                 }
                 if (this.project.boards.length > 0) {
+                    this.syncProjectThemeColors(this.project);
                     this.loadProjectAndStart();
                     this.autoSaveProject();
                 }
@@ -1592,6 +1632,96 @@ class FluxApp {
                 btn.disabled = false;
                 btn.innerHTML = originalHTML;
             }
+        }
+    }
+
+    setPortraitMarginEnabled(enabled) {
+        if (enabled) {
+            document.body.classList.add('portrait-margin-active');
+            if (this.dom.portraitMarginControls) this.dom.portraitMarginControls.classList.remove('hidden');
+        } else {
+            document.body.classList.remove('portrait-margin-active');
+            if (this.dom.portraitMarginControls) this.dom.portraitMarginControls.classList.add('hidden');
+        }
+        localStorage.setItem('flux-portrait-margin-enabled', enabled ? 'true' : 'false');
+        if (this.whiteboard) this.whiteboard.resize();
+        if (this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden')) {
+            this.pdfViewer.clampPan();
+            this.pdfViewer.updateTransform();
+        }
+    }
+
+    setPortraitMarginValue(val) {
+        const num = Math.min(Math.max(parseInt(val, 10) || 0, 0), 250);
+        document.documentElement.style.setProperty('--portrait-top-offset', `${num}px`);
+        if (this.dom.portraitMarginNumber) this.dom.portraitMarginNumber.value = num;
+        if (this.dom.portraitMarginSlider) this.dom.portraitMarginSlider.value = num;
+        if (this.dom.portraitMarginValue) this.dom.portraitMarginValue.textContent = `${num}px`;
+        localStorage.setItem('flux-portrait-margin-value', num);
+        if (this.whiteboard) this.whiteboard.resize();
+        if (this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden')) {
+            this.pdfViewer.clampPan();
+            this.pdfViewer.updateTransform();
+        }
+    }
+
+    syncProjectThemeColors(project) {
+        if (!project || !project.boards) return;
+        const isL = document.body.classList.contains('light-mode');
+        const autoColor = isL ? '#1a1a1d' : '#ffffff';
+        project.boards.forEach(board => {
+            if (board.elements) {
+                board.elements.forEach(el => {
+                    if (el.isAutoColor) el.color = autoColor;
+                    if (el.isAutoFill) el.fillColor = autoColor;
+                    if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
+                });
+            }
+        });
+    }
+
+    applyTheme(isL) {
+        document.body.classList.toggle('light-mode', isL);
+        localStorage.setItem('flux-theme', isL ? 'light' : 'dark'); 
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', isL ? '#f0f2f5' : '#0f0f11');
+
+        const autoColor = isL ? '#1a1a1d' : '#ffffff';
+
+        // 1. Update active whiteboard
+        if (this.whiteboard) {
+            this.whiteboard.updateThemeColors(isL);
+        }
+
+        // 2. Update all boards in active project
+        if (this.project && this.project.boards) {
+            this.project.boards.forEach(board => {
+                if (board.elements) {
+                    board.elements.forEach(el => {
+                        if (el.isAutoColor) el.color = autoColor;
+                        if (el.isAutoFill) el.fillColor = autoColor;
+                        if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
+                    });
+                }
+            });
+        }
+
+        // 3. Update saved project cache if on Home screen
+        if (this.savedProject && this.savedProject.boards) {
+            this.savedProject.boards.forEach(board => {
+                if (board.elements) {
+                    board.elements.forEach(el => {
+                        if (el.isAutoColor) el.color = autoColor;
+                        if (el.isAutoFill) el.fillColor = autoColor;
+                        if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
+                    });
+                }
+            });
+            FluxDB.saveProject(this.savedProject);
+        }
+
+        if (this.state.boardActive) {
+            this.scheduleAutoSave();
         }
     }
 

@@ -549,9 +549,9 @@
             </div>
             <div class="settings-scroll-area">
                 <div class="setting-section">
-                    <h3>General</h3>
+                    <h3>Appearance</h3>
                     <div class="setting-row">
-                        <label>Appearance</label>
+                        <label>Theme</label>
                         <div class="toggle-wrapper">
                             <input type="checkbox" id="theme-toggle">
                             <label for="theme-toggle" class="eclipse-toggle">
@@ -559,6 +559,33 @@
                                 <span class="eclipse-sun"></span>
                             </label>
                         </div>
+                    </div>
+                    <div class="setting-row" style="margin-top: 15px;">
+                        <label for="portrait-margin-toggle">Portrait Top Margin</label>
+                        <div class="toggle-wrapper">
+                            <input type="checkbox" id="portrait-margin-toggle">
+                            <label for="portrait-margin-toggle" class="grid-toggle-label">
+                                <div class="grid-pattern"></div>
+                                <div class="grid-knob"></div>
+                            </label>
+                        </div>
+                    </div>
+                    <div id="portrait-margin-controls" class="hidden" style="margin-top: 10px;">
+                        <div class="setting-row" style="margin-bottom: 8px;">
+                            <span class="description" style="margin: 0;">Margin Height</span>
+                            <span id="portrait-margin-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">30px</span>
+                        </div>
+                        <div class="stroke-controls" style="gap: 12px;">
+                            <div class="numeric-input-group">
+                                <button id="btn-portrait-margin-minus" class="step-btn">−</button>
+                                <input type="number" id="input-portrait-margin-number" min="0" max="250" value="30">
+                                <button id="btn-portrait-margin-plus" class="step-btn">+</button>
+                            </div>
+                            <div class="slider-group">
+                                <input type="range" id="input-portrait-margin-slider" min="0" max="250" value="30" step="1">
+                            </div>
+                        </div>
+                        <p class="description" style="margin-top: 8px; margin-bottom: 0;">Adds spacing at the top of the interface when the device is held in portrait mode.</p>
                     </div>
                 </div>
                 <div class="setting-section">

@@ -41,7 +41,22 @@
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
 
+    /* Portrait Top Margin Customization */
+    --portrait-top-offset: 30px;
+    --effective-top-offset: 0px;
+
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (orientation: portrait) {
+    body.portrait-margin-active {
+        --effective-top-offset: var(--portrait-top-offset, 30px);
+    }
+}
+@media (orientation: landscape) {
+    body.portrait-margin-active {
+        --effective-top-offset: 0px;
+    }
 }
 
 /* Light Mode Overrides */
@@ -282,7 +297,7 @@ body {
 /* === 6. HOME MENU (Start Screen) === */
 #app { 
     position: fixed; 
-    top: var(--safe-top); 
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px)); 
     bottom: 0;
     left: 0; 
     right: 0;
@@ -572,7 +587,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 /* === 9. EDITORS (MARKDOWN & LATEX) === */
 .editor-overlay {
     position: fixed; 
-    top: var(--safe-top); 
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px)); 
     bottom: 0;
     left: 0; 
     right: 0;
@@ -633,7 +648,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {
     position: fixed; 
-    top: calc(var(--safe-top) + 75px); 
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px); 
     bottom: 0;
     left: 0; 
     right: 0;
@@ -653,48 +668,57 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 
 /* Split-screen layout modes for PDF Viewer */
-.pdf-overlay.split-left {
-    left: 0 !important;
-    right: auto !important;
-    width: 50% !important;
-    top: calc(var(--safe-top) + 75px) !important;
-    bottom: 0 !important;
-    height: auto !important;
-    border-right: 1px solid var(--border-color);
-    box-shadow: 12px 0 35px rgba(0, 0, 0, 0.35);
-}
-
-.pdf-overlay.split-right {
-    left: 50% !important;
-    right: 0 !important;
-    width: 50% !important;
-    top: calc(var(--safe-top) + 75px) !important;
-    bottom: 0 !important;
-    height: auto !important;
-    border-left: 1px solid var(--border-color);
-    box-shadow: -12px 0 35px rgba(0, 0, 0, 0.35);
-}
-
-.pdf-overlay.split-top {
-    left: 0 !important;
-    right: 0 !important;
-    width: 100% !important;
-    top: calc(var(--safe-top) + 75px) !important;
-    bottom: auto !important;
-    height: calc((100% - (var(--safe-top) + 75px)) * 0.5) !important;
-    border-bottom: 1px solid var(--border-color);
+.pdf-overlay.split-mode {
+    border-radius: 20px;
+    border: 1px solid var(--border-color) !important;
+    overflow: hidden;
     box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
 }
 
+.pdf-overlay.split-mode .pdf-header {
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+}
+
+.pdf-overlay.split-mode .pdf-toolbar {
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
+}
+
+.pdf-overlay.split-left {
+    left: 14px !important;
+    right: auto !important;
+    width: calc(50% - 21px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: 14px !important;
+    height: auto !important;
+}
+
+.pdf-overlay.split-right {
+    left: calc(50% + 7px) !important;
+    right: 14px !important;
+    width: calc(50% - 21px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: 14px !important;
+    height: auto !important;
+}
+
+.pdf-overlay.split-top {
+    left: 14px !important;
+    right: 14px !important;
+    width: calc(100% - 28px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: auto !important;
+    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+}
+
 .pdf-overlay.split-bottom {
-    left: 0 !important;
-    right: 0 !important;
-    width: 100% !important;
+    left: 14px !important;
+    right: 14px !important;
+    width: calc(100% - 28px) !important;
     top: auto !important;
-    bottom: 0 !important;
-    height: calc((100% - (var(--safe-top) + 75px)) * 0.5) !important;
-    border-top: 1px solid var(--border-color);
-    box-shadow: 0 -12px 35px rgba(0, 0, 0, 0.35);
+    bottom: 14px !important;
+    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
 }
 
 /* Compact header in split mode */
@@ -778,12 +802,12 @@ body.pdf-split-top .edit-toolbar {
 }
 
 body.pdf-split-bottom .bottom-toolbar {
-    bottom: calc((100% - (var(--safe-top) + 75px)) * 0.5 + 20px) !important;
+    bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 28px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-bottom .edit-toolbar {
-    bottom: calc((100% - (var(--safe-top) + 75px)) * 0.5 + 90px) !important;
+    bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 98px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
@@ -989,7 +1013,7 @@ body.pdf-split-bottom .edit-toolbar {
 
 /* Minimized Pill State */
 .pdf-pill {
-    position: fixed; top: calc(var(--safe-top) + 15px); left: 50%; 
+    position: fixed; top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px); left: 50%; 
     transform: translateX(-50%) translateZ(0); 
     z-index: 6000;
     display: flex; align-items: center; gap: 10px;

@@ -444,12 +444,22 @@ class FluxWhiteboard {
      */
     loadState(state) {
         if (!state) return;
+        const isLight = document.body.classList.contains('light-mode');
+        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+
         this.elements = (state.elements || []).map(el => {
             const item = this.cleanElementForHistory(el);
-            if (item && item.type === 'line') {
-                const sw = item.strokeWidth || item.width || 3;
-                item.strokeWidth = sw;
-                item.width = sw;
+            if (item) {
+                if (item.isAutoColor) item.color = autoColor;
+                if (item.isAutoFill) item.fillColor = autoColor;
+                if (item.type === 'text' || item.type === 'pdf') {
+                    item.renderedImage = null;
+                }
+                if (item.type === 'line') {
+                    const sw = item.strokeWidth || item.width || 3;
+                    item.strokeWidth = sw;
+                    item.width = sw;
+                }
             }
             return item;
         });
@@ -955,6 +965,7 @@ class FluxWhiteboard {
         this.elements.forEach(el => { 
             if (el.isAutoColor) el.color = newColor; 
             if (el.isAutoFill) el.fillColor = newColor; 
+            if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
         });
         this.render();
     }
@@ -1798,10 +1809,13 @@ class FluxWhiteboard {
     renderSingleElement(el, isLowDetail, isSelected) {
         this.ctx.save();
         
+        const isLight = document.body.classList.contains('light-mode');
+        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+
         // Lines and pen lines
         if (el.type === 'line' || el.type === 'pen') {
-            const isLight = document.body.classList.contains('light-mode');
-            this.ctx.strokeStyle = el.color;
+            const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
+            this.ctx.strokeStyle = strokeColor;
             this.ctx.lineWidth = (el.strokeWidth || el.width || 3) * this.view.scale;
             this.ctx.lineCap = 'round'; 
             this.ctx.lineJoin = 'round';
@@ -1919,7 +1933,9 @@ class FluxWhiteboard {
                 this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
             } 
             else if (el.type === 'shape') {
-                this.ctx.strokeStyle = el.color;
+                const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
+                const fillColor = el.isAutoFill ? autoColor : (el.fillColor || 'transparent');
+                this.ctx.strokeStyle = strokeColor;
                 this.ctx.lineWidth = (el.strokeWidth || 3) * this.view.scale;
                 if (!isLowDetail) {
                     if (el.dashStyle === 'dashed') this.ctx.setLineDash([15 * this.view.scale, 10 * this.view.scale]);
@@ -1928,8 +1944,8 @@ class FluxWhiteboard {
                 }
                 this.ctx.beginPath(); 
                 this.drawShapePath(el.shapeType, sPos.x, sPos.y, sW, sH);
-                if (el.fillColor !== 'transparent') { this.ctx.fillStyle = el.fillColor; this.ctx.fill(); }
-                if (el.color !== 'transparent') this.ctx.stroke();
+                if (fillColor !== 'transparent') { this.ctx.fillStyle = fillColor; this.ctx.fill(); }
+                if (strokeColor !== 'transparent') this.ctx.stroke();
             } 
             else if (el.type === 'text') {
                 this.drawTextElement(el, isSelected);
@@ -2247,7 +2263,9 @@ class FluxWhiteboard {
         const content = el.content || "";
         const textAlign = el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
-        const color = el.color || (document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff');
+        const isLight = document.body.classList.contains('light-mode');
+        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const color = el.isAutoColor ? autoColor : (el.color || autoColor);
         const fontFamily = "Arial, Helvetica, sans-serif";
         const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
 
