@@ -11,6 +11,7 @@ class FluxPdfViewer {
     constructor() {
         this.dom = {
             overlay: document.getElementById('pdf-viewer-overlay'),
+            header: document.querySelector('.pdf-header'),
             container: document.querySelector('.pdf-container'),
             wrapper: document.querySelector('.pdf-canvas-wrapper'),
             
@@ -138,6 +139,15 @@ class FluxPdfViewer {
         if (pdfToolbar) {
             pdfToolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
             pdfToolbar.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
+        if (this.dom.header) {
+            this.dom.header.addEventListener('wheel', (e) => {
+                if (this.dom.header.scrollWidth > this.dom.header.clientWidth) {
+                    e.preventDefault();
+                    this.dom.header.scrollLeft += (e.deltaX || e.deltaY);
+                }
+            }, { passive: false });
         }
         if (this.dom.btnPrev) {
             this.dom.btnPrev.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -1489,6 +1499,15 @@ class FluxPdfViewer {
     }
 
     handleWheel(e) {
+        const toolbar = e.target.closest('.pdf-toolbar');
+        if (toolbar) {
+            if (toolbar.scrollWidth > toolbar.clientWidth) {
+                e.preventDefault();
+                toolbar.scrollLeft += (e.deltaX || e.deltaY);
+            }
+            return;
+        }
+
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
             const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;

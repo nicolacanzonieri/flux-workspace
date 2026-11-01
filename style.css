@@ -775,16 +775,25 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 /* Compact header in split mode */
 .pdf-overlay.split-mode .pdf-header {
     padding: 8px 12px;
-    gap: 6px;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.pdf-overlay.split-mode .pdf-header::-webkit-scrollbar {
+    display: none;
 }
 .pdf-overlay.split-mode .pdf-title {
-    max-width: 110px;
+    max-width: 140px;
     font-size: 0.8rem;
+    flex-shrink: 0;
 }
 .pdf-overlay.split-mode .pdf-control-btn {
     width: 32px;
     height: 32px;
     border-radius: 8px;
+    flex-shrink: 0;
 }
 .pdf-overlay.split-mode .pdf-control-btn svg {
     width: 16px;
@@ -792,20 +801,29 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 .pdf-overlay.split-mode .pdf-pagination-container {
     font-size: 0.82rem;
+    flex-shrink: 0;
 }
 .pdf-overlay.split-mode #pdf-page-indicator {
     padding: 4px 8px;
     border-radius: 8px;
+    white-space: nowrap;
 }
 .pdf-overlay.split-mode .pdf-toolbar {
     padding: 6px 8px;
     gap: 4px;
     overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.pdf-overlay.split-mode .pdf-toolbar::-webkit-scrollbar {
+    display: none;
 }
 .pdf-overlay.split-mode .pdf-tool-btn {
     width: 38px;
     height: 38px;
     border-radius: 10px;
+    flex-shrink: 0;
 }
 .pdf-overlay.split-mode .pdf-tool-btn svg {
     width: 18px;
@@ -864,14 +882,25 @@ body.pdf-split-bottom .edit-toolbar {
 }
 
 .pdf-header {
-    display: grid; 
-    grid-template-columns: 1fr auto 1fr; 
+    display: flex; 
     align-items: center;
+    justify-content: space-between;
     padding: 10px 20px; 
     border-bottom: 1px solid var(--border-color);
     background: var(--surface-color); 
     flex-shrink: 0;
     z-index: 20; 
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    gap: 14px;
+    box-sizing: border-box;
+}
+
+.pdf-header::-webkit-scrollbar {
+    display: none;
 }
 
 .pdf-title {
@@ -882,7 +911,7 @@ body.pdf-split-bottom .edit-toolbar {
     text-overflow: ellipsis; 
     white-space: nowrap; 
     max-width: 250px;
-    justify-self: start;
+    flex-shrink: 0;
 }
 
 .pdf-pagination-container {
@@ -891,15 +920,25 @@ body.pdf-split-bottom .edit-toolbar {
     font-size: 0.95rem; 
     font-weight: 600;
     letter-spacing: 1px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    margin: 0 auto;
 }
 
-.pdf-window-controls { display: flex; gap: 8px; justify-self: end; align-items: center; }
+.pdf-window-controls { 
+    display: flex; 
+    flex-wrap: nowrap;
+    gap: 8px; 
+    align-items: center; 
+    flex-shrink: 0;
+}
 
 .pdf-control-btn {
     width: 38px; height: 38px; border-radius: 10px;
     background: var(--glass-bg); border: 1px solid var(--border-color);
     color: var(--text-secondary); display: flex; align-items: center; justify-content: center;
     cursor: pointer; transition: all 0.2s ease;
+    flex-shrink: 0;
 }
 
 .pdf-control-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); border-color: var(--accent-color); }
@@ -976,7 +1015,8 @@ body.pdf-split-bottom .edit-toolbar {
     display: flex; 
     flex-direction: row; 
     align-items: center; 
-    justify-content: center;
+    justify-content: flex-start;
+    justify-content: safe center;
     gap: 8px;
     background: var(--surface-color); 
     -webkit-backdrop-filter: blur(20px);
@@ -989,18 +1029,36 @@ body.pdf-split-bottom .edit-toolbar {
     box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25); 
     z-index: 105; 
     will-change: backdrop-filter;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    box-sizing: border-box;
+}
+
+.pdf-toolbar::-webkit-scrollbar {
+    display: none;
+}
+
+.pdf-toolbar::before,
+.pdf-toolbar::after {
+    content: '';
+    margin: auto;
+    flex-shrink: 0;
 }
 
 .pdf-tool-btn {
     width: 44px; height: 44px; border-radius: 12px; background: transparent;
     border: none; color: var(--text-secondary); display: flex;
     align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;
+    flex-shrink: 0;
 }
 
 .pdf-tool-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); }
 .pdf-tool-btn.active { background: var(--btn-hover-bg); color: var(--accent-color); box-shadow: inset 0 0 10px var(--accent-glow); }
 
-.pdf-tool-separator { width: 1px; height: 24px; background: var(--border-color); margin: 0 8px; opacity: 0.5; }
+.pdf-tool-separator { width: 1px; height: 24px; background: var(--border-color); margin: 0 8px; opacity: 0.5; flex-shrink: 0; }
 
 .pdf-nav-btn {
     position: absolute; 
