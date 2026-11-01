@@ -41,20 +41,32 @@
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
 
-    /* Portrait Top Margin Customization */
-    --portrait-top-offset: 30px;
+    /* Interface Top Margin Customization */
+    --custom-top-offset: 30px;
     --effective-top-offset: 0px;
 
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+/* Orientation modes when top margin is active */
+body.top-margin-active.margin-mode-both {
+    --effective-top-offset: var(--custom-top-offset, 30px);
+}
+
 @media (orientation: portrait) {
-    body.portrait-margin-active {
-        --effective-top-offset: var(--portrait-top-offset, 30px);
+    body.top-margin-active.margin-mode-portrait {
+        --effective-top-offset: var(--custom-top-offset, 30px);
+    }
+    body.top-margin-active.margin-mode-landscape {
+        --effective-top-offset: 0px;
     }
 }
+
 @media (orientation: landscape) {
-    body.portrait-margin-active {
+    body.top-margin-active.margin-mode-landscape {
+        --effective-top-offset: var(--custom-top-offset, 30px);
+    }
+    body.top-margin-active.margin-mode-portrait {
         --effective-top-offset: 0px;
     }
 }
@@ -111,7 +123,7 @@ body {
 
 /* Right Navigation (Settings, Home, Save) */
 .top-nav {
-    position: absolute; top: 15px; right: calc(var(--safe-right) + 15px);
+    position: fixed; top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px); right: calc(var(--safe-right) + 15px);
     z-index: 6000; display: flex; align-items: center; justify-content: center;
     background: var(--glass-bg); 
     -webkit-backdrop-filter: blur(16px);
@@ -150,7 +162,7 @@ body {
 
 /* Left Navigation (Library) */
 .top-left-nav {
-    position: absolute; top: 15px; left: calc(var(--safe-left) + 15px);
+    position: fixed; top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px); left: calc(var(--safe-left) + 15px);
     z-index: 6000; 
     display: flex; align-items: center; justify-content: center;
     background: var(--glass-bg); 
@@ -180,7 +192,7 @@ body {
     background: var(--modal-bg); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
     border: 1px solid var(--border-color); border-radius: 24px;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column;
-    z-index: 130; overflow: hidden; transform-origin: top left;
+    z-index: 7000; overflow: hidden; transform-origin: top left;
     transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .library-popup.hidden { transform: scale(0.85) translateY(-10px); opacity: 0; pointer-events: none; }
@@ -577,12 +589,51 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 #theme-toggle:checked + .eclipse-toggle .eclipse-sun { transform: translateX(28px); }
 .grid-pattern { position: absolute; width: 100%; height: 100%; background-image: linear-gradient(rgba(255, 255, 255, 0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.3) 1px, transparent 1px); background-size: 8px 8px; opacity: 0; transition: opacity 0.3s ease; }
 .grid-knob { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; background: #ffffff; border-radius: 50%; transition: transform 0.3s var(--ease-out); }
+.toggle-wrapper input:checked + .grid-toggle-label,
 #grid-toggle:checked + .grid-toggle-label,
-#block-grid-toggle:checked + .grid-toggle-label { background: var(--accent-color); }
+#block-grid-toggle:checked + .grid-toggle-label,
+#top-margin-toggle:checked + .grid-toggle-label { background: var(--accent-color); }
+
+.toggle-wrapper input:checked + .grid-toggle-label .grid-pattern,
 #grid-toggle:checked + .grid-toggle-label .grid-pattern,
-#block-grid-toggle:checked + .grid-toggle-label .grid-pattern { opacity: 0.4; }
+#block-grid-toggle:checked + .grid-toggle-label .grid-pattern,
+#top-margin-toggle:checked + .grid-toggle-label .grid-pattern { opacity: 0.4; }
+
+.toggle-wrapper input:checked + .grid-toggle-label .grid-knob,
 #grid-toggle:checked + .grid-toggle-label .grid-knob,
-#block-grid-toggle:checked + .grid-toggle-label .grid-knob { transform: translateX(28px); }
+#block-grid-toggle:checked + .grid-toggle-label .grid-knob,
+#top-margin-toggle:checked + .grid-toggle-label .grid-knob { transform: translateX(28px); }
+
+/* Orientation mode buttons */
+.margin-mode-selector {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    margin-bottom: 15px;
+}
+.margin-mode-btn {
+    flex: 1;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.margin-mode-btn:hover {
+    color: var(--text-primary);
+    background: var(--btn-hover-bg);
+}
+.margin-mode-btn.active {
+    background: var(--btn-hover-bg);
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+    box-shadow: inset 0 0 10px var(--accent-glow);
+}
 
 /* === 9. EDITORS (MARKDOWN & LATEX) === */
 .editor-overlay {

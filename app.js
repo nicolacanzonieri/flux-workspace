@@ -179,13 +179,14 @@ class FluxApp {
             btnCloseShapes: document.getElementById('btn-close-shapes'),
             
             themeToggle: document.getElementById('theme-toggle'),
-            portraitMarginToggle: document.getElementById('portrait-margin-toggle'),
-            portraitMarginControls: document.getElementById('portrait-margin-controls'),
-            portraitMarginValue: document.getElementById('portrait-margin-value'),
-            portraitMarginSlider: document.getElementById('input-portrait-margin-slider'),
-            portraitMarginNumber: document.getElementById('input-portrait-margin-number'),
-            btnPortraitMarginMinus: document.getElementById('btn-portrait-margin-minus'),
-            btnPortraitMarginPlus: document.getElementById('btn-portrait-margin-plus'),
+            topMarginToggle: document.getElementById('top-margin-toggle'),
+            topMarginControls: document.getElementById('top-margin-controls'),
+            topMarginValue: document.getElementById('top-margin-value'),
+            topMarginSlider: document.getElementById('input-top-margin-slider'),
+            topMarginNumber: document.getElementById('input-top-margin-number'),
+            btnTopMarginMinus: document.getElementById('btn-top-margin-minus'),
+            btnTopMarginPlus: document.getElementById('btn-top-margin-plus'),
+            topMarginModeBtns: document.querySelectorAll('.margin-mode-btn'),
             gridToggle: document.getElementById('grid-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
@@ -241,7 +242,8 @@ class FluxApp {
             penColor: 'auto',
             penIsAuto: true,
             penWidth: 3,
-            penDashStyle: 'solid'
+            penDashStyle: 'solid',
+            topMarginMode: 'portrait'
         };
 
         // Project Data Model
@@ -393,15 +395,20 @@ class FluxApp {
             if (metaTheme) metaTheme.setAttribute('content', '#f0f2f5');
         }
 
-        const savedPortraitMargin = localStorage.getItem('flux-portrait-margin-enabled');
-        const isMarginEnabled = savedPortraitMargin === 'true';
-        if (this.dom.portraitMarginToggle) {
-            this.dom.portraitMarginToggle.checked = isMarginEnabled;
+        const savedTopMargin = localStorage.getItem('flux-top-margin-enabled') ?? localStorage.getItem('flux-portrait-margin-enabled');
+        const isMarginEnabled = savedTopMargin === 'true';
+        if (this.dom.topMarginToggle) {
+            this.dom.topMarginToggle.checked = isMarginEnabled;
         }
-        const savedMarginVal = localStorage.getItem('flux-portrait-margin-value');
+
+        const savedMarginVal = localStorage.getItem('flux-top-margin-value') ?? localStorage.getItem('flux-portrait-margin-value');
         const marginVal = savedMarginVal !== null ? parseInt(savedMarginVal, 10) : 30;
-        this.setPortraitMarginValue(marginVal);
-        this.setPortraitMarginEnabled(isMarginEnabled);
+        this.setTopMarginValue(marginVal);
+
+        const savedMarginMode = localStorage.getItem('flux-top-margin-mode') || 'portrait';
+        this.setTopMarginMode(savedMarginMode);
+
+        this.setTopMarginEnabled(isMarginEnabled);
         
         const g = localStorage.getItem('flux-grid'); 
         if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
@@ -687,35 +694,44 @@ class FluxApp {
             this.applyTheme(e.target.checked);
         });
 
-        if (this.dom.portraitMarginToggle) {
-            this.dom.portraitMarginToggle.addEventListener('change', e => {
-                this.setPortraitMarginEnabled(e.target.checked);
+        if (this.dom.topMarginToggle) {
+            this.dom.topMarginToggle.addEventListener('change', e => {
+                this.setTopMarginEnabled(e.target.checked);
             });
         }
 
-        if (this.dom.portraitMarginSlider) {
-            this.dom.portraitMarginSlider.addEventListener('input', e => {
-                this.setPortraitMarginValue(e.target.value);
+        if (this.dom.topMarginModeBtns) {
+            this.dom.topMarginModeBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.getAttribute('data-mode');
+                    this.setTopMarginMode(mode);
+                });
             });
         }
 
-        if (this.dom.portraitMarginNumber) {
-            this.dom.portraitMarginNumber.addEventListener('change', e => {
-                this.setPortraitMarginValue(e.target.value);
+        if (this.dom.topMarginSlider) {
+            this.dom.topMarginSlider.addEventListener('input', e => {
+                this.setTopMarginValue(e.target.value);
             });
         }
 
-        if (this.dom.btnPortraitMarginMinus) {
-            this.dom.btnPortraitMarginMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.portraitMarginNumber.value, 10) || 0;
-                this.setPortraitMarginValue(current - 5);
+        if (this.dom.topMarginNumber) {
+            this.dom.topMarginNumber.addEventListener('change', e => {
+                this.setTopMarginValue(e.target.value);
             });
         }
 
-        if (this.dom.btnPortraitMarginPlus) {
-            this.dom.btnPortraitMarginPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.portraitMarginNumber.value, 10) || 0;
-                this.setPortraitMarginValue(current + 5);
+        if (this.dom.btnTopMarginMinus) {
+            this.dom.btnTopMarginMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.topMarginNumber.value, 10) || 0;
+                this.setTopMarginValue(current - 5);
+            });
+        }
+
+        if (this.dom.btnTopMarginPlus) {
+            this.dom.btnTopMarginPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.topMarginNumber.value, 10) || 0;
+                this.setTopMarginValue(current + 5);
             });
         }
 
@@ -1635,29 +1651,43 @@ class FluxApp {
         }
     }
 
-    setPortraitMarginEnabled(enabled) {
+    setTopMarginEnabled(enabled) {
         if (enabled) {
-            document.body.classList.add('portrait-margin-active');
-            if (this.dom.portraitMarginControls) this.dom.portraitMarginControls.classList.remove('hidden');
+            document.body.classList.add('top-margin-active');
+            if (this.dom.topMarginControls) this.dom.topMarginControls.classList.remove('hidden');
         } else {
-            document.body.classList.remove('portrait-margin-active');
-            if (this.dom.portraitMarginControls) this.dom.portraitMarginControls.classList.add('hidden');
+            document.body.classList.remove('top-margin-active');
+            if (this.dom.topMarginControls) this.dom.topMarginControls.classList.add('hidden');
         }
-        localStorage.setItem('flux-portrait-margin-enabled', enabled ? 'true' : 'false');
-        if (this.whiteboard) this.whiteboard.resize();
-        if (this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden')) {
-            this.pdfViewer.clampPan();
-            this.pdfViewer.updateTransform();
-        }
+        localStorage.setItem('flux-top-margin-enabled', enabled ? 'true' : 'false');
+        this.refreshViewportAfterMarginChange();
     }
 
-    setPortraitMarginValue(val) {
+    setTopMarginMode(mode) {
+        const validMode = (mode === 'landscape' || mode === 'both') ? mode : 'portrait';
+        this.state.topMarginMode = validMode;
+        document.body.classList.remove('margin-mode-portrait', 'margin-mode-landscape', 'margin-mode-both');
+        document.body.classList.add(`margin-mode-${validMode}`);
+        if (this.dom.topMarginModeBtns) {
+            this.dom.topMarginModeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-mode') === validMode);
+            });
+        }
+        localStorage.setItem('flux-top-margin-mode', validMode);
+        this.refreshViewportAfterMarginChange();
+    }
+
+    setTopMarginValue(val) {
         const num = Math.min(Math.max(parseInt(val, 10) || 0, 0), 250);
-        document.documentElement.style.setProperty('--portrait-top-offset', `${num}px`);
-        if (this.dom.portraitMarginNumber) this.dom.portraitMarginNumber.value = num;
-        if (this.dom.portraitMarginSlider) this.dom.portraitMarginSlider.value = num;
-        if (this.dom.portraitMarginValue) this.dom.portraitMarginValue.textContent = `${num}px`;
-        localStorage.setItem('flux-portrait-margin-value', num);
+        document.documentElement.style.setProperty('--custom-top-offset', `${num}px`);
+        if (this.dom.topMarginNumber) this.dom.topMarginNumber.value = num;
+        if (this.dom.topMarginSlider) this.dom.topMarginSlider.value = num;
+        if (this.dom.topMarginValue) this.dom.topMarginValue.textContent = `${num}px`;
+        localStorage.setItem('flux-top-margin-value', num);
+        this.refreshViewportAfterMarginChange();
+    }
+
+    refreshViewportAfterMarginChange() {
         if (this.whiteboard) this.whiteboard.resize();
         if (this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden')) {
             this.pdfViewer.clampPan();
