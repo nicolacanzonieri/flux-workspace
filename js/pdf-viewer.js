@@ -314,6 +314,7 @@ class FluxPdfViewer {
 
         this.dom.title.textContent = this.fileName;
         this.dom.pillTitle.textContent = this.fileName;
+        this.dom.pill.setAttribute('title', this.fileName);
         this.dom.overlay.classList.remove('hidden');
         this.dom.overlay.style.display = 'flex';
         this.dom.overlay.style.visibility = 'visible';

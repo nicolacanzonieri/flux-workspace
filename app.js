@@ -1136,7 +1136,10 @@ class FluxApp {
         }
         this.state.editingElementId = null;
         this.dom.editorOverlay.classList.add('hidden');
-        this.dom.toolbar.classList.remove('hidden');
+        const isPdfFullOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden') && !this.pdfViewer.isSplit();
+        if (!isPdfFullOpen && this.state.boardActive) {
+            this.dom.toolbar.classList.remove('hidden');
+        }
         this.updateEditBar();
         this.scheduleAutoSave();
     }
@@ -1202,7 +1205,10 @@ class FluxApp {
         }
         this.state.editingElementId = null;
         this.dom.formulaOverlay.classList.add('hidden');
-        this.dom.toolbar.classList.remove('hidden');
+        const isPdfFullOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden') && !this.pdfViewer.isSplit();
+        if (!isPdfFullOpen && this.state.boardActive) {
+            this.dom.toolbar.classList.remove('hidden');
+        }
         this.updateEditBar();
         this.selectTool('select');
         this.scheduleAutoSave();

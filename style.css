@@ -35,9 +35,9 @@
 
     --grid-dot-color: rgba(255, 255, 255, 0.15);
     
-    /* Environment Safe Areas (Top status bar for clock/battery, bottom reaches edge) */
+    /* Environment Safe Areas (Top status bar, bottom safe area for mobile home indicator) */
     --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bottom: 0px;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
 
@@ -99,6 +99,8 @@ html, body {
     padding: 0; 
     width: 100%; 
     height: 100%; 
+    height: 100dvh;
+    min-height: -webkit-fill-available;
     overflow: hidden; 
     user-select: none; 
     background-color: var(--bg-color); 
@@ -315,6 +317,7 @@ body {
     right: 0;
     width: 100%; 
     height: auto; 
+    min-height: calc(100dvh - var(--safe-top) - var(--effective-top-offset, 0px));
     opacity: 0; 
     transition: opacity 1s ease-in; 
 }
@@ -344,7 +347,7 @@ body {
 /* Main Bottom Toolbar */
 .bottom-toolbar {
     position: absolute; 
-    bottom: 20px; 
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px)); 
     left: 50%; 
     transform: translateX(-50%) translateZ(0);
     z-index: 100; max-width: 90%; 
@@ -368,7 +371,7 @@ body {
 /* Contextual Edit Bar (appears above tool) */
 .edit-toolbar {
     position: absolute; 
-    bottom: 90px; 
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px)); 
     left: 50%; 
     transform: translateX(-50%) translateZ(0);
     z-index: 110; max-width: 95%; 
@@ -653,6 +656,77 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 .editor-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
 
+/* Split Mode for Text Editors (occupies the opposite half when PDF viewer is split) */
+body.pdf-split-left .editor-overlay {
+    left: calc(50% + 7px) !important;
+    right: 14px !important;
+    width: calc(50% - 21px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: 14px !important;
+    height: auto !important;
+    padding-top: 0 !important;
+    border-radius: 20px;
+    border: 1px solid var(--border-color) !important;
+    overflow: hidden;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+    z-index: 2500;
+}
+
+body.pdf-split-right .editor-overlay {
+    left: 14px !important;
+    right: auto !important;
+    width: calc(50% - 21px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: 14px !important;
+    height: auto !important;
+    padding-top: 0 !important;
+    border-radius: 20px;
+    border: 1px solid var(--border-color) !important;
+    overflow: hidden;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+    z-index: 2500;
+}
+
+body.pdf-split-top .editor-overlay {
+    left: 14px !important;
+    right: 14px !important;
+    width: calc(100% - 28px) !important;
+    top: auto !important;
+    bottom: 14px !important;
+    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+    padding-top: 0 !important;
+    border-radius: 20px;
+    border: 1px solid var(--border-color) !important;
+    overflow: hidden;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+    z-index: 2500;
+}
+
+body.pdf-split-bottom .editor-overlay {
+    left: 14px !important;
+    right: 14px !important;
+    width: calc(100% - 28px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: auto !important;
+    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+    padding-top: 0 !important;
+    border-radius: 20px;
+    border: 1px solid var(--border-color) !important;
+    overflow: hidden;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+    z-index: 2500;
+}
+
+body[class*="pdf-split-"] .editor-overlay .editor-header {
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+}
+
+body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
+    border-bottom-left-radius: 20px;
+    border-bottom-right-radius: 20px;
+}
+
 .editor-header {
     display: flex; justify-content: space-between; align-items: center;
     padding: 10px 20px; border-bottom: 1px solid var(--border-color);
@@ -667,7 +741,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     border-top: 1px solid var(--border-color);
     overflow-x: auto; -webkit-overflow-scrolling: touch;
     flex-shrink: 0; 
-    padding-bottom: 10px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
 }
 
 .md-btn, .latex-btn {
@@ -864,12 +938,12 @@ body.pdf-split-right .edit-toolbar {
 }
 
 body.pdf-split-top .bottom-toolbar {
-    bottom: 20px !important;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-top .edit-toolbar {
-    bottom: 90px !important;
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
@@ -947,6 +1021,73 @@ body.pdf-split-bottom .edit-toolbar {
 
 .pdf-control-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); border-color: var(--accent-color); }
 .pdf-control-btn.danger-hover:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(255, 71, 87, 0.1); }
+
+/* Colored window control buttons for PDF viewer */
+#btn-close-pdf {
+    color: #ff4757;
+    background: rgba(255, 71, 87, 0.12);
+    border-color: rgba(255, 71, 87, 0.35);
+}
+#btn-close-pdf:hover {
+    color: #ff6b81;
+    background: rgba(255, 71, 87, 0.25);
+    border-color: #ff4757;
+}
+
+#btn-minimize-pdf {
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.35);
+}
+#btn-minimize-pdf:hover {
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.25);
+    border-color: #f59e0b;
+}
+
+#btn-export-pdf {
+    color: #00d2ff;
+    background: rgba(0, 210, 255, 0.12);
+    border-color: rgba(0, 210, 255, 0.35);
+}
+#btn-export-pdf:hover {
+    color: #38bdf8;
+    background: rgba(0, 210, 255, 0.25);
+    border-color: #00d2ff;
+}
+
+body.light-mode #btn-close-pdf {
+    color: #e03131;
+    background: rgba(224, 49, 49, 0.1);
+    border-color: rgba(224, 49, 49, 0.35);
+}
+body.light-mode #btn-close-pdf:hover {
+    color: #c92a2a;
+    background: rgba(224, 49, 49, 0.2);
+    border-color: #e03131;
+}
+
+body.light-mode #btn-minimize-pdf {
+    color: #d97706;
+    background: rgba(217, 119, 6, 0.1);
+    border-color: rgba(217, 119, 6, 0.35);
+}
+body.light-mode #btn-minimize-pdf:hover {
+    color: #b45309;
+    background: rgba(217, 119, 6, 0.2);
+    border-color: #d97706;
+}
+
+body.light-mode #btn-export-pdf {
+    color: #007aff;
+    background: rgba(0, 122, 255, 0.1);
+    border-color: rgba(0, 122, 255, 0.35);
+}
+body.light-mode #btn-export-pdf:hover {
+    color: #0056b3;
+    background: rgba(0, 122, 255, 0.2);
+    border-color: #007aff;
+}
 
 .pdf-container {
     flex: 1; 
@@ -1147,6 +1288,25 @@ body.pdf-split-bottom .edit-toolbar {
 .pdf-pill.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(-20px); }
 
 .pill-text { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Narrow screen / iPhone adaptation: minimized PDF pill collapses into a dot with document icon */
+@media (max-width: 640px) {
+    .pdf-pill {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: 50%;
+        justify-content: center;
+        gap: 0;
+        max-width: 44px;
+    }
+    .pdf-pill .pill-text {
+        display: none !important;
+    }
+    .pdf-pill svg {
+        margin: auto;
+    }
+}
 
 /* === 11. PDF ANNOTATIONS (LENS INTEGRATION) === */
 .annotation-highlight {
