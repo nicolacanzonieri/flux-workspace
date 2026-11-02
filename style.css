@@ -460,8 +460,103 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 
 /* Generic Modal Overlay */
-.modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); z-index: 7000; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: all 0.3s; }
+.modal-overlay { 
+    position: fixed; 
+    top: 0; 
+    left: 0; 
+    width: 100vw; 
+    height: 100vh; 
+    background: rgba(0, 0, 0, 0.65); 
+    backdrop-filter: blur(8px); 
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 8000; 
+    display: flex; 
+    justify-content: center; 
+    align-items: center; 
+    opacity: 0; 
+    visibility: hidden; 
+    transition: opacity 0.3s, visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out);
+}
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
+
+/* Constrain modals to the active whiteboard area when PDF is split */
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+    left: 50% !important;
+    right: 0 !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+    left: 0 !important;
+    right: 50% !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 50% !important;
+    bottom: 0 !important;
+    height: 50% !important;
+}
+
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 0 !important;
+    bottom: 50% !important;
+    height: 50% !important;
+}
+
+/* Constrain PDF-specific modals (comments, page jumps) to the PDF viewer half */
+body.pdf-split-left #pdf-comment-modal,
+body.pdf-split-left #pdf-goto-modal {
+    left: 0 !important;
+    right: 50% !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-right #pdf-comment-modal,
+body.pdf-split-right #pdf-goto-modal {
+    left: 50% !important;
+    right: 0 !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-top #pdf-comment-modal,
+body.pdf-split-top #pdf-goto-modal {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 0 !important;
+    bottom: 50% !important;
+    height: 50% !important;
+}
+
+body.pdf-split-bottom #pdf-comment-modal,
+body.pdf-split-bottom #pdf-goto-modal {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 50% !important;
+    bottom: 0 !important;
+    height: 50% !important;
+}
+
 .modal-content { 
     background: var(--modal-bg); 
     width: 90%; 
@@ -477,9 +572,17 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     max-height: 80vh; 
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
-#update-modal {
-    z-index: 9700 !important;
+
+body[class*="pdf-split-"] .modal-content {
+    max-width: min(92%, 360px);
+    max-height: 85vh;
+    padding: 22px;
 }
+body[class*="pdf-split-"] .small-modal {
+    max-width: min(90%, 310px);
+    padding: 18px;
+}
+
 #settings-modal {
     z-index: 9600 !important;
 }

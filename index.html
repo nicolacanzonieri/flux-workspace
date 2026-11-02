@@ -419,122 +419,6 @@
             </div>
         </div>
 
-        <!-- === COLOR SELECTOR MODAL === -->
-        <div id="color-modal" class="modal-overlay hidden">
-            <div class="modal-content small-modal">
-                <div class="modal-header">
-                    <h2 id="color-modal-title">Color</h2>
-                    <button id="btn-close-color" class="close-btn">×</button>
-                </div>
-                <div class="color-grid">
-                    <!-- Standard options -->
-                    <div class="color-option-wrapper">
-                        <button class="color-dot auto big" data-color="auto"></button>
-                        <span>Auto</span>
-                    </div>
-                    <div class="color-option-wrapper">
-                        <button class="color-dot big" data-color="#ffffff" style="background:#ffffff"></button>
-                        <span>White</span>
-                    </div>
-                    <div class="color-option-wrapper">
-                        <button class="color-dot big" data-color="#1a1a1d" style="background:#1a1a1d"></button>
-                        <span>Black</span>
-                    </div>
-                    <!-- Empty option (only for fill) -->
-                    <div id="color-opt-empty" class="color-option-wrapper" style="display:none">
-                        <button class="color-dot transparent big" data-color="transparent"></button>
-                        <span>Empty</span>
-                    </div>
-                </div>
-                <div class="modal-divider"></div>
-                <!-- Palette -->
-                <div class="color-grid">
-                    <button class="color-dot big" data-color="#ff4757" style="background:#ff4757"></button>
-                    <button class="color-dot big" data-color="#2ed573" style="background:#2ed573"></button>
-                    <button class="color-dot big" data-color="#1e90ff" style="background:#1e90ff"></button>
-                    <button class="color-dot big" data-color="#ffa502" style="background:#ffa502"></button>
-                    <button class="color-dot big" data-color="#a29bfe" style="background:#a29bfe"></button>
-                    <button class="color-dot big" data-color="#fd79a8" style="background:#fd79a8"></button>
-                </div>
-            </div>
-        </div>
-
-        <!-- === STROKE WIDTH MODAL === -->
-        <div id="stroke-modal" class="modal-overlay hidden">
-            <div class="modal-content small-modal">
-                <div class="modal-header">
-                    <h2>Thickness</h2>
-                    <button id="btn-close-stroke" class="close-btn">×</button>
-                </div>
-                <div class="stroke-controls">
-                    <div class="numeric-input-group">
-                        <button id="btn-stroke-minus" class="step-btn">−</button>
-                        <input type="number" id="input-stroke-number" min="1" max="50" value="3">
-                        <button id="btn-stroke-plus" class="step-btn">+</button>
-                    </div>
-                    <div class="slider-group">
-                        <input type="range" id="input-stroke-slider" min="1" max="50" value="3" step="1">
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- === SHAPES MODAL === -->
-        <div id="shapes-modal" class="modal-overlay hidden">
-            <div class="modal-content small-modal">
-                <div class="modal-header">
-                    <h2>Add Shape</h2>
-                    <button id="btn-close-shapes" class="close-btn">×</button>
-                </div>
-                <div class="shapes-grid">
-                    <button class="shape-opt-btn" data-shape="rect" title="Rectangle">
-                        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/></svg>
-                    </button>
-                    <button class="shape-opt-btn" data-shape="circle" title="Circle">
-                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/></svg>
-                    </button>
-                    <button class="shape-opt-btn" data-shape="triangle" title="Triangle">
-                        <svg viewBox="0 0 24 24"><path d="M12 4L4 20H20L12 4Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
-                    </button>
-                    <button class="shape-opt-btn" data-shape="diamond" title="Diamond">
-                        <svg viewBox="0 0 24 24"><path d="M12 3L20 12L12 21L4 12L12 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
-                    </button>
-                    <button class="shape-opt-btn" data-shape="hexagon" title="Hexagon">
-                        <svg viewBox="0 0 24 24"><path d="M12 3L19.8 7.5V16.5L12 21L4.2 16.5V7.5L12 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
-                    </button>
-                    <button class="shape-opt-btn" data-shape="star" title="Star">
-                        <svg viewBox="0 0 24 24"><path d="M12 2L15 9H22L16 14L18 21L12 17L6 21L8 14L2 9H9L12 2Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- === IMAGE SOURCE MODAL === -->
-        <div id="image-modal" class="modal-overlay hidden">
-            <div class="modal-content small-modal">
-                <div class="modal-header">
-                    <h2>Add Image</h2>
-                    <button id="btn-close-image" class="close-btn">×</button>
-                </div>
-                <div class="image-source-options">
-                    <button id="btn-image-clipboard" class="flux-btn image-source-btn">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
-                            <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
-                            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
-                        </svg>
-                        <span class="label">Paste from Clipboard</span>
-                    </button>
-                    <button id="btn-image-file" class="flux-btn image-source-btn">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
-                            <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
-                            <path d="M2 10h20"/>
-                        </svg>
-                        <span class="label">Choose from Device</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-
         <!-- === CANVAS ELEMENT === -->
         <canvas id="flux-canvas" class="hidden"></canvas>
         
@@ -542,6 +426,122 @@
         <input type="file" id="image-input" accept="image/*" style="display: none;" />
         <input type="file" id="pdf-input" accept=".pdf" style="display: none;" />
     </main>
+
+    <!-- === COLOR SELECTOR MODAL === -->
+    <div id="color-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2 id="color-modal-title">Color</h2>
+                <button id="btn-close-color" class="close-btn">×</button>
+            </div>
+            <div class="color-grid">
+                <!-- Standard options -->
+                <div class="color-option-wrapper">
+                    <button class="color-dot auto big" data-color="auto"></button>
+                    <span>Auto</span>
+                </div>
+                <div class="color-option-wrapper">
+                    <button class="color-dot big" data-color="#ffffff" style="background:#ffffff"></button>
+                    <span>White</span>
+                </div>
+                <div class="color-option-wrapper">
+                    <button class="color-dot big" data-color="#1a1a1d" style="background:#1a1a1d"></button>
+                    <span>Black</span>
+                </div>
+                <!-- Empty option (only for fill) -->
+                <div id="color-opt-empty" class="color-option-wrapper" style="display:none">
+                    <button class="color-dot transparent big" data-color="transparent"></button>
+                    <span>Empty</span>
+                </div>
+            </div>
+            <div class="modal-divider"></div>
+            <!-- Palette -->
+            <div class="color-grid">
+                <button class="color-dot big" data-color="#ff4757" style="background:#ff4757"></button>
+                <button class="color-dot big" data-color="#2ed573" style="background:#2ed573"></button>
+                <button class="color-dot big" data-color="#1e90ff" style="background:#1e90ff"></button>
+                <button class="color-dot big" data-color="#ffa502" style="background:#ffa502"></button>
+                <button class="color-dot big" data-color="#a29bfe" style="background:#a29bfe"></button>
+                <button class="color-dot big" data-color="#fd79a8" style="background:#fd79a8"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- === STROKE WIDTH MODAL === -->
+    <div id="stroke-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>Thickness</h2>
+                <button id="btn-close-stroke" class="close-btn">×</button>
+            </div>
+            <div class="stroke-controls">
+                <div class="numeric-input-group">
+                    <button id="btn-stroke-minus" class="step-btn">−</button>
+                    <input type="number" id="input-stroke-number" min="1" max="50" value="3">
+                    <button id="btn-stroke-plus" class="step-btn">+</button>
+                </div>
+                <div class="slider-group">
+                    <input type="range" id="input-stroke-slider" min="1" max="50" value="3" step="1">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- === SHAPES MODAL === -->
+    <div id="shapes-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>Add Shape</h2>
+                <button id="btn-close-shapes" class="close-btn">×</button>
+            </div>
+            <div class="shapes-grid">
+                <button class="shape-opt-btn" data-shape="rect" title="Rectangle">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+                </button>
+                <button class="shape-opt-btn" data-shape="circle" title="Circle">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+                </button>
+                <button class="shape-opt-btn" data-shape="triangle" title="Triangle">
+                    <svg viewBox="0 0 24 24"><path d="M12 4L4 20H20L12 4Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+                </button>
+                <button class="shape-opt-btn" data-shape="diamond" title="Diamond">
+                    <svg viewBox="0 0 24 24"><path d="M12 3L20 12L12 21L4 12L12 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+                </button>
+                <button class="shape-opt-btn" data-shape="hexagon" title="Hexagon">
+                    <svg viewBox="0 0 24 24"><path d="M12 3L19.8 7.5V16.5L12 21L4.2 16.5V7.5L12 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+                </button>
+                <button class="shape-opt-btn" data-shape="star" title="Star">
+                    <svg viewBox="0 0 24 24"><path d="M12 2L15 9H22L16 14L18 21L12 17L6 21L8 14L2 9H9L12 2Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- === IMAGE SOURCE MODAL === -->
+    <div id="image-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>Add Image</h2>
+                <button id="btn-close-image" class="close-btn">×</button>
+            </div>
+            <div class="image-source-options">
+                <button id="btn-image-clipboard" class="flux-btn image-source-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                    </svg>
+                    <span class="label">Paste from Clipboard</span>
+                </button>
+                <button id="btn-image-file" class="flux-btn image-source-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                        <path d="M2 10h20"/>
+                    </svg>
+                    <span class="label">Choose from Device</span>
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- === UPDATE NOTIFICATION MODAL === -->
     <div id="update-modal" class="modal-overlay hidden">
