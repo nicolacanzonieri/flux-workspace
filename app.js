@@ -162,6 +162,7 @@ const FluxDB = {
 
     async deleteDatabase() {
         await this.clearProject();
+        await this.clearAllAssets();
         return new Promise((resolve) => {
             if (!window.indexedDB) {
                 resolve();
@@ -174,6 +175,7 @@ const FluxDB = {
         });
     }
 };
+window.FluxDB = FluxDB;
 
 /**
  * @class FluxApp
@@ -757,11 +759,11 @@ class FluxApp {
                     this.whiteboard.render();
                 }
 
-                if (el.src && this.pdfViewer) {
+                if ((el.src || el.assetId) && this.pdfViewer) {
                     this.pdfViewer.open(el);
                 } else if (!this.pdfViewer) {
                     console.error("PDF Viewer is not initialized.");
-                    alert("PDF Viewer non inizializzato correttamente. Controlla la console.");
+                    alert("PDF Viewer is not properly initialized. Check console.");
                 }
             }
         });
@@ -1247,6 +1249,7 @@ class FluxApp {
                 this.whiteboard.addPDF(file.name, null, assetId);
                 this.selectTool('select');
             }
+            this.scheduleAutoSave();
         } catch (err) {
             console.error("Error storing PDF asset:", err);
             // Fallback for older environments
@@ -1254,6 +1257,7 @@ class FluxApp {
             reader.onload = (event) => {
                 this.whiteboard.addPDF(file.name, event.target.result);
                 this.selectTool('select');
+                this.scheduleAutoSave();
             };
             reader.readAsDataURL(file);
         }

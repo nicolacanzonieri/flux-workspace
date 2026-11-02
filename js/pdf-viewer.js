@@ -336,30 +336,41 @@ class FluxPdfViewer {
         try {
             if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
 
-            if (this.currentBlobUrl) {
-                URL.revokeObjectURL(this.currentBlobUrl);
-                this.currentBlobUrl = null;
-            }
-
             let docParams = null;
 
             // Load directly from binary IndexedDB if assetId exists
-            if (element.assetId && typeof FluxDB !== 'undefined') {
-                const asset = await FluxDB.getAsset(element.assetId);
-                if (asset) {
-                    this.originalPdfBytes = asset;
-                    const blob = asset instanceof Blob ? asset : new Blob([asset], { type: 'application/pdf' });
-                    this.currentBlobUrl = URL.createObjectURL(blob);
-                    docParams = { url: this.currentBlobUrl };
+            if (element.assetId) {
+                const db = window.FluxDB || (typeof FluxDB !== 'undefined' ? FluxDB : null);
+                if (db) {
+                    const asset = await db.getAsset(element.assetId);
+                    if (asset) {
+                        let arrayBuffer = null;
+                        if (asset instanceof Blob) {
+                            arrayBuffer = await asset.arrayBuffer();
+                        } else if (asset instanceof ArrayBuffer) {
+                            arrayBuffer = asset;
+                        } else if (asset && asset.buffer instanceof ArrayBuffer) {
+                            arrayBuffer = asset.buffer;
+                        } else if (typeof asset === 'string') {
+                            arrayBuffer = await this.dataUrlToArrayBuffer(asset);
+                        }
+
+                        if (arrayBuffer) {
+                            this.originalPdfBytes = arrayBuffer;
+                            docParams = {
+                                data: new Uint8Array(arrayBuffer)
+                            };
+                        }
+                    }
                 }
             }
 
             // Fallback for legacy embedded base64 src
             if (!docParams && element.src) {
                 this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
-                const blob = new Blob([this.originalPdfBytes], { type: 'application/pdf' });
-                this.currentBlobUrl = URL.createObjectURL(blob);
-                docParams = { url: this.currentBlobUrl };
+                docParams = {
+                    data: new Uint8Array(this.originalPdfBytes)
+                };
             }
 
             if (!docParams) {
