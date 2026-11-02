@@ -5,7 +5,8 @@
 const FluxDB = {
     dbName: 'FluxWorkspaceDB',
     storeName: 'workspace',
-    version: 1,
+    assetsStoreName: 'assets',
+    version: 2,
 
     open() {
         return new Promise((resolve, reject) => {
@@ -19,15 +20,85 @@ const FluxDB = {
                 if (!db.objectStoreNames.contains(this.storeName)) {
                     db.createObjectStore(this.storeName);
                 }
+                if (!db.objectStoreNames.contains(this.assetsStoreName)) {
+                    db.createObjectStore(this.assetsStoreName);
+                }
             };
             req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error);
         });
     },
 
+    async saveAsset(id, data) {
+        if (!id || !data) return null;
+        try {
+            const db = await this.open();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.assetsStoreName, 'readwrite');
+                const store = tx.objectStore(this.assetsStoreName);
+                const req = store.put(data, id);
+                req.onsuccess = () => { db.close(); resolve(id); };
+                req.onerror = () => { db.close(); reject(req.error); };
+            });
+        } catch (e) {
+            console.warn("FluxDB saveAsset failed:", e);
+            return null;
+        }
+    },
+
+    async getAsset(id) {
+        if (!id) return null;
+        try {
+            const db = await this.open();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.assetsStoreName, 'readonly');
+                const store = tx.objectStore(this.assetsStoreName);
+                const req = store.get(id);
+                req.onsuccess = () => { db.close(); resolve(req.result || null); };
+                req.onerror = () => { db.close(); reject(req.error); };
+            });
+        } catch (e) {
+            console.warn("FluxDB getAsset failed:", e);
+            return null;
+        }
+    },
+
+    async deleteAsset(id) {
+        if (!id) return;
+        try {
+            const db = await this.open();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.assetsStoreName, 'readwrite');
+                const store = tx.objectStore(this.assetsStoreName);
+                const req = store.delete(id);
+                req.onsuccess = () => { db.close(); resolve(); };
+                req.onerror = () => { db.close(); reject(req.error); };
+            });
+        } catch (e) {}
+    },
+
+    async clearAllAssets() {
+        try {
+            const db = await this.open();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(this.assetsStoreName, 'readwrite');
+                const store = tx.objectStore(this.assetsStoreName);
+                const req = store.clear();
+                req.onsuccess = () => { db.close(); resolve(); };
+                req.onerror = () => { db.close(); reject(req.error); };
+            });
+        } catch (e) {}
+    },
+
     async saveProject(project) {
         try {
-            const cleanProject = JSON.parse(JSON.stringify(project));
+            // Strip out multi-megabyte base64 strings so autosave takes < 1ms
+            const cleanProject = JSON.parse(JSON.stringify(project, (key, value) => {
+                if (key === 'src' && typeof value === 'string' && value.length > 50000) {
+                    return undefined;
+                }
+                return value;
+            }));
             const db = await this.open();
             return new Promise((resolve, reject) => {
                 const tx = db.transaction(this.storeName, 'readwrite');
@@ -38,7 +109,11 @@ const FluxDB = {
             });
         } catch (err) {
             try {
-                localStorage.setItem('flux_saved_workspace', JSON.stringify(project));
+                const safeJson = JSON.stringify(project, (key, value) => {
+                    if (key === 'src' && typeof value === 'string' && value.length > 50000) return undefined;
+                    return value;
+                });
+                localStorage.setItem('flux_saved_workspace', safeJson);
             } catch (e) {
                 console.warn("FluxDB storage fallback failed:", e);
             }
@@ -379,6 +454,7 @@ class FluxApp {
         if (this.savedProject && this.savedProject.boards && this.savedProject.boards.length > 0) {
             this.state.activeBoardId = null;
             this.project = this.savedProject;
+            await this.migrateLegacyEmbeddedPdfs(this.project);
             this.syncProjectThemeColors(this.project);
             this.loadProjectAndStart();
         } else {
@@ -895,27 +971,37 @@ class FluxApp {
         e.target.value = "";
     }
 
-    loadProjectFile(file) {
+    async loadProjectFile(file) {
         if (!file) return;
         const lastDot = file.name.lastIndexOf('.');
         const baseFileName = (lastDot > 0 ? file.name.substring(0, lastDot) : file.name).trim();
 
         if (file.name.endsWith('.zip')) {
             if (window.JSZip) {
-                const zip = new JSZip();
-                zip.loadAsync(file).then(contents => {
+                try {
+                    const zip = new JSZip();
+                    const contents = await zip.loadAsync(file);
+
+                    // Import any binary assets bundled in the assets/ folder
+                    const assetEntries = Object.keys(contents.files).filter(name => name.startsWith('assets/') && !contents.files[name].dir);
+                    for (const assetPath of assetEntries) {
+                        const assetBlob = await contents.file(assetPath).async("blob");
+                        const filename = assetPath.replace('assets/', '');
+                        const assetId = filename.substring(0, filename.lastIndexOf('.')) || filename;
+                        await FluxDB.saveAsset(assetId, assetBlob);
+                    }
+
                     const jsonFileName = Object.keys(contents.files).find(name => name.endsWith('.json'));
                     if (jsonFileName) {
-                        return zip.file(jsonFileName).async("string");
+                        const jsonContent = await zip.file(jsonFileName).async("string");
+                        await this.loadProjectFromJSON(jsonContent, baseFileName);
                     } else {
                         throw new Error("No JSON project file found in the ZIP archive.");
                     }
-                }).then(jsonContent => {
-                    this.loadProjectFromJSON(jsonContent, baseFileName);
-                }).catch(err => {
+                } catch (err) {
                     console.error(err);
                     alert("Error reading ZIP file: " + err.message);
-                });
+                }
             } else {
                 alert("JSZip library not loaded.");
             }
@@ -927,17 +1013,48 @@ class FluxApp {
         }
     }
 
-    loadProjectFromJSON(jsonString, projectName) {
+    async migrateLegacyEmbeddedPdfs(project) {
+        if (!project || !project.boards) return;
+        for (const board of project.boards) {
+            if (!board.elements) continue;
+            for (const el of board.elements) {
+                if (el.type === 'pdf' && el.src && !el.assetId) {
+                    try {
+                        const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+                        let blob = null;
+                        if (el.src.startsWith('data:')) {
+                            const res = await fetch(el.src);
+                            blob = await res.blob();
+                        } else {
+                            blob = new Blob([el.src], { type: 'application/pdf' });
+                        }
+                        if (blob) {
+                            await FluxDB.saveAsset(assetId, blob);
+                            el.assetId = assetId;
+                            delete el.src;
+                        }
+                    } catch (err) {
+                        console.warn("Migration of embedded PDF failed:", err);
+                    }
+                }
+            }
+        }
+    }
+
+    async loadProjectFromJSON(jsonString, projectName) {
         try {
             const data = JSON.parse(jsonString);
             if (data.boards && Array.isArray(data.boards)) {
-                this.state.activeBoardId = null; // Prevent overwriting newly loaded project boards with stale board state
+                this.state.activeBoardId = null;
                 this.project = data;
                 if (projectName) {
                     this.project.name = projectName;
                 } else if (!this.project.name) {
                     this.project.name = "Untitled Project";
                 }
+
+                await this.migrateLegacyEmbeddedPdfs(this.project);
+
                 if (this.project.boards.length > 0) {
                     this.syncProjectThemeColors(this.project);
                     this.loadProjectAndStart();
@@ -988,10 +1105,44 @@ class FluxApp {
                 : (rawName.replace(/[/\\?%*:|"<>]/g, '_').trim() || "flux-project");
 
             this.project.name = safeName;
-            const projectData = JSON.stringify(this.project, null, 2);
+
+            // Stream assets directly into the ZIP using fast STORE mode (no redundant re-compression)
+            const assetsFolder = zip.folder("assets");
+            const cleanProject = JSON.parse(JSON.stringify(this.project));
+
+            for (const board of cleanProject.boards) {
+                if (!board.elements) continue;
+                for (const el of board.elements) {
+                    if (el.type === 'pdf') {
+                        let assetData = null;
+                        if (el.assetId) {
+                            assetData = await FluxDB.getAsset(el.assetId);
+                        } else if (el.src) {
+                            assetData = el.src;
+                        }
+
+                        if (assetData) {
+                            const assetId = el.assetId || ('asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6));
+                            el.assetId = assetId;
+                            delete el.src;
+
+                            if (assetData instanceof Blob) {
+                                assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                            } else if (typeof assetData === 'string' && assetData.startsWith('data:')) {
+                                const base64 = assetData.split(',')[1] || '';
+                                assetsFolder.file(`${assetId}.pdf`, base64, { base64: true, compression: "STORE" });
+                            } else {
+                                assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                            }
+                        }
+                    }
+                }
+            }
+
+            const projectData = JSON.stringify(cleanProject, null, 2);
 
             zip.file(`${safeName}.json`, projectData);
-            zip.file("readme.txt", "Generated by Flux Workspace.\nImport this .json file back into Flux to restore your work.");
+            zip.file("readme.txt", "Generated by Flux Workspace.\nImport this .zip file back into Flux to restore your work.");
 
             const content = await zip.generateAsync({ type: "blob" });
             const url = URL.createObjectURL(content);
@@ -1085,15 +1236,27 @@ class FluxApp {
         e.target.value = "";
     }
 
-    handlePdfUpload(e) {
+    async handlePdfUpload(e) {
         const file = e.target.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            this.whiteboard.addPDF(file.name, event.target.result);
-            this.selectTool('select');
-        };
-        reader.readAsDataURL(file);
+        try {
+            // Save binary Blob directly to IndexedDB to avoid multi-megabyte base64 strings
+            const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+            await FluxDB.saveAsset(assetId, file);
+            if (this.whiteboard) {
+                this.whiteboard.addPDF(file.name, null, assetId);
+                this.selectTool('select');
+            }
+        } catch (err) {
+            console.error("Error storing PDF asset:", err);
+            // Fallback for older environments
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                this.whiteboard.addPDF(file.name, event.target.result);
+                this.selectTool('select');
+            };
+            reader.readAsDataURL(file);
+        }
         e.target.value = "";
     }
 

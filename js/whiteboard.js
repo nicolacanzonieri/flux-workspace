@@ -583,6 +583,10 @@ class FluxWhiteboard {
         delete copy.renderedImage;
         delete copy.imgObj;
         delete copy.isRendering;
+        // Never duplicate multi-megabyte base64 strings in undo/redo stack
+        if (copy.assetId && copy.src) {
+            delete copy.src;
+        }
         return copy;
     }
 
@@ -886,7 +890,7 @@ class FluxWhiteboard {
      * Note: This does NOT render the PDF pages on the board directly to avoid memory issues.
      * It renders a preview card, and opens the full reader on double click.
      */
-    addPDF(fileName, fileUrl) {
+    addPDF(fileName, fileUrl, assetId = null) {
         this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
@@ -895,7 +899,8 @@ class FluxWhiteboard {
             id: Date.now(),
             type: 'pdf',
             name: fileName,
-            src: fileUrl, 
+            assetId: assetId || null,
+            src: fileUrl || null, 
             x: center.x - 155, 
             y: center.y - 45,  
             width: 310,

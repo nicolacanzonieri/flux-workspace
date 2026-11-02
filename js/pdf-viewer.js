@@ -52,6 +52,8 @@ class FluxPdfViewer {
         this.originalPdfBytes = null;
         this.elementId = null;
         this.fileName = "Document.pdf";
+        this.currentBlobUrl = null;
+        this.offscreenCanvas = null;
 
         this.lastActiveEditor = null;
         this.lastCaretStart = 0;
@@ -299,8 +301,8 @@ class FluxPdfViewer {
     }
 
     async open(element) {
-        if (!element || !element.src) {
-            alert("This PDF element contains no file data (src is missing).");
+        if (!element || (!element.src && !element.assetId)) {
+            alert("This PDF element contains no file data.");
             return;
         }
 
@@ -334,14 +336,35 @@ class FluxPdfViewer {
         try {
             if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
 
-            this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
-            await this.sanitizeOriginalPdfBytes();
+            if (this.currentBlobUrl) {
+                URL.revokeObjectURL(this.currentBlobUrl);
+                this.currentBlobUrl = null;
+            }
 
-            // Usando new Uint8Array() senza chiamare un metodo slice() previene TypeErrors
-            // se originalPdfBytes ritorna un oggetto di cui manca il metodo nativo
-            const docParams = {
-                data: new Uint8Array(this.originalPdfBytes)
-            };
+            let docParams = null;
+
+            // Load directly from binary IndexedDB if assetId exists
+            if (element.assetId && typeof FluxDB !== 'undefined') {
+                const asset = await FluxDB.getAsset(element.assetId);
+                if (asset) {
+                    this.originalPdfBytes = asset;
+                    const blob = asset instanceof Blob ? asset : new Blob([asset], { type: 'application/pdf' });
+                    this.currentBlobUrl = URL.createObjectURL(blob);
+                    docParams = { url: this.currentBlobUrl };
+                }
+            }
+
+            // Fallback for legacy embedded base64 src
+            if (!docParams && element.src) {
+                this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
+                const blob = new Blob([this.originalPdfBytes], { type: 'application/pdf' });
+                this.currentBlobUrl = URL.createObjectURL(blob);
+                docParams = { url: this.currentBlobUrl };
+            }
+
+            if (!docParams) {
+                throw new Error("Could not retrieve PDF data from storage.");
+            }
             
             if (window.location.protocol.startsWith('http')) {
                 docParams.cMapUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
@@ -363,7 +386,6 @@ class FluxPdfViewer {
         } catch (error) {
             console.error('Error loading PDF:', error);
             alert("Could not render PDF: " + (error.message || error));
-            // Non chiudiamo forzatamente l'overlay in caso di errore, permettendo all'utente di uscirne volontariamente o riprovare
         }
     }
 
@@ -476,6 +498,12 @@ class FluxPdfViewer {
         } else {
             this.dom.bottomToolbar.classList.add('hidden');
         }
+
+        if (this.currentBlobUrl) {
+            URL.revokeObjectURL(this.currentBlobUrl);
+            this.currentBlobUrl = null;
+        }
+
         this.pdfDoc = null;
         this.originalPdfBytes = null;
         this.elementId = null;
@@ -630,7 +658,8 @@ class FluxPdfViewer {
         let pixelH = Math.round(displayH * dpr);
         let renderScale = currentZoom * dpr;
 
-        const maxPixels = 25 * 1024 * 1024;
+        // 8 Megapixel ceiling prevents Safari/iOS WebKit tab crashes and memory spikes
+        const maxPixels = 8 * 1024 * 1024;
         if (pixelW * pixelH > maxPixels) {
             const factor = Math.sqrt(maxPixels / (pixelW * pixelH));
             pixelW = Math.round(pixelW * factor);
@@ -640,7 +669,10 @@ class FluxPdfViewer {
 
         const viewport = page.getViewport({ scale: renderScale });
 
-        const offscreen = document.createElement('canvas');
+        if (!this.offscreenCanvas) {
+            this.offscreenCanvas = document.createElement('canvas');
+        }
+        const offscreen = this.offscreenCanvas;
         offscreen.width = viewport.width;
         offscreen.height = viewport.height;
         const ctx = offscreen.getContext('2d', { alpha: false });
@@ -689,7 +721,7 @@ class FluxPdfViewer {
         this.updateResizeBox();
     }
 
-    scheduleReRender(delay = 120) {
+    scheduleReRender(delay = 180) {
         clearTimeout(this.renderDebounceTimer);
         if (delay === 0) {
             this.renderPage(this.state.currentPage);
@@ -1719,8 +1751,12 @@ class FluxPdfViewer {
         }
 
         try {
+            let bytes = this.originalPdfBytes;
+            if (bytes instanceof Blob) {
+                bytes = await bytes.arrayBuffer();
+            }
             const { PDFDocument, PDFName, PDFString } = window.PDFLib;
-            const pdfDoc = await PDFDocument.load(this.originalPdfBytes, { ignoreEncryption: true });
+            const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
             const pages = pdfDoc.getPages();
 
             const now = new Date();
