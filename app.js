@@ -220,6 +220,7 @@ class FluxApp {
             arrowBtns: document.querySelectorAll('[data-arrow]'),
             btnLineSnap: document.getElementById('btn-line-snap'),
             btnLineEndpointSnap: document.getElementById('btn-line-endpoint-snap'),
+            btnLock: document.getElementById('btn-lock'),
             btnDuplicate: document.getElementById('btn-duplicate'),
             btnDelete: document.getElementById('btn-delete'),
             btnUndo: document.getElementById('btn-undo'),
@@ -839,7 +840,7 @@ class FluxApp {
         if (this.dom.btnLineSnap) {
             this.dom.btnLineSnap.addEventListener('click', () => {
                 this.updateSelectedProperty(el => {
-                    if (el.type === 'line') {
+                    if (el.type === 'line' && !el.locked) {
                         el.snapAngle = !el.snapAngle;
                         this.state.lineSnapActive = el.snapAngle;
                         if (el.snapAngle && this.whiteboard) {
@@ -854,7 +855,7 @@ class FluxApp {
         if (this.dom.btnLineEndpointSnap) {
             this.dom.btnLineEndpointSnap.addEventListener('click', () => {
                 this.updateSelectedProperty(el => {
-                    if (el.type === 'line') {
+                    if (el.type === 'line' && !el.locked) {
                         el.snapEndpoints = !el.snapEndpoints;
                         this.state.lineEndpointSnapActive = el.snapEndpoints;
                         if (el.snapEndpoints && this.whiteboard) {
@@ -863,6 +864,21 @@ class FluxApp {
                         }
                     }
                 });
+            });
+        }
+
+        if (this.dom.btnLock) {
+            this.dom.btnLock.addEventListener('click', () => {
+                if (!this.whiteboard || this.whiteboard.interaction.selectedElements.length === 0) return;
+                this.whiteboard.saveHistory();
+                const allLocked = this.whiteboard.interaction.selectedElements.every(el => !!el.locked);
+                const nextLocked = !allLocked;
+                this.whiteboard.interaction.selectedElements.forEach(el => {
+                    el.locked = nextLocked;
+                });
+                this.whiteboard.render();
+                this.updateEditBar();
+                this.scheduleAutoSave();
             });
         }
 
@@ -1296,11 +1312,21 @@ class FluxApp {
         const sel = this.whiteboard.interaction.selectedElements;
         if(sel.length > 0) {
             this.dom.editBar.classList.remove('hidden');
-            if (this.dom.btnDuplicate && this.dom.btnDuplicate.parentElement) {
-                this.dom.btnDuplicate.parentElement.style.display = 'flex';
-                if (this.dom.btnDuplicate.parentElement.previousElementSibling && this.dom.btnDuplicate.parentElement.previousElementSibling.classList.contains('toolbar-divider')) {
-                    this.dom.btnDuplicate.parentElement.previousElementSibling.style.display = 'block';
+            const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
+            if (actionsParent) {
+                actionsParent.style.display = 'flex';
+                if (actionsParent.previousElementSibling && actionsParent.previousElementSibling.classList.contains('toolbar-divider')) {
+                    actionsParent.previousElementSibling.style.display = 'block';
                 }
+            }
+
+            if (this.dom.btnLock) {
+                const allLocked = sel.every(el => !!el.locked);
+                this.dom.btnLock.classList.toggle('active', allLocked);
+                this.dom.btnLock.title = allLocked ? 'Unlock' : 'Lock';
+                this.dom.btnLock.innerHTML = allLocked
+                    ? `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-icon lucide-lock"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
+                    : `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole-open-icon lucide-lock-open"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`;
             }
             if(sel.length === 1) {
                 const el = sel[0];
@@ -1392,10 +1418,11 @@ class FluxApp {
             this.dom.btnColorPicker.style.display = 'flex';
             this.syncPickerButtonAppearance(this.dom.btnColorPicker, this.state.penColor, this.state.penIsAuto);
 
-            if (this.dom.btnDuplicate && this.dom.btnDuplicate.parentElement) {
-                this.dom.btnDuplicate.parentElement.style.display = 'none';
-                if (this.dom.btnDuplicate.parentElement.previousElementSibling && this.dom.btnDuplicate.parentElement.previousElementSibling.classList.contains('toolbar-divider')) {
-                    this.dom.btnDuplicate.parentElement.previousElementSibling.style.display = 'none';
+            const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
+            if (actionsParent) {
+                actionsParent.style.display = 'none';
+                if (actionsParent.previousElementSibling && actionsParent.previousElementSibling.classList.contains('toolbar-divider')) {
+                    actionsParent.previousElementSibling.style.display = 'none';
                 }
             }
         } else this.dom.editBar.classList.add('hidden');

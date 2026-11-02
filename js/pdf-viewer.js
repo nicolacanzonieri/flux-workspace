@@ -177,6 +177,7 @@ class FluxPdfViewer {
 
         this.setupPointerEvents();
         this.setupResizeBoxEvents();
+        this.updateSplitIcon();
 
         this.dom.gotoModal.addEventListener('click', (e) => {
             if (e.target === this.dom.gotoModal) this.dom.gotoModal.classList.add('hidden');
@@ -203,7 +204,10 @@ class FluxPdfViewer {
                 this.clampPan();
                 this.updateTransform();
                 this.updateResizeBox();
+                this.updateSplitIcon();
                 this.scheduleReRender(100);
+            } else {
+                this.updateSplitIcon();
             }
         };
         window.addEventListener('resize', handlePdfResize);
@@ -325,6 +329,7 @@ class FluxPdfViewer {
         this.syncHistoryUI();
         this.selectTool(null);
         this.clearAllTouchState();
+        this.updateSplitIcon();
 
         try {
             if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
@@ -383,6 +388,28 @@ class FluxPdfViewer {
         }
     }
 
+    updateSplitIcon() {
+        if (!this.dom.btnSplit) return;
+        const isLandscape = window.innerWidth >= window.innerHeight;
+        const isVertical = this.state.splitMode 
+            ? (this.state.splitMode === 'top' || this.state.splitMode === 'bottom')
+            : !isLandscape;
+
+        if (isVertical) {
+            this.dom.btnSplit.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="3" rx="2"/>
+                    <path d="M3 12h18"/>
+                </svg>`;
+        } else {
+            this.dom.btnSplit.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="3" rx="2"/>
+                    <path d="M12 3v18"/>
+                </svg>`;
+        }
+    }
+
     setSplitMode(mode) {
         this.state.splitMode = mode;
 
@@ -416,6 +443,8 @@ class FluxPdfViewer {
                 window.flux.dom.editBar.classList.add('hidden');
             }
         }
+
+        this.updateSplitIcon();
 
         requestAnimationFrame(() => {
             this.clampPan();

@@ -692,7 +692,7 @@ class FluxWhiteboard {
     }
 
     snapLineEndpoints(el) {
-        if (!el || el.type !== 'line') return;
+        if (!el || el.type !== 'line' || el.locked) return;
         const snapThreshold = 30 / this.view.scale;
 
         ['p1', 'p2'].forEach(key => {
@@ -723,7 +723,7 @@ class FluxWhiteboard {
      * @param {Object} el - The line element to snap.
      */
     snapLineTo45(el) {
-        if (!el || el.type !== 'line') return;
+        if (!el || el.type !== 'line' || el.locked) return;
         const dx = el.p2.x - el.p1.x;
         const dy = el.p2.y - el.p1.y;
         const dist = Math.hypot(dx, dy);
@@ -919,6 +919,7 @@ class FluxWhiteboard {
             // Deep copy via JSON to break references
             const clone = JSON.parse(JSON.stringify(el)); 
             clone.id = Date.now() + Math.random();
+            clone.locked = false;
             
             const offset = 20 / this.view.scale;
             
@@ -1102,6 +1103,7 @@ class FluxWhiteboard {
 
         // 5. RESIZE HANDLES
         for (const el of this.interaction.selectedElements) {
+            if (el.locked) continue;
             const handles = this.getElementHandles(el);
             for (let i = 0; i < handles.length; i++) {
                 const h = handles[i];
@@ -1203,12 +1205,18 @@ class FluxWhiteboard {
             const dx = mouse.x - this.interaction.dragLastWorldPos.x;
             const dy = mouse.y - this.interaction.dragLastWorldPos.y;
 
+            const movable = this.interaction.selectedElements.filter(el => !el.locked);
+            if (movable.length === 0) {
+                this.interaction.dragLastWorldPos = mouse;
+                return;
+            }
+
             if ((Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) && !this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
                 this.commitPendingDragHistory();
                 this.interaction.hasMovedDuringDrag = true;
             }
             
-            this.interaction.selectedElements.forEach(el => {
+            movable.forEach(el => {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
                 else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); }
                 else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') { el.x += dx; el.y += dy; }
@@ -1300,6 +1308,7 @@ class FluxWhiteboard {
     }
 
     resizeElement(el, handleIdx, mouse) {
+        if (!el || el.locked) return;
         if (el.renderedImage) el.renderedImage = null; // Invalidate cache
         
         if (el.type === 'line') { 
@@ -1881,7 +1890,7 @@ class FluxWhiteboard {
                     if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, el.color, strokeVal);
                     if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, el.color, strokeVal);
                 }
-                if (isSelected) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
+                if (isSelected && !el.locked) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
             } else {
                 if (el.points && el.points.length > 0) {
                     const strokeVal = el.strokeWidth || el.width || 3;
@@ -2000,13 +2009,15 @@ class FluxWhiteboard {
         if (isSelected) {
             this.ctx.lineWidth = 1;
             this.ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent-color');
-            this.ctx.setLineDash([5, 5]);
+            this.ctx.setLineDash(el.locked ? [2, 4] : [5, 5]);
             this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
             this.ctx.setLineDash([]);
-            this.getElementHandles(el).forEach(h => {
-                const sh = this.worldToScreen(h.x, h.y);
-                this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
-            });
+            if (!el.locked) {
+                this.getElementHandles(el).forEach(h => {
+                    const sh = this.worldToScreen(h.x, h.y);
+                    this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
+                });
+            }
         }
     }
 
@@ -2465,13 +2476,15 @@ class FluxWhiteboard {
     drawSelectionBox(sPos, sW, sH, el) {
         this.ctx.lineWidth = 1;
         this.ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent-color');
-        this.ctx.setLineDash([5, 5]);
+        this.ctx.setLineDash(el && el.locked ? [2, 4] : [5, 5]);
         this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
         this.ctx.setLineDash([]);
-        this.getElementHandles(el).forEach(h => {
-            const sh = this.worldToScreen(h.x, h.y);
-            this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
-        });
+        if (!el || !el.locked) {
+            this.getElementHandles(el).forEach(h => {
+                const sh = this.worldToScreen(h.x, h.y);
+                this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
+            });
+        }
     }
 
     drawSelectionMarquee() {
