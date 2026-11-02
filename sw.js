@@ -97,8 +97,13 @@ self.addEventListener('install', evt => {
             return cache.addAll(ASSETS);
         })
     );
-    // Activate immediately
-    self.skipWaiting();
+});
+
+// Listen for message from main thread to activate pending update
+self.addEventListener('message', evt => {
+    if (evt.data && (evt.data.action === 'skipWaiting' || evt.data.type === 'SKIP_WAITING')) {
+        self.skipWaiting();
+    }
 });
 
 // --- ACTIVATE EVENT ---

@@ -543,6 +543,29 @@
         <input type="file" id="pdf-input" accept=".pdf" style="display: none;" />
     </main>
 
+    <!-- === UPDATE NOTIFICATION MODAL === -->
+    <div id="update-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>Update Available</h2>
+                <button id="btn-close-update-modal" class="close-btn">×</button>
+            </div>
+            <div class="update-modal-body">
+                <p class="description" style="margin-bottom: 22px;">
+                    A new version of Flux is available. Update now to get the latest features and performance improvements. Your notes and boards will be safely preserved.
+                </p>
+                <div style="display: flex; gap: 10px; width: 100%;">
+                    <button id="btn-update-later" class="flux-btn" style="flex: 1; min-height: 46px; padding: 10px 14px; font-size: 0.95rem;">
+                        <span class="label">Later</span>
+                    </button>
+                    <button id="btn-update-confirm" class="flux-btn" style="flex: 1.3; min-height: 46px; padding: 10px 14px; font-size: 0.95rem; background: var(--accent-color); color: #000; font-weight: 600;">
+                        <span class="label">Update Now</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- === SETTINGS MODAL === -->
     <div id="settings-modal" class="modal-overlay hidden">
         <div class="modal-content">

@@ -477,6 +477,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     max-height: 80vh; 
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
+#update-modal {
+    z-index: 9700 !important;
+}
 #settings-modal {
     z-index: 9600 !important;
 }

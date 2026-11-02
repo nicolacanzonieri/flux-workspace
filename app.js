@@ -224,6 +224,12 @@ class FluxApp {
             libFooterBoards: document.getElementById('lib-footer-boards'),
             libTitle: document.getElementById('library-title'),
 
+            // Update Modal
+            updateModal: document.getElementById('update-modal'),
+            btnCloseUpdateModal: document.getElementById('btn-close-update-modal'),
+            btnUpdateLater: document.getElementById('btn-update-later'),
+            btnUpdateConfirm: document.getElementById('btn-update-confirm'),
+
             // Modals & Tools
             btnCloseSettings: document.getElementById('btn-close-settings'),
             btnHardReset: document.getElementById('btn-hard-reset'),
@@ -360,6 +366,7 @@ class FluxApp {
         await this.checkSavedProject();
         this.revealApplication(); 
         this.bindEvents();
+        this.checkForStartupUpdate();
     }
 
     /**
@@ -827,6 +834,17 @@ class FluxApp {
             });
         }
         
+        // --- UPDATE MODAL HANDLERS ---
+        if (this.dom.btnCloseUpdateModal) {
+            this.dom.btnCloseUpdateModal.addEventListener('click', () => this.dismissUpdateModal());
+        }
+        if (this.dom.btnUpdateLater) {
+            this.dom.btnUpdateLater.addEventListener('click', () => this.dismissUpdateModal());
+        }
+        if (this.dom.btnUpdateConfirm) {
+            this.dom.btnUpdateConfirm.addEventListener('click', () => this.applyStartupUpdate());
+        }
+
         if (this.dom.btnSoftUpdate) {
             this.dom.btnSoftUpdate.addEventListener('click', () => this.checkForUpdatesAndKeepData());
         }
@@ -1811,6 +1829,109 @@ class FluxApp {
 
     deselectTool() {
         this.selectTool('select');
+    }
+
+    // --- AUTOMATIC STARTUP UPDATE SYSTEM ---
+
+    async checkForStartupUpdate() {
+        if (!navigator.onLine || !('serviceWorker' in navigator)) return;
+
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            if (!reg) return;
+
+            // 1. If an updated worker is already downloaded and waiting
+            if (reg.waiting) {
+                this.pendingWorker = reg.waiting;
+                this.showUpdateModal();
+                return;
+            }
+
+            // 2. Track worker if it is currently installing in the background
+            if (reg.installing) {
+                this.trackInstallingWorker(reg.installing);
+            }
+
+            // 3. Listen for future updates discovered
+            reg.addEventListener('updatefound', () => {
+                if (reg.installing) {
+                    this.trackInstallingWorker(reg.installing);
+                }
+            });
+
+            // 4. Query the deployed origin for updates
+            await reg.update().catch(() => {});
+
+            // Re-check if waiting was populated after update check
+            if (reg.waiting) {
+                this.pendingWorker = reg.waiting;
+                this.showUpdateModal();
+            }
+        } catch (err) {
+            console.debug("Startup update check skipped:", err);
+        }
+    }
+
+    trackInstallingWorker(worker) {
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                this.pendingWorker = worker;
+                this.showUpdateModal();
+            }
+        });
+    }
+
+    showUpdateModal() {
+        if (this.dom.updateModal) {
+            this.dom.updateModal.classList.remove('hidden');
+        }
+    }
+
+    dismissUpdateModal() {
+        if (this.dom.updateModal) {
+            this.dom.updateModal.classList.add('hidden');
+        }
+    }
+
+    async applyStartupUpdate() {
+        if (this.dom.btnUpdateConfirm) {
+            this.dom.btnUpdateConfirm.disabled = true;
+            this.dom.btnUpdateConfirm.innerHTML = `<span class="label">Updating...</span>`;
+        }
+
+        try {
+            this.autoSaveProject();
+
+            let reloaded = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (!reloaded) {
+                    reloaded = true;
+                    window.location.reload();
+                }
+            });
+
+            if (this.pendingWorker) {
+                this.pendingWorker.postMessage({ action: 'skipWaiting' });
+            }
+
+            // Fallback timeout in case controllerchange does not fire immediately
+            setTimeout(async () => {
+                if (!reloaded) {
+                    reloaded = true;
+                    if (window.caches) {
+                        const keys = await caches.keys();
+                        for (const key of keys) {
+                            await caches.delete(key);
+                        }
+                    }
+                    window.location.reload();
+                }
+            }, 600);
+        } catch (e) {
+            console.error("Failed to apply update:", e);
+            window.location.reload();
+        }
     }
 
     async checkForUpdatesAndKeepData() {
