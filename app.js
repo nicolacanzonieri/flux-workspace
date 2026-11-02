@@ -92,13 +92,18 @@ const FluxDB = {
 
     async saveProject(project) {
         try {
-            // Strip out multi-megabyte base64 strings so autosave takes < 1ms
-            const cleanProject = JSON.parse(JSON.stringify(project, (key, value) => {
-                if (key === 'src' && typeof value === 'string' && value.length > 50000) {
-                    return undefined;
+            const cleanProject = JSON.parse(JSON.stringify(project));
+            // Only strip redundant src from PDF elements that are already backed by an assetId
+            if (cleanProject && Array.isArray(cleanProject.boards)) {
+                for (const board of cleanProject.boards) {
+                    if (!Array.isArray(board.elements)) continue;
+                    for (const el of board.elements) {
+                        if (el.type === 'pdf' && el.assetId && el.src) {
+                            delete el.src;
+                        }
+                    }
                 }
-                return value;
-            }));
+            }
             const db = await this.open();
             return new Promise((resolve, reject) => {
                 const tx = db.transaction(this.storeName, 'readwrite');
@@ -109,11 +114,7 @@ const FluxDB = {
             });
         } catch (err) {
             try {
-                const safeJson = JSON.stringify(project, (key, value) => {
-                    if (key === 'src' && typeof value === 'string' && value.length > 50000) return undefined;
-                    return value;
-                });
-                localStorage.setItem('flux_saved_workspace', safeJson);
+                localStorage.setItem('flux_saved_workspace', JSON.stringify(project));
             } catch (e) {
                 console.warn("FluxDB storage fallback failed:", e);
             }

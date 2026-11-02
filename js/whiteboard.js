@@ -455,6 +455,10 @@ class FluxWhiteboard {
                 if (item.type === 'text' || item.type === 'pdf') {
                     item.renderedImage = null;
                 }
+                if (item.type === 'image') {
+                    item.imgObj = null;
+                    item.isLoadingImg = false;
+                }
                 if (item.type === 'line') {
                     const sw = item.strokeWidth || item.width || 3;
                     item.strokeWidth = sw;
@@ -583,8 +587,9 @@ class FluxWhiteboard {
         delete copy.renderedImage;
         delete copy.imgObj;
         delete copy.isRendering;
-        // Never duplicate multi-megabyte base64 strings in undo/redo stack
-        if (copy.assetId && copy.src) {
+        delete copy.isLoadingImg;
+        // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs
+        if (copy.type === 'pdf' && copy.assetId && copy.src) {
             delete copy.src;
         }
         return copy;
@@ -1989,10 +1994,19 @@ class FluxWhiteboard {
 
         if (el.imgObj instanceof HTMLImageElement && el.imgObj.complete && el.imgObj.naturalWidth > 0) {
             this.ctx.drawImage(el.imgObj, sPos.x, sPos.y, sW, sH);
-        } else {
+        } else if (!el.isLoadingImg && el.src) {
             el.imgObj = null;
+            el.isLoadingImg = true;
             const img = new Image();
-            img.onload = () => { el.imgObj = img; this.render(); };
+            img.onload = () => {
+                el.imgObj = img;
+                el.isLoadingImg = false;
+                this.render();
+            };
+            img.onerror = () => {
+                el.isLoadingImg = false;
+                console.warn("Could not load image element:", el.id);
+            };
             img.src = el.src;
         }
 
