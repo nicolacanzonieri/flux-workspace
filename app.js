@@ -767,6 +767,15 @@ class FluxApp {
                     this.whiteboard.render();
                 }
 
+                // Lazy instantiate if not ready
+                if (!this.pdfViewer && typeof FluxPdfViewer !== 'undefined') {
+                    try {
+                        this.pdfViewer = new FluxPdfViewer();
+                    } catch (err) {
+                        console.error("Failed to initialize FluxPdfViewer:", err);
+                    }
+                }
+
                 if ((el.src || el.assetId) && this.pdfViewer) {
                     this.pdfViewer.open(el);
                 } else if (!this.pdfViewer) {
