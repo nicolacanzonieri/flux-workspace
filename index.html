@@ -844,6 +844,18 @@
         </div>
         
         <div class="pdf-container">
+            <!-- PDF Comment Size Control (Floating pill above toolbar) -->
+            <div id="pdf-comment-size-control" class="pdf-comment-size-control hidden">
+                <span class="comment-size-label">Size</span>
+                <button id="btn-comment-size-minus" class="comment-step-btn" title="Decrease Comment Size" aria-label="Decrease Comment Size">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <span id="pdf-comment-size-value" class="comment-size-value">28px</span>
+                <button id="btn-comment-size-plus" class="comment-step-btn" title="Increase Comment Size" aria-label="Increase Comment Size">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+            </div>
+
             <!-- PDF Floating Toolbar -->
             <div class="pdf-toolbar">
                 <button class="pdf-tool-btn" data-pdf-tool="pan" title="Pan (Hand)">

@@ -1483,17 +1483,100 @@ body.light-mode #btn-export-pdf:hover {
 }
 #pdf-resize-box.move-mode { border: 2px solid var(--accent-color); background: rgba(0, 210, 255, 0.14); cursor: move; }
 #pdf-resize-box.move-mode .resize-handle { display: none !important; }
-#pdf-resize-box.comment-selected { border-radius: 50%; }
+#pdf-resize-box.comment-selected { border-radius: 50%; pointer-events: none; }
+#pdf-resize-box.comment-selected.move-mode { pointer-events: auto; }
+#pdf-resize-box.comment-selected .resize-handle { display: none !important; }
 
+/* Highlight Resize Handles (slightly larger for improved ergonomics) */
 .resize-handle {
-    position: absolute; width: 14px; height: 14px; background: #fff;
+    position: absolute; width: 18px; height: 18px; background: #ffffff;
     border: 2.5px solid var(--accent-color); border-radius: 50%; z-index: 26;
     touch-action: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    transition: transform 0.15s ease;
 }
-.resize-handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
-.resize-handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
-.resize-handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
-.resize-handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+.resize-handle:hover { transform: scale(1.18); }
+.resize-handle.nw { top: -9px; left: -9px; cursor: nwse-resize; }
+.resize-handle.ne { top: -9px; right: -9px; cursor: nesw-resize; }
+.resize-handle.se { bottom: -9px; right: -9px; cursor: nwse-resize; }
+.resize-handle.sw { bottom: -9px; left: -9px; cursor: nesw-resize; }
+
+/* PDF Comment Floating Size Controller */
+.pdf-comment-size-control {
+    position: absolute;
+    bottom: 64px;
+    left: 50%;
+    transform: translateX(-50%) translateZ(0);
+    z-index: 108;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface-color);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: 50px;
+    padding: 5px 14px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), visibility 0.2s;
+    pointer-events: auto;
+}
+
+.pdf-comment-size-control.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(-50%) translateY(12px);
+}
+
+.comment-size-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.comment-step-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+}
+
+.comment-step-btn:hover:not(:disabled) {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    transform: scale(1.08);
+}
+
+.comment-step-btn:active:not(:disabled) {
+    transform: scale(0.92);
+}
+
+.comment-step-btn:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+    border-color: transparent;
+}
+
+.comment-size-value {
+    font-size: 0.88rem;
+    font-family: monospace;
+    font-weight: 600;
+    color: var(--accent-color);
+    min-width: 40px;
+    text-align: center;
+}
 
 /* === 12. CANVAS & UTILITY CLASSES === */
 canvas { 
