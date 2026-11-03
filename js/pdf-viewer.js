@@ -30,6 +30,7 @@ class FluxPdfViewer {
             btnFitWidth: document.getElementById('btn-fit-width-pdf'),
             btnFitHeight: document.getElementById('btn-fit-height-pdf'),
             btnSplit: document.getElementById('btn-split-pdf'),
+            btnFullscreen: document.getElementById('btn-fullscreen-pdf'),
             btnPrev: document.getElementById('btn-pdf-prev'),
             btnNext: document.getElementById('btn-pdf-next'),
             pill: document.getElementById('pdf-minimized-pill'),
@@ -121,6 +122,11 @@ class FluxPdfViewer {
         if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
         if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
         if (this.dom.btnSplit) this.dom.btnSplit.addEventListener('click', () => this.toggleSplit());
+        if (this.dom.btnFullscreen) {
+            this.dom.btnFullscreen.addEventListener('click', () => this.setSplitMode(null));
+            this.dom.btnFullscreen.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFullscreen.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
         if (this.dom.btnPrev) this.dom.btnPrev.addEventListener('click', () => this.onPrevPage());
         if (this.dom.btnNext) this.dom.btnNext.addEventListener('click', () => this.onNextPage());
         
@@ -443,11 +449,11 @@ class FluxPdfViewer {
         } else if (this.state.splitMode === 'left') {
             this.setSplitMode('right');
         } else if (this.state.splitMode === 'right') {
-            this.setSplitMode(null);
+            this.setSplitMode('left');
         } else if (this.state.splitMode === 'top') {
             this.setSplitMode('bottom');
         } else if (this.state.splitMode === 'bottom') {
-            this.setSplitMode(null);
+            this.setSplitMode('top');
         } else {
             this.setSplitMode(null);
         }
@@ -485,11 +491,17 @@ class FluxPdfViewer {
             this.dom.overlay.classList.add('split-mode', `split-${mode}`);
             document.body.classList.add(`pdf-split-${mode}`);
 
+            if (this.dom.btnFullscreen) {
+                this.dom.btnFullscreen.classList.remove('hidden');
+            }
+
             if (this.dom.btnSplit) {
                 this.dom.btnSplit.classList.add('active');
-                let nextTitle = "Full Screen";
+                let nextTitle = "Switch Half";
                 if (mode === 'left') nextTitle = "Switch to Right Half";
+                else if (mode === 'right') nextTitle = "Switch to Left Half";
                 else if (mode === 'top') nextTitle = "Switch to Bottom Half";
+                else if (mode === 'bottom') nextTitle = "Switch to Top Half";
                 this.dom.btnSplit.title = nextTitle;
             }
 
@@ -498,6 +510,10 @@ class FluxPdfViewer {
                 window.flux.updateEditBar();
             }
         } else {
+            if (this.dom.btnFullscreen) {
+                this.dom.btnFullscreen.classList.add('hidden');
+            }
+
             if (this.dom.btnSplit) {
                 this.dom.btnSplit.classList.remove('active');
                 this.dom.btnSplit.title = "Split Screen";

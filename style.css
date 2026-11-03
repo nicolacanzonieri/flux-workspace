@@ -1138,6 +1138,9 @@ body.pdf-split-bottom .edit-toolbar {
     cursor: pointer; transition: all 0.2s ease;
     flex-shrink: 0;
 }
+.pdf-control-btn.hidden {
+    display: none !important;
+}
 
 .pdf-control-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); border-color: var(--accent-color); }
 .pdf-control-btn.danger-hover:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(255, 71, 87, 0.1); }

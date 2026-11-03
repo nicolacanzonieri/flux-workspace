@@ -5,7 +5,7 @@
  * Uses a "Stale-While-Revalidate" strategy for assets.
  */
 
-const CACHE_NAME = 'flux-core-v41';
+const CACHE_NAME = 'flux-core-v42';
 const ASSETS = [
     './', 
     './index.html', 
