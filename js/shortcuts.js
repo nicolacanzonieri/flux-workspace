@@ -7,7 +7,7 @@
  * SHORTCUT MAP:
  * - Cmd/Ctrl + Enter: Save & Close Editor (Markdown/Formula)
  * - Cmd/Ctrl + S: Save Project
- * - Cmd/Ctrl + L: Toggle Library
+ * - Cmd/Ctrl + L: Lock / Unlock Selected (or Toggle Library)
  * - Cmd/Ctrl + D: Duplicate Selected
  * - Arrow Keys: PDF Navigation (if open)
  * - Escape: Close PDF Viewer
@@ -95,10 +95,16 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Open/Toggle Library (Cmd/Ctrl + L)
+    // Lock / Unlock Selected Elements or Toggle Library (Cmd/Ctrl + L)
     if (isCmdOrCtrl && (e.key === 'l' || e.key === 'L')) {
         e.preventDefault(); // Prevent browser location bar focus
-        app.dom.libPopup.classList.toggle('hidden');
+        if (app.state.boardActive && !isTyping) {
+            if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
+                app.toggleLockSelected();
+            } else {
+                app.dom.libPopup.classList.toggle('hidden');
+            }
+        }
         return;
     }
 

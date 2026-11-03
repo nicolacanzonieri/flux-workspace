@@ -966,16 +966,7 @@ class FluxApp {
 
         if (this.dom.btnLock) {
             this.dom.btnLock.addEventListener('click', () => {
-                if (!this.whiteboard || this.whiteboard.interaction.selectedElements.length === 0) return;
-                this.whiteboard.saveHistory();
-                const allLocked = this.whiteboard.interaction.selectedElements.every(el => !!el.locked);
-                const nextLocked = !allLocked;
-                this.whiteboard.interaction.selectedElements.forEach(el => {
-                    el.locked = nextLocked;
-                });
-                this.whiteboard.render();
-                this.updateEditBar();
-                this.scheduleAutoSave();
+                this.toggleLockSelected();
             });
         }
 
@@ -1829,6 +1820,19 @@ class FluxApp {
 
     deselectTool() {
         this.selectTool('select');
+    }
+
+    toggleLockSelected() {
+        if (!this.whiteboard || this.whiteboard.interaction.selectedElements.length === 0) return;
+        this.whiteboard.saveHistory();
+        const allLocked = this.whiteboard.interaction.selectedElements.every(el => !!el.locked);
+        const nextLocked = !allLocked;
+        this.whiteboard.interaction.selectedElements.forEach(el => {
+            el.locked = nextLocked;
+        });
+        this.whiteboard.render();
+        this.updateEditBar();
+        this.scheduleAutoSave();
     }
 
     // --- AUTOMATIC STARTUP UPDATE SYSTEM ---
