@@ -1216,6 +1216,35 @@ body.light-mode #btn-export-pdf:hover {
     background: var(--bg-color); 
     padding-bottom: 0;
     touch-action: none;
+    -webkit-user-select: none !important;
+    -moz-user-select: none !important;
+    -ms-user-select: none !important;
+    user-select: none !important;
+}
+
+/* Prevent native text selection highlighting while dragging inside PDF viewer */
+.pdf-overlay,
+.pdf-container,
+.pdf-canvas-wrapper,
+#pdf-render-canvas,
+#pdf-annotation-layer,
+#pdf-resize-box,
+.resize-handle,
+.annotation-highlight,
+.annotation-comment-marker,
+.pdf-comment-size-control {
+    -webkit-user-select: none !important;
+    -moz-user-select: none !important;
+    -ms-user-select: none !important;
+    user-select: none !important;
+    -webkit-user-drag: none !important;
+}
+
+.pdf-overlay ::selection {
+    background: transparent !important;
+}
+.pdf-overlay ::-moz-selection {
+    background: transparent !important;
 }
 
 /* PDF Viewer Tool Cursors */

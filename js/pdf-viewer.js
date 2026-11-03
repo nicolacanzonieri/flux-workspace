@@ -1288,6 +1288,12 @@ class FluxPdfViewer {
             return;
         }
 
+        e.preventDefault();
+        if (window.getSelection) {
+            const sel = window.getSelection();
+            if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        }
+
         this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (this.state.activePointers.size >= 2) {
@@ -1387,6 +1393,8 @@ class FluxPdfViewer {
         }
 
         if (this.state.isPinching || !this.state.isInteracting) return;
+
+        e.preventDefault();
 
         const dx = e.clientX - this.state.pointerDownPos.x;
         const dy = e.clientY - this.state.pointerDownPos.y;
@@ -1593,7 +1601,12 @@ class FluxPdfViewer {
 
         this.dom.resizeBox.querySelectorAll('.resize-handle').forEach((handleEl) => {
             handleEl.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
                 e.stopPropagation();
+                if (window.getSelection) {
+                    const sel = window.getSelection();
+                    if (sel && sel.removeAllRanges) sel.removeAllRanges();
+                }
                 const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
                 if (!annot) return;
 
@@ -1627,6 +1640,7 @@ class FluxPdfViewer {
 
             handleEl.addEventListener('pointermove', (e) => {
                 if (!this.state.isResizing) return;
+                e.preventDefault();
                 e.stopPropagation();
                 this.handleResizePointerMove(e);
             });
@@ -1648,7 +1662,12 @@ class FluxPdfViewer {
 
         this.dom.resizeBox.addEventListener('pointerdown', (e) => {
             if (e.target.classList.contains('resize-handle')) return;
+            e.preventDefault();
             e.stopPropagation();
+            if (window.getSelection) {
+                const sel = window.getSelection();
+                if (sel && sel.removeAllRanges) sel.removeAllRanges();
+            }
             const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
             if (!annot) return;
 
@@ -1662,6 +1681,7 @@ class FluxPdfViewer {
 
         this.dom.resizeBox.addEventListener('pointermove', (e) => {
             if (!this.state.isMovingSelected) return;
+            e.preventDefault();
             e.stopPropagation();
             this.handleMovePointerMove(e);
         });
