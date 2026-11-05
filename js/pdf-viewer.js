@@ -383,6 +383,7 @@ class FluxPdfViewer {
         }
         
         this.elementId = element.id;
+        this.assetId = element.assetId || null;
         this.fileName = element.name || "Document.pdf";
         this.state.annotations = element.annotations ? JSON.parse(JSON.stringify(element.annotations)) : [];
         this.state.undoStack = [];
@@ -427,8 +428,9 @@ class FluxPdfViewer {
 
                         if (arrayBuffer) {
                             this.originalPdfBytes = arrayBuffer;
+                            // Clone buffer for PDF.js so the Web Worker transfer does not detach this.originalPdfBytes
                             docParams = {
-                                data: new Uint8Array(arrayBuffer)
+                                data: new Uint8Array(arrayBuffer.slice(0))
                             };
                         }
                     }
@@ -439,7 +441,7 @@ class FluxPdfViewer {
             if (!docParams && element.src) {
                 this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
                 docParams = {
-                    data: new Uint8Array(this.originalPdfBytes)
+                    data: new Uint8Array(this.originalPdfBytes.slice(0))
                 };
             }
 
@@ -1802,23 +1804,53 @@ class FluxPdfViewer {
     }
 
     async exportAnnotatedPDF() {
-        if (!this.originalPdfBytes || !window.PDFLib) {
-            alert('No PDF loaded or PDF-Lib not available.');
+        if (!window.PDFLib) {
+            alert('PDF-Lib library is not available. Please verify your connection.');
             return;
         }
 
         try {
             let bytes = this.originalPdfBytes;
+
+            // If the buffer was detached or empty, re-fetch fresh binary data from IndexedDB
+            if ((!bytes || bytes.byteLength === 0) && this.assetId) {
+                const db = window.FluxDB || (typeof FluxDB !== 'undefined' ? FluxDB : null);
+                if (db) {
+                    const asset = await db.getAsset(this.assetId);
+                    if (asset instanceof Blob) {
+                        bytes = await asset.arrayBuffer();
+                    } else if (asset instanceof ArrayBuffer) {
+                        bytes = asset;
+                    }
+                }
+            }
+
             if (bytes instanceof Blob) {
                 bytes = await bytes.arrayBuffer();
             }
-            const { PDFDocument, PDFName, PDFString } = window.PDFLib;
+
+            if (!bytes || bytes.byteLength === 0) {
+                throw new Error("Could not retrieve valid PDF binary data.");
+            }
+
+            const { PDFDocument, PDFName, PDFString, PDFHexString } = window.PDFLib;
             const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
             const pages = pdfDoc.getPages();
 
             const now = new Date();
             const pad = (n) => String(n).padStart(2, '0');
             const dateStr = `D:${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+
+            // Helper to resolve /Annots whether stored directly or as an indirect PDFRef
+            const getOrCreateAnnotsArray = (pdfPage) => {
+                const annotsRaw = pdfPage.node.get(PDFName.of('Annots'));
+                let annotsArray = annotsRaw ? pdfDoc.context.lookup(annotsRaw) : null;
+                if (!annotsArray || typeof annotsArray.push !== 'function') {
+                    annotsArray = pdfDoc.context.obj([]);
+                    pdfPage.node.set(PDFName.of('Annots'), annotsArray);
+                }
+                return annotsArray;
+            };
 
             for (let p = 0; p < pages.length; p++) {
                 const pageIndex = p + 1;
@@ -1849,27 +1881,27 @@ class FluxPdfViewer {
                             LensAnnot: true
                         });
                         const annotRef = pdfDoc.context.register(annotDict);
-                        let existingAnnots = pdfPage.node.Annots();
-                        if (!existingAnnots) {
-                            existingAnnots = pdfDoc.context.obj([]);
-                            pdfPage.node.set(PDFName.of('Annots'), existingAnnots);
-                        }
+                        const existingAnnots = getOrCreateAnnotsArray(pdfPage);
                         existingAnnots.push(annotRef);
 
                     } else if (ann.type === 'comment') {
                         const ptX = ann.x * pW;
                         const ptY = pH - ann.y * pH;
-                        const curSize = ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24);
+                        const curSize = Math.max(16, ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24));
                         const halfSize = curSize / 2;
                         const rect = [ptX - halfSize, ptY - halfSize, ptX + halfSize, ptY + halfSize];
 
                         const apStreamRef = this.createCommentAppearanceStream(pdfDoc, curSize, curSize);
 
+                        // PDFHexString supports Unicode and accented Latin characters without throwing
+                        const commentText = ann.text || '';
+                        const contentsString = PDFHexString.fromText(commentText);
+
                         const textAnnot = pdfDoc.context.obj({
                             Type: 'Annot',
                             Subtype: 'Text',
                             Rect: rect,
-                            Contents: PDFString.of(ann.text || ''),
+                            Contents: contentsString,
                             T: PDFString.of('Lens Comment'),
                             M: PDFString.of(dateStr),
                             Name: PDFName.of('Comment'),
@@ -1902,11 +1934,7 @@ class FluxPdfViewer {
                         const popupRef = pdfDoc.context.register(popupAnnot);
                         textAnnot.set(PDFName.of('Popup'), popupRef);
 
-                        let existingAnnots = pdfPage.node.Annots();
-                        if (!existingAnnots) {
-                            existingAnnots = pdfDoc.context.obj([]);
-                            pdfPage.node.set(PDFName.of('Annots'), existingAnnots);
-                        }
+                        const existingAnnots = getOrCreateAnnotsArray(pdfPage);
                         existingAnnots.push(textRef);
                         existingAnnots.push(popupRef);
                     }
@@ -1917,16 +1945,17 @@ class FluxPdfViewer {
             const savedBytes = await pdfDoc.save();
 
             const blob = new Blob([savedBytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = this.fileName.replace(/\.pdf$/i, '') + '_annotated.pdf';
+            link.href = url;
+            link.download = (this.fileName || 'Document').replace(/\.pdf$/i, '') + '_annotated.pdf';
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
-            URL.revokeObjectURL(link.href);
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
         } catch (err) {
             console.error('Export error:', err);
-            alert('Failed to export annotated PDF.');
+            alert('Failed to export annotated PDF: ' + (err.message || err));
         }
     }
 }
