@@ -227,9 +227,16 @@ class FluxPdfViewer {
             });
         }
 
-        const handlePdfResize = () => {
-            if(this.dom.overlay && !this.dom.overlay.classList.contains('hidden') && this.pdfDoc) {
-                const isLandscape = window.innerWidth >= window.innerHeight;
+        const syncPdfOrientationLayout = () => {
+            // Guard against background App Switcher transitions where iOS reports distorted card sizes
+            if (document.hidden || document.visibilityState === 'hidden') return;
+
+            if (this.dom.overlay && !this.dom.overlay.classList.contains('hidden') && this.pdfDoc) {
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                if (w === 0 || h === 0) return;
+
+                const isLandscape = w >= h;
                 if (this.state.splitMode) {
                     if (isLandscape && (this.state.splitMode === 'top' || this.state.splitMode === 'bottom')) {
                         this.setSplitMode(this.state.splitMode === 'top' ? 'left' : 'right');
@@ -248,11 +255,36 @@ class FluxPdfViewer {
                 this.updateSplitIcon();
             }
         };
-        window.addEventListener('resize', handlePdfResize);
-        window.addEventListener('orientationchange', () => {
-            setTimeout(handlePdfResize, 100);
-            setTimeout(handlePdfResize, 350);
+
+        const delayedSync = () => {
+            syncPdfOrientationLayout();
+            setTimeout(syncPdfOrientationLayout, 100);
+            setTimeout(syncPdfOrientationLayout, 300);
+            setTimeout(syncPdfOrientationLayout, 500);
+        };
+
+        window.addEventListener('resize', () => {
+            if (document.hidden || document.visibilityState === 'hidden') return;
+            syncPdfOrientationLayout();
         });
+
+        window.addEventListener('orientationchange', delayedSync);
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', () => {
+                if (document.hidden || document.visibilityState === 'hidden') return;
+                syncPdfOrientationLayout();
+            });
+        }
+
+        // Re-synchronize when returning to Flux from another app or unlocking
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && document.visibilityState === 'visible') {
+                delayedSync();
+            }
+        });
+        window.addEventListener('pageshow', delayedSync);
+        window.addEventListener('focus', delayedSync);
     }
 
     saveAnnotations() {
@@ -611,8 +643,14 @@ class FluxPdfViewer {
         this.dom.overlay.focus();
 
         if (this.state.lastSplitMode) {
-            const sm = this.state.lastSplitMode;
+            let sm = this.state.lastSplitMode;
             this.state.lastSplitMode = null;
+            const isLandscape = window.innerWidth >= window.innerHeight;
+            if (isLandscape && (sm === 'top' || sm === 'bottom')) {
+                sm = sm === 'top' ? 'left' : 'right';
+            } else if (!isLandscape && (sm === 'left' || sm === 'right')) {
+                sm = sm === 'left' ? 'top' : 'bottom';
+            }
             this.setSplitMode(sm);
         } else {
             this.dom.bottomToolbar.classList.add('hidden');
