@@ -1929,14 +1929,61 @@ class FluxPdfViewer {
         });
     }
 
-FluxPdfViewer.HIGHLIGHT_COLORS = {
-    yellow: { hex: '#facc15', rgba: 'rgba(250, 204, 21, 0.45)', border: '#ca8a04', name: 'Giallo', pdfRgb: [0.98, 0.80, 0.08] },
-    green:  { hex: '#2ed573', rgba: 'rgba(46, 213, 115, 0.45)', border: '#26af5f', name: 'Verde', pdfRgb: [0.18, 0.84, 0.45] },
-    fuchsia:{ hex: '#fd79a8', rgba: 'rgba(253, 121, 168, 0.45)', border: '#e84393', name: 'Fucsia', pdfRgb: [0.99, 0.47, 0.66] },
-    orange: { hex: '#ffa502', rgba: 'rgba(255, 165, 2, 0.45)', border: '#e67e22', name: 'Arancione', pdfRgb: [1.0, 0.65, 0.01] },
-    blue:   { hex: '#00d2ff', rgba: 'rgba(0, 210, 255, 0.45)', border: '#0097e6', name: 'Azzurro', pdfRgb: [0.0, 0.82, 1.0] }
-};
+    static HIGHLIGHT_COLORS = {
+        yellow: { hex: '#facc15', rgba: 'rgba(250, 204, 21, 0.45)', border: '#ca8a04', name: 'Giallo', pdfRgb: [0.98, 0.80, 0.08] },
+        green:  { hex: '#2ed573', rgba: 'rgba(46, 213, 115, 0.45)', border: '#26af5f', name: 'Verde', pdfRgb: [0.18, 0.84, 0.45] },
+        fuchsia:{ hex: '#fd79a8', rgba: 'rgba(253, 121, 168, 0.45)', border: '#e84393', name: 'Fucsia', pdfRgb: [0.99, 0.47, 0.66] },
+        orange: { hex: '#ffa502', rgba: 'rgba(255, 165, 2, 0.45)', border: '#e67e22', name: 'Arancione', pdfRgb: [1.0, 0.65, 0.01] },
+        blue:   { hex: '#00d2ff', rgba: 'rgba(0, 210, 255, 0.45)', border: '#0097e6', name: 'Azzurro', pdfRgb: [0.0, 0.82, 1.0] }
+    };
 
+    static createCommentAppearanceStream(pdfDoc, w, h) {
+        const r = Math.min(w, h) / 2;
+        const cx = w / 2;
+        const cy = h / 2;
+        const k = r * 0.55228475;
+
+        const ops = [
+            'q',
+            '0.008 0.518 0.780 rg',
+            '0.008 0.518 0.780 RG',
+            '1 w',
+            `${cx} ${cy + r} m`,
+            `${(cx + k).toFixed(2)} ${cy + r} ${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${cx + r} ${cy} c`,
+            `${cx + r} ${(cy - k).toFixed(2)} ${(cx + k).toFixed(2)} ${cy - r} ${cx} ${cy - r} c`,
+            `${(cx - k).toFixed(2)} ${cy - r} ${cx - r} ${(cy - k).toFixed(2)} ${cx - r} ${cy} c`,
+            `${cx - r} ${(cy + k).toFixed(2)} ${(cx - k).toFixed(2)} ${cy + r} ${cx} ${cy + r} c`,
+            'B',
+            '1 1 1 rg',
+            '1 1 1 RG',
+            `${Math.max(1, r * 0.14).toFixed(2)} w`,
+            '1 J 1 j',
+            `${(cx - r * 0.42).toFixed(2)} ${(cy - r * 0.22).toFixed(2)} m`,
+            `${(cx - r * 0.48).toFixed(2)} ${(cy - r * 0.50).toFixed(2)} l`,
+            `${(cx - r * 0.20).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
+            `${(cx + r * 0.44).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
+            `${(cx + r * 0.44).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
+            `${(cx - r * 0.42).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
+            'h',
+            'B',
+            '0.008 0.518 0.780 RG',
+            `${Math.max(1, r * 0.12).toFixed(2)} w`,
+            `${(cx - r * 0.22).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} m ${(cx + r * 0.24).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} l S`,
+            `${(cx - r * 0.22).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} m ${(cx + r * 0.10).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} l S`,
+            'Q'
+        ].join('\n');
+
+        const stream = pdfDoc.context.stream(ops, {
+            Type: 'XObject',
+            Subtype: 'Form',
+            FormType: 1,
+            BBox: [0, 0, w, h],
+            Resources: {}
+        });
+        return pdfDoc.context.register(stream);
+    }
+
+    static async applyAnnotationsToPdf(pdfBytes, annotations, fileName = "Document.pdf") {
         const r = Math.min(w, h) / 2;
         const cx = w / 2;
         const cy = h / 2;
@@ -2150,3 +2197,5 @@ FluxPdfViewer.HIGHLIGHT_COLORS = {
         }
     }
 }
+
+window.FluxPdfViewer = FluxPdfViewer;

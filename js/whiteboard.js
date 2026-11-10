@@ -2101,6 +2101,20 @@ class FluxWhiteboard {
                             word-spacing: 0px !important;
                             font-variant-ligatures: none !important;
                         }
+                        .pdf-card {
+                            font-family: ${fontFamily};
+                            width: ${w}px;
+                            height: ${h}px;
+                            display: flex;
+                            align-items: center;
+                            background: ${bgColor};
+                            border: ${borderWidth}px solid ${borderColor};
+                            border-radius: ${borderRadius}px;
+                            padding: ${paddingY}px ${paddingX}px;
+                            box-sizing: border-box;
+                            gap: ${gap}px;
+                            overflow: hidden;
+                        }
                         .icon-wrapper {
                             display: flex; align-items: center; justify-content: center;
                             background: transparent; height: 100%; width: ${iconWrapperSize}px;
@@ -2124,20 +2138,23 @@ class FluxWhiteboard {
                             line-height: 1.2;
                         }
                     </style>
-                    <div class="icon-wrapper">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/>
-                            <path d="M14 2v5a1 1 0 0 0 1 1h5"/>
-                            <path d="M10 9H8"/>
-                            <path d="M16 13H8"/>
-                            <path d="M16 17H8"/>
-                        </svg>
+                </head>
+                <body style="margin:0;padding:0;width:100%;height:100%;background:transparent;">
+                    <div class="pdf-card">
+                        <div class="icon-wrapper">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/>
+                                <path d="M14 2v5a1 1 0 0 0 1 1h5"/>
+                                <path d="M10 9H8"/>
+                                <path d="M16 13H8"/>
+                                <path d="M16 17H8"/>
+                            </svg>
+                        </div>
+                        <div class="content">
+                            <div class="title">${el.name}</div>
+                            <div class="btn">Preview</div>
+                        </div>
                     </div>
-                    <div class="content">
-                        <div class="title">${el.name}</div>
-                        <div class="btn">Preview</div>
-                    </div>
-                </div>
                 </body>
                 </html>
             </foreignObject>
