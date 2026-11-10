@@ -408,6 +408,9 @@ class FluxApp {
      * @description Sycnhronizes the Whiteboard canvas state into the Project Data Model.
      */
     saveCurrentBoardState() {
+        if (this.pdfViewer) {
+            this.pdfViewer.saveAnnotations();
+        }
         if (this.state.activeBoardId && this.whiteboard) {
             const board = this.project.boards.find(b => b.id === this.state.activeBoardId);
             if (board) {
@@ -1146,6 +1149,20 @@ class FluxApp {
                             const assetId = el.assetId || ('asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6));
                             el.assetId = assetId;
                             delete el.src;
+
+                            // Apply all annotations (highlights and comments) directly to the PDF binary in the workspace export
+                            if (el.annotations && el.annotations.length > 0 && typeof FluxPdfViewer !== 'undefined' && FluxPdfViewer.applyAnnotationsToPdf) {
+                                try {
+                                    const annotatedBytes = await FluxPdfViewer.applyAnnotationsToPdf(assetData, el.annotations, el.name);
+                                    if (annotatedBytes) {
+                                        assetData = annotatedBytes;
+                                        // Keep local IndexedDB in sync with the annotated PDF
+                                        await FluxDB.saveAsset(assetId, annotatedBytes);
+                                    }
+                                } catch (annErr) {
+                                    console.warn("Could not bake annotations into PDF during workspace export:", annErr);
+                                }
+                            }
 
                             if (assetData instanceof Blob) {
                                 assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });

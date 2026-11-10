@@ -459,6 +459,23 @@ class FluxPdfViewer {
             this.state.totalPages = this.pdfDoc.numPages;
             this.state.currentPage = 1;
 
+            // If element has no annotations yet, check if the PDF has embedded LENS_DATA in its metadata
+            if (this.state.annotations.length === 0) {
+                try {
+                    const meta = await this.pdfDoc.getMetadata();
+                    if (meta && meta.info && meta.info.Subject && meta.info.Subject.startsWith('LENS_DATA:')) {
+                        const parsed = JSON.parse(meta.info.Subject.replace('LENS_DATA:', ''));
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            this.state.annotations = parsed;
+                            element.annotations = parsed;
+                            this.saveAnnotations();
+                        }
+                    }
+                } catch (metaErr) {
+                    console.debug("No embedded metadata annotations found:", metaErr);
+                }
+            }
+
             const firstPage = await this.pdfDoc.getPage(1);
             const unscaled = firstPage.getViewport({ scale: 1 });
             this.state.pageWidth = unscaled.width;
@@ -1757,7 +1774,7 @@ class FluxPdfViewer {
         });
     }
 
-    createCommentAppearanceStream(pdfDoc, w, h) {
+    static createCommentAppearanceStream(pdfDoc, w, h) {
         const r = Math.min(w, h) / 2;
         const cx = w / 2;
         const cy = h / 2;
@@ -1803,6 +1820,124 @@ class FluxPdfViewer {
         return pdfDoc.context.register(stream);
     }
 
+    static async applyAnnotationsToPdf(pdfBytes, annotations, fileName = "Document.pdf") {
+        if (!window.PDFLib || !pdfBytes) return pdfBytes;
+        if (!annotations || annotations.length === 0) return pdfBytes;
+
+        let bytes = pdfBytes;
+        if (bytes instanceof Blob) {
+            bytes = await bytes.arrayBuffer();
+        }
+
+        const { PDFDocument, PDFName, PDFString, PDFHexString } = window.PDFLib;
+        const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const pages = pdfDoc.getPages();
+
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const dateStr = `D:${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+
+        const getOrCreateAnnotsArray = (pdfPage) => {
+            const annotsRaw = pdfPage.node.get(PDFName.of('Annots'));
+            let annotsArray = annotsRaw ? pdfDoc.context.lookup(annotsRaw) : null;
+            if (!annotsArray || typeof annotsArray.push !== 'function') {
+                annotsArray = pdfDoc.context.obj([]);
+                pdfPage.node.set(PDFName.of('Annots'), annotsArray);
+            }
+            return annotsArray;
+        };
+
+        for (let p = 0; p < pages.length; p++) {
+            const pageIndex = p + 1;
+            const pdfPage = pages[p];
+            const { width: pW, height: pH } = pdfPage.getSize();
+            const pageAnnots = annotations.filter(a => a.page === pageIndex);
+
+            for (const ann of pageAnnots) {
+                if (ann.type === 'highlight') {
+                    const rectX = ann.x * pW;
+                    const rectY = pH - (ann.y + ann.height) * pH;
+                    const rectW = ann.width * pW;
+                    const rectH = ann.height * pH;
+
+                    const annotDict = pdfDoc.context.obj({
+                        Type: 'Annot',
+                        Subtype: 'Highlight',
+                        Rect: [rectX, rectY, rectX + rectW, rectY + rectH],
+                        QuadPoints: [
+                            rectX, rectY + rectH,
+                            rectX + rectW, rectY + rectH,
+                            rectX, rectY,
+                            rectX + rectW, rectY
+                        ],
+                        C: [1, 0.85, 0.1],
+                        CA: 0.45,
+                        F: 4,
+                        LensAnnot: true
+                    });
+                    const annotRef = pdfDoc.context.register(annotDict);
+                    const existingAnnots = getOrCreateAnnotsArray(pdfPage);
+                    existingAnnots.push(annotRef);
+
+                } else if (ann.type === 'comment') {
+                    const ptX = ann.x * pW;
+                    const ptY = pH - ann.y * pH;
+                    const curSize = Math.max(16, ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24));
+                    const halfSize = curSize / 2;
+                    const rect = [ptX - halfSize, ptY - halfSize, ptX + halfSize, ptY + halfSize];
+
+                    const apStreamRef = FluxPdfViewer.createCommentAppearanceStream(pdfDoc, curSize, curSize);
+                    const commentText = ann.text || '';
+                    const contentsString = PDFHexString.fromText(commentText);
+
+                    const textAnnot = pdfDoc.context.obj({
+                        Type: 'Annot',
+                        Subtype: 'Text',
+                        Rect: rect,
+                        Contents: contentsString,
+                        T: PDFString.of('Lens Comment'),
+                        M: PDFString.of(dateStr),
+                        Name: PDFName.of('Comment'),
+                        C: [0.01, 0.52, 0.78],
+                        F: 4,
+                        AP: pdfDoc.context.obj({
+                            N: apStreamRef
+                        }),
+                        LensAnnot: true
+                    });
+                    const textRef = pdfDoc.context.register(textAnnot);
+
+                    const popupW = 180;
+                    const popupH = 80;
+                    const popupRect = [
+                        Math.min(pW - popupW - 10, ptX + halfSize + 4),
+                        Math.max(10, ptY - popupH / 2),
+                        Math.min(pW - 10, ptX + halfSize + 4 + popupW),
+                        Math.max(10, ptY - popupH / 2) + popupH
+                    ];
+
+                    const popupAnnot = pdfDoc.context.obj({
+                        Type: 'Annot',
+                        Subtype: 'Popup',
+                        Rect: popupRect,
+                        Parent: textRef,
+                        Open: false,
+                        LensAnnot: true
+                    });
+                    const popupRef = pdfDoc.context.register(popupAnnot);
+                    textAnnot.set(PDFName.of('Popup'), popupRef);
+
+                    const existingAnnots = getOrCreateAnnotsArray(pdfPage);
+                    existingAnnots.push(textRef);
+                    existingAnnots.push(popupRef);
+                }
+            }
+        }
+
+        pdfDoc.setSubject('LENS_DATA:' + JSON.stringify(annotations));
+        return await pdfDoc.save();
+    }
+
     async exportAnnotatedPDF() {
         if (!window.PDFLib) {
             alert('PDF-Lib library is not available. Please verify your connection.');
@@ -1833,116 +1968,7 @@ class FluxPdfViewer {
                 throw new Error("Could not retrieve valid PDF binary data.");
             }
 
-            const { PDFDocument, PDFName, PDFString, PDFHexString } = window.PDFLib;
-            const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-            const pages = pdfDoc.getPages();
-
-            const now = new Date();
-            const pad = (n) => String(n).padStart(2, '0');
-            const dateStr = `D:${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
-
-            // Helper to resolve /Annots whether stored directly or as an indirect PDFRef
-            const getOrCreateAnnotsArray = (pdfPage) => {
-                const annotsRaw = pdfPage.node.get(PDFName.of('Annots'));
-                let annotsArray = annotsRaw ? pdfDoc.context.lookup(annotsRaw) : null;
-                if (!annotsArray || typeof annotsArray.push !== 'function') {
-                    annotsArray = pdfDoc.context.obj([]);
-                    pdfPage.node.set(PDFName.of('Annots'), annotsArray);
-                }
-                return annotsArray;
-            };
-
-            for (let p = 0; p < pages.length; p++) {
-                const pageIndex = p + 1;
-                const pdfPage = pages[p];
-                const { width: pW, height: pH } = pdfPage.getSize();
-                const pageAnnots = this.state.annotations.filter(a => a.page === pageIndex);
-
-                for (const ann of pageAnnots) {
-                    if (ann.type === 'highlight') {
-                        const rectX = ann.x * pW;
-                        const rectY = pH - (ann.y + ann.height) * pH;
-                        const rectW = ann.width * pW;
-                        const rectH = ann.height * pH;
-
-                        const annotDict = pdfDoc.context.obj({
-                            Type: 'Annot',
-                            Subtype: 'Highlight',
-                            Rect: [rectX, rectY, rectX + rectW, rectY + rectH],
-                            QuadPoints: [
-                                rectX, rectY + rectH,
-                                rectX + rectW, rectY + rectH,
-                                rectX, rectY,
-                                rectX + rectW, rectY
-                            ],
-                            C: [1, 0.85, 0.1],
-                            CA: 0.45,
-                            F: 4,
-                            LensAnnot: true
-                        });
-                        const annotRef = pdfDoc.context.register(annotDict);
-                        const existingAnnots = getOrCreateAnnotsArray(pdfPage);
-                        existingAnnots.push(annotRef);
-
-                    } else if (ann.type === 'comment') {
-                        const ptX = ann.x * pW;
-                        const ptY = pH - ann.y * pH;
-                        const curSize = Math.max(16, ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24));
-                        const halfSize = curSize / 2;
-                        const rect = [ptX - halfSize, ptY - halfSize, ptX + halfSize, ptY + halfSize];
-
-                        const apStreamRef = this.createCommentAppearanceStream(pdfDoc, curSize, curSize);
-
-                        // PDFHexString supports Unicode and accented Latin characters without throwing
-                        const commentText = ann.text || '';
-                        const contentsString = PDFHexString.fromText(commentText);
-
-                        const textAnnot = pdfDoc.context.obj({
-                            Type: 'Annot',
-                            Subtype: 'Text',
-                            Rect: rect,
-                            Contents: contentsString,
-                            T: PDFString.of('Lens Comment'),
-                            M: PDFString.of(dateStr),
-                            Name: PDFName.of('Comment'),
-                            C: [0.01, 0.52, 0.78],
-                            F: 4,
-                            AP: pdfDoc.context.obj({
-                                N: apStreamRef
-                            }),
-                            LensAnnot: true
-                        });
-                        const textRef = pdfDoc.context.register(textAnnot);
-
-                        const popupW = 180;
-                        const popupH = 80;
-                        const popupRect = [
-                            Math.min(pW - popupW - 10, ptX + halfSize + 4),
-                            Math.max(10, ptY - popupH / 2),
-                            Math.min(pW - 10, ptX + halfSize + 4 + popupW),
-                            Math.max(10, ptY - popupH / 2) + popupH
-                        ];
-
-                        const popupAnnot = pdfDoc.context.obj({
-                            Type: 'Annot',
-                            Subtype: 'Popup',
-                            Rect: popupRect,
-                            Parent: textRef,
-                            Open: false,
-                            LensAnnot: true
-                        });
-                        const popupRef = pdfDoc.context.register(popupAnnot);
-                        textAnnot.set(PDFName.of('Popup'), popupRef);
-
-                        const existingAnnots = getOrCreateAnnotsArray(pdfPage);
-                        existingAnnots.push(textRef);
-                        existingAnnots.push(popupRef);
-                    }
-                }
-            }
-
-            pdfDoc.setSubject('LENS_DATA:' + JSON.stringify(this.state.annotations));
-            const savedBytes = await pdfDoc.save();
+            const savedBytes = await FluxPdfViewer.applyAnnotationsToPdf(bytes, this.state.annotations, this.fileName);
 
             const blob = new Blob([savedBytes], { type: 'application/pdf' });
             const url = URL.createObjectURL(blob);
