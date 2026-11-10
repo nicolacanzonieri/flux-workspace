@@ -2081,23 +2081,18 @@ class FluxWhiteboard {
         const svgString = `
         <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
             <foreignObject x="0" y="0" width="${w}" height="${h}">
-                <div xmlns="http://www.w3.org/1999/xhtml" style="
-                    font-family: ${fontFamily};
-                    width: ${w}px;
-                    height: ${h}px;
-                    display: flex;
-                    align-items: center;
-                    background: ${bgColor};
-                    border: ${borderWidth}px solid ${borderColor};
-                    border-radius: ${borderRadius}px;
-                    padding: ${paddingY}px ${paddingX}px;
-                    box-sizing: border-box;
-                    gap: ${gap}px;
-                    overflow: hidden;
-                    -webkit-text-size-adjust: 100% !important;
-                    text-size-adjust: 100% !important;
-                ">
+                <html xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:100%;height:100%;">
+                <head>
                     <style>
+                        html, body {
+                            margin: 0 !important;
+                            padding: 0 !important;
+                            border: 0 !important;
+                            width: 100% !important;
+                            height: 100% !important;
+                            overflow: hidden !important;
+                            background: transparent !important;
+                        }
                         * {
                             box-sizing: border-box;
                             -webkit-text-size-adjust: 100% !important;
@@ -2143,6 +2138,8 @@ class FluxWhiteboard {
                         <div class="btn">Preview</div>
                     </div>
                 </div>
+                </body>
+                </html>
             </foreignObject>
         </svg>`;
 
@@ -2272,6 +2269,9 @@ class FluxWhiteboard {
         text = text.replace(/%%FLUX_CODE_(\d+)%%/g, (_, idx) => codeBlocks[Number(idx)]);
 
         // 5. Parse Markdown with marked
+        if (window.marked && typeof window.marked.setOptions === 'function') {
+            window.marked.setOptions({ breaks: true, gfm: true });
+        }
         let html = window.marked ? window.marked.parse(text) : `<p>${text}</p>`;
 
         // 6. Restore pre-rendered math HTML
@@ -2300,7 +2300,7 @@ class FluxWhiteboard {
         const isLight = document.body.classList.contains('light-mode');
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
-        const fontFamily = "Arial, Helvetica, sans-serif";
+        const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
         const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
 
         let htmlContent = "";
@@ -2333,30 +2333,18 @@ class FluxWhiteboard {
         const svgString = `
         <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
             <foreignObject x="0" y="0" width="${w}" height="${h}">
-                <div xmlns="http://www.w3.org/1999/xhtml" style="
-                    font-family: ${fontFamily};
-                    font-size: ${fontSize}px;
-                    line-height: ${lh}px;
-                    color: ${color};
-                    text-align: ${textAlign};
-                    width: ${w}px;
-                    min-width: ${w}px;
-                    max-width: ${w}px;
-                    height: ${h}px;
-                    overflow: hidden;
-                    word-wrap: break-word;
-                    overflow-wrap: break-word;
-                    word-break: break-word;
-                    box-sizing: border-box;
-                    padding: 4px 8px;
-                    ${isPlaceholder ? 'opacity: 0.6;' : ''}
-                    -webkit-text-size-adjust: 100% !important;
-                    text-size-adjust: 100% !important;
-                    text-rendering: geometricPrecision;
-                    -webkit-font-smoothing: antialiased;
-                    -moz-osx-font-smoothing: grayscale;
-                ">
+                <html xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:100%;height:100%;">
+                <head>
                     <style>
+                        html, body {
+                            margin: 0 !important;
+                            padding: 0 !important;
+                            border: 0 !important;
+                            width: 100% !important;
+                            height: 100% !important;
+                            overflow: hidden !important;
+                            background: transparent !important;
+                        }
                         ${katexCSS}
                         * {
                             box-sizing: border-box;
@@ -2366,7 +2354,30 @@ class FluxWhiteboard {
                             word-spacing: 0px !important;
                             font-variant-ligatures: none !important;
                         }
-                        div, p, span, li, blockquote {
+                        .text-root {
+                            font-family: ${fontFamily};
+                            font-size: ${fontSize}px;
+                            line-height: ${lh}px;
+                            color: ${color};
+                            text-align: ${textAlign};
+                            width: ${w}px;
+                            min-width: ${w}px;
+                            max-width: ${w}px;
+                            height: ${h}px;
+                            overflow: hidden;
+                            word-wrap: break-word;
+                            overflow-wrap: break-word;
+                            word-break: break-word;
+                            box-sizing: border-box;
+                            padding: 4px 8px;
+                            ${isPlaceholder ? 'opacity: 0.6;' : ''}
+                            -webkit-text-size-adjust: 100% !important;
+                            text-size-adjust: 100% !important;
+                            text-rendering: geometricPrecision;
+                            -webkit-font-smoothing: antialiased;
+                            -moz-osx-font-smoothing: grayscale;
+                        }
+                        div.text-root, div.text-root > p, div.text-root li, div.text-root blockquote {
                             line-height: ${lh}px !important;
                             font-size: ${fontSize}px !important;
                             text-rendering: geometricPrecision;
@@ -2449,8 +2460,13 @@ class FluxWhiteboard {
                         .katex-error { color: #ff4757 !important; }
                         .katex-mathml { display: none !important; }
                     </style>
-                    ${htmlContent}
-                </div>
+                </head>
+                <body style="margin:0;padding:0;width:100%;height:100%;background:transparent;">
+                    <div class="text-root">
+                        ${htmlContent}
+                    </div>
+                </body>
+                </html>
             </foreignObject>
         </svg>`;
 

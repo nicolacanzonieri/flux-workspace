@@ -357,7 +357,7 @@ class FluxApp {
      * @description Entry point. Loads resources, inits sub-modules, and binds events.
      */
     async init() {
-        this.loadExternalStyles();
+        await this.loadExternalStyles();
         
         if(typeof FluxWhiteboard !== 'undefined') this.whiteboard = new FluxWhiteboard('flux-canvas');
         if(typeof FluxPdfViewer !== 'undefined') this.pdfViewer = new FluxPdfViewer();
@@ -1067,6 +1067,9 @@ class FluxApp {
 
     async loadProjectFromJSON(jsonString, projectName) {
         try {
+            if (!this.katexStyles) {
+                await this.loadExternalStyles();
+            }
             const data = JSON.parse(jsonString);
             if (data.boards && Array.isArray(data.boards)) {
                 this.state.activeBoardId = null;
