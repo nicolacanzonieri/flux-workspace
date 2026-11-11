@@ -385,7 +385,7 @@ body {
 /* Contextual Edit Bar (appears above tool) */
 .edit-toolbar {
     position: absolute; 
-    bottom: calc(90px + env(safe-area-inset-bottom, 0px)); 
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px)); 
     left: 50%; 
     transform: translateX(-50%) translateZ(0);
     z-index: 110; max-width: 95%; 
@@ -1063,7 +1063,7 @@ body.pdf-split-top .bottom-toolbar {
     transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-top .edit-toolbar {
-    bottom: calc(90px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
@@ -1074,7 +1074,7 @@ body.pdf-split-bottom .bottom-toolbar {
     transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-bottom .edit-toolbar {
-    bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 98px) !important;
+    bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 112px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
@@ -1619,7 +1619,7 @@ body.light-mode #btn-export-pdf:hover {
 /* PDF Comment Floating Size Controller */
 .pdf-comment-size-control {
     position: absolute;
-    bottom: 64px;
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%) translateZ(0);
     z-index: 108;
