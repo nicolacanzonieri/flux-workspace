@@ -1685,7 +1685,16 @@ class FluxApp {
             `;
 
             item.querySelector('.lib-item-info').addEventListener('click', () => { 
-                this.switchToBoard(board.id); 
+                if (this.state.activeBoardId === board.id) {
+                    if (this.whiteboard) {
+                        this.whiteboard.centerOnElementsOrDefault();
+                        this.whiteboard.render();
+                        this.saveCurrentBoardState();
+                        this.scheduleAutoSave();
+                    }
+                } else {
+                    this.switchToBoard(board.id); 
+                }
                 this.dom.libPopup.classList.add('hidden'); 
             });
             

@@ -500,6 +500,7 @@ class FluxWhiteboard {
     }
 
     centerOnElementsOrDefault() {
+        const vCenter = this.getVisibleCenterScreen();
         if (this.elements.length > 0) {
             let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
             for (const el of this.elements) {
@@ -514,13 +515,13 @@ class FluxWhiteboard {
             if (minX !== Infinity && maxX !== -Infinity) {
                 const midX = (minX + maxX) / 2;
                 const midY = (minY + maxY) / 2;
-                this.view.offsetX = (this._lastWindowWidth / 2) - midX * this.view.scale;
-                this.view.offsetY = (this._lastWindowHeight / 2) - midY * this.view.scale;
+                this.view.offsetX = vCenter.x - midX * this.view.scale;
+                this.view.offsetY = vCenter.y - midY * this.view.scale;
                 return;
             }
         }
-        this.view.offsetX = this._lastWindowWidth / 2;
-        this.view.offsetY = this._lastWindowHeight / 2;
+        this.view.offsetX = vCenter.x;
+        this.view.offsetY = vCenter.y;
         this.view.scale = 1;
     }
 
@@ -658,15 +659,17 @@ class FluxWhiteboard {
     // These methods create specific element types and push them to the array.
 
     getVisibleCenterScreen() {
-        let sx = this._lastWindowWidth / 2;
-        let sy = this._lastWindowHeight / 2;
+        const w = this.canvas.clientWidth || this._lastWindowWidth || window.innerWidth;
+        const h = this.canvas.clientHeight || this._lastWindowHeight || window.innerHeight;
+        let sx = w / 2;
+        let sy = h / 2;
 
         if (window.flux && window.flux.pdfViewer && window.flux.pdfViewer.isSplit()) {
             const sm = window.flux.pdfViewer.state.splitMode;
-            if (sm === 'left') sx = this._lastWindowWidth * 0.75;
-            else if (sm === 'right') sx = this._lastWindowWidth * 0.25;
-            else if (sm === 'top') sy = this._lastWindowHeight * 0.75;
-            else if (sm === 'bottom') sy = this._lastWindowHeight * 0.25;
+            if (sm === 'left') sx = w * 0.75;
+            else if (sm === 'right') sx = w * 0.25;
+            else if (sm === 'top') sy = h * 0.75;
+            else if (sm === 'bottom') sy = h * 0.25;
         }
 
         return { x: sx, y: sy };
