@@ -331,20 +331,13 @@ class FluxPdfViewer {
             }
         }
 
-        if (tool === 'highlight') {
-            if (this.dom.highlightColorSection) this.dom.highlightColorSection.classList.remove('hidden');
-            this.updateHighlightColorUI();
-        } else {
-            if (this.dom.highlightColorSection) this.dom.highlightColorSection.classList.add('hidden');
-            this.closeHighlightColorPopup();
-        }
-
         if (tool !== 'resize' && tool !== 'move') {
             this.selectAnnotationForResize(null);
         } else {
             this.updateResizeBox();
         }
         this.updateCommentSizeControl();
+        this.syncHighlightColorVisibility();
     }
 
     setupHighlightColorEvents() {
@@ -1173,6 +1166,7 @@ class FluxPdfViewer {
     selectAnnotationForResize(annotId) {
         this.state.selectedAnnotId = annotId;
         this.updateResizeBox();
+        this.syncHighlightColorVisibility();
     }
 
     updateResizeBox() {
@@ -1181,6 +1175,7 @@ class FluxPdfViewer {
             this.dom.resizeBox.style.display = 'none';
             this.dom.resizeBox.classList.remove('comment-selected', 'move-mode');
             this.updateCommentSizeControl();
+            this.syncHighlightColorVisibility();
             return;
         }
         const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
@@ -1189,6 +1184,7 @@ class FluxPdfViewer {
             this.dom.resizeBox.style.display = 'none';
             this.dom.resizeBox.classList.remove('comment-selected', 'move-mode');
             this.updateCommentSizeControl();
+            this.syncHighlightColorVisibility();
             return;
         }
 
@@ -1220,6 +1216,36 @@ class FluxPdfViewer {
         this.dom.resizeBox.style.height = `${pxH}px`;
 
         this.updateCommentSizeControl();
+        this.syncHighlightColorVisibility();
+    }
+
+    syncHighlightColorVisibility() {
+        if (!this.dom.highlightColorSection) return;
+
+        const isHighlightTool = this.state.activeTool === 'highlight';
+        const isResizeOrMove = this.state.activeTool === 'resize' || this.state.activeTool === 'move';
+
+        let selectedHighlight = null;
+        if (isResizeOrMove && this.state.selectedAnnotId) {
+            const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+            if (annot && annot.type === 'highlight') {
+                selectedHighlight = annot;
+            }
+        }
+
+        if (isHighlightTool) {
+            this.dom.highlightColorSection.classList.remove('hidden');
+            this.updateHighlightColorUI();
+            this.updateHighlightColorPopupPosition();
+        } else if (selectedHighlight) {
+            this.dom.highlightColorSection.classList.remove('hidden');
+            this.state.highlightColor = selectedHighlight.color || 'yellow';
+            this.updateHighlightColorUI();
+            this.updateHighlightColorPopupPosition();
+        } else {
+            this.dom.highlightColorSection.classList.add('hidden');
+            this.closeHighlightColorPopup();
+        }
     }
 
     getCommentBaseSize(annot) {
