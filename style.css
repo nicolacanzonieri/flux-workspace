@@ -1157,6 +1157,20 @@ body.light-mode .md-hl-code {
     color: #64748b;
 }
 
+/* Disabled Syntax Highlighting Fallback */
+body.syntax-highlight-off .md-highlight-backdrop {
+    display: none;
+}
+
+body.syntax-highlight-off .md-textarea-overlay {
+    background-color: var(--bg-color) !important;
+    color: var(--text-primary) !important;
+}
+
+body.syntax-highlight-off .md-textarea-overlay::selection {
+    color: var(--text-primary);
+}
+
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {
     position: fixed; 

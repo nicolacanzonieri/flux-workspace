@@ -278,6 +278,7 @@ class FluxApp {
             btnTopMarginPlus: document.getElementById('btn-top-margin-plus'),
             topMarginModeBtns: document.querySelectorAll('.margin-mode-btn'),
             gridToggle: document.getElementById('grid-toggle'),
+            syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
             imageInput: document.getElementById('image-input'),
@@ -334,7 +335,8 @@ class FluxApp {
             penIsAuto: true,
             penWidth: 3,
             penDashStyle: 'solid',
-            topMarginMode: 'portrait'
+            topMarginMode: 'portrait',
+            syntaxHighlightEnabled: true
         };
 
         // Project Data Model
@@ -509,6 +511,9 @@ class FluxApp {
         
         const g = localStorage.getItem('flux-grid'); 
         if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
+
+        const savedSyntaxHighlight = localStorage.getItem('flux-syntax-highlight');
+        this.setSyntaxHighlightEnabled(savedSyntaxHighlight !== 'false');
 
         const savedBlockGrid = localStorage.getItem('flux-block-grid');
         if (savedBlockGrid !== null) {
@@ -901,6 +906,12 @@ class FluxApp {
             localStorage.setItem('flux-grid', e.target.checked); 
             if(this.whiteboard) this.whiteboard.setGridEnabled(e.target.checked); 
         });
+
+        if (this.dom.syntaxHighlightToggle) {
+            this.dom.syntaxHighlightToggle.addEventListener('change', e => {
+                this.setSyntaxHighlightEnabled(e.target.checked);
+            });
+        }
 
         if (this.dom.blockGridToggle) {
             this.dom.blockGridToggle.addEventListener('change', e => {
@@ -1654,8 +1665,25 @@ class FluxApp {
         return out;
     }
 
+    setSyntaxHighlightEnabled(enabled) {
+        const isEnabled = !!enabled;
+        this.state.syntaxHighlightEnabled = isEnabled;
+        if (this.dom.syntaxHighlightToggle) {
+            this.dom.syntaxHighlightToggle.checked = isEnabled;
+        }
+        document.body.classList.toggle('syntax-highlight-off', !isEnabled);
+        localStorage.setItem('flux-syntax-highlight', isEnabled ? 'true' : 'false');
+        this.updateMarkdownHighlight();
+    }
+
     updateMarkdownHighlight() {
         if (!this.dom.mdInput || !this.dom.mdHighlightBackdrop) return;
+        if (!this.state.syntaxHighlightEnabled) {
+            if (this.dom.mdHighlightBackdrop.innerHTML !== '') {
+                this.dom.mdHighlightBackdrop.innerHTML = '';
+            }
+            return;
+        }
         const val = this.dom.mdInput.value;
         this.dom.mdHighlightBackdrop.innerHTML = val ? this.highlightMarkdown(val, true) : '';
         this.syncMarkdownBackdropScroll();
