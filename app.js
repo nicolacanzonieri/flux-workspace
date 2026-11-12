@@ -585,6 +585,13 @@ class FluxApp {
 
         if (this.dom.btnGeminiToggle) {
             this.dom.btnGeminiToggle.addEventListener('click', () => {
+                if (!this.geminiViewer && typeof FluxGeminiViewer !== 'undefined') {
+                    try {
+                        this.geminiViewer = new FluxGeminiViewer();
+                    } catch (err) {
+                        console.error("Failed to initialize FluxGeminiViewer:", err);
+                    }
+                }
                 if (this.geminiViewer) {
                     if (this.geminiViewer.state.isOpen) {
                         this.geminiViewer.minimize();
@@ -1130,7 +1137,10 @@ class FluxApp {
         this.dom.canvas.classList.remove('hidden');
         this.dom.toolbar.classList.remove('hidden');
         this.dom.btnHome.classList.remove('hidden');
-        if (this.dom.btnGeminiToggle) this.dom.btnGeminiToggle.classList.remove('hidden');
+        if (this.dom.btnGeminiToggle) {
+            this.dom.btnGeminiToggle.classList.remove('hidden');
+            if (this.geminiViewer) this.geminiViewer.updateNavButtonUI();
+        }
         this.dom.btnSave.classList.remove('hidden');
         this.dom.libNav.classList.remove('hidden');
         
@@ -2268,7 +2278,10 @@ class FluxApp {
         this.dom.canvas.classList.remove('hidden');
         this.dom.toolbar.classList.remove('hidden'); 
         this.dom.btnHome.classList.remove('hidden');
-        if (this.dom.btnGeminiToggle) this.dom.btnGeminiToggle.classList.remove('hidden');
+        if (this.dom.btnGeminiToggle) {
+            this.dom.btnGeminiToggle.classList.remove('hidden');
+            if (this.geminiViewer) this.geminiViewer.updateNavButtonUI();
+        }
         this.dom.btnSave.classList.remove('hidden'); 
         this.dom.libNav.classList.remove('hidden');
         if(this.whiteboard) this.whiteboard.resize();

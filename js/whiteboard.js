@@ -670,6 +670,12 @@ class FluxWhiteboard {
             else if (sm === 'right') sx = w * 0.25;
             else if (sm === 'top') sy = h * 0.75;
             else if (sm === 'bottom') sy = h * 0.25;
+        } else if (window.flux && window.flux.geminiViewer && window.flux.geminiViewer.isSplit()) {
+            const sm = window.flux.geminiViewer.state.splitMode;
+            if (sm === 'left') sx = w * 0.75;
+            else if (sm === 'right') sx = w * 0.25;
+            else if (sm === 'top') sy = h * 0.75;
+            else if (sm === 'bottom') sy = h * 0.25;
         }
 
         return { x: sx, y: sy };

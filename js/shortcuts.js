@@ -180,6 +180,11 @@ document.addEventListener('keydown', (e) => {
 
     // Escape key: Deselect current tool, close comment modal, or close viewer
     if (e.key === 'Escape') {
+        if (app.geminiViewer && app.geminiViewer.state && app.geminiViewer.state.isOpen) {
+            e.preventDefault();
+            app.geminiViewer.minimize();
+            return;
+        }
         if (isPdfOpen) {
             if (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
                 e.preventDefault();
