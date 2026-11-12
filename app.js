@@ -358,6 +358,11 @@ class FluxApp {
         this.whiteboard = null;
         this.pdfViewer = null; 
         this.clipboardCache = null;
+        this._safariReflowRaf = null;
+        const ua = navigator.userAgent || '';
+        this.isWebKitBrowser = (/AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox|FxiOS/i.test(ua))
+            || /iPad|iPhone|iPod/i.test(ua)
+            || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         this.init();
     }
 
@@ -797,6 +802,9 @@ class FluxApp {
         if (this.dom.mdInput) {
             this.dom.mdInput.addEventListener('input', () => this.updateMarkdownHighlight());
             this.dom.mdInput.addEventListener('scroll', () => this.syncMarkdownBackdropScroll());
+            ['keyup', 'mouseup', 'touchend', 'focus'].forEach(evt => {
+                this.dom.mdInput.addEventListener(evt, () => this.syncMarkdownBackdropScroll());
+            });
         }
         window.addEventListener('resize', () => {
             if (this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden')) {
@@ -1659,7 +1667,7 @@ class FluxApp {
         }
 
         if (allowBlock && normalized.endsWith('\n')) {
-            out += ' ';
+            out += '\u200b';
         }
 
         return out;
@@ -1676,6 +1684,22 @@ class FluxApp {
         this.updateMarkdownHighlight();
     }
 
+    scheduleSafariTextareaReflow() {
+        if (this._safariReflowRaf) {
+            cancelAnimationFrame(this._safariReflowRaf);
+        }
+        this._safariReflowRaf = requestAnimationFrame(() => {
+            this._safariReflowRaf = null;
+            const ta = this.dom.mdInput;
+            if (!ta || !this.state.syntaxHighlightEnabled) return;
+            if (this.dom.editorOverlay && this.dom.editorOverlay.classList.contains('hidden')) return;
+            ta.style.setProperty('letter-spacing', '-0.001px', 'important');
+            void ta.offsetHeight;
+            ta.style.removeProperty('letter-spacing');
+            this.syncMarkdownBackdropScroll();
+        });
+    }
+
     updateMarkdownHighlight() {
         if (!this.dom.mdInput || !this.dom.mdHighlightBackdrop) return;
         if (!this.state.syntaxHighlightEnabled) {
@@ -1687,12 +1711,23 @@ class FluxApp {
         const val = this.dom.mdInput.value;
         this.dom.mdHighlightBackdrop.innerHTML = val ? this.highlightMarkdown(val, true) : '';
         this.syncMarkdownBackdropScroll();
+        if (this.isWebKitBrowser) {
+            this.scheduleSafariTextareaReflow();
+        } else {
+            requestAnimationFrame(() => this.syncMarkdownBackdropScroll());
+        }
     }
 
     syncMarkdownBackdropScroll() {
-        if (!this.dom.mdInput || !this.dom.mdHighlightBackdrop) return;
-        this.dom.mdHighlightBackdrop.scrollTop = this.dom.mdInput.scrollTop;
-        this.dom.mdHighlightBackdrop.scrollLeft = this.dom.mdInput.scrollLeft;
+        const ta = this.dom.mdInput;
+        const bd = this.dom.mdHighlightBackdrop;
+        if (!ta || !bd) return;
+        if (ta.clientWidth > 0 && ta.clientHeight > 0) {
+            bd.style.width = `${ta.clientWidth}px`;
+            bd.style.height = `${ta.clientHeight}px`;
+        }
+        bd.scrollTop = ta.scrollTop;
+        bd.scrollLeft = ta.scrollLeft;
     }
 
     openMarkdownEditor() {
@@ -1710,13 +1745,16 @@ class FluxApp {
         this.dom.mdInput.value = isPlaceholder ? '' : el.content;
         this.dom.mdInput.placeholder = placeholderText;
         this.dom.mdInput.scrollTop = 0;
-        this.updateMarkdownHighlight();
         
         this.dom.editorOverlay.classList.remove('hidden');
         this.dom.editBar.classList.add('hidden');
         this.dom.toolbar.classList.add('hidden');
+        this.updateMarkdownHighlight();
         
-        setTimeout(() => this.dom.mdInput.focus(), 100);
+        setTimeout(() => {
+            this.dom.mdInput.focus();
+            this.syncMarkdownBackdropScroll();
+        }, 100);
     }
 
     saveAndCloseMarkdownEditor() {
