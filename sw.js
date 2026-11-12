@@ -5,7 +5,7 @@
  * Uses a "Stale-While-Revalidate" strategy for assets.
  */
 
-const CACHE_NAME = 'flux-core-v50';
+const CACHE_NAME = 'flux-core-v55';
 const ASSETS = [
     './', 
     './index.html', 
@@ -15,6 +15,7 @@ const ASSETS = [
     './style.css',
     './js/whiteboard.js',
     './js/pdf-viewer.js',
+    './js/gemini-viewer.js',
     './js/shortcuts.js',
     
     // External Libraries (Local)
@@ -90,6 +91,7 @@ const ASSETS = [
 
 // --- INSTALL EVENT ---
 self.addEventListener('install', evt => {
+    self.skipWaiting();
     evt.waitUntil(
         caches.open(CACHE_NAME)
         .then(cache => {

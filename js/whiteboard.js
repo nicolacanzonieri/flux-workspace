@@ -924,6 +924,74 @@ class FluxWhiteboard {
         if(window.flux) window.flux.updateEditBar();
     }
 
+    /**
+     * @method pasteElements
+     * @description Inserts elements into the board with fresh IDs.
+     * Centers them in current viewport when pasted from another board/workspace.
+     */
+    pasteElements(rawElements, isSameBoard) {
+        if (!rawElements || rawElements.length === 0) return;
+        this.saveHistory();
+
+        const newSelected = [];
+        const isLight = document.body.classList.contains('light-mode');
+        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+
+        // Calculate bounding box of source elements
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const el of rawElements) {
+            const b = this.getElementBounds(el);
+            if (b) {
+                if (b.minX < minX) minX = b.minX;
+                if (b.maxX > maxX) maxX = b.maxX;
+                if (b.minY < minY) minY = b.minY;
+                if (b.maxY > maxY) maxY = b.maxY;
+            }
+        }
+
+        let shiftX = 25 / this.view.scale;
+        let shiftY = 25 / this.view.scale;
+
+        if (!isSameBoard && minX !== Infinity && maxX !== -Infinity) {
+            const vCenter = this.getVisibleCenterScreen();
+            const worldCenter = this.screenToWorld(vCenter.x, vCenter.y);
+            const sourceCenterX = (minX + maxX) / 2;
+            const sourceCenterY = (minY + maxY) / 2;
+            shiftX = worldCenter.x - sourceCenterX;
+            shiftY = worldCenter.y - sourceCenterY;
+        }
+
+        for (const raw of rawElements) {
+            const clone = JSON.parse(JSON.stringify(raw));
+            clone.id = Date.now() + Math.random();
+            clone.locked = false;
+
+            if (clone.isAutoColor) clone.color = autoColor;
+            if (clone.isAutoFill) clone.fillColor = autoColor;
+
+            if (clone.type === 'line') {
+                clone.p1.x += shiftX; clone.p1.y += shiftY;
+                clone.p2.x += shiftX; clone.p2.y += shiftY;
+            } else if (clone.type === 'pen') {
+                clone.points.forEach(p => { p.x += shiftX; p.y += shiftY; });
+            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf') {
+                clone.x += shiftX; clone.y += shiftY;
+            }
+
+            if (clone.type === 'text' || clone.type === 'pdf') clone.renderedImage = null;
+            if (clone.type === 'image') { clone.imgObj = null; clone.isLoadingImg = false; }
+            if (clone.type === 'pdf' && !clone.annotations) clone.annotations = [];
+
+            this.elements.push(clone);
+            this.updateElementInBlocks(clone);
+            newSelected.push(clone);
+        }
+
+        this.interaction.selectedElements = newSelected;
+        this.render();
+        if (window.flux) window.flux.updateEditBar();
+    }
+
     duplicateSelected() {
         this.saveHistory();
         const newSelected = [];
