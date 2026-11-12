@@ -15,8 +15,9 @@ class FluxGeminiViewer {
             header: document.querySelector('.gemini-header'),
             container: document.querySelector('.gemini-container'),
             iframe: document.getElementById('gemini-iframe'),
-            fallbackNotice: document.getElementById('gemini-fallback-notice'),
-            btnDismissNotice: document.getElementById('btn-dismiss-gemini-notice'),
+            hub: document.getElementById('gemini-hub'),
+            btnLaunchTab: document.getElementById('btn-gemini-launch-tab'),
+            btnLaunchPopup: document.getElementById('btn-gemini-launch-popup'),
             btnExternal: document.getElementById('btn-external-gemini'),
             btnSplit: document.getElementById('btn-split-gemini'),
             btnFullscreen: document.getElementById('btn-fullscreen-gemini'),
@@ -49,13 +50,8 @@ class FluxGeminiViewer {
         if (this.dom.btnMinimize) this.dom.btnMinimize.addEventListener('click', () => this.minimize());
         if (this.dom.btnClose) this.dom.btnClose.addEventListener('click', () => this.close());
 
-        if (this.dom.btnDismissNotice) {
-            this.dom.btnDismissNotice.addEventListener('click', () => {
-                if (this.dom.fallbackNotice) this.dom.fallbackNotice.classList.add('hidden');
-                try {
-                    sessionStorage.setItem('flux_gemini_notice_dismissed', 'true');
-                } catch (_) {}
-            });
+        if (this.dom.btnLaunchPopup) {
+            this.dom.btnLaunchPopup.addEventListener('click', () => this.openCompanionWindow());
         }
 
         // Never display pill
@@ -251,20 +247,17 @@ class FluxGeminiViewer {
         }, 60);
     }
 
-    scheduleFallbackNoticeCheck() {
-        if (this.noticeTimer) clearTimeout(this.noticeTimer);
-        try {
-            if (sessionStorage.getItem('flux_gemini_notice_dismissed') === 'true') {
-                if (this.dom.fallbackNotice) this.dom.fallbackNotice.classList.add('hidden');
-                return;
-            }
-        } catch (_) {}
+    openCompanionWindow() {
+        const w = 540;
+        const h = Math.min(window.screen.availHeight || 840, 840);
+        const left = Math.max(0, (window.screenX || 0) + (window.outerWidth || 800) - w);
+        const top = Math.max(0, window.screenY || 0);
+        const features = `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no`;
+        window.open(this.geminiUrl, 'FluxGeminiCompanion', features);
+    }
 
-        this.noticeTimer = setTimeout(() => {
-            if (this.state.isOpen && this.dom.fallbackNotice) {
-                this.dom.fallbackNotice.classList.remove('hidden');
-            }
-        }, 2500);
+    scheduleFallbackNoticeCheck() {
+        // Fallback interface is natively integrated in the overlay
     }
 
     isSplit() {

@@ -859,16 +859,38 @@
             </div>
         </div>
         <div class="gemini-container">
-            <iframe id="gemini-iframe" class="gemini-iframe" src="https://gemini.google.com" allow="clipboard-read; clipboard-write; microphone; camera; fullscreen"></iframe>
-            <div id="gemini-fallback-notice" class="gemini-fallback-notice hidden">
-                <p>If Gemini cannot be displayed inside the frame due to browser restrictions:</p>
-                <div style="display: flex; gap: 8px; justify-content: center; align-items: center;">
-                    <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" class="flux-btn gemini-direct-btn">
-                        Open Gemini Directly
-                    </a>
-                    <button id="btn-dismiss-gemini-notice" class="icon-btn pdf-control-btn" title="Dismiss" style="width: 36px; height: 36px; border-radius: 10px;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
+            <iframe id="gemini-iframe" class="gemini-iframe" src="" allow="clipboard-read; clipboard-write; microphone; camera; fullscreen"></iframe>
+            <div id="gemini-hub" class="gemini-hub">
+                <div class="gemini-hub-card">
+                    <div class="gemini-sparkle-icon">
+                        <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor">
+                            <path d="M12 24C12 17.373 6.627 12 0 12C6.627 12 12 6.627 12 0C12 6.627 17.373 12 24 12C17.373 12 12 17.373 12 24Z"/>
+                        </svg>
+                    </div>
+                    <h2 class="gemini-hub-title">Gemini AI Assistant</h2>
+                    <p class="gemini-hub-text">
+                        Safari blocks direct embedding of <code>gemini.google.com</code> inside embedded frames (<code>X-Frame-Options: SAMEORIGIN</code>).
+                    </p>
+                    <div class="gemini-hub-actions">
+                        <a id="btn-gemini-launch-tab" href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" class="flux-btn gemini-launch-btn">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                                <polyline points="15 3 21 3 21 9"/>
+                                <line x1="10" y1="14" x2="21" y2="3"/>
+                            </svg>
+                            <span>Open Gemini Web</span>
+                        </a>
+                        <button id="btn-gemini-launch-popup" class="flux-btn gemini-popup-btn">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect width="18" height="18" x="3" y="3" rx="2"/>
+                                <path d="M12 3v18"/>
+                            </svg>
+                            <span>Open Companion Window</span>
+                        </button>
+                    </div>
+                    <p class="gemini-hub-note">
+                        Tip: Companion mode opens a side-by-side window beside Flux Workspace.
+                    </p>
                 </div>
             </div>
         </div>

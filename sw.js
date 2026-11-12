@@ -5,7 +5,7 @@
  * Uses a "Stale-While-Revalidate" strategy for assets.
  */
 
-const CACHE_NAME = 'flux-core-v52';
+const CACHE_NAME = 'flux-core-v53';
 const ASSETS = [
     './', 
     './index.html', 
@@ -91,6 +91,7 @@ const ASSETS = [
 
 // --- INSTALL EVENT ---
 self.addEventListener('install', evt => {
+    self.skipWaiting();
     evt.waitUntil(
         caches.open(CACHE_NAME)
         .then(cache => {
