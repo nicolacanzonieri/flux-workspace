@@ -253,6 +253,7 @@ class FluxApp {
             // Markdown Editor
             editorOverlay: document.getElementById('markdown-editor-overlay'),
             mdInput: document.getElementById('md-input'),
+            mdHighlightBackdrop: document.getElementById('md-highlight-backdrop'),
             btnCloseEditor: document.getElementById('btn-close-editor'),
             mdBtns: document.querySelectorAll('.md-btn'), 
 
@@ -277,6 +278,7 @@ class FluxApp {
             btnTopMarginPlus: document.getElementById('btn-top-margin-plus'),
             topMarginModeBtns: document.querySelectorAll('.margin-mode-btn'),
             gridToggle: document.getElementById('grid-toggle'),
+            syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
             imageInput: document.getElementById('image-input'),
@@ -333,7 +335,8 @@ class FluxApp {
             penIsAuto: true,
             penWidth: 3,
             penDashStyle: 'solid',
-            topMarginMode: 'portrait'
+            topMarginMode: 'portrait',
+            syntaxHighlightEnabled: true
         };
 
         // Project Data Model
@@ -508,6 +511,9 @@ class FluxApp {
         
         const g = localStorage.getItem('flux-grid'); 
         if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
+
+        const savedSyntaxHighlight = localStorage.getItem('flux-syntax-highlight');
+        this.setSyntaxHighlightEnabled(savedSyntaxHighlight !== 'false');
 
         const savedBlockGrid = localStorage.getItem('flux-block-grid');
         if (savedBlockGrid !== null) {
@@ -788,6 +794,15 @@ class FluxApp {
         });
 
         this.dom.btnCloseEditor.addEventListener('click', () => this.saveAndCloseMarkdownEditor());
+        if (this.dom.mdInput) {
+            this.dom.mdInput.addEventListener('input', () => this.updateMarkdownHighlight());
+            this.dom.mdInput.addEventListener('scroll', () => this.syncMarkdownBackdropScroll());
+        }
+        window.addEventListener('resize', () => {
+            if (this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden')) {
+                this.syncMarkdownBackdropScroll();
+            }
+        });
         this.dom.mdBtns.forEach(btn => {
             if (!btn.classList.contains('md-align-btn')) {
                 btn.addEventListener('click', (e) => { e.preventDefault(); this.handleMarkdownButton(btn.getAttribute('data-md')); });
@@ -891,6 +906,12 @@ class FluxApp {
             localStorage.setItem('flux-grid', e.target.checked); 
             if(this.whiteboard) this.whiteboard.setGridEnabled(e.target.checked); 
         });
+
+        if (this.dom.syntaxHighlightToggle) {
+            this.dom.syntaxHighlightToggle.addEventListener('change', e => {
+                this.setSyntaxHighlightEnabled(e.target.checked);
+            });
+        }
 
         if (this.dom.blockGridToggle) {
             this.dom.blockGridToggle.addEventListener('change', e => {
@@ -1388,9 +1409,290 @@ class FluxApp {
     setTextAlignmentInEditor(align) {
         this.state.editingTextAlignment = align;
         this.dom.mdInput.style.textAlign = align;
+        if (this.dom.mdHighlightBackdrop) {
+            this.dom.mdHighlightBackdrop.style.textAlign = align;
+        }
         this.dom.mdAlignBtns.forEach(b => {
             b.classList.toggle('active', b.getAttribute('data-align') === align);
         });
+    }
+
+    escapeHtml(str) {
+        return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    findUnescapedToken(str, token, start, limit) {
+        let j = start;
+        while (j <= limit - token.length) {
+            if (str[j] === '\\') {
+                j += 2;
+                continue;
+            }
+            if (str.startsWith(token, j)) {
+                return j;
+            }
+            j++;
+        }
+        return -1;
+    }
+
+    findClosingMarker(str, marker, start, limit, checkBoundary = false) {
+        const mLen = marker.length;
+        let j = start;
+        while (j <= limit - mLen) {
+            if (str[j] === '\\') {
+                j += 2;
+                continue;
+            }
+            if (str.startsWith(marker, j) && j > start && !/\s/.test(str[j - 1])) {
+                if (!checkBoundary || j + mLen >= str.length || !/[a-zA-Z0-9]/.test(str[j + mLen])) {
+                    return j;
+                }
+            }
+            j++;
+        }
+        return -1;
+    }
+
+    findClosingSingleMarker(str, ch, start, limit, checkBoundary = false) {
+        let j = start;
+        while (j < limit) {
+            if (str[j] === '\\') {
+                j += 2;
+                continue;
+            }
+            if (str[j] === ch && str[j + 1] === ch) {
+                j += 2;
+                continue;
+            }
+            if (str[j] === ch && j > start && !/\s/.test(str[j - 1])) {
+                if (!checkBoundary || j + 1 >= str.length || !/[a-zA-Z0-9]/.test(str[j + 1])) {
+                    return j;
+                }
+            }
+            j++;
+        }
+        return -1;
+    }
+
+    highlightMarkdown(text, allowBlock = true) {
+        if (!text) return '';
+        const normalized = text.replace(/\r\n?/g, '\n');
+        let out = '';
+        let i = 0;
+        const len = normalized.length;
+
+        while (i < len) {
+            const ch = normalized[i];
+
+            // 1. Backslash sequences: \[...\], \(...\), or escaped characters
+            if (ch === '\\' && i + 1 < len) {
+                const next = normalized[i + 1];
+                if (next === '[') {
+                    const closeIdx = normalized.indexOf('\\]', i + 2);
+                    if (closeIdx !== -1) {
+                        out += `<span class="md-hl-formula">${this.escapeHtml(normalized.slice(i, closeIdx + 2))}</span>`;
+                        i = closeIdx + 2;
+                        continue;
+                    }
+                } else if (next === '(') {
+                    const closeIdx = normalized.indexOf('\\)', i + 2);
+                    if (closeIdx !== -1) {
+                        out += `<span class="md-hl-formula">${this.escapeHtml(normalized.slice(i, closeIdx + 2))}</span>`;
+                        i = closeIdx + 2;
+                        continue;
+                    }
+                }
+                out += this.escapeHtml(normalized.slice(i, i + 2));
+                i += 2;
+                continue;
+            }
+
+            // 2. Fenced code block ```...```
+            if (allowBlock && normalized.startsWith('```', i) && (i === 0 || normalized[i - 1] === '\n')) {
+                const closeIdx = normalized.indexOf('```', i + 3);
+                if (closeIdx !== -1) {
+                    out += `<span class="md-hl-code">${this.escapeHtml(normalized.slice(i, closeIdx + 3))}</span>`;
+                    i = closeIdx + 3;
+                    continue;
+                }
+            }
+
+            // 3. Inline code `...`
+            if (ch === '`') {
+                const lineEnd = normalized.indexOf('\n', i + 1);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = normalized.indexOf('`', i + 1);
+                if (closeIdx !== -1 && closeIdx < limit) {
+                    out += `<span class="md-hl-code">${this.escapeHtml(normalized.slice(i, closeIdx + 1))}</span>`;
+                    i = closeIdx + 1;
+                    continue;
+                }
+            }
+
+            // 4. Headings (# ... up to ###### ...)
+            if (allowBlock && (i === 0 || normalized[i - 1] === '\n')) {
+                const headingMatch = normalized.slice(i).match(/^[ \t]{0,3}#{1,6}(?=[ \t]|$)[^\n]*/);
+                if (headingMatch) {
+                    const line = headingMatch[0];
+                    out += `<span class="md-hl-heading">${this.highlightMarkdown(line, false)}</span>`;
+                    i += line.length;
+                    continue;
+                }
+            }
+
+            // 5. Display math $$...$$
+            if (ch === '$' && normalized[i + 1] === '$') {
+                const closeIdx = this.findUnescapedToken(normalized, '$$', i + 2, len);
+                if (closeIdx !== -1) {
+                    out += `<span class="md-hl-formula">${this.escapeHtml(normalized.slice(i, closeIdx + 2))}</span>`;
+                    i = closeIdx + 2;
+                    continue;
+                }
+            }
+
+            // 6. Inline math $...$
+            if (ch === '$') {
+                const lineEnd = normalized.indexOf('\n', i + 1);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findUnescapedToken(normalized, '$', i + 1, limit);
+                if (closeIdx !== -1 && closeIdx > i + 1) {
+                    out += `<span class="md-hl-formula">${this.escapeHtml(normalized.slice(i, closeIdx + 1))}</span>`;
+                    i = closeIdx + 1;
+                    continue;
+                }
+            }
+
+            // 7. HTML formatting tags (<u>, <ins>, <b>, <strong>, <i>, <em>)
+            if (ch === '<') {
+                const tagMatch = normalized.slice(i).match(/^(<(u|ins|b|strong|i|em)\b[^>]*>)([\s\S]*?)(<\/\2>)/i);
+                if (tagMatch) {
+                    const tagName = tagMatch[2].toLowerCase();
+                    let cls = 'md-hl-underline';
+                    if (tagName === 'b' || tagName === 'strong') cls = 'md-hl-bold';
+                    else if (tagName === 'i' || tagName === 'em') cls = 'md-hl-italic';
+                    out += `<span class="${cls}">${this.escapeHtml(tagMatch[1])}${this.highlightMarkdown(tagMatch[3], false)}${this.escapeHtml(tagMatch[4])}</span>`;
+                    i += tagMatch[0].length;
+                    continue;
+                }
+            }
+
+            // 8. Bold + Italic (***...*** or ___...___)
+            if (normalized.startsWith('***', i) && i + 3 < len && !/\s/.test(normalized[i + 3])) {
+                const lineEnd = normalized.indexOf('\n', i + 3);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findClosingMarker(normalized, '***', i + 3, limit);
+                if (closeIdx !== -1) {
+                    out += `<span class="md-hl-bold-italic">${this.escapeHtml(normalized.slice(i, closeIdx + 3))}</span>`;
+                    i = closeIdx + 3;
+                    continue;
+                }
+            }
+
+            if (normalized.startsWith('___', i) && (i === 0 || !/[a-zA-Z0-9]/.test(normalized[i - 1])) && i + 3 < len && !/\s/.test(normalized[i + 3])) {
+                const lineEnd = normalized.indexOf('\n', i + 3);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findClosingMarker(normalized, '___', i + 3, limit, true);
+                if (closeIdx !== -1) {
+                    out += `<span class="md-hl-bold-italic">${this.escapeHtml(normalized.slice(i, closeIdx + 3))}</span>`;
+                    i = closeIdx + 3;
+                    continue;
+                }
+            }
+
+            // 9. Bold (**...** or __...__)
+            if (normalized.startsWith('**', i) && i + 2 < len && !/\s/.test(normalized[i + 2])) {
+                const lineEnd = normalized.indexOf('\n', i + 2);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findClosingMarker(normalized, '**', i + 2, limit);
+                if (closeIdx !== -1) {
+                    const inner = normalized.slice(i + 2, closeIdx);
+                    out += `<span class="md-hl-bold">**${this.highlightMarkdown(inner, false)}**</span>`;
+                    i = closeIdx + 2;
+                    continue;
+                }
+            }
+
+            if (normalized.startsWith('__', i) && (i === 0 || !/[a-zA-Z0-9]/.test(normalized[i - 1])) && i + 2 < len && !/\s/.test(normalized[i + 2])) {
+                const lineEnd = normalized.indexOf('\n', i + 2);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findClosingMarker(normalized, '__', i + 2, limit, true);
+                if (closeIdx !== -1) {
+                    const inner = normalized.slice(i + 2, closeIdx);
+                    out += `<span class="md-hl-bold">__${this.highlightMarkdown(inner, false)}__</span>`;
+                    i = closeIdx + 2;
+                    continue;
+                }
+            }
+
+            // 10. Italic (*...* or _..._)
+            if (ch === '*' && normalized[i + 1] !== '*' && i + 1 < len && !/\s/.test(normalized[i + 1])) {
+                const lineEnd = normalized.indexOf('\n', i + 1);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findClosingSingleMarker(normalized, '*', i + 1, limit, false);
+                if (closeIdx !== -1) {
+                    const inner = normalized.slice(i + 1, closeIdx);
+                    out += `<span class="md-hl-italic">*${this.highlightMarkdown(inner, false)}*</span>`;
+                    i = closeIdx + 1;
+                    continue;
+                }
+            }
+
+            if (ch === '_' && normalized[i + 1] !== '_' && (i === 0 || !/[a-zA-Z0-9]/.test(normalized[i - 1])) && i + 1 < len && !/\s/.test(normalized[i + 1])) {
+                const lineEnd = normalized.indexOf('\n', i + 1);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findClosingSingleMarker(normalized, '_', i + 1, limit, true);
+                if (closeIdx !== -1) {
+                    const inner = normalized.slice(i + 1, closeIdx);
+                    out += `<span class="md-hl-italic">_${this.highlightMarkdown(inner, false)}_</span>`;
+                    i = closeIdx + 1;
+                    continue;
+                }
+            }
+
+            // 11. Plain character
+            out += this.escapeHtml(ch);
+            i++;
+        }
+
+        if (allowBlock && normalized.endsWith('\n')) {
+            out += ' ';
+        }
+
+        return out;
+    }
+
+    setSyntaxHighlightEnabled(enabled) {
+        const isEnabled = !!enabled;
+        this.state.syntaxHighlightEnabled = isEnabled;
+        if (this.dom.syntaxHighlightToggle) {
+            this.dom.syntaxHighlightToggle.checked = isEnabled;
+        }
+        document.body.classList.toggle('syntax-highlight-off', !isEnabled);
+        localStorage.setItem('flux-syntax-highlight', isEnabled ? 'true' : 'false');
+        this.updateMarkdownHighlight();
+    }
+
+    updateMarkdownHighlight() {
+        if (!this.dom.mdInput || !this.dom.mdHighlightBackdrop) return;
+        if (!this.state.syntaxHighlightEnabled) {
+            if (this.dom.mdHighlightBackdrop.innerHTML !== '') {
+                this.dom.mdHighlightBackdrop.innerHTML = '';
+            }
+            return;
+        }
+        const val = this.dom.mdInput.value;
+        this.dom.mdHighlightBackdrop.innerHTML = val ? this.highlightMarkdown(val, true) : '';
+        this.syncMarkdownBackdropScroll();
+    }
+
+    syncMarkdownBackdropScroll() {
+        if (!this.dom.mdInput || !this.dom.mdHighlightBackdrop) return;
+        this.dom.mdHighlightBackdrop.scrollTop = this.dom.mdInput.scrollTop;
+        this.dom.mdHighlightBackdrop.scrollLeft = this.dom.mdInput.scrollLeft;
     }
 
     openMarkdownEditor() {
@@ -1407,6 +1709,8 @@ class FluxApp {
 
         this.dom.mdInput.value = isPlaceholder ? '' : el.content;
         this.dom.mdInput.placeholder = placeholderText;
+        this.dom.mdInput.scrollTop = 0;
+        this.updateMarkdownHighlight();
         
         this.dom.editorOverlay.classList.remove('hidden');
         this.dom.editBar.classList.add('hidden');
@@ -1458,6 +1762,7 @@ class FluxApp {
         input.focus();
         if (selected.length === 0) input.setSelectionRange(start + prefix.length, start + prefix.length);
         else input.setSelectionRange(start, start + replacement.length);
+        this.updateMarkdownHighlight();
     }
 
     createFormulaAction() {
@@ -1550,6 +1855,9 @@ class FluxApp {
 
                 // Riposiziona il cursore dopo gli spazi inseriti
                 textarea.selectionStart = textarea.selectionEnd = start + tabSpaces.length;
+                if (textarea === this.dom.mdInput) {
+                    this.updateMarkdownHighlight();
+                }
             }
         });
     }
