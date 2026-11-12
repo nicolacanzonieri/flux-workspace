@@ -793,25 +793,6 @@
         </div>
     </div>
 
-    <!-- === PDF HIGHLIGHT COLOR POPUP === -->
-    <div id="pdf-highlight-color-popup" class="pdf-highlight-color-popup hidden">
-        <button class="pdf-hl-color-opt active" data-color="yellow" title="Giallo">
-            <span class="color-dot mini" style="background-color: #facc15;"></span>
-        </button>
-        <button class="pdf-hl-color-opt" data-color="green" title="Verde">
-            <span class="color-dot mini" style="background-color: #2ed573;"></span>
-        </button>
-        <button class="pdf-hl-color-opt" data-color="fuchsia" title="Fucsia">
-            <span class="color-dot mini" style="background-color: #fd79a8;"></span>
-        </button>
-        <button class="pdf-hl-color-opt" data-color="orange" title="Arancione">
-            <span class="color-dot mini" style="background-color: #ffa502;"></span>
-        </button>
-        <button class="pdf-hl-color-opt" data-color="blue" title="Azzurro">
-            <span class="color-dot mini" style="background-color: #00d2ff;"></span>
-        </button>
-    </div>
-
     <!-- === PDF MINIMIZED PILL === -->
     <div id="pdf-minimized-pill" class="pdf-pill hidden">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text">
@@ -880,6 +861,26 @@
                 <span id="pdf-comment-size-value" class="comment-size-value">28px</span>
                 <button id="btn-comment-size-plus" class="comment-step-btn" title="Increase Comment Size" aria-label="Increase Comment Size">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+            </div>
+
+            <!-- PDF Highlight Color Control (Floating pill above toolbar) -->
+            <div id="pdf-highlight-color-popup" class="pdf-comment-size-control pdf-highlight-color-control hidden">
+                <span class="comment-size-label">Color</span>
+                <button class="pdf-hl-color-opt active" data-color="yellow" title="Giallo">
+                    <span class="color-dot mini" style="background-color: #facc15;"></span>
+                </button>
+                <button class="pdf-hl-color-opt" data-color="green" title="Verde">
+                    <span class="color-dot mini" style="background-color: #2ed573;"></span>
+                </button>
+                <button class="pdf-hl-color-opt" data-color="fuchsia" title="Fucsia">
+                    <span class="color-dot mini" style="background-color: #fd79a8;"></span>
+                </button>
+                <button class="pdf-hl-color-opt" data-color="orange" title="Arancione">
+                    <span class="color-dot mini" style="background-color: #ffa502;"></span>
+                </button>
+                <button class="pdf-hl-color-opt" data-color="blue" title="Azzurro">
+                    <span class="color-dot mini" style="background-color: #00d2ff;"></span>
                 </button>
             </div>
 
