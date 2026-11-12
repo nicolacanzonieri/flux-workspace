@@ -227,6 +227,19 @@ body {
     display: none !important;
 }
 
+#icon-top-nav-close,
+.top-nav:not(.expanded) #icon-top-nav-close {
+    display: none !important;
+}
+
+.top-nav.expanded #icon-top-nav-menu {
+    display: none !important;
+}
+
+.top-nav.expanded #icon-top-nav-close {
+    display: block !important;
+}
+
 @media (max-width: 640px) and (orientation: portrait) {
     body.board-active .top-nav {
         transition: left 0.35s cubic-bezier(0.23, 1, 0.32, 1),
@@ -274,6 +287,14 @@ body {
     }
 
     body.board-active .top-nav.expanded .top-nav-toggle-sep {
+        display: block !important;
+    }
+
+    body.board-active .top-nav:not(.expanded) #icon-top-nav-close {
+        display: none !important;
+    }
+
+    body.board-active .top-nav:not(.expanded) #icon-top-nav-menu {
         display: block !important;
     }
 
