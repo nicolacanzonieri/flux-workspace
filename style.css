@@ -1034,9 +1034,11 @@ body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
     letter-spacing: 0px;
     word-spacing: 0px;
     font-variant-ligatures: none;
+    font-kerning: none;
     tab-size: 4;
     -moz-tab-size: 4;
     white-space: pre-wrap;
+    word-break: normal;
     word-wrap: break-word;
     overflow-wrap: break-word;
     overflow-y: auto;
@@ -1049,24 +1051,17 @@ body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
     z-index: 1;
     color: var(--text-primary);
     background-color: var(--bg-color);
+    overflow: hidden;
     pointer-events: none;
     user-select: none;
     -webkit-user-select: none;
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-}
-
-.md-highlight-backdrop::-webkit-scrollbar {
-    width: 6px;
-}
-.md-highlight-backdrop::-webkit-scrollbar-track,
-.md-highlight-backdrop::-webkit-scrollbar-thumb {
-    background: transparent;
 }
 
 .md-textarea-overlay {
     z-index: 2;
     flex: none;
+    -webkit-appearance: none;
+    appearance: none;
     background-color: transparent !important;
     color: transparent !important;
     caret-color: var(--text-primary);
