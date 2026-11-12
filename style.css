@@ -951,6 +951,18 @@ body.pdf-split-bottom .editor-overlay {
 body[class*="pdf-split-"] .editor-overlay .editor-header {
     border-top-left-radius: 20px;
     border-top-right-radius: 20px;
+    padding: 8px 12px;
+}
+
+body[class*="pdf-split-"] .editor-overlay .editor-close-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+body[class*="pdf-split-"] .editor-overlay .editor-close-btn svg {
+    width: 16px;
+    height: 16px;
 }
 
 body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
@@ -1417,13 +1429,17 @@ body.pdf-split-bottom .edit-toolbar {
 .pdf-control-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); border-color: var(--accent-color); }
 .pdf-control-btn.danger-hover:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(255, 71, 87, 0.1); }
 
-/* Colored window control buttons for PDF viewer */
-#btn-close-pdf {
+/* Colored window control buttons for PDF viewer and Editors */
+#btn-close-pdf,
+#btn-close-editor,
+#btn-close-formula {
     color: #ff4757;
     background: rgba(255, 71, 87, 0.12);
     border-color: rgba(255, 71, 87, 0.35);
 }
-#btn-close-pdf:hover {
+#btn-close-pdf:hover,
+#btn-close-editor:hover,
+#btn-close-formula:hover {
     color: #ff6b81;
     background: rgba(255, 71, 87, 0.25);
     border-color: #ff4757;
@@ -1451,12 +1467,16 @@ body.pdf-split-bottom .edit-toolbar {
     border-color: #00d2ff;
 }
 
-body.light-mode #btn-close-pdf {
+body.light-mode #btn-close-pdf,
+body.light-mode #btn-close-editor,
+body.light-mode #btn-close-formula {
     color: #e03131;
     background: rgba(224, 49, 49, 0.1);
     border-color: rgba(224, 49, 49, 0.35);
 }
-body.light-mode #btn-close-pdf:hover {
+body.light-mode #btn-close-pdf:hover,
+body.light-mode #btn-close-editor:hover,
+body.light-mode #btn-close-formula:hover {
     color: #c92a2a;
     background: rgba(224, 49, 49, 0.2);
     border-color: #e03131;
