@@ -86,6 +86,24 @@ document.addEventListener('keydown', (e) => {
         }
     }
     
+    // Copy (Cmd/Ctrl + C)
+    if (isCmdOrCtrl && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+        if (app.state.boardActive && !isTyping && !isPdfOpen) {
+            e.preventDefault();
+            app.copySelectedElements();
+            return;
+        }
+    }
+
+    // Paste (Cmd/Ctrl + V)
+    if (isCmdOrCtrl && !e.shiftKey && (e.key === 'v' || e.key === 'V')) {
+        if (app.state.boardActive && !isTyping && !isPdfOpen) {
+            e.preventDefault();
+            app.pasteElements();
+            return;
+        }
+    }
+
     // Save Project (Cmd/Ctrl + S)
     if (isCmdOrCtrl && (e.key === 's' || e.key === 'S')) {
         e.preventDefault(); // Prevent browser "Save Page" dialog

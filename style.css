@@ -147,19 +147,26 @@ body {
 
 /* Collapsible Buttons Animation Logic */
 .home-btn, 
+.gemini-nav-btn,
 #btn-save-project { 
     width: 36px; opacity: 1; overflow: hidden;
     transition: width 0.5s var(--ease-out), opacity 0.3s, margin 0.5s var(--ease-out); 
 }
 
 .home-btn.hidden,
+.gemini-nav-btn.hidden,
 #btn-save-project.hidden { 
     width: 0 !important; opacity: 0 !important; margin: 0 !important; padding: 0 !important; pointer-events: none; border: none;
 }
 
 .home-btn.hidden + .nav-separator,
+.gemini-nav-btn.hidden + .nav-separator,
 #btn-save-project.hidden + .nav-separator { 
     width: 0 !important; margin: 0 !important; opacity: 0 !important; 
+}
+
+.gemini-nav-btn svg {
+    color: var(--accent-color);
 }
 
 /* Left Navigation (Library) */
@@ -400,6 +407,12 @@ body {
 
 .toolbar-scroll-container { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
 .toolbar-scroll-container::-webkit-scrollbar { display: none; }
+
+.toolbar-clipboard-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
 
 .toolbar-divider { width: 1px; height: 24px; background: var(--border-color); margin: 0 4px; opacity: 0.5; flex-shrink: 0; }
 
@@ -1034,46 +1047,54 @@ body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
 .pdf-overlay.split-mode .pdf-nav-btn.left { left: 8px; }
 .pdf-overlay.split-mode .pdf-nav-btn.right { right: 8px; }
 
-/* Whiteboard Toolbars repositioning in split mode */
-body.pdf-split-left .bottom-toolbar {
+/* Whiteboard Toolbars repositioning in split mode (PDF or Gemini) */
+body.pdf-split-left .bottom-toolbar,
+body.gemini-split-left .bottom-toolbar {
     left: 75% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-left .edit-toolbar {
+body.pdf-split-left .edit-toolbar,
+body.gemini-split-left .edit-toolbar {
     left: 75% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
 
-body.pdf-split-right .bottom-toolbar {
+body.pdf-split-right .bottom-toolbar,
+body.gemini-split-right .bottom-toolbar {
     left: 25% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-right .edit-toolbar {
+body.pdf-split-right .edit-toolbar,
+body.gemini-split-right .edit-toolbar {
     left: 25% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
 
-body.pdf-split-top .bottom-toolbar {
+body.pdf-split-top .bottom-toolbar,
+body.gemini-split-top .bottom-toolbar {
     bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-top .edit-toolbar {
+body.pdf-split-top .edit-toolbar,
+body.gemini-split-top .edit-toolbar {
     bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
 
-body.pdf-split-bottom .bottom-toolbar {
+body.pdf-split-bottom .bottom-toolbar,
+body.gemini-split-bottom .bottom-toolbar {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 28px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-bottom .edit-toolbar {
+body.pdf-split-bottom .edit-toolbar,
+body.gemini-split-bottom .edit-toolbar {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 112px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
@@ -1675,6 +1696,103 @@ body.light-mode #btn-export-pdf:hover {
     color: var(--accent-color);
     min-width: 40px;
     text-align: center;
+}
+
+/* === 11.5 GEMINI VIEWER STYLING === */
+.gemini-overlay {
+    z-index: 2200 !important;
+}
+
+.gemini-header {
+    background: var(--surface-color);
+}
+
+.gemini-header-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.gemini-container {
+    flex: 1;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+.gemini-iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #ffffff;
+    display: block;
+}
+
+.gemini-fallback-notice {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--modal-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 14px 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    text-align: center;
+    max-width: 90%;
+    z-index: 10;
+}
+
+.gemini-fallback-notice.hidden {
+    display: none !important;
+}
+
+.gemini-fallback-notice p {
+    margin: 0 0 10px 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.gemini-direct-btn {
+    min-height: 42px;
+    padding: 8px 18px;
+    font-size: 0.9rem;
+    margin: 0 auto;
+    width: fit-content;
+    text-decoration: none;
+}
+
+/* Toast Notifications */
+.flux-toast {
+    position: fixed;
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 8px 18px;
+    border-radius: 50px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out), visibility 0.25s;
+    z-index: 9999;
+    white-space: nowrap;
+}
+
+.flux-toast.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
 }
 
 /* === 12. CANVAS & UTILITY CLASSES === */
