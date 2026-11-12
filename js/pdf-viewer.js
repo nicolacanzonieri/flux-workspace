@@ -431,7 +431,6 @@ class FluxPdfViewer {
     openHighlightColorPopup() {
         if (!this.dom.highlightColorPopup) return;
         this.dom.highlightColorPopup.classList.remove('hidden');
-        this.updateHighlightColorPopupPosition();
     }
 
     closeHighlightColorPopup() {
@@ -440,29 +439,7 @@ class FluxPdfViewer {
     }
 
     updateHighlightColorPopupPosition() {
-        if (!this.dom.highlightColorPopup || this.dom.highlightColorPopup.classList.contains('hidden')) return;
-
-        const isOverlayHidden = this.dom.overlay.classList.contains('hidden');
-        const isPillVisible = !this.dom.pill.classList.contains('hidden');
-
-        if (isOverlayHidden && isPillVisible) {
-            // Minimized mode: position popup directly below the minimized pill
-            const pillRect = this.dom.pill.getBoundingClientRect();
-            this.dom.highlightColorPopup.style.top = `${pillRect.bottom + 10}px`;
-            this.dom.highlightColorPopup.style.bottom = 'auto';
-            this.dom.highlightColorPopup.style.left = `${pillRect.left + pillRect.width / 2}px`;
-            this.dom.highlightColorPopup.style.transform = 'translateX(-50%)';
-        } else {
-            // Normal / Split mode: position popup directly above the highlight color button
-            const anchor = this.dom.btnHighlightColor || this.dom.highlightColorSection;
-            if (anchor) {
-                const rect = anchor.getBoundingClientRect();
-                this.dom.highlightColorPopup.style.top = 'auto';
-                this.dom.highlightColorPopup.style.bottom = `${Math.max(10, window.innerHeight - rect.top + 10)}px`;
-                this.dom.highlightColorPopup.style.left = `${rect.left + rect.width / 2}px`;
-                this.dom.highlightColorPopup.style.transform = 'translateX(-50%)';
-            }
-        }
+        // Position is handled via CSS identical to the comment size controller
     }
 
     captureEditorFocus() {
@@ -770,7 +747,6 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'hidden';
         this.dom.overlay.style.opacity = '0';
         this.dom.pill.classList.remove('hidden');
-        this.updateHighlightColorPopupPosition();
         if (window.flux && window.flux.state.boardActive) {
             this.dom.bottomToolbar.classList.remove('hidden');
         } else {
@@ -797,7 +773,6 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'visible';
         this.dom.overlay.style.opacity = '1';
         this.dom.overlay.focus();
-        this.updateHighlightColorPopupPosition();
 
         if (this.state.lastSplitMode) {
             let sm = this.state.lastSplitMode;
@@ -1236,12 +1211,11 @@ class FluxPdfViewer {
         if (isHighlightTool) {
             this.dom.highlightColorSection.classList.remove('hidden');
             this.updateHighlightColorUI();
-            this.updateHighlightColorPopupPosition();
         } else if (selectedHighlight) {
             this.dom.highlightColorSection.classList.remove('hidden');
             this.state.highlightColor = selectedHighlight.color || 'yellow';
             this.updateHighlightColorUI();
-            this.updateHighlightColorPopupPosition();
+            this.openHighlightColorPopup();
         } else {
             this.dom.highlightColorSection.classList.add('hidden');
             this.closeHighlightColorPopup();
