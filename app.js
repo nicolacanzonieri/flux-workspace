@@ -206,6 +206,8 @@ class FluxApp {
             btnNew: document.getElementById('btn-new-board'),
             btnOpen: document.getElementById('btn-open-file'),
             btnSettings: document.getElementById('btn-settings-toggle'),
+            topNav: document.querySelector('.top-nav'),
+            btnTopNavToggle: document.getElementById('btn-top-nav-toggle'),
             btnHome: document.getElementById('btn-home'),
             btnGeminiToggle: document.getElementById('btn-gemini-toggle'),
             btnSave: document.getElementById('btn-save-project'),
@@ -564,12 +566,20 @@ class FluxApp {
      */
     bindEvents() {
         // --- NAVIGATION ---
+        if (this.dom.btnTopNavToggle) {
+            this.dom.btnTopNavToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleTopNavMenu();
+            });
+        }
+
         if (this.dom.btnContinue) {
             this.dom.btnContinue.addEventListener('click', () => this.continueSavedWorkspace());
         }
         this.dom.btnNew.addEventListener('click', () => this.startNewBoard());
         
         this.dom.btnHome.addEventListener('click', () => {
+            this.closeTopNavMenu();
             if(confirm("Are you sure you want to return to Home? Your progress is saved locally and can be resumed with Continue.")) {
                 this.returnToHome();
             }
@@ -582,6 +592,7 @@ class FluxApp {
 
         if (this.dom.btnGeminiToggle) {
             this.dom.btnGeminiToggle.addEventListener('click', () => {
+                this.closeTopNavMenu();
                 if (typeof FluxGemini !== 'undefined' && FluxGemini.open) {
                     FluxGemini.open();
                 } else {
@@ -603,7 +614,10 @@ class FluxApp {
             this.dom.btnGlobalPaste.addEventListener('click', () => this.pasteElements());
         }
 
-        this.dom.btnSave.addEventListener('click', () => this.downloadProjectZip());
+        this.dom.btnSave.addEventListener('click', () => {
+            this.closeTopNavMenu();
+            this.downloadProjectZip();
+        });
         this.dom.btnOpen.addEventListener('click', () => this.dom.fileInput.click());
         this.dom.fileInput.addEventListener('change', (e) => this.handleFileUpload(e));
 
@@ -631,14 +645,23 @@ class FluxApp {
         // --- LIBRARY UI ---
         this.dom.btnLibToggle.addEventListener('click', (e) => { 
             e.stopPropagation(); 
+            this.closeTopNavMenu();
             this.dom.libPopup.classList.toggle('hidden');
             if (!this.dom.libPopup.classList.contains('hidden')) {
                 this.switchLibraryView('boards');
             }
         });
         
-        window.addEventListener('click', () => this.dom.libPopup.classList.add('hidden'));
+        window.addEventListener('click', (e) => {
+            this.dom.libPopup.classList.add('hidden');
+            if (this.dom.topNav && !this.dom.topNav.contains(e.target)) {
+                this.closeTopNavMenu();
+            }
+        });
         this.dom.libPopup.addEventListener('click', (e) => e.stopPropagation());
+        if (this.dom.canvas) {
+            this.dom.canvas.addEventListener('pointerdown', () => this.closeTopNavMenu());
+        }
         
         this.dom.btnLibModeToggle.addEventListener('click', () => {
             const newMode = this.state.libraryMode === 'boards' ? 'pdfs' : 'boards';
@@ -687,7 +710,10 @@ class FluxApp {
         this.dom.pdfInput.addEventListener('change', (e) => this.handlePdfUpload(e));
 
         // --- SETTINGS & MODALS ---
-        this.dom.btnSettings.addEventListener('click', () => this.dom.settingsModal.classList.remove('hidden'));
+        this.dom.btnSettings.addEventListener('click', () => {
+            this.closeTopNavMenu();
+            this.dom.settingsModal.classList.remove('hidden');
+        });
         this.dom.btnColorPicker.addEventListener('click', () => { 
             this.state.pickingMode = 'stroke'; 
             document.getElementById('color-modal-title').textContent = 'Color'; 
@@ -1122,6 +1148,21 @@ class FluxApp {
         }
     }
 
+    toggleTopNavMenu(forceState) {
+        if (!this.dom.topNav) return;
+        this.dom.libPopup.classList.add('hidden');
+        const shouldExpand = (typeof forceState === 'boolean') 
+            ? forceState 
+            : !this.dom.topNav.classList.contains('expanded');
+        this.dom.topNav.classList.toggle('expanded', shouldExpand);
+    }
+
+    closeTopNavMenu() {
+        if (this.dom.topNav && this.dom.topNav.classList.contains('expanded')) {
+            this.dom.topNav.classList.remove('expanded');
+        }
+    }
+
     loadProjectAndStart() {
         this.dom.menu.classList.add('hidden');
         this.dom.canvas.classList.remove('hidden');
@@ -1134,6 +1175,8 @@ class FluxApp {
         this.dom.libNav.classList.remove('hidden');
         
         this.state.boardActive = true;
+        document.body.classList.add('board-active');
+        this.closeTopNavMenu();
         this.renderLibrary();
         
         const targetBoardId = (this.project.activeBoardId && this.project.boards.some(b => b.id === this.project.activeBoardId))
@@ -2274,6 +2317,8 @@ class FluxApp {
         this.dom.libNav.classList.remove('hidden');
         if(this.whiteboard) this.whiteboard.resize();
         this.state.boardActive = true; 
+        document.body.classList.add('board-active');
+        this.closeTopNavMenu();
         this.renderLibrary();
         this.autoSaveProject();
     }
@@ -2306,6 +2351,8 @@ class FluxApp {
         this.project = { name: "Untitled Project", boards: [] };
         this.state.activeBoardId = null;
         this.state.boardActive = false; 
+        document.body.classList.remove('board-active');
+        this.closeTopNavMenu();
 
         if (this.pdfViewer) {
             this.pdfViewer.close();

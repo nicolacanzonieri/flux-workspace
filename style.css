@@ -221,6 +221,71 @@ body {
 .icon-btn:hover { color: var(--text-primary); background: var(--btn-hover-bg); border-color: var(--accent-color); }
 .top-nav .icon-btn { border: none; background: transparent; }
 
+/* Mobile Top Nav Collapsible Controls */
+.top-nav-toggle-btn,
+.top-nav-toggle-sep {
+    display: none !important;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+    body.board-active .top-nav {
+        transition: left 0.35s cubic-bezier(0.23, 1, 0.32, 1),
+                    right 0.35s cubic-bezier(0.23, 1, 0.32, 1),
+                    width 0.35s cubic-bezier(0.23, 1, 0.32, 1),
+                    background 0.3s ease,
+                    box-shadow 0.3s ease;
+    }
+
+    /* Collapsed into a single circular button */
+    body.board-active .top-nav:not(.expanded) {
+        width: 42px;
+        min-width: 42px;
+        height: 42px;
+        padding: 3px;
+        border-radius: 50%;
+        justify-content: center;
+        overflow: hidden;
+    }
+
+    /* Hide standard buttons and separators when collapsed */
+    body.board-active .top-nav:not(.expanded) > button:not(.top-nav-toggle-btn),
+    body.board-active .top-nav:not(.expanded) > .nav-separator {
+        display: none !important;
+    }
+
+    body.board-active .top-nav .top-nav-toggle-btn {
+        display: flex !important;
+        width: 36px;
+        height: 36px;
+    }
+
+    /* Expanded: extends across the top bar and covers all other elements */
+    body.board-active .top-nav.expanded {
+        left: calc(var(--safe-left) + 15px) !important;
+        right: calc(var(--safe-right) + 15px) !important;
+        width: auto !important;
+        max-width: none !important;
+        z-index: 7500 !important;
+        justify-content: space-evenly !important;
+        background: var(--modal-bg) !important;
+        -webkit-backdrop-filter: blur(25px);
+        backdrop-filter: blur(25px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    body.board-active .top-nav.expanded .top-nav-toggle-sep {
+        display: block !important;
+    }
+
+    body.board-active .top-nav.expanded #icon-top-nav-menu {
+        display: none !important;
+    }
+
+    body.board-active .top-nav.expanded #icon-top-nav-close {
+        display: block !important;
+    }
+}
+
 /* === 5. LIBRARY POPUP & LIST ITEMS === */
 .library-popup {
     position: absolute; top: 52px; left: 0; width: 280px; max-height: 70vh;
