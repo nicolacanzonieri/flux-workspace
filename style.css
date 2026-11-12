@@ -176,30 +176,9 @@ body {
     transition: color 0.3s ease;
 }
 
-.gemini-nav-btn:hover:not(.active):not(.minimized) {
-    color: var(--text-primary);
-}
-
-.gemini-nav-btn.active,
-.gemini-nav-btn.minimized {
-    color: var(--accent-color) !important;
+.gemini-nav-btn:hover {
+    color: var(--accent-color);
     background: var(--btn-hover-bg);
-}
-
-.gemini-nav-btn.active svg,
-.gemini-nav-btn.minimized svg {
-    color: var(--accent-color) !important;
-    fill: var(--accent-color) !important;
-}
-
-/* Rotating animation for refresh button */
-@keyframes spin-cw {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-}
-
-.pdf-control-btn.rotating svg {
-    animation: spin-cw 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Left Navigation (Library) */
@@ -526,8 +505,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
 
 /* Constrain modals to the active whiteboard area when PDF is split */
-body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.gemini-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 50% !important;
     right: 0 !important;
     width: 50% !important;
@@ -536,8 +514,7 @@ body.gemini-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-moda
     height: 100% !important;
 }
 
-body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.gemini-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 0 !important;
     right: 50% !important;
     width: 50% !important;
@@ -546,8 +523,7 @@ body.gemini-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mod
     height: 100% !important;
 }
 
-body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.gemini-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -556,8 +532,7 @@ body.gemini-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal
     height: 50% !important;
 }
 
-body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.gemini-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -623,14 +598,12 @@ body.pdf-split-bottom #pdf-goto-modal {
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
 
-body[class*="pdf-split-"] .modal-content,
-body[class*="gemini-split-"] .modal-content {
+body[class*="pdf-split-"] .modal-content {
     max-width: min(92%, 360px);
     max-height: 85vh;
     padding: 22px;
 }
-body[class*="pdf-split-"] .small-modal,
-body[class*="gemini-split-"] .small-modal {
+body[class*="pdf-split-"] .small-modal {
     max-width: min(90%, 310px);
     padding: 18px;
 }
@@ -1086,54 +1059,46 @@ body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
 .pdf-overlay.split-mode .pdf-nav-btn.left { left: 8px; }
 .pdf-overlay.split-mode .pdf-nav-btn.right { right: 8px; }
 
-/* Whiteboard Toolbars repositioning in split mode (PDF or Gemini) */
-body.pdf-split-left .bottom-toolbar,
-body.gemini-split-left .bottom-toolbar {
+/* Whiteboard Toolbars repositioning in split mode (PDF) */
+body.pdf-split-left .bottom-toolbar {
     left: 75% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-left .edit-toolbar,
-body.gemini-split-left .edit-toolbar {
+body.pdf-split-left .edit-toolbar {
     left: 75% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
 
-body.pdf-split-right .bottom-toolbar,
-body.gemini-split-right .bottom-toolbar {
+body.pdf-split-right .bottom-toolbar {
     left: 25% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-right .edit-toolbar,
-body.gemini-split-right .edit-toolbar {
+body.pdf-split-right .edit-toolbar {
     left: 25% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
 
-body.pdf-split-top .bottom-toolbar,
-body.gemini-split-top .bottom-toolbar {
+body.pdf-split-top .bottom-toolbar {
     bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-top .edit-toolbar,
-body.gemini-split-top .edit-toolbar {
+body.pdf-split-top .edit-toolbar {
     bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
 
-body.pdf-split-bottom .bottom-toolbar,
-body.gemini-split-bottom .bottom-toolbar {
+body.pdf-split-bottom .bottom-toolbar {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 28px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-bottom .edit-toolbar,
-body.gemini-split-bottom .edit-toolbar {
+body.pdf-split-bottom .edit-toolbar {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 112px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
@@ -1735,164 +1700,6 @@ body.light-mode #btn-export-pdf:hover {
     color: var(--accent-color);
     min-width: 40px;
     text-align: center;
-}
-
-/* === 11.5 GEMINI VIEWER STYLING === */
-.gemini-overlay {
-    z-index: 2200 !important;
-}
-
-.gemini-header {
-    background: var(--surface-color);
-}
-
-.gemini-header-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-}
-
-.gemini-container {
-    flex: 1;
-    position: relative;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background: var(--bg-color);
-}
-
-.gemini-iframe {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    border: none;
-    background: transparent;
-    display: block;
-    z-index: 1;
-    pointer-events: none;
-}
-
-.gemini-hub {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    background: var(--bg-color);
-    z-index: 2;
-    overflow-y: auto;
-}
-
-.gemini-hub-card {
-    background: var(--surface-color);
-    border: 1px solid var(--border-color);
-    border-radius: 24px;
-    padding: 34px 26px;
-    max-width: 420px;
-    width: 100%;
-    text-align: center;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-}
-
-.gemini-sparkle-icon {
-    width: 68px;
-    height: 68px;
-    border-radius: 50%;
-    background: var(--btn-hover-bg);
-    border: 1px solid var(--accent-color);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--accent-color);
-    box-shadow: 0 0 24px var(--accent-glow);
-    margin-bottom: 2px;
-}
-
-.gemini-hub-title {
-    margin: 0;
-    font-size: 1.5rem;
-    font-weight: 500;
-    letter-spacing: -0.3px;
-    color: var(--text-primary);
-}
-
-.gemini-hub-text {
-    margin: 0;
-    font-size: 0.88rem;
-    line-height: 1.5;
-    color: var(--text-secondary);
-}
-
-.gemini-hub-text code {
-    background: rgba(127, 127, 127, 0.15);
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-family: monospace;
-    font-size: 0.8rem;
-    color: var(--accent-color);
-}
-
-.gemini-hub-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
-    margin-top: 6px;
-}
-
-.gemini-launch-btn {
-    min-height: 48px;
-    padding: 12px 20px;
-    font-size: 0.95rem;
-    font-weight: 600;
-    background: var(--accent-color);
-    color: #000;
-    border: none;
-    border-radius: 14px;
-    text-decoration: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    cursor: pointer;
-    box-shadow: 0 4px 16px var(--accent-glow);
-    transition: all 0.25s var(--ease-out);
-}
-
-.gemini-launch-btn:hover {
-    transform: translateY(-2px);
-    opacity: 0.92;
-}
-
-.gemini-popup-btn {
-    min-height: 44px;
-    padding: 10px 18px;
-    font-size: 0.9rem;
-    font-weight: 500;
-    border-radius: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    cursor: pointer;
-}
-
-.gemini-hub-note {
-    margin: 0;
-    font-size: 0.78rem;
-    color: var(--text-secondary);
-    opacity: 0.75;
 }
 
 /* Toast Notifications */

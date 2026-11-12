@@ -211,7 +211,6 @@ class FluxApp {
             btnSave: document.getElementById('btn-save-project'),
             btnGlobalCopy: document.getElementById('btn-global-copy'),
             btnGlobalPaste: document.getElementById('btn-global-paste'),
-            btnEditbarCopy: document.getElementById('btn-editbar-copy'),
             
             // Library UI
             libNav: document.querySelector('.top-left-nav'),
@@ -353,7 +352,6 @@ class FluxApp {
         this.katexStyles = "";
         this.whiteboard = null;
         this.pdfViewer = null; 
-        this.geminiViewer = null;
         this.clipboardCache = null;
         this.init();
     }
@@ -367,7 +365,6 @@ class FluxApp {
         
         if(typeof FluxWhiteboard !== 'undefined') this.whiteboard = new FluxWhiteboard('flux-canvas');
         if(typeof FluxPdfViewer !== 'undefined') this.pdfViewer = new FluxPdfViewer();
-        if(typeof FluxGeminiViewer !== 'undefined') this.geminiViewer = new FluxGeminiViewer();
         
         this.loadSettings(); 
         await this.checkSavedProject();
@@ -585,19 +582,15 @@ class FluxApp {
 
         if (this.dom.btnGeminiToggle) {
             this.dom.btnGeminiToggle.addEventListener('click', () => {
-                if (!this.geminiViewer && typeof FluxGeminiViewer !== 'undefined') {
-                    try {
-                        this.geminiViewer = new FluxGeminiViewer();
-                    } catch (err) {
-                        console.error("Failed to initialize FluxGeminiViewer:", err);
-                    }
-                }
-                if (this.geminiViewer) {
-                    if (this.geminiViewer.state.isOpen) {
-                        this.geminiViewer.minimize();
-                    } else {
-                        this.geminiViewer.open();
-                    }
+                if (typeof FluxGemini !== 'undefined' && FluxGemini.open) {
+                    FluxGemini.open();
+                } else {
+                    const w = 540;
+                    const h = Math.min(window.screen.availHeight || 840, 840);
+                    const left = Math.max(0, (window.screenX || 0) + (window.outerWidth || 800) - w);
+                    const top = Math.max(0, window.screenY || 0);
+                    const features = `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no`;
+                    window.open('https://gemini.google.com', 'FluxGeminiCompanion', features);
                 }
             });
         }
@@ -608,9 +601,6 @@ class FluxApp {
         }
         if (this.dom.btnGlobalPaste) {
             this.dom.btnGlobalPaste.addEventListener('click', () => this.pasteElements());
-        }
-        if (this.dom.btnEditbarCopy) {
-            this.dom.btnEditbarCopy.addEventListener('click', () => this.copySelectedElements());
         }
 
         this.dom.btnSave.addEventListener('click', () => this.downloadProjectZip());
@@ -1139,7 +1129,6 @@ class FluxApp {
         this.dom.btnHome.classList.remove('hidden');
         if (this.dom.btnGeminiToggle) {
             this.dom.btnGeminiToggle.classList.remove('hidden');
-            if (this.geminiViewer) this.geminiViewer.updateNavButtonUI();
         }
         this.dom.btnSave.classList.remove('hidden');
         this.dom.libNav.classList.remove('hidden');
@@ -2280,7 +2269,6 @@ class FluxApp {
         this.dom.btnHome.classList.remove('hidden');
         if (this.dom.btnGeminiToggle) {
             this.dom.btnGeminiToggle.classList.remove('hidden');
-            if (this.geminiViewer) this.geminiViewer.updateNavButtonUI();
         }
         this.dom.btnSave.classList.remove('hidden'); 
         this.dom.libNav.classList.remove('hidden');
@@ -2321,9 +2309,6 @@ class FluxApp {
 
         if (this.pdfViewer) {
             this.pdfViewer.close();
-        }
-        if (this.geminiViewer) {
-            this.geminiViewer.close();
         }
 
         this.dom.canvas.classList.add('hidden'); 
