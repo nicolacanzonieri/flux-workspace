@@ -220,7 +220,10 @@
                 <span class="editor-title">Markdown Editor</span>
                 <button id="btn-close-editor" class="tool-btn text-btn">Done</button>
             </div>
-            <textarea id="md-input" class="markdown-textarea" placeholder="# New Text&#10;Type **Markdown** or $LaTeX$ here..." spellcheck="false"></textarea>
+            <div class="md-editor-body">
+                <div id="md-highlight-backdrop" class="md-highlight-backdrop" aria-hidden="true"></div>
+                <textarea id="md-input" class="markdown-textarea md-textarea-overlay" placeholder="# New Text&#10;Type **Markdown** or $LaTeX$ here..." spellcheck="false"></textarea>
+            </div>
             <div class="editor-toolbar-bottom">
                 <button class="md-btn" data-md="asterisk" title="Bold / Asterisk">*</button>
                 <button class="md-btn" data-md="backslash" title="Backslash">\</button>

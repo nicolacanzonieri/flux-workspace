@@ -1005,6 +1005,158 @@ body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
     opacity: 0.6;
 }
 
+/* Markdown Syntax Highlighting Container */
+.md-editor-body {
+    flex: 1;
+    position: relative;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--bg-color);
+}
+
+.md-highlight-backdrop,
+.md-textarea-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 20px;
+    border: none;
+    box-sizing: border-box;
+    font-family: 'Fira Code', 'Courier New', Courier, monospace;
+    font-size: 16px;
+    font-weight: 400;
+    font-style: normal;
+    line-height: 1.6;
+    letter-spacing: 0px;
+    word-spacing: 0px;
+    font-variant-ligatures: none;
+    tab-size: 4;
+    -moz-tab-size: 4;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+.md-highlight-backdrop {
+    z-index: 1;
+    color: var(--text-primary);
+    background-color: var(--bg-color);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+}
+
+.md-highlight-backdrop::-webkit-scrollbar {
+    width: 6px;
+}
+.md-highlight-backdrop::-webkit-scrollbar-track,
+.md-highlight-backdrop::-webkit-scrollbar-thumb {
+    background: transparent;
+}
+
+.md-textarea-overlay {
+    z-index: 2;
+    flex: none;
+    background-color: transparent !important;
+    color: transparent !important;
+    caret-color: var(--text-primary);
+    resize: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-color) transparent;
+}
+
+.md-textarea-overlay::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.6;
+}
+
+.md-textarea-overlay::selection {
+    background: rgba(0, 210, 255, 0.28);
+    color: transparent;
+}
+
+body.light-mode .md-textarea-overlay::selection {
+    background: rgba(0, 122, 255, 0.24);
+}
+
+.md-textarea-overlay::-webkit-scrollbar {
+    width: 6px;
+}
+.md-textarea-overlay::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 10px;
+}
+
+/* Syntax Token Colors (Dark Mode) */
+.md-hl-heading {
+    color: #00d2ff;
+}
+
+.md-hl-bold {
+    color: #ffa502;
+}
+
+.md-hl-italic {
+    color: #c084fc;
+}
+
+.md-hl-underline {
+    color: #2ed573;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.md-hl-formula {
+    color: #ff6b9d;
+}
+
+.md-hl-bold-italic {
+    color: #ff9f43;
+}
+
+.md-hl-code {
+    color: #94a3b8;
+}
+
+/* Syntax Token Colors (Light Mode) */
+body.light-mode .md-hl-heading {
+    color: #0066cc;
+}
+
+body.light-mode .md-hl-bold {
+    color: #d95f02;
+}
+
+body.light-mode .md-hl-italic {
+    color: #7c3aed;
+}
+
+body.light-mode .md-hl-underline {
+    color: #15803d;
+}
+
+body.light-mode .md-hl-formula {
+    color: #db2777;
+}
+
+body.light-mode .md-hl-bold-italic {
+    color: #c2410c;
+}
+
+body.light-mode .md-hl-code {
+    color: #64748b;
+}
+
 /* === 10. PDF VIEWER OVERLAY === */
 .pdf-overlay {
     position: fixed; 
