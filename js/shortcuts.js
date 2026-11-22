@@ -97,9 +97,14 @@ document.addEventListener('keydown', (e) => {
 
     // Paste (Cmd/Ctrl + V)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'v' || e.key === 'V')) {
-        if (app.state.boardActive && !isTyping && !isPdfOpen) {
-            e.preventDefault();
-            app.pasteElements();
+        const isPdfFullOpen = isPdfOpen && !app.pdfViewer.isSplit();
+        if (app.state.boardActive && !isTyping && !isPdfFullOpen) {
+            app._handledNativePaste = false;
+            setTimeout(() => {
+                if (!app._handledNativePaste) {
+                    app.pasteElements();
+                }
+            }, 30);
             return;
         }
     }

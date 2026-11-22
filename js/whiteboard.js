@@ -840,6 +840,49 @@ class FluxWhiteboard {
         if(window.flux) window.flux.updateEditBar();
     }
 
+    addTextWithContent(content, color) {
+        this.saveHistory();
+        const normalized = String(content || '').replace(/\r\n?/g, '\n');
+        const trimmed = normalized.trim();
+        const isPureMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
+
+        const fontSize = 16;
+        const lines = normalized.split('\n');
+        const maxLineLen = Math.max(...lines.map(l => l.length), 1);
+        const width = Math.min(520, Math.max(250, Math.round(maxLineLen * 9.5 + 32)));
+        const charsPerLine = Math.max(20, Math.floor((width - 24) / 9.2));
+        let totalLines = 0;
+        for (let i = 0; i < lines.length; i++) {
+            totalLines += Math.max(1, Math.ceil(lines[i].length / charsPerLine));
+        }
+        const height = Math.min(600, Math.max(90, Math.round(totalLines * (fontSize * 1.55) + 28)));
+
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
+        const newText = {
+            id: Date.now(),
+            type: 'text',
+            content: normalized,
+            placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
+            x: center.x - width / 2,
+            y: center.y - height / 2,
+            width,
+            height,
+            color,
+            isAutoColor: true,
+            fontSize,
+            textAlign: isPureMath ? 'center' : 'left',
+            renderedImage: null
+        };
+
+        this.elements.push(newText);
+        this.updateElementInBlocks(newText);
+        this.interaction.selectedElements = [newText];
+        this.render();
+
+        if (window.flux) window.flux.updateEditBar();
+    }
+
     addFormula(color) {
         this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
