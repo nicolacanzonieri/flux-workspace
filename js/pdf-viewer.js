@@ -878,9 +878,12 @@ class FluxPdfViewer {
     }
 
     hideNavArrows() {
+        const supportsTrueHover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
         if (
-            (this.dom.btnPrev && this.dom.btnPrev.matches(':hover')) ||
-            (this.dom.btnNext && this.dom.btnNext.matches(':hover'))
+            supportsTrueHover && (
+                (this.dom.btnPrev && this.dom.btnPrev.matches(':hover')) ||
+                (this.dom.btnNext && this.dom.btnNext.matches(':hover'))
+            )
         ) {
             this.scheduleNavArrowsHide();
             return;
