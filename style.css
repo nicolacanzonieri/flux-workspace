@@ -2078,10 +2078,10 @@ body.light-mode #btn-export-pdf:hover {
 
 #pdf-resize-box {
     position: absolute; display: none; border: 2px dashed var(--accent-color);
-    background: rgba(0, 210, 255, 0.08); pointer-events: auto; z-index: 25;
-    cursor: move; touch-action: none; box-sizing: border-box;
+    background: rgba(0, 210, 255, 0.08); pointer-events: none; z-index: 25;
+    cursor: default; touch-action: none; box-sizing: border-box;
 }
-#pdf-resize-box.move-mode { border: 2px solid var(--accent-color); background: rgba(0, 210, 255, 0.14); cursor: move; }
+#pdf-resize-box.move-mode { border: 2px solid var(--accent-color); background: rgba(0, 210, 255, 0.14); pointer-events: auto; cursor: move; }
 #pdf-resize-box.move-mode .resize-handle { display: none !important; }
 #pdf-resize-box.comment-selected { border-radius: 50%; pointer-events: none; }
 #pdf-resize-box.comment-selected.move-mode { pointer-events: auto; }
@@ -2091,6 +2091,7 @@ body.light-mode #btn-export-pdf:hover {
 .resize-handle {
     position: absolute; width: 18px; height: 18px; background: #ffffff;
     border: 2.5px solid var(--accent-color); border-radius: 50%; z-index: 26;
+    pointer-events: auto;
     touch-action: none;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
     transition: transform 0.15s ease;

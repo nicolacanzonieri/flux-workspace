@@ -1444,15 +1444,15 @@ class FluxPdfViewer {
         let newRight = b.left + b.width;
         let newBottom = b.top + b.height;
 
-        if (handle.includes('w')) newLeft = Math.min(b.left + b.width - minW, b.left + dx);
-        if (handle.includes('e')) newRight = Math.max(b.left + minW, b.left + b.width + dx);
-        if (handle.includes('n')) newTop = Math.min(b.top + b.height - minH, b.top + dy);
-        if (handle.includes('s')) newBottom = Math.max(b.top + minH, b.top + b.height + dy);
+        if (handle.includes('w')) newLeft = Math.max(0, Math.min(b.left + b.width - minW, b.left + dx));
+        if (handle.includes('e')) newRight = Math.min(currentW, Math.max(b.left + minW, b.left + b.width + dx));
+        if (handle.includes('n')) newTop = Math.max(0, Math.min(b.top + b.height - minH, b.top + dy));
+        if (handle.includes('s')) newBottom = Math.min(currentH, Math.max(b.top + minH, b.top + b.height + dy));
 
         const finalLeft = Math.max(0, Math.min(newLeft, currentW - minW));
         const finalTop = Math.max(0, Math.min(newTop, currentH - minH));
-        const finalW = Math.max(minW, Math.min(currentW - finalLeft, newRight - newLeft));
-        const finalH = Math.max(minH, Math.min(currentH - finalTop, newBottom - newTop));
+        const finalW = Math.max(minW, Math.min(currentW - finalLeft, newRight - finalLeft));
+        const finalH = Math.max(minH, Math.min(currentH - finalTop, newBottom - finalTop));
 
         annot.x = finalLeft / currentW;
         annot.y = finalTop / currentH;
@@ -1984,6 +1984,7 @@ class FluxPdfViewer {
 
         this.dom.resizeBox.addEventListener('pointerdown', (e) => {
             if (e.target.classList.contains('resize-handle')) return;
+            if (this.state.activeTool !== 'move') return;
             e.preventDefault();
             e.stopPropagation();
             if (window.getSelection) {
