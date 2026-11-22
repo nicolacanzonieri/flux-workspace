@@ -2222,7 +2222,7 @@ class FluxWhiteboard {
                             </svg>
                         </div>
                         <div class="content">
-                            <div class="title">${el.name}</div>
+                            <div class="title">${this.escapeXml(el.name)}</div>
                             <div class="btn">Preview</div>
                         </div>
                     </div>
@@ -2323,13 +2323,48 @@ class FluxWhiteboard {
      * @description Pre-extracts LaTeX formulas before Marked parses markdown.
      * Prevents markdown parser from stripping backslashes, matrices, underscores or asterisks.
      */
+    escapeXml(str) {
+        if (!str) return "";
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * @method sanitizeHtmlToXhtml
+     * @description Converts HTML5 output (from Marked/KaTeX) into strict well-formed XHTML
+     * so SVG foreignObject XML parsing never fails on void tags (<br>, <hr>, <img>, <input>)
+     * or named HTML entities.
+     */
+    sanitizeHtmlToXhtml(html) {
+        if (!html) return "";
+        const xmlSafe = html.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+        try {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(`<!DOCTYPE html><html><body>${xmlSafe}</body></html>`, 'text/html');
+            const serializer = new XMLSerializer();
+            return Array.from(doc.body.childNodes)
+                .filter(node => node.nodeType !== Node.COMMENT_NODE)
+                .map(node => serializer.serializeToString(node))
+                .join('');
+        } catch (e) {
+            return xmlSafe
+                .replace(/<br\s*>/gi, '<br />')
+                .replace(/<hr\s*>/gi, '<hr />')
+                .replace(/<(img|input|col|wbr)([^>]*?)(?<!\/)>/gi, '<$1$2 />');
+        }
+    }
+
     processMarkdownWithMath(content) {
         if (!content) return "";
 
         // 1. Temporarily extract code blocks so math inside code blocks remains literal
         const codeBlocks = [];
         let text = content.replace(/(```[\s\S]*?```|`[^`\n]+`)/g, (match) => {
-            const token = `%%FLUX_CODE_${codeBlocks.length}%%`;
+            const token = `FLUXCODEBLOCK${codeBlocks.length}END`;
             codeBlocks.push(match);
             return token;
         });
@@ -2338,7 +2373,7 @@ class FluxWhiteboard {
         const displayMathBlocks = [];
         text = text.replace(/(?:\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\])/g, (match, tex1, tex2) => {
             const rawTex = tex1 !== undefined ? tex1 : tex2;
-            const token = `%%FLUX_MDISPLAY_${displayMathBlocks.length}%%`;
+            const token = `FLUXMDISPLAY${displayMathBlocks.length}END`;
             displayMathBlocks.push(this.renderLatexSnippet(rawTex, true));
             return `\n\n${token}\n\n`;
         });
@@ -2348,13 +2383,13 @@ class FluxWhiteboard {
         text = text.replace(/(?:\$([^\$\n]+?)\$|\\\(([\s\S]*?)\\\))/g, (match, tex1, tex2) => {
             const rawTex = tex1 !== undefined ? tex1 : tex2;
             if (!rawTex || !rawTex.trim()) return match;
-            const token = `%%FLUX_MINLINE_${inlineMathBlocks.length}%%`;
+            const token = `FLUXMINLINE${inlineMathBlocks.length}END`;
             inlineMathBlocks.push(this.renderLatexSnippet(rawTex, false));
             return token;
         });
 
         // 4. Restore code blocks
-        text = text.replace(/%%FLUX_CODE_(\d+)%%/g, (_, idx) => codeBlocks[Number(idx)]);
+        text = text.replace(/FLUXCODEBLOCK(\d+)END/g, (_, idx) => codeBlocks[Number(idx)]);
 
         // 5. Parse Markdown with marked
         if (window.marked && typeof window.marked.setOptions === 'function') {
@@ -2363,9 +2398,9 @@ class FluxWhiteboard {
         let html = window.marked ? window.marked.parse(text) : `<p>${text}</p>`;
 
         // 6. Restore pre-rendered math HTML
-        html = html.replace(/<p>\s*%%FLUX_MDISPLAY_(\d+)%%\s*<\/p>/g, (_, idx) => `<div class="katex-block-wrapper">${displayMathBlocks[Number(idx)]}</div>`);
-        html = html.replace(/%%FLUX_MDISPLAY_(\d+)%%/g, (_, idx) => `<div class="katex-block-wrapper">${displayMathBlocks[Number(idx)]}</div>`);
-        html = html.replace(/%%FLUX_MINLINE_(\d+)%%/g, (_, idx) => inlineMathBlocks[Number(idx)]);
+        html = html.replace(/<p>\s*FLUXMDISPLAY(\d+)END\s*<\/p>/g, (_, idx) => `<div class="katex-block-wrapper">${displayMathBlocks[Number(idx)]}</div>`);
+        html = html.replace(/FLUXMDISPLAY(\d+)END/g, (_, idx) => `<div class="katex-block-wrapper">${displayMathBlocks[Number(idx)]}</div>`);
+        html = html.replace(/FLUXMINLINE(\d+)END/g, (_, idx) => inlineMathBlocks[Number(idx)]);
 
         return html;
     }
@@ -2393,9 +2428,9 @@ class FluxWhiteboard {
 
         let htmlContent = "";
 
-        // Check if content is exclusively a LaTeX block ($$ ... $$)
+        // Check if content is exclusively a single LaTeX block ($$ ... $$)
         const trimmed = content.trim();
-        const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4;
+        const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
 
         if (isPureDisplayMath) {
             const rawLatex = trimmed.substring(2, trimmed.length - 2).trim();
@@ -2404,6 +2439,8 @@ class FluxWhiteboard {
         } else {
             htmlContent = this.processMarkdownWithMath(content);
         }
+
+        htmlContent = this.sanitizeHtmlToXhtml(htmlContent);
 
         const justifyVal = textAlign === 'center' ? 'center' : (textAlign === 'right' ? 'flex-end' : 'flex-start');
 
