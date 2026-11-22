@@ -1513,21 +1513,20 @@ body.pdf-split-bottom .edit-toolbar {
 .pdf-control-btn.active { background: var(--btn-hover-bg); color: var(--accent-color); border-color: var(--accent-color); box-shadow: inset 0 0 10px var(--accent-glow); }
 .pdf-control-btn.danger-hover:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(255, 71, 87, 0.1); }
 
-/* PDF Zoom & Fit Popover Modal */
+/* PDF Zoom Popover Modal */
 .pdf-zoom-popover {
     position: absolute;
     z-index: 150;
-    width: 220px;
-    padding: 12px;
+    width: 184px;
+    padding: 8px 10px;
     background: var(--modal-bg);
     -webkit-backdrop-filter: blur(28px);
     backdrop-filter: blur(28px);
     border: 1px solid var(--border-color);
-    border-radius: 18px;
+    border-radius: 16px;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
     display: flex;
     flex-direction: column;
-    gap: 10px;
     transform-origin: top right;
     transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), visibility 0.2s;
 }
@@ -1577,41 +1576,6 @@ body.pdf-split-bottom .edit-toolbar {
     color: var(--text-primary);
     text-align: center;
     flex: 1;
-}
-.pdf-zoom-divider {
-    height: 1px;
-    background: var(--border-color);
-    width: 100%;
-    opacity: 0.7;
-}
-.pdf-fit-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-.pdf-fit-btn {
-    width: 100%;
-    height: 36px;
-    padding: 0 12px;
-    border-radius: 10px;
-    border: 1px solid var(--border-color);
-    background: var(--glass-bg);
-    color: var(--text-primary);
-    font-size: 0.84rem;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-.pdf-fit-btn:hover {
-    background: var(--btn-hover-bg);
-    border-color: var(--accent-color);
-    color: var(--accent-color);
-}
-.pdf-fit-btn:active {
-    transform: scale(0.97);
 }
 
 /* Colored window control buttons for PDF viewer and Editors */

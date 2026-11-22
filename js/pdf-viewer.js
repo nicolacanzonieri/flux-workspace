@@ -157,8 +157,16 @@ class FluxPdfViewer {
                 this.zoomByStep(1 / 1.2);
             });
         }
-        if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', (e) => { e.stopPropagation(); this.fitWidth(); });
-        if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', (e) => { e.stopPropagation(); this.fitHeight(); });
+        if (this.dom.btnFitWidth) {
+            this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
+            this.dom.btnFitWidth.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitWidth.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnFitHeight) {
+            this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
+            this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
         if (this.dom.btnSplit) this.dom.btnSplit.addEventListener('click', () => this.toggleSplit());
 
         window.addEventListener('pointerdown', (e) => {
