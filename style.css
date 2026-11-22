@@ -1277,6 +1277,11 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
     box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
 }
 
+.pdf-overlay.split-mode.split-focused {
+    border-color: var(--accent-color) !important;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--accent-glow);
+}
+
 .pdf-overlay.split-mode .pdf-header {
     border-top-left-radius: 20px;
     border-top-right-radius: 20px;
@@ -1360,7 +1365,7 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
     white-space: nowrap;
 }
 .pdf-overlay.split-mode .pdf-toolbar {
-    padding: 6px 8px;
+    padding: 5px 8px;
     gap: 4px;
     overflow-x: auto;
     overflow-y: hidden;
@@ -1369,14 +1374,14 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
 }
 
 .pdf-overlay.split-top .pdf-toolbar {
-    padding-bottom: 8px;
+    padding-bottom: 5px;
 }
 .pdf-overlay.split-mode .pdf-toolbar::-webkit-scrollbar {
     display: none;
 }
 .pdf-overlay.split-mode .pdf-tool-btn {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
     flex-shrink: 0;
 }
@@ -1785,8 +1790,8 @@ body.light-mode #btn-export-pdf:hover {
     background: var(--surface-color); 
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
-    padding: 8px 16px;
-    padding-bottom: max(8px, calc(8px + env(safe-area-inset-bottom, 0px)));
+    padding: 5px 14px;
+    padding-bottom: max(5px, env(safe-area-inset-bottom, 0px));
     border-radius: 0;
     border: none;
     border-top: 1px solid var(--border-color);
@@ -1813,10 +1818,14 @@ body.light-mode #btn-export-pdf:hover {
 }
 
 .pdf-tool-btn {
-    width: 44px; height: 44px; border-radius: 12px; background: transparent;
+    width: 38px; height: 38px; border-radius: 10px; background: transparent;
     border: none; color: var(--text-secondary); display: flex;
     align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;
     flex-shrink: 0;
+}
+.pdf-tool-btn svg {
+    width: 19px;
+    height: 19px;
 }
 
 .pdf-tool-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); }
@@ -1893,7 +1902,7 @@ body.light-mode #btn-export-pdf:hover {
 
 .pdf-nav-btn {
     position: absolute; 
-    top: calc((100% - 60px) / 2); 
+    top: calc((100% - 50px) / 2); 
     transform: translateY(-50%);
     background: var(--surface-color); 
     border: 1px solid var(--border-color);
@@ -2071,7 +2080,7 @@ body.light-mode #btn-export-pdf:hover {
 /* PDF Comment Floating Size Controller */
 .pdf-comment-size-control {
     position: absolute;
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%) translateZ(0);
     z-index: 108;

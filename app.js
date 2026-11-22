@@ -685,6 +685,15 @@ class FluxApp {
         if (this.dom.canvas) {
             this.dom.canvas.addEventListener('pointerdown', () => this.closeTopNavMenu());
         }
+        [this.dom.toolbar, this.dom.editBar, this.dom.editorOverlay, this.dom.formulaOverlay].forEach(el => {
+            if (el) {
+                el.addEventListener('pointerdown', () => {
+                    if (this.pdfViewer && this.pdfViewer.blurSplitFocus) {
+                        this.pdfViewer.blurSplitFocus();
+                    }
+                }, { capture: true });
+            }
+        });
         
         if (this.dom.btnLibTabBoards) {
             this.dom.btnLibTabBoards.addEventListener('click', () => this.switchLibraryView('boards'));

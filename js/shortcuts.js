@@ -174,7 +174,9 @@ document.addEventListener('keydown', (e) => {
         (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden'))
     );
 
-    if (isPdfOpen && !isPdfModalOpen && !isTyping) {
+    const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
+
+    if (isPdfFocused && !isPdfModalOpen && !isTyping) {
         if (e.key === 'ArrowRight') {
             e.preventDefault();
             app.pdfViewer.onNextPage();
@@ -196,7 +198,7 @@ document.addEventListener('keydown', (e) => {
 
     // Escape key: Deselect current tool, close comment modal, or close viewer
     if (e.key === 'Escape') {
-        if (isPdfOpen) {
+        if (isPdfFocused) {
             if (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
                 e.preventDefault();
                 app.pdfViewer.closeCommentModal();
