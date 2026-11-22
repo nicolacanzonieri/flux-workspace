@@ -27,6 +27,11 @@ class FluxPdfViewer {
             btnClose: document.getElementById('btn-close-pdf'),
             btnMinimize: document.getElementById('btn-minimize-pdf'),
             btnExport: document.getElementById('btn-export-pdf'),
+            btnZoomMenu: document.getElementById('btn-zoom-menu-pdf'),
+            zoomPopover: document.getElementById('pdf-zoom-popover'),
+            btnZoomIn: document.getElementById('btn-pdf-zoom-in'),
+            btnZoomOut: document.getElementById('btn-pdf-zoom-out'),
+            zoomLevel: document.getElementById('pdf-zoom-level'),
             btnFitWidth: document.getElementById('btn-fit-width-pdf'),
             btnFitHeight: document.getElementById('btn-fit-height-pdf'),
             btnSplit: document.getElementById('btn-split-pdf'),
@@ -127,9 +132,42 @@ class FluxPdfViewer {
         if (this.dom.btnMinimize) this.dom.btnMinimize.addEventListener('click', () => this.minimize());
         if (this.dom.pill) this.dom.pill.addEventListener('click', () => this.restore());
         if (this.dom.btnExport) this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
-        if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
-        if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
+        if (this.dom.btnZoomMenu) {
+            this.dom.btnZoomMenu.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleZoomPopover();
+            });
+            this.dom.btnZoomMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnZoomMenu.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.zoomPopover) {
+            ['pointerdown', 'mousedown', 'click', 'touchstart', 'touchend'].forEach(evt => {
+                this.dom.zoomPopover.addEventListener(evt, (e) => e.stopPropagation());
+            });
+        }
+        if (this.dom.btnZoomIn) {
+            this.dom.btnZoomIn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.zoomByStep(1.2);
+            });
+        }
+        if (this.dom.btnZoomOut) {
+            this.dom.btnZoomOut.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.zoomByStep(1 / 1.2);
+            });
+        }
+        if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', (e) => { e.stopPropagation(); this.fitWidth(); });
+        if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', (e) => { e.stopPropagation(); this.fitHeight(); });
         if (this.dom.btnSplit) this.dom.btnSplit.addEventListener('click', () => this.toggleSplit());
+
+        window.addEventListener('pointerdown', (e) => {
+            if (this.isZoomPopoverOpen()) {
+                if (!e.target.closest('#pdf-zoom-popover, #btn-zoom-menu-pdf')) {
+                    this.closeZoomPopover();
+                }
+            }
+        });
         if (this.dom.btnFullscreen) {
             this.dom.btnFullscreen.addEventListener('click', () => this.setSplitMode(null));
             this.dom.btnFullscreen.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -195,14 +233,6 @@ class FluxPdfViewer {
             this.dom.btnNext.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnNext.addEventListener('mousedown', (e) => e.stopPropagation());
         }
-        if (this.dom.btnFitWidth) {
-            this.dom.btnFitWidth.addEventListener('pointerdown', (e) => e.stopPropagation());
-            this.dom.btnFitWidth.addEventListener('mousedown', (e) => e.stopPropagation());
-        }
-        if (this.dom.btnFitHeight) {
-            this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
-            this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
-        }
         if (this.dom.btnSplit) {
             this.dom.btnSplit.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnSplit.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -259,6 +289,7 @@ class FluxPdfViewer {
                 this.updateTransform();
                 this.updateResizeBox();
                 this.updateSplitIcon();
+                if (this.isZoomPopoverOpen()) this.positionZoomPopover();
                 this.scheduleReRender(100);
             } else {
                 this.updateSplitIcon();
@@ -704,11 +735,13 @@ class FluxPdfViewer {
             if (window.flux && window.flux.whiteboard) {
                 window.flux.whiteboard.render();
             }
+            if (this.isZoomPopoverOpen()) this.positionZoomPopover();
         }, 120);
     }
 
     close() {
         this.saveAnnotations();
+        this.closeZoomPopover();
         this.closeHighlightColorPopup();
         this.setSplitMode(null);
         this.dom.overlay.classList.add('hidden');
@@ -738,6 +771,7 @@ class FluxPdfViewer {
 
     minimize() {
         this.saveAnnotations();
+        this.closeZoomPopover();
         if (this.state.splitMode) {
             this.state.lastSplitMode = this.state.splitMode;
             this.setSplitMode(null);
@@ -877,6 +911,7 @@ class FluxPdfViewer {
         this.updateTransform();
         this.renderAnnotations();
         this.updateResizeBox();
+        this.updateZoomIndicator();
     }
 
     scheduleReRender(delay = 180) {
@@ -929,6 +964,7 @@ class FluxPdfViewer {
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
         this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
+        this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
     }
 
@@ -943,6 +979,7 @@ class FluxPdfViewer {
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
         this.state.panY = (containerH - this.state.pageHeight * this.state.zoom) / 2;
         this.clampPan();
+        this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
     }
 
@@ -957,13 +994,68 @@ class FluxPdfViewer {
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
         this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
+        this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
+    }
+
+    isZoomPopoverOpen() {
+        return !!(this.dom.zoomPopover && !this.dom.zoomPopover.classList.contains('hidden'));
+    }
+
+    toggleZoomPopover() {
+        if (this.isZoomPopoverOpen()) this.closeZoomPopover();
+        else this.openZoomPopover();
+    }
+
+    openZoomPopover() {
+        if (!this.dom.zoomPopover) return;
+        this.updateZoomIndicator();
+        this.dom.zoomPopover.classList.remove('hidden');
+        if (this.dom.btnZoomMenu) this.dom.btnZoomMenu.classList.add('active');
+        this.positionZoomPopover();
+    }
+
+    closeZoomPopover() {
+        if (!this.dom.zoomPopover) return;
+        this.dom.zoomPopover.classList.add('hidden');
+        if (this.dom.btnZoomMenu) this.dom.btnZoomMenu.classList.remove('active');
+    }
+
+    positionZoomPopover() {
+        if (!this.dom.zoomPopover || !this.dom.btnZoomMenu || !this.dom.overlay) return;
+        const overlayRect = this.dom.overlay.getBoundingClientRect();
+        const btnRect = this.dom.btnZoomMenu.getBoundingClientRect();
+        const popW = this.dom.zoomPopover.offsetWidth || 220;
+
+        const top = Math.max(8, (btnRect.bottom - overlayRect.top) + 8);
+        let left = (btnRect.right - overlayRect.left) - popW;
+        left = Math.max(8, Math.min(left, overlayRect.width - popW - 8));
+
+        this.dom.zoomPopover.style.top = `${top}px`;
+        this.dom.zoomPopover.style.left = `${left}px`;
+    }
+
+    updateZoomIndicator() {
+        const z = this.state.zoom || 1;
+        if (this.dom.zoomLevel) {
+            this.dom.zoomLevel.textContent = `${Math.round(z * 100)}%`;
+        }
+        if (this.dom.btnZoomOut) this.dom.btnZoomOut.disabled = z <= 0.055;
+        if (this.dom.btnZoomIn) this.dom.btnZoomIn.disabled = z >= 11.95;
+    }
+
+    zoomByStep(factor) {
+        if (!this.pdfDoc || !this.dom.container) return;
+        const rect = this.dom.container.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        this.zoomAtPoint(factor, centerX, centerY);
     }
 
     zoomAtPoint(factor, clientX, clientY) {
         const rect = this.dom.container.getBoundingClientRect();
         const currentZoom = this.state.zoom;
-        const newZoom = Math.max(0.1, Math.min(currentZoom * factor, 12));
+        const newZoom = Math.max(0.05, Math.min(currentZoom * factor, 12));
         if (newZoom === currentZoom) return;
 
         const mouseX = clientX - rect.left;
@@ -973,6 +1065,7 @@ class FluxPdfViewer {
         this.state.panY = mouseY - (mouseY - this.state.panY) * (newZoom / currentZoom);
         this.state.zoom = newZoom;
         this.clampPan();
+        this.updateZoomIndicator();
 
         const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
         const dpr = window.devicePixelRatio || 1;
@@ -1605,6 +1698,7 @@ class FluxPdfViewer {
                 this.state.panX += (vx - prevVx);
                 this.state.panY += (vy - prevVy);
                 this.clampPan();
+                this.updateZoomIndicator();
 
                 const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
                 const dpr = window.devicePixelRatio || 1;

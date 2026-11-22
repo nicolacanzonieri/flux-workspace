@@ -191,6 +191,11 @@ document.addEventListener('keydown', (e) => {
                 app.pdfViewer.dom.gotoModal.classList.add('hidden');
                 return;
             }
+            if (app.pdfViewer.isZoomPopoverOpen && app.pdfViewer.isZoomPopoverOpen()) {
+                e.preventDefault();
+                app.pdfViewer.closeZoomPopover();
+                return;
+            }
             if (app.pdfViewer.state.activeTool) {
                 e.preventDefault();
                 app.pdfViewer.selectTool(null);
