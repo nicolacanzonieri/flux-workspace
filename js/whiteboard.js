@@ -936,12 +936,14 @@ class FluxWhiteboard {
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newImg = { id: Date.now(), type: 'image', src, x: center.x - 150, y: center.y - 150, width: 300, height: 300, imgObj: null };
         
-        // Preload image to calculate aspect ratio
+        // Preload image to calculate aspect ratio and keep centered
         const temp = new Image();
         temp.onload = () => {
             const ratio = temp.width / temp.height;
             if (ratio > 1) newImg.height = newImg.width / ratio;
             else newImg.width = newImg.height * ratio;
+            newImg.x = center.x - newImg.width / 2;
+            newImg.y = center.y - newImg.height / 2;
             newImg.imgObj = temp;
             this.updateElementInBlocks(newImg);
             this.render();
@@ -1012,10 +1014,10 @@ class FluxWhiteboard {
             }
         }
 
-        let shiftX = 25 / this.view.scale;
-        let shiftY = 25 / this.view.scale;
+        let shiftX = 0;
+        let shiftY = 0;
 
-        if (!isSameBoard && minX !== Infinity && maxX !== -Infinity) {
+        if (minX !== Infinity && maxX !== -Infinity) {
             const vCenter = this.getVisibleCenterScreen();
             const worldCenter = this.screenToWorld(vCenter.x, vCenter.y);
             const sourceCenterX = (minX + maxX) / 2;
