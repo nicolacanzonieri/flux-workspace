@@ -499,6 +499,26 @@ class FluxWhiteboard {
         this.render();
     }
 
+    captureViewportScene() {
+        const canvasW = this.canvas.clientWidth || this._lastWindowWidth || window.innerWidth;
+        const canvasH = this.canvas.clientHeight || this._lastWindowHeight || window.innerHeight;
+        return {
+            centerX: (canvasW / 2 - this.view.offsetX) / this.view.scale,
+            centerY: (canvasH / 2 - this.view.offsetY) / this.view.scale,
+            scale: this.view.scale
+        };
+    }
+
+    goToScene(scene) {
+        if (!scene) return;
+        const vCenter = this.getVisibleCenterScreen();
+        const targetScale = Math.min(Math.max(scene.scale || 1, this.config.minScale), this.config.maxScale);
+        this.view.scale = targetScale;
+        this.view.offsetX = vCenter.x - (scene.centerX || 0) * this.view.scale;
+        this.view.offsetY = vCenter.y - (scene.centerY || 0) * this.view.scale;
+        this.render();
+    }
+
     centerOnElementsOrDefault() {
         const vCenter = this.getVisibleCenterScreen();
         if (this.elements.length > 0) {

@@ -222,11 +222,17 @@ class FluxApp {
             btnLibNewBoard: document.getElementById('btn-lib-new-board'),
             
             // Library Mode Switching
-            btnLibModeToggle: document.getElementById('btn-lib-mode-toggle'),
+            btnLibTabBoards: document.getElementById('btn-lib-tab-boards'),
+            btnLibTabScenes: document.getElementById('btn-lib-tab-scenes'),
+            btnLibTabPdfs: document.getElementById('btn-lib-tab-pdfs'),
             libViewBoards: document.getElementById('lib-view-boards'),
+            libViewScenes: document.getElementById('lib-view-scenes'),
             libViewPdfs: document.getElementById('lib-view-pdfs'),
+            libSceneList: document.getElementById('library-scene-list'),
             libPdfList: document.getElementById('library-pdf-list'),
             libFooterBoards: document.getElementById('lib-footer-boards'),
+            libFooterScenes: document.getElementById('lib-footer-scenes'),
+            btnLibNewScene: document.getElementById('btn-lib-new-scene'),
             libTitle: document.getElementById('library-title'),
 
             // Update Modal
@@ -660,7 +666,7 @@ class FluxApp {
             this.closeTopNavMenu();
             this.dom.libPopup.classList.toggle('hidden');
             if (!this.dom.libPopup.classList.contains('hidden')) {
-                this.switchLibraryView('boards');
+                this.switchLibraryView(this.state.libraryMode || 'boards');
             }
         });
         
@@ -675,15 +681,24 @@ class FluxApp {
             this.dom.canvas.addEventListener('pointerdown', () => this.closeTopNavMenu());
         }
         
-        this.dom.btnLibModeToggle.addEventListener('click', () => {
-            const newMode = this.state.libraryMode === 'boards' ? 'pdfs' : 'boards';
-            this.switchLibraryView(newMode);
-        });
+        if (this.dom.btnLibTabBoards) {
+            this.dom.btnLibTabBoards.addEventListener('click', () => this.switchLibraryView('boards'));
+        }
+        if (this.dom.btnLibTabScenes) {
+            this.dom.btnLibTabScenes.addEventListener('click', () => this.switchLibraryView('scenes'));
+        }
+        if (this.dom.btnLibTabPdfs) {
+            this.dom.btnLibTabPdfs.addEventListener('click', () => this.switchLibraryView('pdfs'));
+        }
 
         this.dom.btnLibNewBoard.addEventListener('click', () => {
             this.dom.libPopup.classList.add('hidden');
             this.addNewBoardToProject();
         });
+
+        if (this.dom.btnLibNewScene) {
+            this.dom.btnLibNewScene.addEventListener('click', () => this.addSceneToCurrentBoard());
+        }
 
         // --- HISTORY ---
         this.dom.btnUndo.addEventListener('click', () => {
@@ -2432,22 +2447,151 @@ class FluxApp {
     }
     
     switchLibraryView(mode) {
-        this.state.libraryMode = mode;
-        if (mode === 'boards') {
-            this.dom.libViewBoards.classList.remove('hidden');
-            this.dom.libViewPdfs.classList.add('hidden');
-            this.dom.libFooterBoards.classList.remove('hidden');
+        const validMode = (mode === 'scenes' || mode === 'pdfs') ? mode : 'boards';
+        this.state.libraryMode = validMode;
+
+        if (this.dom.libViewBoards) this.dom.libViewBoards.classList.toggle('hidden', validMode !== 'boards');
+        if (this.dom.libViewScenes) this.dom.libViewScenes.classList.toggle('hidden', validMode !== 'scenes');
+        if (this.dom.libViewPdfs) this.dom.libViewPdfs.classList.toggle('hidden', validMode !== 'pdfs');
+
+        if (this.dom.libFooterBoards) this.dom.libFooterBoards.classList.toggle('hidden', validMode !== 'boards');
+        if (this.dom.libFooterScenes) this.dom.libFooterScenes.classList.toggle('hidden', validMode !== 'scenes');
+
+        if (this.dom.btnLibTabBoards) this.dom.btnLibTabBoards.classList.toggle('active', validMode === 'boards');
+        if (this.dom.btnLibTabScenes) this.dom.btnLibTabScenes.classList.toggle('active', validMode === 'scenes');
+        if (this.dom.btnLibTabPdfs) this.dom.btnLibTabPdfs.classList.toggle('active', validMode === 'pdfs');
+
+        if (validMode === 'boards') {
             this.dom.libTitle.textContent = "Library";
-            this.dom.btnLibModeToggle.classList.remove('active');
-            this.renderLibrary(); 
+            this.renderLibrary();
+        } else if (validMode === 'scenes') {
+            this.dom.libTitle.textContent = "Scenes";
+            this.renderScenesLibrary();
         } else {
-            this.dom.libViewBoards.classList.add('hidden');
-            this.dom.libViewPdfs.classList.remove('hidden');
-            this.dom.libFooterBoards.classList.add('hidden'); 
             this.dom.libTitle.textContent = "Documents";
-            this.dom.btnLibModeToggle.classList.add('active');
             this.renderPDFLibrary();
         }
+    }
+
+    getActiveBoard() {
+        if (!this.project || !this.project.boards || !this.state.activeBoardId) return null;
+        return this.project.boards.find(b => b.id === this.state.activeBoardId) || null;
+    }
+
+    addSceneToCurrentBoard() {
+        const board = this.getActiveBoard();
+        if (!board || !this.whiteboard) return;
+        if (!Array.isArray(board.scenes)) board.scenes = [];
+
+        const defaultName = `Scene ${board.scenes.length + 1}`;
+        const sceneName = prompt("Save Current Section as Scene", defaultName);
+        if (!sceneName || !sceneName.trim()) return;
+
+        const viewPos = this.whiteboard.captureViewportScene();
+        const newScene = {
+            id: 'scene_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            name: sceneName.trim(),
+            centerX: viewPos.centerX,
+            centerY: viewPos.centerY,
+            scale: viewPos.scale
+        };
+
+        board.scenes.push(newScene);
+        this.renderScenesLibrary();
+        this.autoSaveProject();
+        this.showToast(`Scene "${newScene.name}" saved`);
+    }
+
+    isSceneCurrentlyCentered(scene) {
+        if (!this.whiteboard || !scene) return false;
+        const cur = this.whiteboard.captureViewportScene();
+        const dist = Math.hypot((cur.centerX - scene.centerX) * cur.scale, (cur.centerY - scene.centerY) * cur.scale);
+        const scaleDiff = Math.abs((cur.scale || 1) - (scene.scale || 1));
+        return dist < 12 && scaleDiff < 0.02;
+    }
+
+    renderScenesLibrary() {
+        if (!this.dom.libSceneList) return;
+        this.dom.libSceneList.innerHTML = '';
+
+        const board = this.getActiveBoard();
+        if (!board) return;
+        if (!Array.isArray(board.scenes)) board.scenes = [];
+
+        if (board.scenes.length === 0) {
+            this.dom.libSceneList.innerHTML = '<div class="empty-state">No scenes saved in this board</div>';
+            return;
+        }
+
+        const sortedScenes = [...board.scenes].sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
+        );
+
+        sortedScenes.forEach((scene) => {
+            const item = document.createElement('div');
+            const isActive = this.isSceneCurrentlyCentered(scene);
+            item.className = `library-item ${isActive ? 'active' : ''}`;
+
+            item.innerHTML = `
+                <div class="lib-item-info" title="${this.escapeHtml(scene.name)} (${Math.round((scene.scale || 1) * 100)}%)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                    <span>${this.escapeHtml(scene.name)}</span>
+                </div>
+                <div class="lib-actions">
+                    <button class="lib-mini-btn update-scene" title="Update to current view">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="M2 12h4"/><path d="M18 12h4"/></svg>
+                    </button>
+                    <button class="lib-mini-btn rename" title="Rename">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+                    </button>
+                    <button class="lib-mini-btn delete danger" title="Delete">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+                    </button>
+                </div>
+            `;
+
+            item.querySelector('.lib-item-info').addEventListener('click', () => {
+                if (this.whiteboard) {
+                    this.whiteboard.goToScene(scene);
+                    this.saveCurrentBoardState();
+                    this.scheduleAutoSave();
+                }
+                this.dom.libPopup.classList.add('hidden');
+            });
+
+            item.querySelector('.update-scene').addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!this.whiteboard) return;
+                const viewPos = this.whiteboard.captureViewportScene();
+                scene.centerX = viewPos.centerX;
+                scene.centerY = viewPos.centerY;
+                scene.scale = viewPos.scale;
+                this.renderScenesLibrary();
+                this.autoSaveProject();
+                this.showToast(`Scene "${scene.name}" updated`);
+            });
+
+            item.querySelector('.rename').addEventListener('click', (e) => {
+                e.stopPropagation();
+                const newName = prompt("Rename Scene", scene.name);
+                if (newName && newName.trim() !== "") {
+                    scene.name = newName.trim();
+                    this.renderScenesLibrary();
+                    this.autoSaveProject();
+                }
+            });
+
+            item.querySelector('.delete').addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (confirm(`Are you sure you want to delete scene "${scene.name}"?`)) {
+                    board.scenes = board.scenes.filter(s => s.id !== scene.id);
+                    this.renderScenesLibrary();
+                    this.autoSaveProject();
+                }
+            });
+
+            this.dom.libSceneList.appendChild(item);
+        });
     }
 
     renderPDFLibrary() {
@@ -2527,6 +2671,8 @@ class FluxApp {
             this.syncHistoryUI(); this.updateEditBar(); this.whiteboard.render();
         }
         this.renderLibrary();
+        if (this.state.libraryMode === 'scenes') this.renderScenesLibrary();
+        else if (this.state.libraryMode === 'pdfs') this.renderPDFLibrary();
     }
 
     selectTool(t) {
@@ -2844,6 +2990,7 @@ class FluxApp {
             id, 
             name: boardName, 
             elements: [], 
+            scenes: [],
             view: { 
                 centerX: 0, 
                 centerY: 0, 

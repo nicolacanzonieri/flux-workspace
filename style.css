@@ -333,12 +333,19 @@ body {
 .library-popup.hidden { transform: scale(0.85) translateY(-10px); opacity: 0; pointer-events: none; }
 
 .library-header { 
-    padding: 15px 24px 10px 24px; 
+    padding: 15px 18px 10px 24px; 
     display: flex; 
     align-items: center; 
     justify-content: space-between; 
+    gap: 8px;
 }
 .library-header h3 { margin: 0; font-weight: 300; font-size: 1.2rem; }
+.library-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
 
 .lib-header-btn {
     background: transparent;

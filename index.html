@@ -151,15 +151,30 @@
         <div id="library-popup" class="library-popup hidden">
             <div class="library-header">
                 <h3 id="library-title">Library</h3>
-                <button id="btn-lib-mode-toggle" class="lib-header-btn" title="Toggle Documents">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text-icon lucide-file-text"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-                </button>
+                <div class="library-header-actions">
+                    <button id="btn-lib-tab-boards" class="lib-header-btn active" data-lib-view="boards" title="Boards">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></svg>
+                    </button>
+                    <button id="btn-lib-tab-scenes" class="lib-header-btn" data-lib-view="scenes" title="Scenes">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                    </button>
+                    <button id="btn-lib-tab-pdfs" class="lib-header-btn" data-lib-view="pdfs" title="Documents">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text-icon lucide-file-text"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+                    </button>
+                </div>
             </div>
             <div class="library-content">
                 <!-- View: Boards -->
                 <div id="lib-view-boards" class="library-section">
                     <small class="section-label">Boards</small>
                     <div id="library-board-list" class="library-list"></div>
+                </div>
+                <!-- View: Scenes (Saved sections of the active board) -->
+                <div id="lib-view-scenes" class="library-section hidden">
+                    <small class="section-label">Scenes</small>
+                    <div id="library-scene-list" class="library-list">
+                        <div class="empty-state">No scenes saved in this board</div>
+                    </div>
                 </div>
                 <!-- View: PDFs (Documents inside the active board) -->
                 <div id="lib-view-pdfs" class="library-section hidden">
@@ -173,6 +188,12 @@
                 <button id="btn-lib-new-board" class="lib-action-btn">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
                     <span>New Board</span>
+                </button>
+            </div>
+            <div class="library-footer hidden" id="lib-footer-scenes">
+                <button id="btn-lib-new-scene" class="lib-action-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    <span>Save Scene</span>
                 </button>
             </div>
         </div>
