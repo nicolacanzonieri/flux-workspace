@@ -1410,7 +1410,7 @@ class FluxApp {
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
         const content = (el.content || '').trim();
-        if (content.startsWith('$$') && content.endsWith('$$') && content.length >= 4) this.openFormulaEditor();
+        if (content.startsWith('$$') && content.endsWith('$$') && content.length >= 4 && content.indexOf('$$', 2) === content.length - 2) this.openFormulaEditor();
         else this.openMarkdownEditor();
     }
 
