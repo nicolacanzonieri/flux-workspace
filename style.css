@@ -2016,7 +2016,7 @@ body.light-mode #btn-export-pdf:hover {
     color: var(--text-primary); 
     cursor: pointer;
     box-shadow: 0 4px 12px rgba(0,0,0,0.2); 
-    transition: all 0.2s ease; 
+    transition: opacity 0.35s ease, transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease; 
     z-index: 10;
 }
 
@@ -2035,6 +2035,10 @@ body.light-mode #btn-export-pdf:hover {
 .pdf-nav-btn.left { left: 20px; }
 .pdf-nav-btn.right { right: 20px; }
 .pdf-nav-btn:disabled { opacity: 0.2; cursor: default; }
+.pdf-nav-btn.auto-hidden {
+    opacity: 0 !important;
+    pointer-events: none;
+}
 
 .pdf-canvas-wrapper {
     position: absolute;

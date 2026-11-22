@@ -124,6 +124,7 @@ class FluxPdfViewer {
         };
 
         this.renderDebounceTimer = null;
+        this.navHideTimer = null;
         this.init();
     }
 
@@ -249,7 +250,16 @@ class FluxPdfViewer {
         if (this.dom.overlay) {
             this.dom.overlay.addEventListener('pointerdown', (e) => {
                 this.focusViewer(e);
+                this.showNavArrows();
             }, { capture: true });
+            this.dom.overlay.addEventListener('pointermove', (e) => {
+                if (e.pointerType === 'mouse') {
+                    this.showNavArrows();
+                }
+            }, { passive: true });
+            this.dom.overlay.addEventListener('wheel', () => {
+                this.showNavArrows();
+            }, { passive: true });
         }
 
         this.setupPointerEvents();
@@ -580,6 +590,7 @@ class FluxPdfViewer {
         }
         
         this.syncHistoryUI();
+        this.showNavArrows();
         this.selectTool(restoreState && restoreState.activeTool ? restoreState.activeTool : null);
         if (restoreState && restoreState.highlightColor) {
             this.state.highlightColor = restoreState.highlightColor;
@@ -793,6 +804,8 @@ class FluxPdfViewer {
         document.body.classList.remove('pdf-split-left', 'pdf-split-right', 'pdf-split-top', 'pdf-split-bottom');
         this.dom.overlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode', 'split-focused');
 
+        this.showNavArrows();
+
         if (mode) {
             document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
             this.dom.overlay.classList.add('split-mode', `split-${mode}`, 'split-focused');
@@ -858,7 +871,39 @@ class FluxPdfViewer {
         }
     }
 
+    showNavArrows() {
+        if (this.dom.btnPrev) this.dom.btnPrev.classList.remove('auto-hidden');
+        if (this.dom.btnNext) this.dom.btnNext.classList.remove('auto-hidden');
+        this.scheduleNavArrowsHide();
+    }
+
+    hideNavArrows() {
+        if (
+            (this.dom.btnPrev && this.dom.btnPrev.matches(':hover')) ||
+            (this.dom.btnNext && this.dom.btnNext.matches(':hover'))
+        ) {
+            this.scheduleNavArrowsHide();
+            return;
+        }
+        if (this.dom.btnPrev) this.dom.btnPrev.classList.add('auto-hidden');
+        if (this.dom.btnNext) this.dom.btnNext.classList.add('auto-hidden');
+    }
+
+    scheduleNavArrowsHide() {
+        clearTimeout(this.navHideTimer);
+        if (!this.dom.overlay || this.dom.overlay.classList.contains('hidden')) return;
+        this.navHideTimer = setTimeout(() => {
+            this.hideNavArrows();
+        }, 5000);
+    }
+
+    clearNavArrowsTimer() {
+        clearTimeout(this.navHideTimer);
+        this.navHideTimer = null;
+    }
+
     close() {
+        this.clearNavArrowsTimer();
         this.saveAnnotations();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
@@ -889,6 +934,7 @@ class FluxPdfViewer {
     }
 
     minimize() {
+        this.clearNavArrowsTimer();
         this.saveAnnotations();
         this.closeZoomPopover();
         if (this.state.splitMode) {
@@ -926,6 +972,7 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'visible';
         this.dom.overlay.style.opacity = '1';
         this.dom.overlay.focus();
+        this.showNavArrows();
 
         if (this.state.lastSplitMode) {
             let sm = this.state.lastSplitMode;
@@ -1203,6 +1250,7 @@ class FluxPdfViewer {
 
     onPrevPage() {
         if (!this.pdfDoc) return;
+        this.showNavArrows();
         this.clearAllTouchState();
         const target = Math.max(1, this.state.currentPage - 1);
         if (target === this.state.currentPage) return;
@@ -1215,6 +1263,7 @@ class FluxPdfViewer {
 
     onNextPage() {
         if (!this.pdfDoc) return;
+        this.showNavArrows();
         this.clearAllTouchState();
         const target = Math.min(this.state.totalPages, this.state.currentPage + 1);
         if (target === this.state.currentPage) return;
@@ -1241,6 +1290,7 @@ class FluxPdfViewer {
         const targetPage = parseInt(this.dom.gotoInput.value);
         if (targetPage >= 1 && targetPage <= this.pdfDoc.numPages) {
             this.dom.gotoModal.classList.add('hidden');
+            this.showNavArrows();
             if (targetPage !== this.state.currentPage) {
                 this.state.currentPage = targetPage;
                 this.state.selectedAnnotId = null;
