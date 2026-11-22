@@ -7,7 +7,8 @@
  * SHORTCUT MAP:
  * - Cmd/Ctrl + Enter: Save & Close Editor (Markdown/Formula)
  * - Cmd/Ctrl + S: Save Project
- * - Cmd/Ctrl + L: Lock / Unlock Selected (or Toggle Library)
+ * - Cmd/Ctrl + L: Toggle Library
+ * - Cmd/Ctrl + K: Lock / Unlock Selected
  * - Cmd/Ctrl + D: Duplicate Selected
  * - Arrow Keys: PDF Navigation (if open)
  * - Escape: Close PDF Viewer
@@ -118,14 +119,24 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Lock / Unlock Selected Elements or Toggle Library (Cmd/Ctrl + L)
-    if (isCmdOrCtrl && (e.key === 'l' || e.key === 'L')) {
-        e.preventDefault(); // Prevent browser location bar focus
+    // Lock / Unlock Selected Elements (Cmd/Ctrl + K)
+    if (isCmdOrCtrl && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault(); // Prevent browser search bar focus
         if (app.state.boardActive && !isTyping) {
             if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
                 app.toggleLockSelected();
-            } else {
-                app.dom.libPopup.classList.toggle('hidden');
+            }
+        }
+        return;
+    }
+
+    // Toggle Library (Cmd/Ctrl + L)
+    if (isCmdOrCtrl && (e.key === 'l' || e.key === 'L')) {
+        e.preventDefault(); // Prevent browser location bar focus
+        if (app.state.boardActive && !isTyping) {
+            app.dom.libPopup.classList.toggle('hidden');
+            if (!app.dom.libPopup.classList.contains('hidden')) {
+                app.switchLibraryView(app.state.libraryMode || 'boards');
             }
         }
         return;
