@@ -243,6 +243,13 @@ class FluxApp {
 
             // Modals & Tools
             btnCloseSettings: document.getElementById('btn-close-settings'),
+            btnSettingsBack: document.getElementById('btn-settings-back'),
+            settingsTitle: document.getElementById('settings-modal-title'),
+            settingsScrollArea: document.getElementById('settings-scroll-area'),
+            settingsPageHome: document.getElementById('settings-page-home'),
+            settingsPageDetail: document.getElementById('settings-page-detail'),
+            settingsCategoryBtns: document.querySelectorAll('.settings-category-btn'),
+            settingsSections: document.querySelectorAll('#settings-page-detail .setting-section'),
             btnHardReset: document.getElementById('btn-hard-reset'),
             btnSoftUpdate: document.getElementById('btn-soft-update'),
             toolBtns: document.querySelectorAll('.bottom-toolbar .tool-btn'),
@@ -759,8 +766,21 @@ class FluxApp {
         // --- SETTINGS & MODALS ---
         this.dom.btnSettings.addEventListener('click', () => {
             this.closeTopNavMenu();
+            this.showSettingsHome();
             this.dom.settingsModal.classList.remove('hidden');
         });
+        if (this.dom.btnSettingsBack) {
+            this.dom.btnSettingsBack.addEventListener('click', () => this.showSettingsHome());
+        }
+        if (this.dom.settingsCategoryBtns) {
+            this.dom.settingsCategoryBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.getAttribute('data-target');
+                    const title = btn.getAttribute('data-title');
+                    this.openSettingsSection(target, title);
+                });
+            });
+        }
         this.dom.btnColorPicker.addEventListener('click', () => { 
             this.state.pickingMode = 'stroke'; 
             document.getElementById('color-modal-title').textContent = 'Color'; 
@@ -774,7 +794,13 @@ class FluxApp {
         this.dom.btnStrokePicker.addEventListener('click', () => this.dom.strokeModal.classList.remove('hidden'));
         
         [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage].forEach(b => {
-            if (b) b.addEventListener('click', () => b.closest('.modal-overlay').classList.add('hidden'));
+            if (b) b.addEventListener('click', () => {
+                const modal = b.closest('.modal-overlay');
+                modal.classList.add('hidden');
+                if (modal === this.dom.settingsModal) {
+                    setTimeout(() => this.showSettingsHome(), 250);
+                }
+            });
         });
 
         if (this.dom.imageModal) {
@@ -1872,6 +1898,31 @@ class FluxApp {
         if (!this.dom.btnGeminiToggle) return;
         const shouldShow = !!(this.state.boardActive && this.state.geminiButtonEnabled);
         this.dom.btnGeminiToggle.classList.toggle('hidden', !shouldShow);
+    }
+
+    showSettingsHome() {
+        if (this.dom.settingsPageHome) this.dom.settingsPageHome.classList.remove('hidden');
+        if (this.dom.settingsPageDetail) this.dom.settingsPageDetail.classList.add('hidden');
+        if (this.dom.btnSettingsBack) this.dom.btnSettingsBack.classList.add('hidden');
+        if (this.dom.settingsTitle) this.dom.settingsTitle.textContent = 'Settings';
+        if (this.dom.settingsSections) {
+            this.dom.settingsSections.forEach(sec => sec.classList.add('hidden'));
+        }
+        if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
+    }
+
+    openSettingsSection(sectionKey, title) {
+        if (!sectionKey) return;
+        if (this.dom.settingsPageHome) this.dom.settingsPageHome.classList.add('hidden');
+        if (this.dom.settingsPageDetail) this.dom.settingsPageDetail.classList.remove('hidden');
+        if (this.dom.btnSettingsBack) this.dom.btnSettingsBack.classList.remove('hidden');
+        if (this.dom.settingsTitle) this.dom.settingsTitle.textContent = title || 'Settings';
+        if (this.dom.settingsSections) {
+            this.dom.settingsSections.forEach(sec => {
+                sec.classList.toggle('hidden', sec.getAttribute('data-settings-section') !== sectionKey);
+            });
+        }
+        if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
     }
 
     setSyntaxHighlightEnabled(enabled) {
