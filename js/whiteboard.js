@@ -499,6 +499,31 @@ class FluxWhiteboard {
         this.render();
     }
 
+    applySavedView(view) {
+        if (!view) return;
+        const scale = view.scale ? view.scale : 1;
+        this.view.scale = Math.min(Math.max(scale, this.config.minScale), this.config.maxScale);
+
+        const canvasW = this.canvas.clientWidth || this._lastWindowWidth || window.innerWidth;
+        const canvasH = this.canvas.clientHeight || this._lastWindowHeight || window.innerHeight;
+
+        if (view.centerX !== undefined && view.centerY !== undefined) {
+            this.view.offsetX = (canvasW / 2) - view.centerX * this.view.scale;
+            this.view.offsetY = (canvasH / 2) - view.centerY * this.view.scale;
+        } else if (view.offsetX !== undefined && view.offsetY !== undefined) {
+            const savedW = view.viewportWidth || canvasW;
+            const savedH = view.viewportHeight || canvasH;
+            const legacyCenterX = (savedW / 2 - view.offsetX) / this.view.scale;
+            const legacyCenterY = (savedH / 2 - view.offsetY) / this.view.scale;
+            this.view.offsetX = (canvasW / 2) - legacyCenterX * this.view.scale;
+            this.view.offsetY = (canvasH / 2) - legacyCenterY * this.view.scale;
+        }
+
+        this._lastWindowWidth = canvasW;
+        this._lastWindowHeight = canvasH;
+        this.render();
+    }
+
     captureViewportScene() {
         const canvasW = this.canvas.clientWidth || this._lastWindowWidth || window.innerWidth;
         const canvasH = this.canvas.clientHeight || this._lastWindowHeight || window.innerHeight;
@@ -1131,6 +1156,9 @@ class FluxWhiteboard {
             this.view.offsetY -= e.deltaY; 
         }
         this.render();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot();
+        }
     }
 
     applyZoom(factor, x, y) {

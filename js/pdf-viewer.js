@@ -520,7 +520,35 @@ class FluxPdfViewer {
         return new ArrayBuffer(0);
     }
 
-    async open(element) {
+    getRuntimeState() {
+        const isOverlayOpen = this.dom.overlay && !this.dom.overlay.classList.contains('hidden');
+        const isMinimized = this.dom.pill && !this.dom.pill.classList.contains('hidden');
+        const status = isOverlayOpen ? 'open' : (isMinimized ? 'minimized' : 'closed');
+        if (status === 'closed' || !this.elementId) {
+            return { status: 'closed' };
+        }
+        const isCommentOpen = !!(this.dom.commentModal && !this.dom.commentModal.classList.contains('hidden'));
+        return {
+            status,
+            elementId: this.elementId,
+            currentPage: this.state.currentPage || 1,
+            zoom: this.state.zoom || 1,
+            panX: this.state.panX || 0,
+            panY: this.state.panY || 0,
+            splitMode: this.state.splitMode || null,
+            lastSplitMode: this.state.lastSplitMode || null,
+            lastInteracted: this.state.lastInteracted || 'pdf',
+            activeTool: this.state.activeTool || null,
+            selectedAnnotId: this.state.selectedAnnotId || null,
+            highlightColor: this.state.highlightColor || 'yellow',
+            commentModalOpen: isCommentOpen,
+            activeEditingCommentId: this.state.activeEditingCommentId || null,
+            pendingCommentCoord: this.state.pendingCommentCoord || null,
+            commentDraftText: isCommentOpen && this.dom.commentTextarea ? this.dom.commentTextarea.value : ''
+        };
+    }
+
+    async open(element, restoreState = null) {
         if (!element || (!element.src && !element.assetId)) {
             alert("This PDF element contains no file data.");
             return;
@@ -547,12 +575,22 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'visible';
         this.dom.overlay.style.opacity = '1';
         this.dom.pill.classList.add('hidden');
-        this.dom.overlay.focus();
+        if (!restoreState) {
+            this.dom.overlay.focus();
+        }
         
         this.syncHistoryUI();
-        this.selectTool(null);
+        this.selectTool(restoreState && restoreState.activeTool ? restoreState.activeTool : null);
+        if (restoreState && restoreState.highlightColor) {
+            this.state.highlightColor = restoreState.highlightColor;
+            this.updateHighlightColorUI();
+        }
         this.clearAllTouchState();
         this.updateSplitIcon();
+
+        if (restoreState && restoreState.status === 'open' && restoreState.splitMode) {
+            this.setSplitMode(restoreState.splitMode, true);
+        }
 
         try {
             if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
@@ -626,13 +664,50 @@ class FluxPdfViewer {
                 }
             }
 
-            const firstPage = await this.pdfDoc.getPage(1);
-            const unscaled = firstPage.getViewport({ scale: 1 });
-            this.state.pageWidth = unscaled.width;
-            this.state.pageHeight = unscaled.height;
+            if (restoreState) {
+                const targetPage = Math.min(Math.max(1, restoreState.currentPage || 1), this.state.totalPages || 1);
+                this.state.currentPage = targetPage;
+                const activePage = await this.pdfDoc.getPage(targetPage);
+                const unscaled = activePage.getViewport({ scale: 1 });
+                this.state.pageWidth = unscaled.width;
+                this.state.pageHeight = unscaled.height;
 
-            this.fitToViewport(false);
-            setTimeout(() => this.fitToViewport(false), 60);
+                this.state.zoom = Math.max(0.05, Math.min(12, restoreState.zoom || 1));
+                this.state.panX = typeof restoreState.panX === 'number' ? restoreState.panX : 0;
+                this.state.panY = typeof restoreState.panY === 'number' ? restoreState.panY : 0;
+                this.clampPan();
+                this.updateZoomIndicator();
+                await this.renderPage(this.state.currentPage);
+
+                if (restoreState.selectedAnnotId) {
+                    this.selectAnnotationForResize(restoreState.selectedAnnotId);
+                }
+
+                if (restoreState.status === 'minimized') {
+                    this.minimize();
+                    this.state.lastSplitMode = restoreState.lastSplitMode || null;
+                } else {
+                    if (this.isSplit()) {
+                        if (restoreState.lastInteracted === 'whiteboard') {
+                            this.blurSplitFocus();
+                        } else {
+                            this.focusViewer();
+                        }
+                    }
+                    if (restoreState.commentModalOpen) {
+                        this.state.pendingCommentCoord = restoreState.pendingCommentCoord || null;
+                        this.openCommentModal(restoreState.activeEditingCommentId || null, restoreState.commentDraftText || '');
+                    }
+                }
+            } else {
+                const firstPage = await this.pdfDoc.getPage(1);
+                const unscaled = firstPage.getViewport({ scale: 1 });
+                this.state.pageWidth = unscaled.width;
+                this.state.pageHeight = unscaled.height;
+
+                this.fitToViewport(false);
+                setTimeout(() => this.fitToViewport(false), 60);
+            }
         } catch (error) {
             console.error('Error loading PDF:', error);
             alert("Could not render PDF: " + (error.message || error));
@@ -712,7 +787,7 @@ class FluxPdfViewer {
         if (window.flux) window.flux.syncHistoryUI();
     }
 
-    setSplitMode(mode) {
+    setSplitMode(mode, skipFit = false) {
         this.state.splitMode = mode;
 
         document.body.classList.remove('pdf-split-left', 'pdf-split-right', 'pdf-split-top', 'pdf-split-bottom');
@@ -759,22 +834,28 @@ class FluxPdfViewer {
 
         this.updateSplitIcon();
 
-        requestAnimationFrame(() => {
+        if (!skipFit) {
+            requestAnimationFrame(() => {
+                this.clampPan();
+                this.fitToViewport(false);
+                this.updateTransform();
+                this.updateResizeBox();
+            });
+            setTimeout(() => {
+                this.clampPan();
+                this.fitToViewport(false);
+                this.updateTransform();
+                this.updateResizeBox();
+                if (window.flux && window.flux.whiteboard) {
+                    window.flux.whiteboard.render();
+                }
+                if (this.isZoomPopoverOpen()) this.positionZoomPopover();
+            }, 120);
+        } else {
             this.clampPan();
-            this.fitToViewport(false);
             this.updateTransform();
             this.updateResizeBox();
-        });
-        setTimeout(() => {
-            this.clampPan();
-            this.fitToViewport(false);
-            this.updateTransform();
-            this.updateResizeBox();
-            if (window.flux && window.flux.whiteboard) {
-                window.flux.whiteboard.render();
-            }
-            if (this.isZoomPopoverOpen()) this.positionZoomPopover();
-        }, 120);
+        }
     }
 
     close() {
