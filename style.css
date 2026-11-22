@@ -289,6 +289,18 @@ body {
         display: block !important;
     }
 
+    body.board-active .top-nav.expanded > .hidden,
+    body.board-active .top-nav.expanded > .hidden + .nav-separator {
+        display: none !important;
+    }
+
+    body.board-active .top-nav.expanded > .icon-btn:not(.hidden) {
+        flex: 0 0 36px;
+        width: 36px;
+        min-width: 36px;
+        max-width: 36px;
+    }
+
     body.board-active .top-nav:not(.expanded) #icon-top-nav-close {
         display: none !important;
     }
