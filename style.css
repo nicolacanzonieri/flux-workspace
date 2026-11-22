@@ -100,12 +100,19 @@ html, body {
     width: 100%; 
     height: 100%; 
     height: 100dvh;
-    min-height: -webkit-fill-available;
     overflow: hidden; 
+    overscroll-behavior: none;
     user-select: none; 
     background-color: var(--bg-color); 
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+}
+
+@media all and (display-mode: standalone) {
+    html, body {
+        height: 100vh;
+        height: 100lvh;
+    }
 }
 body { 
     color: var(--text-primary); 
@@ -118,7 +125,14 @@ body {
 .icon-svg, .icon-svg * { pointer-events: none !important; }
 
 /* === 3. SPLASH SCREEN === */
-#splash-screen { position: fixed; top: var(--safe-top); bottom: 0; left: 0; right: 0; width: 100%; height: auto; background-color: #000000; z-index: 9999; transition: opacity 1s var(--ease-out), visibility 1s; }
+#splash-screen { position: fixed; top: 0; bottom: 0; left: 0; right: 0; width: 100%; height: auto; background-color: #000000; z-index: 9999; transition: opacity 1s var(--ease-out), visibility 1s; }
+
+@media all and (display-mode: standalone) {
+    #splash-screen {
+        min-height: 100vh;
+        min-height: 100lvh;
+    }
+}
 #splash-screen.fade-out { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* === 4. TOP NAVIGATION BARS === */
@@ -436,9 +450,27 @@ body {
     right: 0;
     width: 100%; 
     height: auto; 
-    min-height: calc(100dvh - var(--safe-top) - var(--effective-top-offset, 0px));
     opacity: 0; 
     transition: opacity 1s ease-in; 
+}
+
+@media all and (display-mode: standalone) {
+    #app {
+        min-height: calc(100vh - var(--safe-top) - var(--effective-top-offset, 0px));
+        min-height: calc(100lvh - var(--safe-top) - var(--effective-top-offset, 0px));
+    }
+
+    @supports (-webkit-touch-callout: none) {
+        .pdf-overlay:not(.split-mode) {
+            min-height: calc(100vh - var(--safe-top) - var(--effective-top-offset, 0px) - 75px);
+            min-height: calc(100lvh - var(--safe-top) - var(--effective-top-offset, 0px) - 75px);
+        }
+
+        body:not([class*="pdf-split-"]) .editor-overlay {
+            min-height: calc(100vh - var(--safe-top) - var(--effective-top-offset, 0px));
+            min-height: calc(100lvh - var(--safe-top) - var(--effective-top-offset, 0px));
+        }
+    }
 }
 #app.visible { 
     opacity: 1; 
@@ -632,9 +664,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .modal-overlay { 
     position: fixed; 
     top: 0; 
+    right: 0;
+    bottom: 0;
     left: 0; 
-    width: 100vw; 
-    height: 100vh; 
+    width: 100%; 
+    height: auto; 
     background: rgba(0, 0, 0, 0.65); 
     backdrop-filter: blur(8px); 
     -webkit-backdrop-filter: blur(8px);
@@ -1028,6 +1062,10 @@ body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
     border-bottom-right-radius: 20px;
 }
 
+body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom {
+    padding-bottom: 10px;
+}
+
 .editor-header {
     display: flex; justify-content: space-between; align-items: center;
     padding: 10px 20px; border-bottom: 1px solid var(--border-color);
@@ -1355,6 +1393,10 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
     overflow-y: hidden;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+}
+
+.pdf-overlay.split-top .pdf-toolbar {
+    padding-bottom: 8px;
 }
 .pdf-overlay.split-mode .pdf-toolbar::-webkit-scrollbar {
     display: none;
