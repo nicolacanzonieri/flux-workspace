@@ -283,6 +283,7 @@ class FluxApp {
             btnTopMarginMinus: document.getElementById('btn-top-margin-minus'),
             btnTopMarginPlus: document.getElementById('btn-top-margin-plus'),
             topMarginModeBtns: document.querySelectorAll('.margin-mode-btn'),
+            geminiBtnToggle: document.getElementById('gemini-btn-toggle'),
             gridToggle: document.getElementById('grid-toggle'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
@@ -342,7 +343,8 @@ class FluxApp {
             penWidth: 3,
             penDashStyle: 'solid',
             topMarginMode: 'portrait',
-            syntaxHighlightEnabled: true
+            syntaxHighlightEnabled: true,
+            geminiButtonEnabled: true
         };
 
         // Project Data Model
@@ -521,6 +523,9 @@ class FluxApp {
 
         this.setTopMarginEnabled(isMarginEnabled);
         
+        const savedGeminiBtn = localStorage.getItem('flux-gemini-button');
+        this.setGeminiButtonEnabled(savedGeminiBtn !== 'false');
+
         const g = localStorage.getItem('flux-grid'); 
         if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
 
@@ -926,6 +931,12 @@ class FluxApp {
             });
         }
 
+        if (this.dom.geminiBtnToggle) {
+            this.dom.geminiBtnToggle.addEventListener('change', e => {
+                this.setGeminiButtonEnabled(e.target.checked);
+            });
+        }
+
         this.dom.gridToggle.addEventListener('change', e => { 
             localStorage.setItem('flux-grid', e.target.checked); 
             if(this.whiteboard) this.whiteboard.setGridEnabled(e.target.checked); 
@@ -1213,13 +1224,11 @@ class FluxApp {
         this.dom.canvas.classList.remove('hidden');
         this.dom.toolbar.classList.remove('hidden');
         this.dom.btnHome.classList.remove('hidden');
-        if (this.dom.btnGeminiToggle) {
-            this.dom.btnGeminiToggle.classList.remove('hidden');
-        }
         this.dom.btnSave.classList.remove('hidden');
         this.dom.libNav.classList.remove('hidden');
         
         this.state.boardActive = true;
+        this.syncGeminiButtonVisibility();
         document.body.classList.add('board-active');
         this.closeTopNavMenu();
         this.renderLibrary();
@@ -1832,6 +1841,22 @@ class FluxApp {
         }
 
         return out;
+    }
+
+    setGeminiButtonEnabled(enabled) {
+        const isEnabled = !!enabled;
+        this.state.geminiButtonEnabled = isEnabled;
+        if (this.dom.geminiBtnToggle) {
+            this.dom.geminiBtnToggle.checked = isEnabled;
+        }
+        localStorage.setItem('flux-gemini-button', isEnabled ? 'true' : 'false');
+        this.syncGeminiButtonVisibility();
+    }
+
+    syncGeminiButtonVisibility() {
+        if (!this.dom.btnGeminiToggle) return;
+        const shouldShow = !!(this.state.boardActive && this.state.geminiButtonEnabled);
+        this.dom.btnGeminiToggle.classList.toggle('hidden', !shouldShow);
     }
 
     setSyntaxHighlightEnabled(enabled) {
@@ -2969,13 +2994,11 @@ class FluxApp {
         this.dom.canvas.classList.remove('hidden');
         this.dom.toolbar.classList.remove('hidden'); 
         this.dom.btnHome.classList.remove('hidden');
-        if (this.dom.btnGeminiToggle) {
-            this.dom.btnGeminiToggle.classList.remove('hidden');
-        }
         this.dom.btnSave.classList.remove('hidden'); 
         this.dom.libNav.classList.remove('hidden');
         if(this.whiteboard) this.whiteboard.resize();
         this.state.boardActive = true; 
+        this.syncGeminiButtonVisibility();
         document.body.classList.add('board-active');
         this.closeTopNavMenu();
         this.renderLibrary();
