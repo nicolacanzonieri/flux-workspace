@@ -676,6 +676,7 @@ class FluxPdfViewer {
 
     focusViewer(fromPointerEvent = null) {
         this.state.lastInteracted = 'pdf';
+        document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
         if (this.dom.overlay) {
             if (this.isSplit()) {
                 this.dom.overlay.classList.add('split-focused');
@@ -710,6 +711,7 @@ class FluxPdfViewer {
         this.dom.overlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode', 'split-focused');
 
         if (mode) {
+            document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
             this.dom.overlay.classList.add('split-mode', `split-${mode}`, 'split-focused');
             document.body.classList.add(`pdf-split-${mode}`);
 

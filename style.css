@@ -1039,6 +1039,11 @@ body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom {
     padding-bottom: 10px;
 }
 
+body[class*="pdf-split-"] .editor-overlay.split-focused {
+    border-color: var(--accent-color) !important;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--accent-glow);
+}
+
 .editor-header {
     display: flex; justify-content: space-between; align-items: center;
     padding: 10px 20px; border-bottom: 1px solid var(--border-color);
