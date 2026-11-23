@@ -672,6 +672,7 @@ class FluxWhiteboard {
         this.interaction.activeDrawPointerId = null;
         this.interaction.activeDrawPointerType = null;
         this.resetActiveStrokeBuffer();
+        document.body.classList.remove('is-drawing');
         this.render();
     }
 
@@ -726,6 +727,7 @@ class FluxWhiteboard {
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
         this.resetActiveStrokeBuffer();
+        document.body.classList.remove('is-drawing');
         this.canvas.classList.remove('panning');
     }
 
@@ -954,6 +956,7 @@ class FluxWhiteboard {
         this.rebuildSpatialBlocks();
         this.resetActiveStrokeBuffer();
         this.invalidateStaticLayer();
+        document.body.classList.remove('is-drawing');
         this.render();
     }
 
@@ -1399,6 +1402,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newLine);
         this.interaction.draggedElement = newLine; 
         this.interaction.isDrawingPath = true;
+        document.body.classList.add('is-drawing');
     }
 
     addShape(shapeType, color) {
@@ -2094,6 +2098,7 @@ class FluxWhiteboard {
                 this.interaction.touchStrokeStartTime = Date.now();
                 this.interaction.prevEraserWorld = { x: mouse.x, y: mouse.y };
                 this.interaction.eraserCursorWorld = { x: mouse.x, y: mouse.y };
+                document.body.classList.add('is-drawing');
 
                 if (this.erasePenStrokesAlongSegment(mouse, mouse)) {
                     this.interaction.hasErasedDuringDrag = true;
@@ -2493,6 +2498,7 @@ class FluxWhiteboard {
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
             this.interaction.pendingErasedItems = [];
+            document.body.classList.remove('is-drawing');
 
             this.render();
             if (didErase && window.flux) {
@@ -2533,6 +2539,7 @@ class FluxWhiteboard {
             this.interaction.draggedElement = null;
             this.resetActiveStrokeBuffer();
             this.invalidateStaticLayer();
+            document.body.classList.remove('is-drawing');
 
             this.render();
             if (window.flux) {
@@ -2621,6 +2628,7 @@ class FluxWhiteboard {
                 this.interaction.pendingErasedItems = [];
                 this.resetActiveStrokeBuffer();
                 this.invalidateStaticLayer();
+                document.body.classList.remove('is-drawing');
                 this.render();
             }
         }

@@ -142,7 +142,6 @@ body {
     height: 42px;
     box-sizing: border-box;
     transform: translateZ(0);
-    will-change: transform, backdrop-filter;
 }
 
 .nav-separator { 
@@ -199,7 +198,6 @@ body {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
     transition: transform 0.5s var(--ease-out), opacity 0.4s;
     transform: translateZ(0);
-    will-change: transform, backdrop-filter;
     height: 42px;
     box-sizing: border-box;
     gap: 0;
@@ -569,7 +567,6 @@ body {
     padding: 6px; 
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
     transition: transform 0.6s var(--ease-out), opacity 0.4s;
-    will-change: transform, backdrop-filter;
 }
 .bottom-toolbar.hidden { 
     display: none !important;
@@ -590,7 +587,6 @@ body {
     backdrop-filter: blur(20px);
     border: 1px solid var(--border-color); border-radius: 100px; padding: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     transition: all 0.4s var(--ease-out); display: flex; align-items: center;
-    will-change: transform, backdrop-filter;
 }
 .edit-toolbar.hidden { transform: translate(-50%, 40px) scale(0.9); opacity: 0; pointer-events: none; }
 
@@ -2077,7 +2073,6 @@ body.light-mode #btn-export-pdf {
     border-top: 1px solid var(--border-color);
     box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25); 
     z-index: 105; 
-    will-change: backdrop-filter;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
@@ -2276,7 +2271,6 @@ body.light-mode #btn-export-pdf {
     border: 1px solid var(--border-color); height: 42px; padding: 0 16px; border-radius: 50px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); cursor: pointer; transition: all 0.5s var(--ease-out);
     color: var(--text-primary); max-width: 300px;
-    will-change: transform, backdrop-filter;
 }
 
 .pdf-pill:active {
@@ -2497,6 +2491,52 @@ body.light-mode #btn-export-pdf {
     opacity: 1;
     visibility: visible;
     transform: translateX(-50%) translateY(0);
+}
+
+/* === 11.5. GPU OPTIMIZATION FOR TOUCH & DRAWING === */
+@media (pointer: coarse) {
+    :root {
+        --glass-bg: rgba(25, 25, 30, 0.88);
+    }
+    body.light-mode {
+        --glass-bg: rgba(255, 255, 255, 0.88);
+    }
+    .top-nav,
+    .top-left-nav,
+    .pdf-pill {
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+    }
+    .bottom-toolbar,
+    .edit-toolbar,
+    .pdf-toolbar,
+    .pdf-comment-size-control,
+    .flux-toast {
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+    }
+    .library-popup,
+    .pdf-zoom-popover {
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+    }
+}
+
+/* While drawing or erasing, eliminate backdrop-filter from floating toolbars to avoid per-point GPU blur passes */
+body.is-drawing .bottom-toolbar,
+body.is-drawing .edit-toolbar,
+body.is-drawing .top-nav,
+body.is-drawing .top-left-nav {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgba(26, 26, 29, 0.94) !important;
+}
+
+body.light-mode.is-drawing .bottom-toolbar,
+body.light-mode.is-drawing .edit-toolbar,
+body.light-mode.is-drawing .top-nav,
+body.light-mode.is-drawing .top-left-nav {
+    background: rgba(255, 255, 255, 0.94) !important;
 }
 
 /* === 12. CANVAS & UTILITY CLASSES === */
