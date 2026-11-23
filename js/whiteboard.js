@@ -631,6 +631,7 @@ class FluxWhiteboard {
         if (!el) return null;
         const copy = { ...el };
         delete copy.renderedImage;
+        delete copy.renderedScale;
         delete copy.imgObj;
         delete copy.isRendering;
         delete copy.isLoadingImg;
@@ -2263,8 +2264,8 @@ class FluxWhiteboard {
                         }
                         * {
                             box-sizing: border-box;
-                            -webkit-text-size-adjust: 100% !important;
-                            text-size-adjust: 100% !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                             letter-spacing: 0px !important;
                             word-spacing: 0px !important;
                             font-variant-ligatures: none !important;
@@ -2340,6 +2341,15 @@ class FluxWhiteboard {
         img.src = url;
     }
 
+    getTextRenderScale(el) {
+        const w = Math.max(1, Math.round(el.width || 1));
+        const h = Math.max(1, Math.round(el.height || 1));
+        const dpr = window.devicePixelRatio || 1;
+        const desired = Math.min(4, Math.max(2, dpr * Math.max(1, this.view.scale)));
+        const maxDimScale = 2048 / Math.max(w, h);
+        return Math.max(1, Math.min(desired, maxDimScale));
+    }
+
     drawTextElement(el, isSelected) {
         const sPos = this.worldToScreen(el.x, el.y);
         const sW = el.width * this.view.scale;
@@ -2347,11 +2357,26 @@ class FluxWhiteboard {
         
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
 
+        if (el.renderedImage instanceof HTMLCanvasElement) {
+            const desiredScale = this.getTextRenderScale(el);
+            if (el.renderedScale && Math.abs(desiredScale - el.renderedScale) > 0.75) {
+                el.renderedImage = null;
+                this.renderMarkdownToImage(el);
+            }
+            if (el.renderedImage instanceof HTMLCanvasElement) {
+                this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
+                return;
+            }
+        }
+
         if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
             this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
-        } else {
+        } else if (!el.isRendering) {
             el.renderedImage = null;
             this.renderMarkdownToImage(el);
+            if (el.renderedImage instanceof HTMLCanvasElement) {
+                this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
+            }
         }
     }
 
@@ -2507,20 +2532,555 @@ class FluxWhiteboard {
      * @description Converts Markdown + LaTeX content into an SVG image.
      * Supports text alignment (left, center, right) and comprehensive math formulas.
      */
-    renderMarkdownToImage(el) {
-        if (el.isRendering) return;
-        el.isRendering = true;
+    contentHasMath(content) {
+        if (!content) return false;
+        const withoutCode = content.replace(/(```[\s\S]*?```|`[^`\n]+`)/g, '');
+        return /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^\$\n]+?\$|\\\([\s\S]*?\\\)/.test(withoutCode);
+    }
 
+    getMeasureCtx() {
+        if (!this._measureCanvas) {
+            this._measureCanvas = document.createElement('canvas');
+            this._measureCanvas.width = 1;
+            this._measureCanvas.height = 1;
+            this._measureCtx = this._measureCanvas.getContext('2d');
+        }
+        return this._measureCtx;
+    }
+
+    renderMarkdownToImage(el) {
         const rawContent = (el.content !== undefined && el.content !== null) ? el.content : "";
         const defaultPlaceholder = FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER;
         const isPlaceholder = !rawContent.trim() || rawContent === defaultPlaceholder;
         const content = isPlaceholder ? (el.placeholder || defaultPlaceholder) : rawContent;
+
+        if (this.contentHasMath(content)) {
+            this.renderMarkdownToSvgImage(el, content, isPlaceholder);
+        } else {
+            this.renderMarkdownToCanvas(el, content, isPlaceholder);
+        }
+    }
+
+    /**
+     * @method renderMarkdownToCanvas
+     * @description Deterministic Canvas 2D Markdown renderer.
+     * Eliminates cross-device layout shifts caused by WebKit TextAutosizer,
+     * dynamic system fonts (-apple-system), and CSS <foreignObject> rounding differences.
+     */
+    renderMarkdownToCanvas(el, content, isPlaceholder) {
+        const textAlign = el.textAlign || 'left';
+        const baseFontSize = el.fontSize || 16;
+        const isLight = document.body.classList.contains('light-mode');
+        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const color = el.isAutoColor ? autoColor : (el.color || autoColor);
+
+        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const monoFont = '"Courier New", Courier, monospace';
+
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+        const renderScale = this.getTextRenderScale(el);
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = Math.max(1, Math.round(w * renderScale));
+        offCanvas.height = Math.max(1, Math.round(h * renderScale));
+        const ctx = offCanvas.getContext('2d');
+        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.clip();
+
+        if (isPlaceholder) {
+            ctx.globalAlpha = 0.6;
+        }
+
+        const mCtx = this.getMeasureCtx();
+
+        if (window.marked && typeof window.marked.setOptions === 'function') {
+            window.marked.setOptions({ breaks: true, gfm: true });
+        }
+        const html = window.marked ? window.marked.parse(content) : `<p>${this.escapeXml(content)}</p>`;
+        const doc = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html');
+
+        const padX = 8;
+        const padY = 4;
+        const baseLh = baseFontSize * 1.45;
+        const paraGap = baseFontSize * 0.5;
+        const headingGap = baseFontSize * 0.45;
+        const listItemGap = baseFontSize * 0.25;
+        const nestedListGap = baseFontSize * 0.15;
+
+        const buildCanvasFont = (style, size) => {
+            const weight = style.bold ? 'bold ' : '';
+            const italic = style.italic ? 'italic ' : '';
+            const fSize = style.code ? Math.max(8, size * 0.9) : size;
+            const family = style.code ? monoFont : sansFont;
+            return `${italic}${weight}${fSize}px ${family}`;
+        };
+
+        const measureTextWidth = (text, font) => {
+            mCtx.font = font;
+            return mCtx.measureText(text).width;
+        };
+
+        const collectInlineRuns = (node, style, outRuns) => {
+            if (!node) return;
+            if (node.nodeType === Node.TEXT_NODE) {
+                const raw = node.nodeValue || '';
+                if (raw.length > 0) {
+                    const normalized = raw.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' ');
+                    outRuns.push({ type: 'text', text: normalized, style: { ...style } });
+                }
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+            const tag = node.tagName.toLowerCase();
+            if (tag === 'br') {
+                outRuns.push({ type: 'br' });
+                return;
+            }
+            if (tag === 'input' && node.type === 'checkbox') {
+                return;
+            }
+
+            const nextStyle = { ...style };
+            if (tag === 'strong' || tag === 'b') nextStyle.bold = true;
+            else if (tag === 'em' || tag === 'i') nextStyle.italic = true;
+            else if (tag === 'u' || tag === 'ins') nextStyle.underline = true;
+            else if (tag === 'del' || tag === 's') nextStyle.strike = true;
+            else if (tag === 'code') nextStyle.code = true;
+            else if (tag === 'a') { nextStyle.link = true; nextStyle.underline = true; }
+
+            for (let i = 0; i < node.childNodes.length; i++) {
+                collectInlineRuns(node.childNodes[i], nextStyle, outRuns);
+            }
+        };
+
+        const wrapRuns = (runs, maxWidth, fontSize) => {
+            const safeMaxW = Math.max(10, maxWidth);
+            const lines = [];
+            let currentLine = [];
+            let currentW = 0;
+
+            const flushLine = () => {
+                while (currentLine.length > 0 && currentLine[currentLine.length - 1].isSpace) {
+                    currentW -= currentLine.pop().width;
+                }
+                lines.push({ segments: currentLine, totalWidth: Math.max(0, currentW) });
+                currentLine = [];
+                currentW = 0;
+            };
+
+            for (let r = 0; r < runs.length; r++) {
+                const run = runs[r];
+                if (run.type === 'br') {
+                    flushLine();
+                    continue;
+                }
+
+                const font = buildCanvasFont(run.style, fontSize);
+                const codePad = run.style.code ? 4 : 0;
+                const pieces = run.text.match(/\S+|\s+/g) || [];
+
+                for (let p = 0; p < pieces.length; p++) {
+                    const piece = pieces[p];
+                    const isSpace = /^\s+$/.test(piece);
+
+                    if (isSpace) {
+                        if (currentLine.length === 0) continue;
+                        const sw = measureTextWidth(' ', font);
+                        currentLine.push({ text: ' ', width: sw, style: run.style, font, fontSize, isSpace: true });
+                        currentW += sw;
+                        continue;
+                    }
+
+                    const pw = measureTextWidth(piece, font) + codePad;
+                    if (currentLine.length > 0 && currentW + pw > safeMaxW) {
+                        flushLine();
+                    }
+
+                    if (pw <= safeMaxW) {
+                        currentLine.push({ text: piece, width: pw, style: run.style, font, fontSize, isSpace: false, codePad });
+                        currentW += pw;
+                    } else {
+                        // Break single ultra-long word across lines safely
+                        const chars = Array.from(piece);
+                        let chunk = '';
+                        for (let c = 0; c < chars.length; c++) {
+                            const testChunk = chunk + chars[c];
+                            const testW = measureTextWidth(testChunk, font) + codePad;
+                            if (chunk.length > 0 && currentW + testW > safeMaxW) {
+                                const cw = measureTextWidth(chunk, font) + codePad;
+                                currentLine.push({ text: chunk, width: cw, style: run.style, font, fontSize, isSpace: false, codePad });
+                                currentW += cw;
+                                flushLine();
+                                chunk = chars[c];
+                            } else {
+                                chunk = testChunk;
+                            }
+                        }
+                        if (chunk.length > 0) {
+                            const cw = measureTextWidth(chunk, font) + codePad;
+                            currentLine.push({ text: chunk, width: cw, style: run.style, font, fontSize, isSpace: false, codePad });
+                            currentW += cw;
+                        }
+                    }
+                }
+            }
+
+            if (currentLine.length > 0 || lines.length === 0) {
+                flushLine();
+            }
+
+            return lines;
+        };
+
+        const drawWrappedLines = (lines, leftX, maxWidth, startY, lh, fontSize, baseAlpha) => {
+            let y = startY;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                let x = leftX;
+                if (textAlign === 'center') {
+                    x = leftX + (maxWidth - line.totalWidth) / 2;
+                } else if (textAlign === 'right') {
+                    x = leftX + (maxWidth - line.totalWidth);
+                }
+
+                for (let s = 0; s < line.segments.length; s++) {
+                    const seg = line.segments[s];
+                    const activeSize = seg.style.code ? Math.max(8, seg.fontSize * 0.9) : seg.fontSize;
+                    const baselineY = y + lh / 2 + activeSize * 0.33;
+
+                    if (seg.style.code && !seg.isSpace) {
+                        const prevAlpha = ctx.globalAlpha;
+                        ctx.globalAlpha = baseAlpha * 0.2;
+                        ctx.fillStyle = '#7f7f7f';
+                        const bgH = activeSize * 1.25;
+                        const bgY = y + (lh - bgH) / 2;
+                        ctx.beginPath();
+                        if (typeof ctx.roundRect === 'function') {
+                            ctx.roundRect(x, bgY, seg.width, bgH, 3);
+                        } else {
+                            ctx.rect(x, bgY, seg.width, bgH);
+                        }
+                        ctx.fill();
+                        ctx.globalAlpha = prevAlpha;
+                    }
+
+                    ctx.font = seg.font;
+                    ctx.fillStyle = color;
+                    ctx.textBaseline = 'alphabetic';
+                    const textDrawX = x + (seg.codePad ? seg.codePad / 2 : 0);
+                    ctx.fillText(seg.text, textDrawX, baselineY);
+
+                    if (seg.style.underline && !seg.isSpace) {
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = Math.max(1, activeSize * 0.075);
+                        const ulY = baselineY + Math.max(1.5, activeSize * 0.14);
+                        ctx.beginPath();
+                        ctx.moveTo(x, ulY);
+                        ctx.lineTo(x + seg.width, ulY);
+                        ctx.stroke();
+                    }
+
+                    if (seg.style.strike && !seg.isSpace) {
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = Math.max(1, activeSize * 0.075);
+                        const stY = baselineY - activeSize * 0.3;
+                        ctx.beginPath();
+                        ctx.moveTo(x, stY);
+                        ctx.lineTo(x + seg.width, stY);
+                        ctx.stroke();
+                    }
+
+                    x += seg.width;
+                }
+                y += lh;
+            }
+            return y;
+        };
+
+        const renderBlockNodes = (container, leftX, maxWidth, startY, baseAlpha) => {
+            let y = startY;
+            const children = Array.from(container.childNodes);
+
+            for (let idx = 0; idx < children.length; idx++) {
+                const node = children[idx];
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const txt = (node.nodeValue || '').trim();
+                    if (!txt) continue;
+                    const runs = [{ type: 'text', text: txt.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' '), style: {} }];
+                    const lines = wrapRuns(runs, maxWidth, baseFontSize);
+                    y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
+                    y += paraGap;
+                    continue;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) continue;
+
+                const tag = node.tagName.toLowerCase();
+
+                if (tag === 'p') {
+                    const runs = [];
+                    collectInlineRuns(node, {}, runs);
+                    const lines = wrapRuns(runs, maxWidth, baseFontSize);
+                    y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
+                    y += paraGap;
+                } else if (/^h[1-6]$/.test(tag)) {
+                    const level = parseInt(tag[1], 10);
+                    let hSize = baseFontSize;
+                    if (level === 1) hSize = baseFontSize * 1.5;
+                    else if (level === 2) hSize = baseFontSize * 1.3;
+                    else if (level === 3) hSize = baseFontSize * 1.1;
+                    const hLh = Math.max(baseFontSize * 1.25, hSize * 1.25);
+
+                    const runs = [];
+                    collectInlineRuns(node, { bold: true }, runs);
+                    const lines = wrapRuns(runs, maxWidth, hSize);
+                    y = drawWrappedLines(lines, leftX, maxWidth, y, hLh, hSize, baseAlpha);
+                    y += headingGap;
+                } else if (tag === 'ul' || tag === 'ol') {
+                    y = renderList(node, tag === 'ol', 0, leftX, maxWidth, y, baseAlpha);
+                    y += paraGap;
+                } else if (tag === 'blockquote') {
+                    const bPad = 10;
+                    const bLeft = textAlign === 'right' ? leftX : leftX + bPad + 3;
+                    const bWidth = textAlign === 'center'
+                        ? Math.max(10, maxWidth - (bPad + 2) * 2)
+                        : Math.max(10, maxWidth - bPad - 3);
+                    const blockStartY = y;
+
+                    const prevAlpha = ctx.globalAlpha;
+                    const qAlpha = baseAlpha * 0.8;
+                    ctx.globalAlpha = qAlpha;
+                    const endY = renderBlockNodes(node, bLeft, bWidth, y, qAlpha);
+                    const barBottom = Math.max(blockStartY + baseLh, endY - paraGap);
+
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = textAlign === 'center' ? 2 : 3;
+                    ctx.beginPath();
+                    if (textAlign === 'right') {
+                        const rx = leftX + maxWidth - 1.5;
+                        ctx.moveTo(rx, blockStartY);
+                        ctx.lineTo(rx, barBottom);
+                    } else if (textAlign === 'center') {
+                        const lx = leftX + 1;
+                        const rx = leftX + maxWidth - 1;
+                        ctx.moveTo(lx, blockStartY);
+                        ctx.lineTo(lx, barBottom);
+                        ctx.moveTo(rx, blockStartY);
+                        ctx.lineTo(rx, barBottom);
+                    } else {
+                        const lx = leftX + 1.5;
+                        ctx.moveTo(lx, blockStartY);
+                        ctx.lineTo(lx, barBottom);
+                    }
+                    ctx.stroke();
+                    ctx.globalAlpha = prevAlpha;
+
+                    y = barBottom + paraGap;
+                } else if (tag === 'pre') {
+                    const codeText = (node.textContent || '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
+                    const codeSize = Math.max(8, baseFontSize * 0.9);
+                    const codeLh = codeSize * 1.45;
+                    const codeFont = buildCanvasFont({ code: true }, baseFontSize);
+                    const boxPad = 8;
+                    const innerW = Math.max(10, maxWidth - boxPad * 2);
+
+                    const rawLines = codeText.split('\n');
+                    const wrappedLines = [];
+                    for (let rl = 0; rl < rawLines.length; rl++) {
+                        const lineStr = rawLines[rl];
+                        if (lineStr.length === 0) {
+                            wrappedLines.push({ segments: [], totalWidth: 0 });
+                            continue;
+                        }
+                        const chars = Array.from(lineStr);
+                        let chunk = '';
+                        for (let c = 0; c < chars.length; c++) {
+                            const test = chunk + chars[c];
+                            if (chunk.length > 0 && measureTextWidth(test, codeFont) > innerW) {
+                                const cw = measureTextWidth(chunk, codeFont);
+                                wrappedLines.push({
+                                    segments: [{ text: chunk, width: cw, style: { code: false }, font: codeFont, fontSize: codeSize, isSpace: false }],
+                                    totalWidth: cw
+                                });
+                                chunk = chars[c];
+                            } else {
+                                chunk = test;
+                            }
+                        }
+                        if (chunk.length > 0) {
+                            const cw = measureTextWidth(chunk, codeFont);
+                            wrappedLines.push({
+                                segments: [{ text: chunk, width: cw, style: { code: false }, font: codeFont, fontSize: codeSize, isSpace: false }],
+                                totalWidth: cw
+                            });
+                        }
+                    }
+
+                    const boxH = wrappedLines.length * codeLh + boxPad * 2;
+                    const prevAlpha = ctx.globalAlpha;
+                    ctx.globalAlpha = baseAlpha * 0.14;
+                    ctx.fillStyle = '#7f7f7f';
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') {
+                        ctx.roundRect(leftX, y, maxWidth, boxH, 6);
+                    } else {
+                        ctx.rect(leftX, y, maxWidth, boxH);
+                    }
+                    ctx.fill();
+                    ctx.globalAlpha = prevAlpha;
+
+                    drawWrappedLines(wrappedLines, leftX + boxPad, innerW, y + boxPad, codeLh, codeSize, baseAlpha);
+                    y += boxH + paraGap;
+                } else if (tag === 'hr') {
+                    const prevAlpha = ctx.globalAlpha;
+                    ctx.globalAlpha = baseAlpha * 0.3;
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1;
+                    const hrY = y + baseFontSize * 0.35;
+                    ctx.beginPath();
+                    ctx.moveTo(leftX, hrY);
+                    ctx.lineTo(leftX + maxWidth, hrY);
+                    ctx.stroke();
+                    ctx.globalAlpha = prevAlpha;
+                    y += baseFontSize * 0.7 + paraGap;
+                } else {
+                    const runs = [];
+                    collectInlineRuns(node, {}, runs);
+                    if (runs.length > 0) {
+                        const lines = wrapRuns(runs, maxWidth, baseFontSize);
+                        y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
+                        y += paraGap;
+                    }
+                }
+            }
+
+            return y;
+        };
+
+        const renderList = (listEl, isOrdered, depth, leftX, maxWidth, startY, baseAlpha) => {
+            let y = startY;
+            const indent = depth === 0 ? baseFontSize * 1.6 : baseFontSize * 1.25;
+            const listLeft = textAlign === 'left' ? leftX + indent : leftX;
+            const listW = textAlign === 'left' ? Math.max(10, maxWidth - indent) : maxWidth;
+            let counter = parseInt(listEl.getAttribute('start') || '1', 10) || 1;
+
+            const items = Array.from(listEl.children).filter(c => c.tagName && c.tagName.toLowerCase() === 'li');
+            for (let i = 0; i < items.length; i++) {
+                const li = items[i];
+                const checkbox = li.querySelector(':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]');
+                const isTask = !!checkbox;
+                const isChecked = isTask && checkbox.checked;
+
+                const inlineRuns = [];
+                const nestedLists = [];
+                for (let c = 0; c < li.childNodes.length; c++) {
+                    const child = li.childNodes[c];
+                    if (child.nodeType === Node.ELEMENT_NODE) {
+                        const cTag = child.tagName.toLowerCase();
+                        if (cTag === 'ul' || cTag === 'ol') {
+                            nestedLists.push(child);
+                            continue;
+                        }
+                    }
+                    collectInlineRuns(child, {}, inlineRuns);
+                }
+
+                if (textAlign !== 'left') {
+                    let prefix = isOrdered ? `${counter}. ` : '• ';
+                    if (isTask) prefix = isChecked ? '☑ ' : '☐ ';
+                    inlineRuns.unshift({ type: 'text', text: prefix, style: {} });
+                } else {
+                    const markerCenterY = y + baseLh / 2;
+                    if (isTask) {
+                        const cbSize = baseFontSize * 0.82;
+                        const cbX = listLeft - cbSize - baseFontSize * 0.45;
+                        const cbY = markerCenterY - cbSize / 2;
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = Math.max(1.2, baseFontSize * 0.08);
+                        ctx.beginPath();
+                        if (typeof ctx.roundRect === 'function') {
+                            ctx.roundRect(cbX, cbY, cbSize, cbSize, Math.max(2, cbSize * 0.2));
+                        } else {
+                            ctx.rect(cbX, cbY, cbSize, cbSize);
+                        }
+                        if (isChecked) {
+                            const prevAlpha = ctx.globalAlpha;
+                            ctx.globalAlpha = baseAlpha * 0.25;
+                            ctx.fillStyle = color;
+                            ctx.fill();
+                            ctx.globalAlpha = prevAlpha;
+                        }
+                        ctx.stroke();
+
+                        if (isChecked) {
+                            ctx.beginPath();
+                            ctx.moveTo(cbX + cbSize * 0.22, cbY + cbSize * 0.52);
+                            ctx.lineTo(cbX + cbSize * 0.43, cbY + cbSize * 0.74);
+                            ctx.lineTo(cbX + cbSize * 0.80, cbY + cbSize * 0.28);
+                            ctx.stroke();
+                        }
+                    } else if (isOrdered) {
+                        const numStr = `${counter}.`;
+                        const numFont = buildCanvasFont({}, baseFontSize);
+                        const numW = measureTextWidth(numStr, numFont);
+                        ctx.font = numFont;
+                        ctx.fillStyle = color;
+                        ctx.textBaseline = 'alphabetic';
+                        ctx.fillText(numStr, listLeft - numW - baseFontSize * 0.4, markerCenterY + baseFontSize * 0.33);
+                    } else {
+                        const r = Math.max(1.8, baseFontSize * 0.16);
+                        const bx = listLeft - baseFontSize * 0.6;
+                        ctx.beginPath();
+                        ctx.arc(bx, markerCenterY, r, 0, Math.PI * 2);
+                        if (depth % 2 === 0) {
+                            ctx.fillStyle = color;
+                            ctx.fill();
+                        } else {
+                            ctx.strokeStyle = color;
+                            ctx.lineWidth = Math.max(1, baseFontSize * 0.08);
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                if (inlineRuns.length > 0) {
+                    const lines = wrapRuns(inlineRuns, listW, baseFontSize);
+                    y = drawWrappedLines(lines, listLeft, listW, y, baseLh, baseFontSize, baseAlpha);
+                }
+
+                for (let n = 0; n < nestedLists.length; n++) {
+                    const nl = nestedLists[n];
+                    y += nestedListGap;
+                    y = renderList(nl, nl.tagName.toLowerCase() === 'ol', depth + 1, listLeft, listW, y, baseAlpha);
+                    y += nestedListGap;
+                }
+
+                y += listItemGap;
+                counter++;
+            }
+            return y;
+        };
+
+        renderBlockNodes(doc.body, padX, Math.max(1, w - padX * 2), padY, isPlaceholder ? 0.6 : 1);
+
+        el.renderedImage = offCanvas;
+        el.renderedScale = renderScale;
+        el.isRendering = false;
+    }
+
+    renderMarkdownToSvgImage(el, content, isPlaceholder) {
+        if (el.isRendering) return;
+        el.isRendering = true;
+
         const textAlign = el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
         const isLight = document.body.classList.contains('light-mode');
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
-        const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+        const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
         const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
 
         let htmlContent = "";
@@ -2566,12 +3126,14 @@ class FluxWhiteboard {
                             height: 100% !important;
                             overflow: hidden !important;
                             background: transparent !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                         }
                         ${katexCSS}
                         * {
                             box-sizing: border-box;
-                            -webkit-text-size-adjust: 100% !important;
-                            text-size-adjust: 100% !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                             letter-spacing: 0px !important;
                             word-spacing: 0px !important;
                             font-variant-ligatures: none !important;
@@ -2593,8 +3155,8 @@ class FluxWhiteboard {
                             box-sizing: border-box;
                             padding: 4px 8px;
                             ${isPlaceholder ? 'opacity: 0.6;' : ''}
-                            -webkit-text-size-adjust: 100% !important;
-                            text-size-adjust: 100% !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                             text-rendering: geometricPrecision;
                             -webkit-font-smoothing: antialiased;
                             -moz-osx-font-smoothing: grayscale;
@@ -2652,7 +3214,7 @@ class FluxWhiteboard {
                             background: rgba(127,127,127,0.2);
                             padding: 2px 4px;
                             border-radius: 3px;
-                            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+                            font-family: 'Courier New', Courier, monospace;
                             font-size: ${fontSize * 0.9}px !important;
                         }
                         .pure-formula-container, .katex-block-wrapper {

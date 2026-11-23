@@ -322,7 +322,7 @@ body {
 
 /* === 5. LIBRARY POPUP & LIST ITEMS === */
 .library-popup {
-    position: absolute; top: 52px; left: 0; width: 280px; max-height: 70vh;
+    position: absolute; top: 52px; left: 0; width: 325px; max-width: calc(100vw - 30px); max-height: 70vh;
     background: var(--modal-bg); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
     border: 1px solid var(--border-color); border-radius: 24px;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column;
@@ -388,12 +388,18 @@ body {
 }
 
 .lib-item-info {
-    display: flex; align-items: center; gap: 10px; flex: 1;
-    cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+    cursor: pointer; overflow: hidden;
     padding: 4px 0;
 }
 
-.lib-actions { display: flex; gap: 2px; }
+.lib-item-info svg { flex-shrink: 0; }
+
+.lib-item-info span {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+
+.lib-actions { display: flex; gap: 2px; flex-shrink: 0; }
 
 .lib-mini-btn {
     background: transparent; border: none; color: var(--text-secondary);
@@ -406,6 +412,7 @@ body {
 .lib-mini-btn svg { width: 14px; height: 14px; }
 
 .library-footer { padding: 15px; border-top: 1px solid var(--border-color); }
+.library-footer.hidden { display: none !important; }
 .lib-action-btn { 
     width: 100%; padding: 12px; background: var(--accent-color); color: #000;
     border: none; border-radius: 14px; font-weight: 600; font-size: 0.9rem;
