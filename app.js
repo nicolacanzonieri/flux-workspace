@@ -327,6 +327,10 @@ class FluxApp {
             btnLineEndpointSnap: document.getElementById('btn-line-endpoint-snap'),
             btnPenPalmRejection: document.getElementById('btn-pen-palm-rejection'),
             btnPenEraser: document.getElementById('btn-pen-eraser'),
+            btnPenToolbarPos: document.getElementById('btn-pen-toolbar-pos'),
+            penPositionModal: document.getElementById('pen-position-modal'),
+            btnClosePenPos: document.getElementById('btn-close-pen-pos'),
+            penPosBtns: document.querySelectorAll('.pen-pos-opt-btn'),
             palmModeBtns: document.querySelectorAll('.palm-mode-btn'),
             btnLock: document.getElementById('btn-lock'),
             btnDuplicate: document.getElementById('btn-duplicate'),
@@ -353,6 +357,7 @@ class FluxApp {
             penWidth: 3,
             penDashStyle: 'solid',
             penEraserActive: false,
+            penToolbarPosition: 'bottom',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
             syntaxHighlightEnabled: true,
@@ -910,6 +915,9 @@ class FluxApp {
             this.whiteboard.config.stylusDetected = savedStylusDetected;
         }
         this.setPalmRejectionMode(savedPalmMode);
+
+        const savedPenPos = localStorage.getItem('flux-pen-toolbar-pos') || 'bottom';
+        this.setPenToolbarPosition(savedPenPos);
     }
 
     syncHistoryUI() {
@@ -1173,7 +1181,7 @@ class FluxApp {
         });
         this.dom.btnStrokePicker.addEventListener('click', () => this.dom.strokeModal.classList.remove('hidden'));
         
-        [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage].forEach(b => {
+        [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage, this.dom.btnClosePenPos].forEach(b => {
             if (b) b.addEventListener('click', () => {
                 const modal = b.closest('.modal-overlay');
                 modal.classList.add('hidden');
@@ -1533,6 +1541,34 @@ class FluxApp {
             });
         }
 
+        if (this.dom.btnPenToolbarPos) {
+            this.dom.btnPenToolbarPos.addEventListener('click', () => {
+                if (this.dom.penPositionModal) {
+                    this.dom.penPositionModal.classList.remove('hidden');
+                }
+            });
+        }
+
+        if (this.dom.penPositionModal) {
+            this.dom.penPositionModal.addEventListener('click', (e) => {
+                if (e.target === this.dom.penPositionModal) {
+                    this.dom.penPositionModal.classList.add('hidden');
+                }
+            });
+        }
+
+        if (this.dom.penPosBtns) {
+            this.dom.penPosBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const pos = btn.getAttribute('data-pen-pos');
+                    this.setPenToolbarPosition(pos);
+                    if (this.dom.penPositionModal) {
+                        this.dom.penPositionModal.classList.add('hidden');
+                    }
+                });
+            });
+        }
+
         if (this.dom.palmModeBtns) {
             this.dom.palmModeBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -1591,6 +1627,18 @@ class FluxApp {
         this.state.penEraserActive = next;
         this.updateEditBar();
         if (this.whiteboard) this.whiteboard.render();
+    }
+
+    setPenToolbarPosition(pos) {
+        const valid = (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
+        this.state.penToolbarPosition = valid;
+        localStorage.setItem('flux-pen-toolbar-pos', valid);
+        if (this.dom.penPosBtns) {
+            this.dom.penPosBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-pen-pos') === valid);
+            });
+        }
+        this.updateEditBar();
     }
 
     // --- FILE I/O ---
@@ -2660,6 +2708,7 @@ class FluxApp {
         if(!this.whiteboard) return;
         const sel = this.whiteboard.interaction.selectedElements;
         if(sel.length > 0) {
+            this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
             this.dom.editBar.classList.remove('hidden');
             const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
             if (actionsParent) {
@@ -2719,6 +2768,11 @@ class FluxApp {
                 if (dividerPenEraser) dividerPenEraser.style.display = 'none';
                 if (groupPenEraser) groupPenEraser.style.display = 'none';
 
+                const dividerPenPos = document.getElementById('divider-pen-pos');
+                const groupPenPos = document.getElementById('group-pen-pos');
+                if (dividerPenPos) dividerPenPos.style.display = 'none';
+                if (groupPenPos) groupPenPos.style.display = 'none';
+
                 const dividerLineSnap = document.getElementById('divider-line-snap');
                 const groupLineSnap = document.getElementById('group-line-snap');
                 if (dividerLineSnap) dividerLineSnap.style.display = isL ? 'block' : 'none';
@@ -2748,6 +2802,9 @@ class FluxApp {
                 }
             }
         } else if (this.state.activeTool === 'pen') {
+            const pos = this.state.penToolbarPosition || 'bottom';
+            this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
+            this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
 
             this.dom.dividerTextActions.style.display = 'none';
@@ -2794,6 +2851,11 @@ class FluxApp {
                     ? 'Stroke Eraser Active (Tap to return to Pen)'
                     : 'Stroke Eraser (Tap or drag over strokes to erase)';
             }
+
+            const dividerPenPos = document.getElementById('divider-pen-pos');
+            const groupPenPos = document.getElementById('group-pen-pos');
+            if (dividerPenPos) dividerPenPos.style.display = 'block';
+            if (groupPenPos) groupPenPos.style.display = 'flex';
 
             this.dom.btnFillPicker.style.display = 'none';
             this.dom.colorOptEmpty.style.display = 'none';
