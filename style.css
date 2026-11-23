@@ -101,10 +101,17 @@ html, body {
     height: 100%; 
     overflow: hidden; 
     overscroll-behavior: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     user-select: none; 
     background-color: var(--bg-color); 
     -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
+    text-size-adjust: 100%; 
+}
+input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
 }
 body { 
     color: var(--text-primary); 
@@ -469,8 +476,8 @@ body {
 #app.visible { 
     opacity: 1; 
 }
-.menu-container { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: 90%; max-width: 480px; padding: 20px; display: flex; flex-direction: column; align-items: center; z-index: 10; transition: opacity 0.5s ease, transform 0.8s var(--ease-out); }
-.menu-container.hidden { opacity: 0; pointer-events: none; transform: translate(-50%, -40%); }
+.menu-container { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: 90%; max-width: 480px; padding: 20px; display: flex; flex-direction: column; align-items: center; z-index: 10; -webkit-user-select: none; user-select: none; transition: opacity 0.5s ease, transform 0.8s var(--ease-out), visibility 0.5s; }
+.menu-container.hidden { opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, -40%); }
 .app-title { font-weight: 200; font-size: 4.5rem; letter-spacing: -3px; margin: 0; transition: all 1.2s var(--ease-out); opacity: 0; }
 .app-title.initial-center { transform: translateY(40px); }
 .app-title:not(.initial-center) { transform: translateY(-20px); }
@@ -587,6 +594,66 @@ body {
 }
 .edit-toolbar.hidden { transform: translate(-50%, 40px) scale(0.9); opacity: 0; pointer-events: none; }
 
+/* Drawing Toolbar Custom Dock Positions (Top, Bottom, Left, Right) */
+.edit-toolbar.pen-pos-top {
+    top: 68px;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%) translateZ(0);
+}
+.edit-toolbar.pen-pos-top.hidden {
+    transform: translate(-50%, -40px) scale(0.9);
+}
+
+.edit-toolbar.pen-pos-left,
+.edit-toolbar.pen-pos-right {
+    top: 50%;
+    bottom: auto;
+    max-width: none;
+    max-height: calc(100% - 160px);
+    padding: 8px;
+}
+
+.edit-toolbar.pen-pos-left {
+    left: calc(16px + env(safe-left, 0px));
+    right: auto;
+    transform: translateY(-50%) translateZ(0);
+}
+.edit-toolbar.pen-pos-left.hidden {
+    transform: translate(-40px, -50%) scale(0.9);
+}
+
+.edit-toolbar.pen-pos-right {
+    right: calc(16px + env(safe-right, 0px));
+    left: auto;
+    transform: translateY(-50%) translateZ(0);
+}
+.edit-toolbar.pen-pos-right.hidden {
+    transform: translate(40px, -50%) scale(0.9);
+}
+
+.edit-toolbar.pen-pos-left .toolbar-scroll-container,
+.edit-toolbar.pen-pos-right .toolbar-scroll-container {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    max-height: calc(100vh - 220px);
+}
+
+.edit-toolbar.pen-pos-left .toolbar-divider,
+.edit-toolbar.pen-pos-right .toolbar-divider {
+    width: 24px;
+    height: 1px;
+    margin: 4px 0;
+}
+
+.edit-toolbar.pen-pos-left .edit-group,
+.edit-toolbar.pen-pos-right .edit-group {
+    flex-direction: column;
+    padding: 6px 0;
+}
+
 .toolbar-scroll-container { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
 .toolbar-scroll-container::-webkit-scrollbar { display: none; }
 
@@ -652,6 +719,49 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     padding: 14px 18px;
     font-size: 0.95rem;
     justify-content: flex-start;
+}
+
+/* Pen Toolbar Position Modal Grid */
+.pen-pos-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    width: 100%;
+    padding-top: 6px;
+}
+
+.pen-pos-opt-btn {
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    padding: 16px 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.25s var(--ease-out);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.pen-pos-opt-btn:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    transform: translateY(-2px);
+}
+
+.pen-pos-opt-btn:active {
+    transform: scale(0.96);
+}
+
+.pen-pos-opt-btn.active {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    box-shadow: inset 0 0 12px var(--accent-glow);
 }
 
 /* Generic Modal Overlay */
@@ -1558,10 +1668,20 @@ body.pdf-split-left .bottom-toolbar {
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-left .edit-toolbar {
+body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
     left: 75% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
+}
+body.pdf-split-left .edit-toolbar.pen-pos-left {
+    left: calc(50% + 16px) !important;
+    right: auto !important;
+    transform: translateY(-50%) translateZ(0) !important;
+}
+body.pdf-split-left .edit-toolbar.pen-pos-right {
+    right: calc(16px + env(safe-right, 0px)) !important;
+    left: auto !important;
+    transform: translateY(-50%) translateZ(0) !important;
 }
 
 body.pdf-split-right .bottom-toolbar {
@@ -1569,10 +1689,20 @@ body.pdf-split-right .bottom-toolbar {
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-right .edit-toolbar {
+body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
     left: 25% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
+}
+body.pdf-split-right .edit-toolbar.pen-pos-left {
+    left: calc(16px + env(safe-left, 0px)) !important;
+    right: auto !important;
+    transform: translateY(-50%) translateZ(0) !important;
+}
+body.pdf-split-right .edit-toolbar.pen-pos-right {
+    right: calc(50% + 16px) !important;
+    left: auto !important;
+    transform: translateY(-50%) translateZ(0) !important;
 }
 
 body.pdf-split-top .bottom-toolbar {
@@ -1580,10 +1710,20 @@ body.pdf-split-top .bottom-toolbar {
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-top .edit-toolbar {
+body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
     bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
+}
+body.pdf-split-top .edit-toolbar.pen-pos-top {
+    top: calc((100% - 75px - 28px) * 0.5 + 89px) !important;
+    bottom: auto !important;
+}
+body.pdf-split-top .edit-toolbar.pen-pos-left,
+body.pdf-split-top .edit-toolbar.pen-pos-right {
+    top: 75% !important;
+    bottom: auto !important;
+    max-height: 40% !important;
 }
 
 body.pdf-split-bottom .bottom-toolbar {
@@ -1591,10 +1731,20 @@ body.pdf-split-bottom .bottom-toolbar {
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-bottom .edit-toolbar {
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 112px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
+}
+body.pdf-split-bottom .edit-toolbar.pen-pos-top {
+    top: 68px !important;
+    bottom: auto !important;
+}
+body.pdf-split-bottom .edit-toolbar.pen-pos-left,
+body.pdf-split-bottom .edit-toolbar.pen-pos-right {
+    top: 28% !important;
+    bottom: auto !important;
+    max-height: 40% !important;
 }
 
 .pdf-header {
@@ -2358,6 +2508,9 @@ canvas {
     width: 100%; 
     height: 100%; 
     touch-action: none; 
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     background-color: var(--bg-color); 
     background-image: linear-gradient(transparent, transparent);
     transform: translateZ(0);
