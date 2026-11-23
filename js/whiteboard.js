@@ -29,7 +29,9 @@ class FluxWhiteboard {
             hitThreshold: 25,      // Tolerance for clicking lines/objects
             lodThreshold: 0.20,
             blockSize: 800,       // Dimensions of each infinite spatial chunk block
-            showBlockBorders: false // Visual borders and active status labels
+            showBlockBorders: false, // Visual borders and active status labels
+            palmRejectionMode: 'auto', // 'auto' | 'stylus' | 'off'
+            stylusDetected: false
         };
 
         // Viewport State (Camera)
@@ -45,6 +47,7 @@ class FluxWhiteboard {
         // Interaction State
         this.interaction = {
             isPanning: false, 
+            isPinching: false,
             isDraggingHandle: false, 
             isDraggingElements: false, 
             isDrawingPath: false,
@@ -57,7 +60,19 @@ class FluxWhiteboard {
             lastMouseY: 0,
             dragLastWorldPos: { x: 0, y: 0 }, 
             
-            // Touch specific
+            // Pointer & Palm Rejection specific
+            activePointers: new Map(),
+            activePenId: null,
+            activeDrawPointerId: null,
+            activeDrawPointerType: null,
+            activePrimaryPointerId: null,
+            isTouchStrokeTentative: false,
+            touchStrokeStartTime: 0,
+            touchStrokeGraceMs: 240,
+            lastPenActivityTime: 0,
+            ignoreTouchesUntilAllUp: false,
+            pinchPrevDist: 0,
+            pinchPrevMid: { x: 0, y: 0 },
             initialTouchDistance: 0, 
             initialTouchCenter: { x: 0, y: 0 },
             
@@ -380,7 +395,7 @@ class FluxWhiteboard {
 
     /**
      * @method init
-     * @description Sets up event listeners for mouse, touch, and resize events.
+     * @description Sets up event listeners for unified pointer events (stylus/touch/mouse), wheel, and resize events.
      */
     init() {
         const onResize = () => this.resize();
@@ -393,19 +408,134 @@ class FluxWhiteboard {
         if (window.visualViewport) {
             window.visualViewport.addEventListener('resize', onResize);
         }
-        
-        // Mouse Events
-        this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
-        window.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-        window.addEventListener('mouseup', () => this.handleMouseUp());
+
+        // Unified Pointer Events (distinguishes 'pen', 'touch', 'mouse' for accurate palm rejection)
+        this.canvas.addEventListener('pointerdown', (e) => this.handlePointerDown(e));
+        window.addEventListener('pointermove', (e) => this.handlePointerMove(e));
+        window.addEventListener('pointerup', (e) => this.handlePointerUp(e));
+        window.addEventListener('pointercancel', (e) => this.handlePointerCancel(e));
         this.canvas.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
-        
-        // Touch Events (Passive false to allow preventing default scrolling)
-        this.canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e), { passive: false });
-        this.canvas.addEventListener('touchmove', (e) => this.handleTouchMove(e), { passive: false });
-        this.canvas.addEventListener('touchend', () => this.handleTouchEnd());
-        
+
+        // Prevent Safari/WebKit native scrolling, double-tap zoom, and Scribble interference on canvas
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+        this.canvas.addEventListener('contextmenu', (e) => {
+            if (this.interaction.activePenId !== null || this.interaction.isDrawingPath) {
+                e.preventDefault();
+            }
+        });
+
+        // Clean up active pointers if window loses focus or is backgrounded
+        const resetPointers = () => this.resetActivePointers();
+        window.addEventListener('blur', resetPointers);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) resetPointers();
+        });
+
         this.resize();
+    }
+
+    // --- PALM REJECTION & STYLUS MANAGEMENT ---
+
+    setPalmRejectionMode(mode) {
+        const valid = (mode === 'stylus' || mode === 'off') ? mode : 'auto';
+        this.config.palmRejectionMode = valid;
+        if (valid === 'off') {
+            this.config.stylusDetected = false;
+        }
+    }
+
+    notifyStylusActivity(isContact = false) {
+        this.interaction.lastPenActivityTime = Date.now();
+        if (!this.config.stylusDetected) {
+            this.config.stylusDetected = true;
+            try { localStorage.setItem('flux-stylus-detected', 'true'); } catch (_) {}
+            if (window.flux) {
+                window.flux.updateEditBar();
+                if (this.config.palmRejectionMode === 'auto' && window.flux.state.activeTool === 'pen' && isContact) {
+                    window.flux.showToast('Stylus detected — Palm Rejection active');
+                }
+            }
+        }
+    }
+
+    isPalmRejectionActiveForPen() {
+        if (this.config.palmRejectionMode === 'stylus') return true;
+        if (this.config.palmRejectionMode === 'auto') return !!this.config.stylusDetected;
+        return false;
+    }
+
+    isOversizedPalmContact(e) {
+        if (this.config.palmRejectionMode === 'off') return false;
+        const w = e.width || 0;
+        const h = e.height || 0;
+        return w > 55 || h > 55;
+    }
+
+    shouldIgnoreTouchEvent(e) {
+        if (this.interaction.activePenId !== null) return true;
+        if (this.config.palmRejectionMode !== 'off' && (Date.now() - this.interaction.lastPenActivityTime < 650)) {
+            return true;
+        }
+        if (this.isOversizedPalmContact(e)) return true;
+        return false;
+    }
+
+    getNonPalmTouchPointers() {
+        const list = [];
+        for (const p of this.interaction.activePointers.values()) {
+            if (p.type === 'touch' && !p.isPalm) list.push(p);
+        }
+        return list;
+    }
+
+    abortTentativeTouchStroke() {
+        if (!this.interaction.isDrawingPath) return;
+        const el = this.interaction.draggedElement;
+        if (el) {
+            const idx = this.elements.indexOf(el);
+            if (idx !== -1) this.elements.splice(idx, 1);
+            this.removeElementFromBlocks(el);
+        }
+        this.interaction.isDrawingPath = false;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.draggedElement = null;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
+        this.interaction.pendingHistorySnapshot = null;
+        this.render();
+    }
+
+    resetActivePointers() {
+        if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+            this.abortTentativeTouchStroke();
+        } else if (this.interaction.isDrawingPath) {
+            this.commitPendingDragHistory();
+        }
+        this.interaction.activePointers.clear();
+        this.interaction.activePenId = null;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
+        this.interaction.activePrimaryPointerId = null;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.ignoreTouchesUntilAllUp = false;
+        this.interaction.isPinching = false;
+        this.interaction.isPanning = false;
+        this.interaction.isDraggingHandle = false;
+        this.interaction.isDraggingElements = false;
+        this.interaction.isDrawingPath = false;
+        this.interaction.isSelecting = false;
+        this.interaction.selectionBox = null;
+        this.interaction.draggedElement = null;
+        this.interaction.draggedHandle = null;
+        this.interaction.pendingHistorySnapshot = null;
+        this.interaction.hasMovedDuringDrag = false;
+        this.interaction.snappedPoint = null;
+        this.canvas.classList.remove('panning');
     }
 
     /**
@@ -1144,7 +1274,7 @@ class FluxWhiteboard {
         this.render();
     }
 
-    // --- MOUSE & TOUCH EVENT HANDLERS ---
+    // --- UNIFIED POINTER & WHEEL EVENT HANDLERS ---
 
     handleWheel(e) {
         e.preventDefault();
@@ -1166,7 +1296,7 @@ class FluxWhiteboard {
         const newScale = Math.min(Math.max(this.view.scale * factor, this.config.minScale), this.config.maxScale);
         if (newScale === this.view.scale) return;
         
-        // Zoom towards mouse pointer logic
+        // Zoom towards pointer logic
         const pointer = this.getPointerPos({ clientX: x, clientY: y });
         const mouseWorld = this.screenToWorld(pointer.x, pointer.y); 
         
@@ -1200,10 +1330,130 @@ class FluxWhiteboard {
         return null;
     }
 
-    handleMouseDown(e) {
+    handlePointerDown(e) {
+        if (e.cancelable) e.preventDefault();
+
+        const pType = e.pointerType || 'mouse';
+        const tool = window.flux ? window.flux.state.activeTool : 'select';
+
+        // 1. STYLUS (Apple Pencil / S-Pen / Tablet Pen)
+        if (pType === 'pen') {
+            this.notifyStylusActivity(true);
+
+            // If a palm/touch started a stroke right before the pen landed, erase that stray touch stroke immediately
+            if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch') {
+                this.abortTentativeTouchStroke();
+            }
+            // Cancel any touch-initiated pinch or pan so stylus takes immediate control
+            if (this.interaction.isPinching) {
+                this.interaction.isPinching = false;
+                this.interaction.pinchPrevDist = 0;
+            }
+            if (this.interaction.isPanning && this.interaction.activePrimaryPointerId !== e.pointerId) {
+                this.interaction.isPanning = false;
+                this.canvas.classList.remove('panning');
+            }
+
+            this.interaction.activePenId = e.pointerId;
+            this.interaction.activePointers.set(e.pointerId, {
+                id: e.pointerId,
+                type: 'pen',
+                x: e.clientX,
+                y: e.clientY,
+                isPalm: false,
+                downTime: Date.now()
+            });
+
+            try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            this.handlePrimaryPointerDown(e);
+            return;
+        }
+
+        // 2. TOUCH (Finger or Palm)
+        if (pType === 'touch') {
+            const isPalm = this.shouldIgnoreTouchEvent(e);
+            this.interaction.activePointers.set(e.pointerId, {
+                id: e.pointerId,
+                type: 'touch',
+                x: e.clientX,
+                y: e.clientY,
+                isPalm: isPalm,
+                downTime: Date.now()
+            });
+
+            if (isPalm) {
+                return;
+            }
+
+            const touches = this.getNonPalmTouchPointers();
+
+            // Two-finger Pinch-to-Zoom & Pan
+            if (touches.length >= 2) {
+                // Cancel any tentative 1-finger stroke, marquee selection, or early un-moved drag
+                if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+                    this.abortTentativeTouchStroke();
+                }
+                if (this.interaction.isSelecting) {
+                    this.interaction.isSelecting = false;
+                    this.interaction.selectionBox = null;
+                }
+                if ((this.interaction.isDraggingElements || this.interaction.isDraggingHandle) && !this.interaction.hasMovedDuringDrag) {
+                    this.interaction.isDraggingElements = false;
+                    this.interaction.isDraggingHandle = false;
+                    this.interaction.draggedElement = null;
+                    this.interaction.pendingHistorySnapshot = null;
+                }
+                if (this.interaction.isPanning) {
+                    this.interaction.isPanning = false;
+                    this.canvas.classList.remove('panning');
+                }
+                this.interaction.activePrimaryPointerId = null;
+                this.interaction.ignoreTouchesUntilAllUp = false;
+
+                const t0 = touches[0];
+                const t1 = touches[1];
+                this.interaction.isPinching = true;
+                this.interaction.pinchPrevDist = Math.hypot(t0.x - t1.x, t0.y - t1.y);
+                this.interaction.pinchPrevMid = { x: (t0.x + t1.x) / 2, y: (t0.y + t1.y) / 2 };
+                this.render();
+                return;
+            }
+
+            // Single touch
+            if (this.interaction.ignoreTouchesUntilAllUp) {
+                return;
+            }
+
+            // If Stylus-Only / Auto-detected Stylus Palm Rejection is active in Pen mode,
+            // single touches must neither draw nor pan (preventing palm marks & palm-drags).
+            if (tool === 'pen' && this.isPalmRejectionActiveForPen()) {
+                return;
+            }
+
+            try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            this.handlePrimaryPointerDown(e);
+            return;
+        }
+
+        // 3. MOUSE
+        if (e.button !== 0 && e.button !== 1) return;
+        this.interaction.activePointers.set(e.pointerId, {
+            id: e.pointerId,
+            type: 'mouse',
+            x: e.clientX,
+            y: e.clientY,
+            isPalm: false,
+            downTime: Date.now()
+        });
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        this.handlePrimaryPointerDown(e);
+    }
+
+    handlePrimaryPointerDown(e) {
         const pos = this.getPointerPos(e);
         const mouse = this.screenToWorld(pos.x, pos.y);
         const tool = window.flux ? window.flux.state.activeTool : 'select';
+        const pType = e.pointerType || 'mouse';
 
         if (window.flux && window.flux.pdfViewer) {
             if (window.flux.pdfViewer.blurSplitFocus) {
@@ -1214,9 +1464,9 @@ class FluxWhiteboard {
             }
         }
 
-        // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools, mouse and touch)
-        const isLeftOrTouch = e.button === 0 || e.button === undefined || e.button === -1;
-        if (isLeftOrTouch && (tool === 'select' || tool === 'pan' || !tool)) {
+        // 1. PDF PREVIEW BUTTON DETECTION (works with Select and Pan tools)
+        const isLeftOrContact = pType !== 'mouse' || e.button === 0;
+        if (isLeftOrContact && (tool === 'select' || tool === 'pan' || !tool)) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: pdfEl } }));
@@ -1225,37 +1475,38 @@ class FluxWhiteboard {
         }
 
         // 2. PANNING (Middle click, Shift+Drag, or Pan Tool)
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-        if (e.shiftKey || e.button === 1 || tool === 'pan') {
-            this.interaction.isPanning = true; 
-            this.interaction.lastMouseX = clientX;
-            this.interaction.lastMouseY = clientY; 
+        if (e.shiftKey || (pType === 'mouse' && e.button === 1) || tool === 'pan') {
+            this.interaction.isPanning = true;
+            this.interaction.activePrimaryPointerId = e.pointerId;
+            this.interaction.lastMouseX = e.clientX;
+            this.interaction.lastMouseY = e.clientY;
             this.canvas.classList.add('panning');
-            this.render(); 
+            this.render();
             return;
         }
 
-        // 3. DOUBLE CLICK DETECTION (Text editing)
-        const now = Date.now();
-        if (now - this.interaction.lastClickTime < 300) {
-            for (let i = this.elements.length - 1; i >= 0; i--) {
-                const el = this.elements[i];
-                if (this.isPointInElement(mouse, el)) {
-                    if (el.type === 'text') {
-                        this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
-                        return;
+        // 3. DOUBLE CLICK DETECTION (Text editing - only in Select mode so fast handwriting doesn't open editor!)
+        if (tool === 'select' || !tool) {
+            const now = Date.now();
+            if (now - this.interaction.lastClickTime < 300) {
+                for (let i = this.elements.length - 1; i >= 0; i--) {
+                    const el = this.elements[i];
+                    if (this.isPointInElement(mouse, el)) {
+                        if (el.type === 'text') {
+                            this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
+                            return;
+                        }
                     }
                 }
             }
+            this.interaction.lastClickTime = now;
         }
-        this.interaction.lastClickTime = now;
 
         // 4. PEN TOOL
         if (tool === 'pen') {
-            this.saveHistory();
             this.interaction.selectedElements = [];
+            this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+
             const isLight = document.body.classList.contains('light-mode');
             let penColor = isLight ? '#1a1a1d' : '#ffffff';
             let isAuto = true;
@@ -1275,8 +1526,14 @@ class FluxWhiteboard {
             }
 
             this.startPath(penColor, isAuto, strokeWidth, dashStyle);
+            this.interaction.activeDrawPointerId = e.pointerId;
+            this.interaction.activeDrawPointerType = pType;
+            this.interaction.isTouchStrokeTentative = (pType === 'touch');
+            this.interaction.touchStrokeStartTime = Date.now();
             this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y });
-            this.render(); 
+            this.updateElementInBlocks(this.interaction.draggedElement);
+            this.render();
+            if (window.flux) window.flux.updateEditBar();
             return;
         }
 
@@ -1287,12 +1544,13 @@ class FluxWhiteboard {
             for (let i = 0; i < handles.length; i++) {
                 const h = handles[i];
                 if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
-                    this.interaction.isDraggingHandle = true; 
+                    this.interaction.isDraggingHandle = true;
+                    this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.draggedElement = el;
-                    this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i; 
+                    this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
                     this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
                     this.interaction.hasMovedDuringDrag = false;
-                    
+
                     this.interaction.initialWidth = el.width || 0;
                     this.interaction.initialHeight = el.height || 0;
                     this.interaction.aspectRatio = (el.width / el.height) || 1;
@@ -1311,76 +1569,139 @@ class FluxWhiteboard {
                     if (!this.interaction.selectedElements.includes(el)) {
                         this.interaction.selectedElements = [el];
                     }
-                    this.interaction.isDraggingElements = true; 
+                    this.interaction.isDraggingElements = true;
+                    this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.dragLastWorldPos = mouse;
                     this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
                     this.interaction.hasMovedDuringDrag = false;
-                    hitFound = true; 
+                    hitFound = true;
                     break;
                 }
             }
-            if (!hitFound) { 
-                this.interaction.selectedElements = []; 
-                this.interaction.isSelecting = true; 
-                this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y }; 
+            if (!hitFound) {
+                this.interaction.selectedElements = [];
+                this.interaction.isSelecting = true;
+                this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y };
             }
         }
-        this.render(); 
-        if(window.flux) window.flux.updateEditBar();
+        this.render();
+        if (window.flux) window.flux.updateEditBar();
     }
 
-    handleMouseMove(e) {
-        const pos = this.getPointerPos(e);
-        const mouse = this.screenToWorld(pos.x, pos.y);
-        const tool = window.flux ? window.flux.state.activeTool : 'select';
-        
-        // 1. CURSOR HOVER LOGIC (PDF Button works in both Select and Pan modes)
-        let cursorSet = false;
-        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
-            const pdfEl = this.getPdfPreviewHit(mouse);
-            if (pdfEl) {
-                this.canvas.style.cursor = 'pointer';
-                cursorSet = true;
-            }
-        }
-        if (!cursorSet && !this.interaction.isPanning) {
-            this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
+    handlePointerMove(e) {
+        const pType = e.pointerType || 'mouse';
+
+        // Always detect stylus hover / movement so palm rejection engages before tip touches screen
+        if (pType === 'pen') {
+            this.notifyStylusActivity(e.buttons > 0);
         }
 
-        // 2. PANNING
-        if (this.interaction.isPanning) {
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            this.view.offsetX += clientX - this.interaction.lastMouseX; 
-            this.view.offsetY += clientY - this.interaction.lastMouseY;
-            this.interaction.lastMouseX = clientX; 
-            this.interaction.lastMouseY = clientY; 
-            this.render(); 
+        const tracked = this.interaction.activePointers.get(e.pointerId);
+        if (tracked) {
+            tracked.x = e.clientX;
+            tracked.y = e.clientY;
+            if (pType === 'touch' && !tracked.isPalm && this.isOversizedPalmContact(e)) {
+                tracked.isPalm = true;
+                if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerId === e.pointerId) {
+                    this.abortTentativeTouchStroke();
+                }
+            }
+        }
+
+        // Ignore all touch movement while a stylus is actively pressed, or if contact is a palm
+        if (pType === 'touch') {
+            if (this.interaction.activePenId !== null) return;
+            if (this.interaction.isPinching) {
+                const touches = this.getNonPalmTouchPointers();
+                if (touches.length >= 2) {
+                    const t0 = touches[0];
+                    const t1 = touches[1];
+                    const dist = Math.hypot(t0.x - t1.x, t0.y - t1.y);
+                    const mid = { x: (t0.x + t1.x) / 2, y: (t0.y + t1.y) / 2 };
+
+                    if (this.interaction.pinchPrevDist > 0 && dist > 0) {
+                        this.applyZoom(dist / this.interaction.pinchPrevDist, mid.x, mid.y);
+                    }
+
+                    const rect = this.canvas.getBoundingClientRect();
+                    const dpr = window.devicePixelRatio || 1;
+                    const scaleX = rect.width > 0 ? ((this.canvas.width / dpr) / rect.width) : 1;
+                    const scaleY = rect.height > 0 ? ((this.canvas.height / dpr) / rect.height) : 1;
+
+                    this.view.offsetX += (mid.x - this.interaction.pinchPrevMid.x) * scaleX;
+                    this.view.offsetY += (mid.y - this.interaction.pinchPrevMid.y) * scaleY;
+
+                    this.interaction.pinchPrevDist = dist;
+                    this.interaction.pinchPrevMid = mid;
+                    this.render();
+                }
+                return;
+            }
+            if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
+        }
+
+        // 1. DRAWING (High-frequency coalesced events for crisp handwriting)
+        if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'pen' && e.buttons === 0) return;
+
+            const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+            const samples = (events && events.length > 0) ? events : [e];
+            const pts = this.interaction.draggedElement.points;
+            let added = false;
+
+            for (let i = 0; i < samples.length; i++) {
+                const ev = samples[i];
+                if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
+                const pos = this.getPointerPos(ev);
+                const worldPt = this.screenToWorld(pos.x, pos.y);
+                const lastPt = pts[pts.length - 1];
+                if (!lastPt) {
+                    pts.push({ x: worldPt.x, y: worldPt.y });
+                    added = true;
+                } else {
+                    const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
+                    if (screenDist >= 1.5) {
+                        pts.push({ x: worldPt.x, y: worldPt.y });
+                        added = true;
+                    }
+                }
+            }
+
+            if (added) {
+                this.updateElementInBlocks(this.interaction.draggedElement);
+                this.render();
+            }
             return;
         }
 
-        // 3. DRAWING
-        if (this.interaction.isDrawingPath) { 
-            this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y }); 
-            this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render(); 
-            return; 
+        // 2. PANNING
+        if (this.interaction.isPanning && e.pointerId === this.interaction.activePrimaryPointerId) {
+            this.view.offsetX += e.clientX - this.interaction.lastMouseX;
+            this.view.offsetY += e.clientY - this.interaction.lastMouseY;
+            this.interaction.lastMouseX = e.clientX;
+            this.interaction.lastMouseY = e.clientY;
+            this.render();
+            return;
         }
-        
-        // 4. RESIZING
-        if (this.interaction.isDraggingHandle) { 
+
+        const pos = this.getPointerPos(e);
+        const mouse = this.screenToWorld(pos.x, pos.y);
+
+        // 3. RESIZING
+        if (this.interaction.isDraggingHandle && e.pointerId === this.interaction.activePrimaryPointerId) {
             if (!this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
                 this.commitPendingDragHistory();
                 this.interaction.hasMovedDuringDrag = true;
             }
-            this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse); 
+            this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse);
             this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render(); 
-            return; 
+            this.render();
+            return;
         }
-        
-        // 5. DRAGGING ELEMENTS
-        if (this.interaction.isDraggingElements) {
+
+        // 4. DRAGGING ELEMENTS
+        if (this.interaction.isDraggingElements && e.pointerId === this.interaction.activePrimaryPointerId) {
             const dx = mouse.x - this.interaction.dragLastWorldPos.x;
             const dy = mouse.y - this.interaction.dragLastWorldPos.y;
 
@@ -1394,24 +1715,40 @@ class FluxWhiteboard {
                 this.commitPendingDragHistory();
                 this.interaction.hasMovedDuringDrag = true;
             }
-            
+
             movable.forEach(el => {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
                 else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); }
                 else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') { el.x += dx; el.y += dy; }
                 this.updateElementInBlocks(el);
             });
-            this.interaction.dragLastWorldPos = mouse; 
-            this.render(); 
+            this.interaction.dragLastWorldPos = mouse;
+            this.render();
             return;
         }
 
-        // 6. MARQUEE SELECTION
-        if (this.interaction.isSelecting) { 
-            this.interaction.selectionBox.currentX = mouse.x; 
-            this.interaction.selectionBox.currentY = mouse.y; 
-            this.render(); 
-            return; 
+        // 5. MARQUEE SELECTION
+        if (this.interaction.isSelecting && e.pointerId === this.interaction.activePrimaryPointerId) {
+            this.interaction.selectionBox.currentX = mouse.x;
+            this.interaction.selectionBox.currentY = mouse.y;
+            this.render();
+            return;
+        }
+
+        // 6. HOVER CURSOR LOGIC (only when hovering directly over canvas)
+        if (e.target === this.canvas) {
+            const tool = window.flux ? window.flux.state.activeTool : 'select';
+            let cursorSet = false;
+            if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
+                const pdfEl = this.getPdfPreviewHit(mouse);
+                if (pdfEl) {
+                    this.canvas.style.cursor = 'pointer';
+                    cursorSet = true;
+                }
+            }
+            if (!cursorSet && !this.interaction.isPanning) {
+                this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
+            }
         }
     }
 
@@ -1426,35 +1763,144 @@ class FluxWhiteboard {
         }
     }
 
-    handleMouseUp() {
-        const wasInteracting = this.interaction.isSelecting || 
-                               this.interaction.isDrawingPath || 
-                               this.interaction.isPanning || 
-                               this.interaction.isDraggingHandle || 
+    handlePointerUp(e) {
+        const pType = e.pointerType || 'mouse';
+        this.interaction.activePointers.delete(e.pointerId);
+
+        if (e.pointerId === this.interaction.activePenId) {
+            this.interaction.activePenId = null;
+            this.interaction.lastPenActivityTime = Date.now();
+        }
+
+        if (pType === 'touch' && this.interaction.isPinching) {
+            const remainingTouches = this.getNonPalmTouchPointers();
+            if (remainingTouches.length < 2) {
+                this.interaction.isPinching = false;
+                this.interaction.pinchPrevDist = 0;
+                this.interaction.ignoreTouchesUntilAllUp = remainingTouches.length > 0;
+                this.render();
+                if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                    window.flux.scheduleRuntimeSnapshot();
+                }
+            }
+            return;
+        }
+
+        if (pType === 'touch' && this.interaction.ignoreTouchesUntilAllUp) {
+            if (this.getNonPalmTouchPointers().length === 0) {
+                this.interaction.ignoreTouchesUntilAllUp = false;
+            }
+            return;
+        }
+
+        // Finalize active pen/touch drawing stroke
+        if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            const pts = this.interaction.draggedElement ? this.interaction.draggedElement.points : [];
+            if (pts && pts.length > 0) {
+                const pos = this.getPointerPos(e);
+                const worldPt = this.screenToWorld(pos.x, pos.y);
+                const lastPt = pts[pts.length - 1];
+                if (Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale) >= 1) {
+                    pts.push({ x: worldPt.x, y: worldPt.y });
+                    this.updateElementInBlocks(this.interaction.draggedElement);
+                }
+            }
+
+            this.commitPendingDragHistory();
+
+            this.interaction.isDrawingPath = false;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.draggedElement = null;
+            this.interaction.pendingHistorySnapshot = null;
+
+            this.render();
+            if (window.flux) {
+                window.flux.updateEditBar();
+                window.flux.scheduleAutoSave();
+            }
+            return;
+        }
+
+        if (e.pointerId !== this.interaction.activePrimaryPointerId) {
+            return;
+        }
+
+        const wasInteracting = this.interaction.isSelecting ||
+                               this.interaction.isPanning ||
+                               this.interaction.isDraggingHandle ||
                                this.interaction.isDraggingElements;
 
         if (this.interaction.isSelecting) this.finalizeSelection();
-        if (this.interaction.isDrawingPath) this.interaction.selectedElements = [this.interaction.draggedElement];
-        
-        // Reset all states
-        this.interaction.isSelecting = false; 
-        this.interaction.isDrawingPath = false; 
+
+        this.interaction.isSelecting = false;
         this.interaction.isPanning = false;
-        this.interaction.isDraggingHandle = false; 
+        this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
-        this.interaction.draggedElement = null; 
+        this.interaction.activePrimaryPointerId = null;
+        this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
         this.interaction.pendingHistorySnapshot = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
-        
-        this.canvas.classList.remove('panning'); 
+
+        this.canvas.classList.remove('panning');
         if (wasInteracting) {
             this.render();
-            if(window.flux) {
+            if (window.flux) {
                 window.flux.updateEditBar();
                 window.flux.scheduleAutoSave();
             }
+        }
+    }
+
+    handlePointerCancel(e) {
+        const pType = e.pointerType || 'mouse';
+        this.interaction.activePointers.delete(e.pointerId);
+
+        if (e.pointerId === this.interaction.activePenId) {
+            this.interaction.activePenId = null;
+        }
+
+        // If OS palm rejection cancelled a touch stroke, abort and remove it completely
+        if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'touch') {
+                this.abortTentativeTouchStroke();
+            } else {
+                this.commitPendingDragHistory();
+                this.interaction.isDrawingPath = false;
+                this.interaction.activeDrawPointerId = null;
+                this.interaction.activeDrawPointerType = null;
+                this.interaction.draggedElement = null;
+                this.interaction.pendingHistorySnapshot = null;
+                this.render();
+            }
+        }
+
+        if (e.pointerId === this.interaction.activePrimaryPointerId) {
+            this.interaction.isSelecting = false;
+            this.interaction.selectionBox = null;
+            this.interaction.isPanning = false;
+            this.interaction.isDraggingHandle = false;
+            this.interaction.isDraggingElements = false;
+            this.interaction.activePrimaryPointerId = null;
+            this.interaction.draggedElement = null;
+            this.interaction.draggedHandle = null;
+            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.hasMovedDuringDrag = false;
+            this.interaction.snappedPoint = null;
+            this.canvas.classList.remove('panning');
+            this.render();
+        }
+
+        if (this.interaction.isPinching && this.getNonPalmTouchPointers().length < 2) {
+            this.interaction.isPinching = false;
+            this.interaction.pinchPrevDist = 0;
+        }
+
+        if (this.getNonPalmTouchPointers().length === 0) {
+            this.interaction.ignoreTouchesUntilAllUp = false;
         }
     }
 
@@ -1631,6 +2077,10 @@ class FluxWhiteboard {
             // Calculate distance to segment/polyline
             const effectiveHitThreshold = Math.max(this.config.hitThreshold, ((el.strokeWidth || el.width || 3) * this.view.scale) / 2 + 15);
             if (el.type === 'line') return this.getDistPointToSegment(p, el.p1, el.p2) * this.view.scale < effectiveHitThreshold;
+            if (!el.points || el.points.length === 0) return false;
+            if (el.points.length === 1) {
+                return Math.hypot(p.x - el.points[0].x, p.y - el.points[0].y) * this.view.scale < effectiveHitThreshold;
+            }
             // For pen, check every segment
             return el.points.some((pt, idx) => idx < el.points.length - 1 && this.getDistPointToSegment(p, pt, el.points[idx+1]) * this.view.scale < effectiveHitThreshold);
         }
@@ -1664,43 +2114,6 @@ class FluxWhiteboard {
         return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
     }
 
-    // --- TOUCH SUPPORT (PINCH TO ZOOM) ---
-    
-    handleTouchStart(e) {
-        if (e.touches.length === 2) {
-            e.preventDefault(); 
-            this.interaction.isPanning = true;
-            this.interaction.initialTouchDistance = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            this.interaction.initialTouchCenter = { x: (e.touches[0].clientX + e.touches[1].clientX)/2, y: (e.touches[0].clientY + e.touches[1].clientY)/2 };
-        } else if (e.touches.length === 1) {
-            e.preventDefault(); 
-            this.handleMouseDown(e); 
-        }
-    }
-
-    handleTouchMove(e) {
-        if (e.touches.length === 2 && this.interaction.isPanning) {
-            e.preventDefault();
-            const dist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
-            const center = { x: (e.touches[0].pageX + e.touches[1].pageX)/2, y: (e.touches[0].pageY + e.touches[1].pageY)/2 };
-            
-            // Calculate zoom factor based on pinch spread
-            this.applyZoom(dist / this.interaction.initialTouchDistance, center.x, center.y);
-            
-            // Pan based on center movement
-            this.view.offsetX += center.x - this.interaction.initialTouchCenter.x; 
-            this.view.offsetY += center.y - this.interaction.initialTouchCenter.y;
-            
-            this.interaction.initialTouchDistance = dist; 
-            this.interaction.initialTouchCenter = center; 
-            this.render();
-        } else if (e.touches.length === 1) {
-            e.preventDefault(); 
-            this.handleMouseMove(e); 
-        }
-    }
-
-    handleTouchEnd() { this.handleMouseUp(); }
 
     // --- RENDERING PIPELINE ---
 
@@ -2073,35 +2486,44 @@ class FluxWhiteboard {
             } else {
                 if (el.points && el.points.length > 0) {
                     const strokeVal = el.strokeWidth || el.width || 3;
-                    if (isSelected) {
-                        this.ctx.save();
-                        const glowColor = isLight ? '#007aff' : '#00d2ff';
-                        this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
-                        this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
-                        this.ctx.shadowColor = glowColor;
-                        this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
-                        this.ctx.setLineDash([]);
-                        this.ctx.beginPath();
-                        const stGlow = this.worldToScreen(el.points[0].x, el.points[0].y);
-                        this.ctx.moveTo(stGlow.x, stGlow.y);
-                        for (let i = 1; i < el.points.length; i++) {
-                            const spGlow = this.worldToScreen(el.points[i].x, el.points[i].y);
-                            this.ctx.lineTo(spGlow.x, spGlow.y);
+                    if (el.points.length === 1) {
+                        const s0 = this.worldToScreen(el.points[0].x, el.points[0].y);
+                        const r = Math.max(0.5, (strokeVal * this.view.scale) / 2);
+                        if (isSelected) {
+                            this.ctx.save();
+                            const glowColor = isLight ? '#007aff' : '#00d2ff';
+                            this.ctx.fillStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                            this.ctx.shadowColor = glowColor;
+                            this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
+                            this.ctx.beginPath();
+                            this.ctx.arc(s0.x, s0.y, r + 4.5 * Math.sqrt(this.view.scale), 0, Math.PI * 2);
+                            this.ctx.fill();
+                            this.ctx.restore();
                         }
-                        this.ctx.stroke();
-                        this.ctx.restore();
-                    }
+                        this.ctx.beginPath();
+                        this.ctx.arc(s0.x, s0.y, r, 0, Math.PI * 2);
+                        this.ctx.fillStyle = strokeColor;
+                        this.ctx.fill();
+                    } else {
+                        const step = isLowDetail ? 3 : 1;
+                        if (isSelected) {
+                            this.ctx.save();
+                            const glowColor = isLight ? '#007aff' : '#00d2ff';
+                            this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                            this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
+                            this.ctx.shadowColor = glowColor;
+                            this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
+                            this.ctx.setLineDash([]);
+                            this.ctx.beginPath();
+                            this.buildSmoothPenPath(el.points, step);
+                            this.ctx.stroke();
+                            this.ctx.restore();
+                        }
 
-                    this.ctx.beginPath(); 
-                    const st = this.worldToScreen(el.points[0].x, el.points[0].y); 
-                    this.ctx.moveTo(st.x, st.y);
-                    
-                    const step = isLowDetail ? 3 : 1;
-                    for (let i = 1; i < el.points.length; i += step) {
-                        const sp = this.worldToScreen(el.points[i].x, el.points[i].y);
-                        this.ctx.lineTo(sp.x, sp.y);
+                        this.ctx.beginPath();
+                        this.buildSmoothPenPath(el.points, step);
+                        this.ctx.stroke();
                     }
-                    this.ctx.stroke();
                 }
             }
         } 
@@ -3331,6 +3753,33 @@ class FluxWhiteboard {
         this.ctx.stroke(); 
     }
     
+    buildSmoothPenPath(points, step = 1) {
+        if (!points || points.length === 0) return;
+        const s0 = this.worldToScreen(points[0].x, points[0].y);
+        this.ctx.moveTo(s0.x, s0.y);
+
+        if (points.length === 2 || step > 1) {
+            for (let i = step; i < points.length; i += step) {
+                const sp = this.worldToScreen(points[i].x, points[i].y);
+                this.ctx.lineTo(sp.x, sp.y);
+            }
+            const sLast = this.worldToScreen(points[points.length - 1].x, points[points.length - 1].y);
+            this.ctx.lineTo(sLast.x, sLast.y);
+            return;
+        }
+
+        // Quadratic Bezier smoothing through midpoints for fluid, natural handwriting
+        for (let i = 1; i < points.length - 1; i++) {
+            const pCurr = this.worldToScreen(points[i].x, points[i].y);
+            const pNext = this.worldToScreen(points[i + 1].x, points[i + 1].y);
+            const midX = (pCurr.x + pNext.x) / 2;
+            const midY = (pCurr.y + pNext.y) / 2;
+            this.ctx.quadraticCurveTo(pCurr.x, pCurr.y, midX, midY);
+        }
+        const sLast = this.worldToScreen(points[points.length - 1].x, points[points.length - 1].y);
+        this.ctx.lineTo(sLast.x, sLast.y);
+    }
+
     setGridEnabled(on) { this.config.gridEnabled = on; this.render(); }
 }
 

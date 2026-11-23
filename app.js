@@ -325,6 +325,8 @@ class FluxApp {
             arrowBtns: document.querySelectorAll('[data-arrow]'),
             btnLineSnap: document.getElementById('btn-line-snap'),
             btnLineEndpointSnap: document.getElementById('btn-line-endpoint-snap'),
+            btnPenPalmRejection: document.getElementById('btn-pen-palm-rejection'),
+            palmModeBtns: document.querySelectorAll('.palm-mode-btn'),
             btnLock: document.getElementById('btn-lock'),
             btnDuplicate: document.getElementById('btn-duplicate'),
             btnDelete: document.getElementById('btn-delete'),
@@ -349,6 +351,7 @@ class FluxApp {
             penIsAuto: true,
             penWidth: 3,
             penDashStyle: 'solid',
+            palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true
@@ -898,6 +901,13 @@ class FluxApp {
         if (savedPenStyle !== null) {
             this.state.penDashStyle = savedPenStyle;
         }
+
+        const savedPalmMode = localStorage.getItem('flux-palm-rejection-mode') || 'auto';
+        const savedStylusDetected = localStorage.getItem('flux-stylus-detected') === 'true';
+        if (this.whiteboard) {
+            this.whiteboard.config.stylusDetected = savedStylusDetected;
+        }
+        this.setPalmRejectionMode(savedPalmMode);
     }
 
     syncHistoryUI() {
@@ -1509,8 +1519,63 @@ class FluxApp {
             });
         }
 
+        if (this.dom.btnPenPalmRejection) {
+            this.dom.btnPenPalmRejection.addEventListener('click', () => {
+                this.toggleQuickPalmRejection();
+            });
+        }
+
+        if (this.dom.palmModeBtns) {
+            this.dom.palmModeBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.getAttribute('data-palm-mode');
+                    this.setPalmRejectionMode(mode);
+                });
+            });
+        }
+
+        // Global Stylus Detection: if the user taps a toolbar button or hovers with Apple Pencil/Stylus,
+        // immediately arm Palm Rejection before they even touch the canvas.
+        const onGlobalStylusSignal = (e) => {
+            if (e.pointerType === 'pen' && this.whiteboard) {
+                this.whiteboard.notifyStylusActivity(e.type === 'pointerdown');
+            }
+        };
+        window.addEventListener('pointerdown', onGlobalStylusSignal, { capture: true, passive: true });
+        window.addEventListener('pointermove', onGlobalStylusSignal, { capture: true, passive: true });
+
         this.dom.btnDuplicate.addEventListener('click', () => this.whiteboard.duplicateSelected());
         this.dom.btnDelete.addEventListener('click', () => this.whiteboard.deleteSelected());
+    }
+
+    setPalmRejectionMode(mode) {
+        const valid = (mode === 'stylus' || mode === 'off') ? mode : 'auto';
+        this.state.palmRejectionMode = valid;
+        localStorage.setItem('flux-palm-rejection-mode', valid);
+        if (valid === 'off') {
+            localStorage.setItem('flux-stylus-detected', 'false');
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setPalmRejectionMode(valid);
+        }
+        if (this.dom.palmModeBtns) {
+            this.dom.palmModeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-palm-mode') === valid);
+            });
+        }
+        this.updateEditBar();
+    }
+
+    toggleQuickPalmRejection() {
+        if (!this.whiteboard) return;
+        const currentlyActive = this.whiteboard.isPalmRejectionActiveForPen();
+        if (currentlyActive) {
+            this.setPalmRejectionMode('off');
+            this.showToast('Finger + Stylus drawing enabled');
+        } else {
+            this.setPalmRejectionMode('stylus');
+            this.showToast('Stylus Only — Palm Rejection ON');
+        }
     }
 
     // --- FILE I/O ---
@@ -2629,6 +2694,11 @@ class FluxApp {
                     this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
                 }
                 
+                const dividerPenPalm = document.getElementById('divider-pen-palm');
+                const groupPenPalm = document.getElementById('group-pen-palm');
+                if (dividerPenPalm) dividerPenPalm.style.display = 'none';
+                if (groupPenPalm) groupPenPalm.style.display = 'none';
+
                 const dividerLineSnap = document.getElementById('divider-line-snap');
                 const groupLineSnap = document.getElementById('group-line-snap');
                 if (dividerLineSnap) dividerLineSnap.style.display = isL ? 'block' : 'none';
@@ -2680,6 +2750,18 @@ class FluxApp {
             const groupLineSnap = document.getElementById('group-line-snap');
             if (dividerLineSnap) dividerLineSnap.style.display = 'none';
             if (groupLineSnap) groupLineSnap.style.display = 'none';
+
+            const dividerPenPalm = document.getElementById('divider-pen-palm');
+            const groupPenPalm = document.getElementById('group-pen-palm');
+            if (dividerPenPalm) dividerPenPalm.style.display = 'block';
+            if (groupPenPalm) groupPenPalm.style.display = 'flex';
+            if (this.dom.btnPenPalmRejection && this.whiteboard) {
+                const isActive = this.whiteboard.isPalmRejectionActiveForPen();
+                this.dom.btnPenPalmRejection.classList.toggle('active', isActive);
+                this.dom.btnPenPalmRejection.title = isActive
+                    ? 'Palm Rejection Active: Stylus Only (Tap to allow finger)'
+                    : 'Palm Rejection: Finger + Stylus (Tap for Stylus Only)';
+            }
 
             this.dom.btnFillPicker.style.display = 'none';
             this.dom.colorOptEmpty.style.display = 'none';
