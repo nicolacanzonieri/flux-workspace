@@ -115,10 +115,10 @@ const FluxDB = {
         } catch (e) {}
     },
 
-    _stripRedundantPdfSrc(board) {
+    _stripRedundantAssetSrc(board) {
         if (!board || !Array.isArray(board.elements)) return;
         for (const el of board.elements) {
-            if (el.type === 'pdf' && el.assetId && el.src) {
+            if ((el.type === 'pdf' || el.type === 'image') && el.assetId && el.src) {
                 delete el.src;
             }
         }
@@ -138,7 +138,7 @@ const FluxDB = {
             const boardsToWrite = [];
             for (const board of boards) {
                 if (isFullSave || dirtyBoardIds.has(board.id) || !this._knownStoredBoardIds.has(board.id)) {
-                    this._stripRedundantPdfSrc(board);
+                    this._stripRedundantAssetSrc(board);
                     boardsToWrite.push(board);
                 }
             }
@@ -785,7 +785,7 @@ class FluxApp {
         try {
             this.state.activeBoardId = null;
             this.project = this.savedProject;
-            await this.migrateLegacyEmbeddedPdfs(this.project);
+            await this.migrateLegacyEmbeddedAssets(this.project);
             this.syncProjectThemeColors(this.project);
 
             const targetBoardId = (snapshot.activeBoardId && this.project.boards.some(b => b.id === snapshot.activeBoardId))
@@ -936,7 +936,7 @@ class FluxApp {
         if (this.savedProject && this.savedProject.boards && this.savedProject.boards.length > 0) {
             this.state.activeBoardId = null;
             this.project = this.savedProject;
-            await this.migrateLegacyEmbeddedPdfs(this.project);
+            await this.migrateLegacyEmbeddedAssets(this.project);
             this.syncProjectThemeColors(this.project);
             this.loadProjectAndStart();
         } else {
@@ -1751,11 +1751,27 @@ class FluxApp {
                     const contents = await zip.loadAsync(file);
 
                     // Import any binary assets bundled in the assets/ folder
+                    const assetMimeMap = {
+                        pdf: 'application/pdf',
+                        png: 'image/png',
+                        jpg: 'image/jpeg',
+                        jpeg: 'image/jpeg',
+                        webp: 'image/webp',
+                        gif: 'image/gif',
+                        svg: 'image/svg+xml',
+                        bmp: 'image/bmp',
+                        avif: 'image/avif'
+                    };
                     const assetEntries = Object.keys(contents.files).filter(name => name.startsWith('assets/') && !contents.files[name].dir);
                     for (const assetPath of assetEntries) {
-                        const assetBlob = await contents.file(assetPath).async("blob");
+                        let assetBlob = await contents.file(assetPath).async("blob");
                         const filename = assetPath.replace('assets/', '');
-                        const assetId = filename.substring(0, filename.lastIndexOf('.')) || filename;
+                        const lastDotIdx = filename.lastIndexOf('.');
+                        const assetId = lastDotIdx > 0 ? filename.substring(0, lastDotIdx) : filename;
+                        const ext = lastDotIdx > 0 ? filename.substring(lastDotIdx + 1).toLowerCase() : '';
+                        if ((!assetBlob.type || assetBlob.type === 'application/octet-stream') && assetMimeMap[ext]) {
+                            assetBlob = new Blob([assetBlob], { type: assetMimeMap[ext] });
+                        }
                         await FluxDB.saveAsset(assetId, assetBlob);
                     }
 
@@ -1782,27 +1798,33 @@ class FluxApp {
     }
 
     async migrateLegacyEmbeddedPdfs(project) {
+        return this.migrateLegacyEmbeddedAssets(project);
+    }
+
+    async migrateLegacyEmbeddedAssets(project) {
         if (!project || !project.boards) return;
         for (const board of project.boards) {
             if (!board.elements) continue;
             for (const el of board.elements) {
-                if (el.type === 'pdf' && el.src && !el.assetId) {
+                if ((el.type === 'pdf' || el.type === 'image') && el.src && !el.assetId) {
                     try {
                         const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
                         let blob = null;
-                        if (el.src.startsWith('data:')) {
+                        if (typeof el.src === 'string' && el.src.startsWith('data:')) {
                             const res = await fetch(el.src);
                             blob = await res.blob();
-                        } else {
+                        } else if (el.type === 'pdf') {
                             blob = new Blob([el.src], { type: 'application/pdf' });
                         }
                         if (blob) {
-                            await FluxDB.saveAsset(assetId, blob);
-                            el.assetId = assetId;
-                            delete el.src;
+                            const savedId = await FluxDB.saveAsset(assetId, blob);
+                            if (savedId) {
+                                el.assetId = assetId;
+                                delete el.src;
+                            }
                         }
                     } catch (err) {
-                        console.warn("Migration of embedded PDF failed:", err);
+                        console.warn(`Migration of embedded ${el.type} failed:`, err);
                     }
                 }
             }
@@ -1824,7 +1846,7 @@ class FluxApp {
                     this.project.name = "Untitled Project";
                 }
 
-                await this.migrateLegacyEmbeddedPdfs(this.project);
+                await this.migrateLegacyEmbeddedAssets(this.project);
 
                 if (this.project.boards.length > 0) {
                     this.syncProjectThemeColors(this.project);
@@ -1900,6 +1922,28 @@ class FluxApp {
             // Stream assets directly into the ZIP using fast STORE mode (no redundant re-compression)
             const assetsFolder = zip.folder("assets");
             const cleanProject = JSON.parse(JSON.stringify(this.project));
+            const exportedAssetIds = new Set();
+
+            const getImageExtension = (data) => {
+                let mime = '';
+                if (data instanceof Blob) {
+                    mime = data.type || '';
+                } else if (typeof data === 'string' && data.startsWith('data:')) {
+                    const m = data.match(/^data:([^;]+);/);
+                    if (m) mime = m[1];
+                }
+                const extMap = {
+                    'image/png': 'png',
+                    'image/jpeg': 'jpg',
+                    'image/jpg': 'jpg',
+                    'image/webp': 'webp',
+                    'image/gif': 'gif',
+                    'image/svg+xml': 'svg',
+                    'image/bmp': 'bmp',
+                    'image/avif': 'avif'
+                };
+                return extMap[mime.toLowerCase()] || 'png';
+            };
 
             for (const board of cleanProject.boards) {
                 if (!board.elements) continue;
@@ -1931,13 +1975,46 @@ class FluxApp {
                                 }
                             }
 
-                            if (assetData instanceof Blob) {
-                                assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
-                            } else if (typeof assetData === 'string' && assetData.startsWith('data:')) {
-                                const base64 = assetData.split(',')[1] || '';
-                                assetsFolder.file(`${assetId}.pdf`, base64, { base64: true, compression: "STORE" });
-                            } else {
-                                assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                            if (!exportedAssetIds.has(assetId)) {
+                                exportedAssetIds.add(assetId);
+                                if (assetData instanceof Blob) {
+                                    assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                                } else if (typeof assetData === 'string' && assetData.startsWith('data:')) {
+                                    const base64 = assetData.split(',')[1] || '';
+                                    assetsFolder.file(`${assetId}.pdf`, base64, { base64: true, compression: "STORE" });
+                                } else {
+                                    assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                                }
+                            }
+                        }
+                    } else if (el.type === 'image') {
+                        let assetData = null;
+                        if (el.assetId) {
+                            if (exportedAssetIds.has(el.assetId)) {
+                                delete el.src;
+                                continue;
+                            }
+                            assetData = await FluxDB.getAsset(el.assetId);
+                        } else if (el.src && typeof el.src === 'string' && el.src.startsWith('data:')) {
+                            assetData = el.src;
+                        }
+
+                        if (assetData) {
+                            const assetId = el.assetId || ('asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6));
+                            el.assetId = assetId;
+                            delete el.src;
+
+                            if (!exportedAssetIds.has(assetId)) {
+                                exportedAssetIds.add(assetId);
+                                const ext = getImageExtension(assetData);
+                                if (assetData instanceof Blob) {
+                                    assetsFolder.file(`${assetId}.${ext}`, assetData, { binary: true, compression: "STORE" });
+                                } else if (typeof assetData === 'string' && assetData.startsWith('data:')) {
+                                    const base64 = assetData.split(',')[1] || '';
+                                    assetsFolder.file(`${assetId}.${ext}`, base64, { base64: true, compression: "STORE" });
+                                } else {
+                                    assetsFolder.file(`${assetId}.${ext}`, assetData, { binary: true, compression: "STORE" });
+                                }
                             }
                         }
                     }
@@ -1974,7 +2051,21 @@ class FluxApp {
     }
     createAttachmentAction() { this.dom.pdfInput.click(); }
 
-    readBlobAndAddImage(blob) {
+    async readBlobAndAddImage(blob) {
+        if (!blob || !this.whiteboard) return;
+        try {
+            const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+            const savedId = await FluxDB.saveAsset(assetId, blob);
+            if (savedId) {
+                this.whiteboard.addImage(null, assetId, blob);
+                this.selectTool('select');
+                this.scheduleAutoSave();
+                return;
+            }
+        } catch (err) {
+            console.warn("Error storing image asset, falling back to data URL:", err);
+        }
+
         const reader = new FileReader();
         reader.onload = (event) => {
             if (this.whiteboard) {
@@ -3796,8 +3887,11 @@ class FluxApp {
         if (this.pdfViewer) {
             this.pdfViewer.close();
         }
+        if (this.whiteboard) {
+            this.whiteboard.clearBoard();
+        }
 
-        this.dom.canvas.classList.add('hidden'); 
+        this.dom.canvas.classList.add('hidden');
         this.dom.toolbar.classList.add('hidden'); 
         this.dom.editBar.classList.add('hidden'); 
         this.dom.btnHome.classList.add('hidden');

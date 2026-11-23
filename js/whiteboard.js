@@ -378,6 +378,25 @@ class FluxWhiteboard {
                     activeBlocks.push(block);
                 } else {
                     // Block has drawn content BUT is off-screen -> INACTIVE [OFF] (Sleeping)
+                    if (block.active) {
+                        for (const el of block.elements) {
+                            if (el.type === 'image' && (el.imgObj || el.imgObjectUrl) && (el.assetId || el.src)) {
+                                const keys = this.elementBlockMap.get(el.id);
+                                let stillVisible = false;
+                                if (keys) {
+                                    for (const k of keys) {
+                                        if (visibleKeySet.has(k)) {
+                                            stillVisible = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!stillVisible) {
+                                    this.releaseImageBitmap(el);
+                                }
+                            }
+                        }
+                    }
                     block.active = false;
                     block.rendered = false;
                     inactiveContentCount++;
@@ -683,6 +702,7 @@ class FluxWhiteboard {
      */
     loadState(state) {
         if (!state) return;
+        this.releaseAllImageBitmaps();
         const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
 
@@ -696,6 +716,7 @@ class FluxWhiteboard {
                 }
                 if (item.type === 'image') {
                     item.imgObj = null;
+                    item.imgObjectUrl = null;
                     item.isLoadingImg = false;
                 }
                 if (item.type === 'line') {
@@ -810,6 +831,7 @@ class FluxWhiteboard {
     }
 
     clearBoard() {
+        this.releaseAllImageBitmaps();
         this.elements = []; 
         this.interaction.selectedElements = []; 
         this.interaction.selectionBox = null;
@@ -872,12 +894,13 @@ class FluxWhiteboard {
         delete copy.renderedImage;
         delete copy.renderedScale;
         delete copy.imgObj;
+        delete copy.imgObjectUrl;
         delete copy.isRendering;
         delete copy.isLoadingImg;
         delete copy._bounds;
         delete copy._zIndex;
-        // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs
-        if (copy.type === 'pdf' && copy.assetId && copy.src) {
+        // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs or images
+        if ((copy.type === 'pdf' || copy.type === 'image') && copy.assetId && copy.src) {
             delete copy.src;
         }
         return copy;
@@ -907,6 +930,7 @@ class FluxWhiteboard {
         const currentSnapshot = this.serializeForHistory(this.elements);
         this.history.redoStack.push(currentSnapshot);
         
+        this.releaseAllImageBitmaps();
         const previousState = this.history.undoStack.pop();
         const parsed = JSON.parse(previousState);
         this.elements = parsed.map(el => this.cleanElementForHistory(el));
@@ -927,6 +951,7 @@ class FluxWhiteboard {
         const currentSnapshot = this.serializeForHistory(this.elements);
         this.history.undoStack.push(currentSnapshot);
         
+        this.releaseAllImageBitmaps();
         const nextState = this.history.redoStack.pop();
         const parsed = JSON.parse(nextState);
         this.elements = parsed.map(el => this.cleanElementForHistory(el));
@@ -1203,25 +1228,60 @@ class FluxWhiteboard {
         if(window.flux) window.flux.updateEditBar();
     }
 
-    addImage(src) {
+    addImage(src, assetId = null, blob = null) {
         this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
-        const newImg = { id: Date.now(), type: 'image', src, x: center.x - 150, y: center.y - 150, width: 300, height: 300, imgObj: null };
-        
-        // Preload image to calculate aspect ratio and keep centered
-        const temp = new Image();
-        temp.onload = () => {
-            const ratio = temp.width / temp.height;
-            if (ratio > 1) newImg.height = newImg.width / ratio;
-            else newImg.width = newImg.height * ratio;
-            newImg.x = center.x - newImg.width / 2;
-            newImg.y = center.y - newImg.height / 2;
-            newImg.imgObj = temp;
-            this.updateElementInBlocks(newImg);
-            this.render();
+        const newImg = {
+            id: Date.now(),
+            type: 'image',
+            assetId: assetId || null,
+            x: center.x - 150,
+            y: center.y - 150,
+            width: 300,
+            height: 300,
+            imgObj: null,
+            imgObjectUrl: null
         };
-        temp.src = src;
+        if (!assetId && src) {
+            newImg.src = src;
+        }
+
+        let objectUrl = null;
+        let imgSource = src || null;
+        if (blob instanceof Blob) {
+            objectUrl = URL.createObjectURL(blob);
+            imgSource = objectUrl;
+        }
+
+        if (imgSource) {
+            newImg.isLoadingImg = true;
+            // Preload image to calculate aspect ratio and keep centered
+            const temp = new Image();
+            temp.onload = () => {
+                if (!this.elements.includes(newImg)) {
+                    if (objectUrl) URL.revokeObjectURL(objectUrl);
+                    temp.src = '';
+                    newImg.isLoadingImg = false;
+                    return;
+                }
+                const ratio = temp.width / temp.height;
+                if (ratio > 1) newImg.height = newImg.width / ratio;
+                else newImg.width = newImg.height * ratio;
+                newImg.x = center.x - newImg.width / 2;
+                newImg.y = center.y - newImg.height / 2;
+                newImg.imgObjectUrl = objectUrl;
+                newImg.imgObj = temp;
+                newImg.isLoadingImg = false;
+                this.updateElementInBlocks(newImg);
+                this.render();
+            };
+            temp.onerror = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                newImg.isLoadingImg = false;
+            };
+            temp.src = imgSource;
+        }
 
         this.elements.push(newImg);
         newImg._zIndex = this.elements.length - 1;
@@ -1319,7 +1379,12 @@ class FluxWhiteboard {
             }
 
             if (clone.type === 'text' || clone.type === 'pdf') clone.renderedImage = null;
-            if (clone.type === 'image') { clone.imgObj = null; clone.isLoadingImg = false; }
+            if (clone.type === 'image') {
+                clone.imgObj = null;
+                clone.imgObjectUrl = null;
+                clone.isLoadingImg = false;
+                if (clone.assetId && clone.src) delete clone.src;
+            }
             if (clone.type === 'pdf' && !clone.annotations) clone.annotations = [];
 
             this.elements.push(clone);
@@ -1339,7 +1404,7 @@ class FluxWhiteboard {
         
         this.interaction.selectedElements.forEach(el => {
             // Deep copy via JSON to break references
-            const clone = JSON.parse(JSON.stringify(el)); 
+            const clone = JSON.parse(JSON.stringify(this.cleanElementForHistory(el))); 
             clone.id = Date.now() + Math.random();
             clone.locked = false;
             
@@ -1374,7 +1439,10 @@ class FluxWhiteboard {
 
     deleteSelected() {
         this.saveHistory();
-        this.interaction.selectedElements.forEach(el => this.removeElementFromBlocks(el));
+        this.interaction.selectedElements.forEach(el => {
+            this.removeElementFromBlocks(el);
+            this.releaseImageBitmap(el);
+        });
         this.elements = this.elements.filter(el => !this.interaction.selectedElements.includes(el));
         this.updateZIndices();
         this.interaction.selectedElements = []; 
@@ -2965,6 +3033,93 @@ class FluxWhiteboard {
         this.render();
     }
 
+    releaseImageBitmap(el) {
+        if (!el || el.type !== 'image') return;
+        if (el.imgObjectUrl) {
+            URL.revokeObjectURL(el.imgObjectUrl);
+            el.imgObjectUrl = null;
+        }
+        if (el.imgObj) {
+            el.imgObj.onload = null;
+            el.imgObj.onerror = null;
+            el.imgObj.src = '';
+            el.imgObj = null;
+        }
+        el.isLoadingImg = false;
+    }
+
+    releaseAllImageBitmaps() {
+        if (!Array.isArray(this.elements)) return;
+        for (let i = 0; i < this.elements.length; i++) {
+            if (this.elements[i] && this.elements[i].type === 'image') {
+                this.releaseImageBitmap(this.elements[i]);
+            }
+        }
+    }
+
+    async loadImageElementBitmap(el) {
+        if (!el || el.isLoadingImg) return;
+        el.isLoadingImg = true;
+
+        try {
+            let imgSource = null;
+            let objectUrl = null;
+
+            if (el.assetId && window.FluxDB) {
+                const asset = await window.FluxDB.getAsset(el.assetId);
+                if (!this.elements.includes(el)) {
+                    el.isLoadingImg = false;
+                    return;
+                }
+                if (asset instanceof Blob) {
+                    objectUrl = URL.createObjectURL(asset);
+                    imgSource = objectUrl;
+                } else if (asset instanceof ArrayBuffer || ArrayBuffer.isView(asset)) {
+                    const blob = new Blob([asset]);
+                    objectUrl = URL.createObjectURL(blob);
+                    imgSource = objectUrl;
+                } else if (typeof asset === 'string') {
+                    imgSource = asset;
+                }
+            }
+
+            if (!imgSource && el.src) {
+                imgSource = el.src;
+            }
+
+            if (!imgSource) {
+                el.isLoadingImg = false;
+                return;
+            }
+
+            const img = new Image();
+            img.onload = () => {
+                if (!this.elements.includes(el)) {
+                    if (objectUrl) URL.revokeObjectURL(objectUrl);
+                    img.src = '';
+                    el.isLoadingImg = false;
+                    return;
+                }
+                if (el.imgObjectUrl && el.imgObjectUrl !== objectUrl) {
+                    URL.revokeObjectURL(el.imgObjectUrl);
+                }
+                el.imgObjectUrl = objectUrl;
+                el.imgObj = img;
+                el.isLoadingImg = false;
+                this.render();
+            };
+            img.onerror = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                el.isLoadingImg = false;
+                console.warn("Could not load image element:", el.id);
+            };
+            img.src = imgSource;
+        } catch (err) {
+            el.isLoadingImg = false;
+            console.warn("Error loading image asset:", err);
+        }
+    }
+
     drawImageElement(el, isSelected) {
         const sPos = this.worldToScreen(el.x, el.y);
         const sW = el.width * this.view.scale;
@@ -2972,20 +3127,8 @@ class FluxWhiteboard {
 
         if (el.imgObj instanceof HTMLImageElement && el.imgObj.complete && el.imgObj.naturalWidth > 0) {
             this.ctx.drawImage(el.imgObj, sPos.x, sPos.y, sW, sH);
-        } else if (!el.isLoadingImg && el.src) {
-            el.imgObj = null;
-            el.isLoadingImg = true;
-            const img = new Image();
-            img.onload = () => {
-                el.imgObj = img;
-                el.isLoadingImg = false;
-                this.render();
-            };
-            img.onerror = () => {
-                el.isLoadingImg = false;
-                console.warn("Could not load image element:", el.id);
-            };
-            img.src = el.src;
+        } else if (!el.isLoadingImg && (el.assetId || el.src)) {
+            this.loadImageElementBitmap(el);
         }
 
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
@@ -3887,7 +4030,7 @@ class FluxWhiteboard {
 
         const textAlign = el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
         const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
