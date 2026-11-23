@@ -66,8 +66,9 @@ class FluxPdfViewer {
         };
         
         this.pdfDoc = null;
-        this.originalPdfBytes = null;
+        this.loadingTask = null;
         this.elementId = null;
+        this.assetId = null;
         this.fileName = "Document.pdf";
         this.currentBlobUrl = null;
         this.offscreenCanvas = null;
@@ -564,6 +565,21 @@ class FluxPdfViewer {
             return;
         }
 
+        // Release any previously open PDF document before opening a new one
+        if (this.state.renderTask) {
+            try { this.state.renderTask.cancel(); } catch (_) {}
+            this.state.renderTask = null;
+        }
+        if (this.loadingTask) {
+            try { this.loadingTask.destroy(); } catch (_) {}
+            this.loadingTask = null;
+        }
+        if (this.pdfDoc) {
+            const prevDoc = this.pdfDoc;
+            this.pdfDoc = null;
+            try { await prevDoc.destroy(); } catch (_) {}
+        }
+
         this.captureEditorFocus();
         if (document.activeElement) document.activeElement.blur();
         if (this.dom.overlay.parentElement !== document.body) {
@@ -626,10 +642,8 @@ class FluxPdfViewer {
                         }
 
                         if (arrayBuffer) {
-                            this.originalPdfBytes = arrayBuffer;
-                            // Clone buffer for PDF.js so the Web Worker transfer does not detach this.originalPdfBytes
                             docParams = {
-                                data: new Uint8Array(arrayBuffer.slice(0))
+                                data: new Uint8Array(arrayBuffer)
                             };
                         }
                     }
@@ -638,9 +652,9 @@ class FluxPdfViewer {
 
             // Fallback for legacy embedded base64 src
             if (!docParams && element.src) {
-                this.originalPdfBytes = await this.dataUrlToArrayBuffer(element.src);
+                const arrayBuffer = await this.dataUrlToArrayBuffer(element.src);
                 docParams = {
-                    data: new Uint8Array(this.originalPdfBytes.slice(0))
+                    data: new Uint8Array(arrayBuffer)
                 };
             }
 
@@ -654,7 +668,16 @@ class FluxPdfViewer {
             }
 
             const loadingTask = pdfjsLib.getDocument(docParams);
-            this.pdfDoc = await loadingTask.promise;
+            this.loadingTask = loadingTask;
+            const loadedDoc = await loadingTask.promise;
+            if (this.loadingTask === loadingTask) this.loadingTask = null;
+
+            // If closed or switched to another document while loading, clean up immediately
+            if (this.elementId !== element.id) {
+                try { await loadedDoc.destroy(); } catch (_) {}
+                return;
+            }
+            this.pdfDoc = loadedDoc;
             this.state.totalPages = this.pdfDoc.numPages;
             this.state.currentPage = 1;
 
@@ -720,8 +743,11 @@ class FluxPdfViewer {
                 setTimeout(() => this.fitToViewport(false), 60);
             }
         } catch (error) {
-            console.error('Error loading PDF:', error);
-            alert("Could not render PDF: " + (error.message || error));
+            this.loadingTask = null;
+            if (this.elementId === element.id) {
+                console.error('Error loading PDF:', error);
+                alert("Could not render PDF: " + (error.message || error));
+            }
         }
     }
 
@@ -905,8 +931,18 @@ class FluxPdfViewer {
         this.navHideTimer = null;
     }
 
-    close() {
+    async close() {
         this.clearNavArrowsTimer();
+        clearTimeout(this.renderDebounceTimer);
+        if (this.state.renderTask) {
+            try { this.state.renderTask.cancel(); } catch (_) {}
+            this.state.renderTask = null;
+        }
+        if (this.loadingTask) {
+            try { this.loadingTask.destroy(); } catch (_) {}
+            this.loadingTask = null;
+        }
+
         this.saveAnnotations();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
@@ -927,17 +963,46 @@ class FluxPdfViewer {
             this.currentBlobUrl = null;
         }
 
+        const docToDestroy = this.pdfDoc;
         this.pdfDoc = null;
-        this.originalPdfBytes = null;
         this.elementId = null;
+        this.assetId = null;
         this.state.selectedAnnotId = null;
         this.updateCommentSizeControl();
         this.state.annotations = [];
+        this.state.undoStack = [];
+        this.state.redoStack = [];
         this.clearAllTouchState();
+
+        if (this.dom.annotationLayer) {
+            this.dom.annotationLayer.innerHTML = '';
+        }
+        if (this.offscreenCanvas) {
+            this.offscreenCanvas.width = 0;
+            this.offscreenCanvas.height = 0;
+            this.offscreenCanvas = null;
+        }
+        if (this.dom.canvas) {
+            this.dom.canvas.width = 0;
+            this.dom.canvas.height = 0;
+        }
+
+        if (docToDestroy) {
+            try {
+                await docToDestroy.destroy();
+            } catch (err) {
+                console.warn('Error destroying PDF document:', err);
+            }
+        }
     }
 
     minimize() {
         this.clearNavArrowsTimer();
+        clearTimeout(this.renderDebounceTimer);
+        if (this.state.renderTask) {
+            try { this.state.renderTask.cancel(); } catch (_) {}
+            this.state.renderTask = null;
+        }
         this.saveAnnotations();
         this.closeZoomPopover();
         if (this.state.splitMode) {
@@ -954,6 +1019,17 @@ class FluxPdfViewer {
         } else {
             this.dom.bottomToolbar.classList.add('hidden');
         }
+
+        if (this.offscreenCanvas) {
+            this.offscreenCanvas.width = 0;
+            this.offscreenCanvas.height = 0;
+            this.offscreenCanvas = null;
+        }
+        if (this.dom.canvas) {
+            this.dom.canvas.width = 0;
+            this.dom.canvas.height = 0;
+        }
+
         if (this.lastActiveEditor) {
             const el = this.lastActiveEditor;
             const start = this.lastCaretStart;
@@ -993,6 +1069,7 @@ class FluxPdfViewer {
                 this.clampPan();
                 this.updateTransform();
                 this.updateResizeBox();
+                this.renderPage(this.state.currentPage);
             }
         }
     }
@@ -1019,8 +1096,10 @@ class FluxPdfViewer {
         let pixelH = Math.round(displayH * dpr);
         let renderScale = currentZoom * dpr;
 
-        // 8 Megapixel ceiling prevents Safari/iOS WebKit tab crashes and memory spikes
-        const maxPixels = 8 * 1024 * 1024;
+        // Cap canvas backing store at 4 MP on mobile/low-memory devices and 8 MP on desktop
+        const isMobileOrLowMem = window.innerWidth < 1024 ||
+            (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4);
+        const maxPixels = isMobileOrLowMem ? (4 * 1024 * 1024) : (8 * 1024 * 1024);
         if (pixelW * pixelH > maxPixels) {
             const factor = Math.sqrt(maxPixels / (pixelW * pixelH));
             pixelW = Math.round(pixelW * factor);
@@ -2430,10 +2509,10 @@ class FluxPdfViewer {
         }
 
         try {
-            let bytes = this.originalPdfBytes;
+            let bytes = null;
 
-            // If the buffer was detached or empty, re-fetch fresh binary data from IndexedDB
-            if ((!bytes || bytes.byteLength === 0) && this.assetId) {
+            // Read fresh binary data directly from IndexedDB on demand at export time
+            if (this.assetId) {
                 const db = window.FluxDB || (typeof FluxDB !== 'undefined' ? FluxDB : null);
                 if (db) {
                     const asset = await db.getAsset(this.assetId);
@@ -2441,7 +2520,27 @@ class FluxPdfViewer {
                         bytes = await asset.arrayBuffer();
                     } else if (asset instanceof ArrayBuffer) {
                         bytes = asset;
+                    } else if (asset && asset.buffer instanceof ArrayBuffer) {
+                        bytes = asset.buffer;
+                    } else if (typeof asset === 'string') {
+                        bytes = await this.dataUrlToArrayBuffer(asset);
                     }
+                }
+            }
+
+            // Fallback for legacy embedded PDFs without an IndexedDB assetId
+            if ((!bytes || bytes.byteLength === 0) && this.elementId && window.flux) {
+                let targetEl = window.flux.whiteboard
+                    ? window.flux.whiteboard.elements.find(el => el.id === this.elementId)
+                    : null;
+                if (!targetEl && window.flux.project && Array.isArray(window.flux.project.boards)) {
+                    for (const board of window.flux.project.boards) {
+                        const found = (board.elements || []).find(el => el.id === this.elementId);
+                        if (found) { targetEl = found; break; }
+                    }
+                }
+                if (targetEl && targetEl.src) {
+                    bytes = await this.dataUrlToArrayBuffer(targetEl.src);
                 }
             }
 
