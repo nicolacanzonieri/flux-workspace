@@ -267,6 +267,9 @@ class FluxPdfViewer {
         this.setupResizeBoxEvents();
         this.setupHighlightColorEvents();
         this.updateSplitIcon();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
 
         if (this.dom.gotoModal) {
             this.dom.gotoModal.addEventListener('click', (e) => {
@@ -387,6 +390,9 @@ class FluxPdfViewer {
         }
         this.updateCommentSizeControl();
         this.syncHighlightColorVisibility();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
     }
 
     setupHighlightColorEvents() {
@@ -994,6 +1000,10 @@ class FluxPdfViewer {
                 console.warn('Error destroying PDF document:', err);
             }
         }
+
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
     }
 
     minimize() {
@@ -1038,6 +1048,10 @@ class FluxPdfViewer {
             if (overlay && !overlay.classList.contains('hidden')) {
                 setTimeout(() => { el.focus(); el.setSelectionRange(start, end); }, 50);
             }
+        }
+
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
         }
     }
 
@@ -1328,6 +1342,9 @@ class FluxPdfViewer {
         this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px) scale(${tempScale})`;
 
         this.scheduleReRender(100);
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
     }
 
     onPrevPage() {
@@ -1341,6 +1358,9 @@ class FluxPdfViewer {
         this.updateResizeBox();
         this.renderPage(this.state.currentPage);
         this.saveAnnotations();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
     }
 
     onNextPage() {
@@ -1354,6 +1374,9 @@ class FluxPdfViewer {
         this.updateResizeBox();
         this.renderPage(this.state.currentPage);
         this.saveAnnotations();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
     }
 
     openGotoModal() {
@@ -1379,6 +1402,9 @@ class FluxPdfViewer {
                 this.updateResizeBox();
                 this.renderPage(targetPage);
                 this.saveAnnotations();
+                if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                    window.flux.scheduleRuntimeSnapshot(1000);
+                }
             }
         } else {
             alert(`Invalid page. Please enter a number between 1 and ${this.pdfDoc.numPages}`);
@@ -1967,6 +1993,9 @@ class FluxPdfViewer {
             this.state.prevPinchDist = dist;
             this.state.prevPinchMidX = midX;
             this.state.prevPinchMidY = midY;
+            if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                window.flux.scheduleRuntimeSnapshot(1000);
+            }
             return;
         }
 
@@ -1991,6 +2020,9 @@ class FluxPdfViewer {
             this.state.panY = this.state.stageStartPos.y + dy;
             this.clampPan();
             this.updateTransform();
+            if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                window.flux.scheduleRuntimeSnapshot(1000);
+            }
         } else if (this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser') {
             if (!this.state.drawStartNorm) return;
             const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
@@ -2148,11 +2180,17 @@ class FluxPdfViewer {
             this.state.panX -= e.deltaY || e.deltaX;
             this.clampPan();
             this.updateTransform();
+            if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                window.flux.scheduleRuntimeSnapshot(1000);
+            }
         } else {
             this.state.panX -= e.deltaX;
             this.state.panY -= e.deltaY;
             this.clampPan();
             this.updateTransform();
+            if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                window.flux.scheduleRuntimeSnapshot(1000);
+            }
         }
     }
 
