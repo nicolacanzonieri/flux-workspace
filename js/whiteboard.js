@@ -51,6 +51,10 @@ class FluxWhiteboard {
             isDraggingHandle: false, 
             isDraggingElements: false, 
             isDrawingPath: false,
+            isErasingPath: false,
+            hasErasedDuringDrag: false,
+            prevEraserWorld: null,
+            eraserCursorWorld: null,
             isSelecting: false, 
             selectionBox: null, 
             selectedElements: [],
@@ -525,6 +529,23 @@ class FluxWhiteboard {
     }
 
     abortTentativeTouchStroke() {
+        if (this.interaction.isErasingPath) {
+            if (this.interaction.hasErasedDuringDrag && this.interaction.pendingHistorySnapshot) {
+                const parsed = JSON.parse(this.interaction.pendingHistorySnapshot);
+                this.elements = parsed.map(item => this.cleanElementForHistory(item));
+                this.rebuildSpatialBlocks();
+            }
+            this.interaction.isErasingPath = false;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.prevEraserWorld = null;
+            this.interaction.eraserCursorWorld = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.pendingHistorySnapshot = null;
+            this.render();
+            return;
+        }
         if (!this.interaction.isDrawingPath) return;
         const el = this.interaction.draggedElement;
         if (el) {
@@ -542,9 +563,9 @@ class FluxWhiteboard {
     }
 
     resetActivePointers() {
-        if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
             this.abortTentativeTouchStroke();
-        } else if (this.interaction.isDrawingPath) {
+        } else if (this.interaction.isDrawingPath || (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag)) {
             this.commitPendingDragHistory();
         }
         this.interaction.activePointers.clear();
@@ -560,6 +581,10 @@ class FluxWhiteboard {
         this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
         this.interaction.isDrawingPath = false;
+        this.interaction.isErasingPath = false;
+        this.interaction.hasErasedDuringDrag = false;
+        this.interaction.prevEraserWorld = null;
+        this.interaction.eraserCursorWorld = null;
         this.interaction.isSelecting = false;
         this.interaction.selectionBox = null;
         this.interaction.draggedElement = null;
@@ -1376,8 +1401,8 @@ class FluxWhiteboard {
         if (pType === 'pen') {
             this.notifyStylusActivity(true);
 
-            // If a palm/touch started a stroke or pending pan right before the pen landed, abort it immediately
-            if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch') {
+            // If a palm/touch started a stroke, erase, or pending pan right before the pen landed, abort it immediately
+            if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch') {
                 this.abortTentativeTouchStroke();
             }
             if (this.interaction.pendingTouchPan) {
@@ -1428,7 +1453,7 @@ class FluxWhiteboard {
 
             // Two-finger Pinch-to-Zoom & 2-Finger Pan (works across all tools, including Pen between strokes)
             if (touches.length >= 2) {
-                if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
                 if (this.interaction.isSelecting) {
@@ -1567,6 +1592,25 @@ class FluxWhiteboard {
             this.interaction.selectedElements = [];
             this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
 
+            // 4A. PEN STROKE ERASER MODE (Erase entire stroke on contact)
+            if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                this.interaction.isErasingPath = true;
+                this.interaction.hasErasedDuringDrag = false;
+                this.interaction.activeDrawPointerId = e.pointerId;
+                this.interaction.activeDrawPointerType = pType;
+                this.interaction.isTouchStrokeTentative = (pType === 'touch');
+                this.interaction.touchStrokeStartTime = Date.now();
+                this.interaction.prevEraserWorld = { x: mouse.x, y: mouse.y };
+                this.interaction.eraserCursorWorld = { x: mouse.x, y: mouse.y };
+
+                if (this.erasePenStrokesAlongSegment(mouse, mouse)) {
+                    this.interaction.hasErasedDuringDrag = true;
+                }
+                this.render();
+                if (window.flux) window.flux.updateEditBar();
+                return;
+            }
+
             const isLight = document.body.classList.contains('light-mode');
             let penColor = isLight ? '#1a1a1d' : '#ffffff';
             let isAuto = true;
@@ -1663,7 +1707,7 @@ class FluxWhiteboard {
             tracked.y = e.clientY;
             if (pType === 'touch' && !tracked.isPalm && this.isOversizedPalmContact(e)) {
                 tracked.isPalm = true;
-                if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerId === e.pointerId) {
+                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerId === e.pointerId) {
                     this.abortTentativeTouchStroke();
                 }
             }
@@ -1735,7 +1779,35 @@ class FluxWhiteboard {
             if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
         }
 
-        // 1. DRAWING (High-frequency coalesced events for crisp handwriting)
+        // 1A. STROKE ERASER (High-frequency coalesced events so fast swipes never miss a stroke)
+        if (this.interaction.isErasingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'pen' && e.buttons === 0) return;
+
+            const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+            const samples = (events && events.length > 0) ? events : [e];
+            let erasedAny = false;
+
+            for (let i = 0; i < samples.length; i++) {
+                const ev = samples[i];
+                if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
+                const pos = this.getPointerPos(ev);
+                const worldPt = this.screenToWorld(pos.x, pos.y);
+                const prevPt = this.interaction.prevEraserWorld || worldPt;
+                if (this.erasePenStrokesAlongSegment(prevPt, worldPt)) {
+                    erasedAny = true;
+                }
+                this.interaction.prevEraserWorld = worldPt;
+                this.interaction.eraserCursorWorld = worldPt;
+            }
+
+            if (erasedAny) {
+                this.interaction.hasErasedDuringDrag = true;
+            }
+            this.render();
+            return;
+        }
+
+        // 1B. DRAWING (High-frequency coalesced events for crisp handwriting)
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
             if (pType === 'pen' && e.buttons === 0) return;
 
@@ -1841,7 +1913,11 @@ class FluxWhiteboard {
                 }
             }
             if (!cursorSet && !this.interaction.isPanning) {
-                this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
+                if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                    this.canvas.style.cursor = 'crosshair';
+                } else {
+                    this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
+                }
             }
         }
     }
@@ -1893,6 +1969,37 @@ class FluxWhiteboard {
         if (pType === 'touch' && this.interaction.ignoreTouchesUntilAllUp) {
             if (this.getTouchPointers().length === 0) {
                 this.interaction.ignoreTouchesUntilAllUp = false;
+            }
+            return;
+        }
+
+        // Finalize active pen/touch stroke eraser gesture
+        if (this.interaction.isErasingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            const pos = this.getPointerPos(e);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            const prevPt = this.interaction.prevEraserWorld || worldPt;
+            if (this.erasePenStrokesAlongSegment(prevPt, worldPt)) {
+                this.interaction.hasErasedDuringDrag = true;
+            }
+
+            const didErase = this.interaction.hasErasedDuringDrag;
+            if (didErase) {
+                this.commitPendingDragHistory();
+            }
+
+            this.interaction.isErasingPath = false;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.prevEraserWorld = null;
+            this.interaction.eraserCursorWorld = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.pendingHistorySnapshot = null;
+
+            this.render();
+            if (didErase && window.flux) {
+                window.flux.updateEditBar();
+                window.flux.scheduleAutoSave();
             }
             return;
         }
@@ -1972,13 +2079,19 @@ class FluxWhiteboard {
             this.canvas.classList.remove('panning');
         }
 
-        // If OS palm rejection cancelled a touch stroke, abort and remove it completely
-        if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+        // If OS palm rejection cancelled a touch stroke or erase, abort and restore cleanly
+        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
             if (pType === 'touch') {
                 this.abortTentativeTouchStroke();
             } else {
-                this.commitPendingDragHistory();
+                if (this.interaction.isDrawingPath || this.interaction.hasErasedDuringDrag) {
+                    this.commitPendingDragHistory();
+                }
                 this.interaction.isDrawingPath = false;
+                this.interaction.isErasingPath = false;
+                this.interaction.hasErasedDuringDrag = false;
+                this.interaction.prevEraserWorld = null;
+                this.interaction.eraserCursorWorld = null;
                 this.interaction.activeDrawPointerId = null;
                 this.interaction.activeDrawPointerType = null;
                 this.interaction.draggedElement = null;
@@ -2307,7 +2420,21 @@ class FluxWhiteboard {
             this.ctx.restore();
         }
 
-        // 7. Real-time spatial monitor HUD (visible when block borders are enabled)
+        // 7. Stroke eraser contact indicator
+        if (this.interaction.isErasingPath && this.interaction.eraserCursorWorld) {
+            const ep = this.worldToScreen(this.interaction.eraserCursorWorld.x, this.interaction.eraserCursorWorld.y);
+            this.ctx.save();
+            this.ctx.beginPath();
+            this.ctx.arc(ep.x, ep.y, 12, 0, Math.PI * 2);
+            this.ctx.fillStyle = 'rgba(255, 71, 87, 0.14)';
+            this.ctx.fill();
+            this.ctx.strokeStyle = 'rgba(255, 71, 87, 0.8)';
+            this.ctx.lineWidth = 1.5;
+            this.ctx.stroke();
+            this.ctx.restore();
+        }
+
+        // 8. Real-time spatial monitor HUD (visible when block borders are enabled)
         if (this.config.showBlockBorders) {
             this.drawBlockHUD(activeBlocks.length, blockState.inactiveCount, blockState.emptyVisibleCount);
         }
@@ -3887,6 +4014,81 @@ class FluxWhiteboard {
         }
         const sLast = this.worldToScreen(points[points.length - 1].x, points[points.length - 1].y);
         this.ctx.lineTo(sLast.x, sLast.y);
+    }
+
+    segmentsIntersect(a1, a2, b1, b2) {
+        const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+        return (ccw(a1, b1, b2) !== ccw(a2, b1, b2)) && (ccw(a1, a2, b1) !== ccw(a1, a2, b2));
+    }
+
+    getDistSegmentToSegment(a1, a2, b1, b2) {
+        if (a1.x === a2.x && a1.y === a2.y) {
+            return this.getDistPointToSegment(a1, b1, b2);
+        }
+        if (b1.x === b2.x && b1.y === b2.y) {
+            return this.getDistPointToSegment(b1, a1, a2);
+        }
+        if (this.segmentsIntersect(a1, a2, b1, b2)) return 0;
+        return Math.min(
+            this.getDistPointToSegment(a1, b1, b2),
+            this.getDistPointToSegment(a2, b1, b2),
+            this.getDistPointToSegment(b1, a1, a2),
+            this.getDistPointToSegment(b2, a1, a2)
+        );
+    }
+
+    erasePenStrokesAlongSegment(p1, p2) {
+        const screenRadius = 12;
+        const worldRadius = screenRadius / this.view.scale;
+        const segMinX = Math.min(p1.x, p2.x) - worldRadius;
+        const segMaxX = Math.max(p1.x, p2.x) + worldRadius;
+        const segMinY = Math.min(p1.y, p2.y) - worldRadius;
+        const segMaxY = Math.max(p1.y, p2.y) + worldRadius;
+
+        const toRemove = [];
+        for (let i = 0; i < this.elements.length; i++) {
+            const el = this.elements[i];
+            if (el.type !== 'pen' || el.locked || !el.points || el.points.length === 0) continue;
+
+            const bounds = this.getElementBounds(el);
+            if (bounds) {
+                if (bounds.maxX < segMinX || bounds.minX > segMaxX || bounds.maxY < segMinY || bounds.minY > segMaxY) {
+                    continue;
+                }
+            }
+
+            const halfStroke = (el.strokeWidth || el.width || 3) / 2;
+            const threshold = worldRadius + halfStroke;
+
+            let hit = false;
+            if (el.points.length === 1) {
+                if (this.getDistPointToSegment(el.points[0], p1, p2) <= threshold) {
+                    hit = true;
+                }
+            } else {
+                for (let j = 0; j < el.points.length - 1; j++) {
+                    if (this.getDistSegmentToSegment(p1, p2, el.points[j], el.points[j + 1]) <= threshold) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+
+            if (hit) {
+                toRemove.push(el);
+            }
+        }
+
+        if (toRemove.length > 0) {
+            for (let i = 0; i < toRemove.length; i++) {
+                this.removeElementFromBlocks(toRemove[i]);
+            }
+            const removeSet = new Set(toRemove);
+            this.elements = this.elements.filter(el => !removeSet.has(el));
+            this.interaction.selectedElements = this.interaction.selectedElements.filter(el => !removeSet.has(el));
+            return true;
+        }
+        return false;
     }
 
     setGridEnabled(on) { this.config.gridEnabled = on; this.render(); }
