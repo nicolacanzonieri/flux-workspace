@@ -3343,13 +3343,20 @@ class FluxApp {
         }
         this.state.activeTool = finalTool; 
         this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === finalTool));
-        if(this.whiteboard){ 
-            this.whiteboard.render(); 
-            if(finalTool !== 'select' && finalTool !== 'pen'){ 
-                this.dom.editBar.classList.add('hidden'); 
-                this.whiteboard.interaction.selectedElements = []; 
-            } else if (finalTool === 'pen') {
+        if (this.whiteboard) {
+            if (finalTool !== 'select') {
                 this.whiteboard.interaction.selectedElements = [];
+                this.whiteboard.interaction.isSelecting = false;
+                this.whiteboard.interaction.selectionBox = null;
+                if (window.getSelection) {
+                    const sel = window.getSelection();
+                    if (sel && sel.removeAllRanges) sel.removeAllRanges();
+                }
+            }
+            this.whiteboard.render();
+            if (finalTool !== 'select' && finalTool !== 'pen') {
+                this.dom.editBar.classList.add('hidden');
+            } else if (finalTool === 'pen') {
                 this.updateEditBar();
             }
         }
