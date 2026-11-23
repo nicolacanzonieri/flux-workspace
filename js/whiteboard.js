@@ -417,7 +417,20 @@ class FluxWhiteboard {
         window.addEventListener('pointercancel', (e) => this.handlePointerCancel(e));
         this.canvas.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
 
-        // Synchronize touch pointer map when all physical contacts lift (matches pdf-viewer.js behavior on iPadOS)
+        // Prevent Safari/WebKit native text-selection highlight, loupe, and Scribble while preserving multitouch pointers
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (e.cancelable) e.preventDefault();
+            if (window.getSelection) {
+                const sel = window.getSelection();
+                if (sel && sel.removeAllRanges) sel.removeAllRanges();
+            }
+        }, { passive: false });
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+        this.canvas.addEventListener('selectstart', (e) => {
+            e.preventDefault();
+        });
         this.canvas.addEventListener('touchend', (e) => {
             if (e.touches && e.touches.length === 0) this.cleanupStaleTouches();
         }, { passive: true });
@@ -1351,6 +1364,10 @@ class FluxWhiteboard {
 
     handlePointerDown(e) {
         if (e.cancelable) e.preventDefault();
+        if (window.getSelection) {
+            const sel = window.getSelection();
+            if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        }
 
         const pType = e.pointerType || 'mouse';
         const tool = window.flux ? window.flux.state.activeTool : 'select';
