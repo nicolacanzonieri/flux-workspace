@@ -130,6 +130,8 @@ class FluxWhiteboard {
         // Bounded LRU cache for off-screen text/PDF canvases and image bitmaps
         this._renderFrameId = 0;
         this._staticRenderFrameId = 0;
+        this._rafPending = false;
+        this._rafId = null;
         this.bitmapCache = {
             entries: new Map(),
             totalBytes: 0
@@ -1798,7 +1800,7 @@ class FluxWhiteboard {
             this.view.offsetY -= e.deltaY; 
         }
         this.invalidateStaticLayer();
-        this.render();
+        this.requestRender();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot();
         }
@@ -2203,7 +2205,7 @@ class FluxWhiteboard {
                     this.interaction.pinchPrevDist = dist;
                     this.interaction.pinchPrevMid = mid;
                     this.invalidateStaticLayer();
-                    this.render();
+                    this.requestRender();
                 }
                 return;
             }
@@ -2236,7 +2238,7 @@ class FluxWhiteboard {
                 panState.lastX = e.clientX;
                 panState.lastY = e.clientY;
                 this.invalidateStaticLayer();
-                this.render();
+                this.requestRender();
                 return;
             }
 
@@ -2268,7 +2270,7 @@ class FluxWhiteboard {
                 this.interaction.hasErasedDuringDrag = true;
                 this.invalidateStaticLayer();
             }
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -2305,7 +2307,7 @@ class FluxWhiteboard {
 
             if (added) {
                 this.updateElementInBlocks(this.interaction.draggedElement, true);
-                this.render();
+                this.requestRender();
             }
             return;
         }
@@ -2317,7 +2319,7 @@ class FluxWhiteboard {
             this.interaction.lastMouseX = e.clientX;
             this.interaction.lastMouseY = e.clientY;
             this.invalidateStaticLayer();
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -2331,7 +2333,7 @@ class FluxWhiteboard {
             }
             this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse);
             this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -2359,7 +2361,7 @@ class FluxWhiteboard {
                 this.updateElementInBlocks(el);
             });
             this.interaction.dragLastWorldPos = mouse;
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -2367,7 +2369,7 @@ class FluxWhiteboard {
         if (this.interaction.isSelecting && e.pointerId === this.interaction.activePrimaryPointerId) {
             this.interaction.selectionBox.currentX = mouse.x;
             this.interaction.selectionBox.currentY = mouse.y;
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -2899,7 +2901,26 @@ class FluxWhiteboard {
         return ids.join(',');
     }
 
+    requestRender() {
+        if (this._rafPending) return;
+        this._rafPending = true;
+        this._rafId = requestAnimationFrame(() => {
+            this._rafPending = false;
+            this._rafId = null;
+            this.render();
+        });
+    }
+
+    cancelPendingRender() {
+        if (this._rafId !== null) {
+            cancelAnimationFrame(this._rafId);
+            this._rafId = null;
+        }
+        this._rafPending = false;
+    }
+
     render() {
+        this.cancelPendingRender();
         this._renderFrameId++;
         const dpr = window.devicePixelRatio || 1;
         const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth;
