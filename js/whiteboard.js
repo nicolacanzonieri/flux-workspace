@@ -112,6 +112,29 @@ class FluxWhiteboard {
             culledElements: 0
         };
 
+        // Cached CanvasPattern for dot grid rendering
+        this._gridPatternCache = {
+            canvas: null,
+            pattern: null,
+            scale: null,
+            dpr: null,
+            color: null,
+            dotGap: null,
+            dotRadius: null,
+            cellPx: 0,
+            gridCount: 0
+        };
+
+        // Cached CSS theme colors (refreshed on init and theme toggle)
+        this.themeColors = {
+            isLight: false,
+            bg: '#0f0f11',
+            gridDot: 'rgba(255, 255, 255, 0.15)',
+            accent: '#00d2ff',
+            surface: '#1a1a1d'
+        };
+        this.refreshThemeColors();
+
         // The core data model
         this.elements = [];
         this.initBlockSystem();
@@ -167,15 +190,17 @@ class FluxWhiteboard {
 
     getElementBounds(el) {
         if (!el) return null;
+        if (el._bounds) return el._bounds;
+
+        let bounds = null;
         if (el.type === 'line') {
             const minX = Math.min(el.p1.x, el.p2.x);
             const maxX = Math.max(el.p1.x, el.p2.x);
             const minY = Math.min(el.p1.y, el.p2.y);
             const maxY = Math.max(el.p1.y, el.p2.y);
             const pad = ((el.strokeWidth || el.width || 3) / 2) + 20;
-            return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
-        }
-        if (el.type === 'pen') {
+            bounds = { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+        } else if (el.type === 'pen') {
             if (!el.points || el.points.length === 0) {
                 return null;
             }
@@ -188,26 +213,47 @@ class FluxWhiteboard {
                 if (pt.y > maxY) maxY = pt.y;
             }
             const pad = ((el.strokeWidth || el.width || 3) / 2) + 15;
-            return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
-        }
-        if (el.type === 'shape') {
+            bounds = { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+        } else if (el.type === 'shape') {
             const pad = ((el.strokeWidth || 3) / 2) + 5;
-            return {
+            bounds = {
                 minX: el.x - pad,
                 minY: el.y - pad,
                 maxX: el.x + (el.width || 0) + pad,
                 maxY: el.y + (el.height || 0) + pad
             };
-        }
-        if (el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
-            return {
+        } else if (el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+            bounds = {
                 minX: el.x,
                 minY: el.y,
                 maxX: el.x + (el.width || 0),
                 maxY: el.y + (el.height || 0)
             };
         }
-        return null;
+
+        if (bounds) {
+            el._bounds = bounds;
+        }
+        return bounds;
+    }
+
+    expandPenBounds(el, pt) {
+        if (!el || el.type !== 'pen' || !pt) return;
+        const pad = ((el.strokeWidth || el.width || 3) / 2) + 15;
+        if (!el._bounds) {
+            this.getElementBounds(el);
+            return;
+        }
+        if (pt.x - pad < el._bounds.minX) el._bounds.minX = pt.x - pad;
+        if (pt.x + pad > el._bounds.maxX) el._bounds.maxX = pt.x + pad;
+        if (pt.y - pad < el._bounds.minY) el._bounds.minY = pt.y - pad;
+        if (pt.y + pad > el._bounds.maxY) el._bounds.maxY = pt.y + pad;
+    }
+
+    updateZIndices() {
+        for (let i = 0; i < this.elements.length; i++) {
+            this.elements[i]._zIndex = i;
+        }
     }
 
     getElementBlockKeys(el) {
@@ -228,8 +274,11 @@ class FluxWhiteboard {
         return keys;
     }
 
-    updateElementInBlocks(el) {
+    updateElementInBlocks(el, keepBounds = false) {
         if (!el || el.id === undefined) return;
+        if (!keepBounds) {
+            el._bounds = null;
+        }
         const currentKeys = this.getElementBlockKeys(el);
         const newKeySet = new Set(currentKeys);
         let oldKeySet = this.elementBlockMap.get(el.id);
@@ -283,7 +332,9 @@ class FluxWhiteboard {
         this.elementBlockMap.clear();
 
         for (let i = 0; i < this.elements.length; i++) {
-            this.updateElementInBlocks(this.elements[i]);
+            const el = this.elements[i];
+            el._zIndex = i;
+            this.updateElementInBlocks(el);
         }
     }
 
@@ -552,6 +603,7 @@ class FluxWhiteboard {
             const idx = this.elements.indexOf(el);
             if (idx !== -1) this.elements.splice(idx, 1);
             this.removeElementFromBlocks(el);
+            this.updateZIndices();
         }
         this.interaction.isDrawingPath = false;
         this.interaction.isTouchStrokeTentative = false;
@@ -631,7 +683,7 @@ class FluxWhiteboard {
      */
     loadState(state) {
         if (!state) return;
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
 
         this.elements = (state.elements || []).map(el => {
@@ -822,6 +874,8 @@ class FluxWhiteboard {
         delete copy.imgObj;
         delete copy.isRendering;
         delete copy.isLoadingImg;
+        delete copy._bounds;
+        delete copy._zIndex;
         // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs
         if (copy.type === 'pdf' && copy.assetId && copy.src) {
             delete copy.src;
@@ -929,6 +983,7 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newLine); 
+        newLine._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newLine);
         this.interaction.selectedElements = [newLine]; 
         this.render(); 
@@ -1012,6 +1067,7 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newLine); 
+        newLine._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newLine);
         this.interaction.draggedElement = newLine; 
         this.interaction.isDrawingPath = true;
@@ -1038,6 +1094,7 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newShape); 
+        newShape._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newShape);
         this.interaction.selectedElements = [newShape]; 
         this.render(); 
@@ -1066,6 +1123,7 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newText); 
+        newText._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newText);
         this.interaction.selectedElements = [newText]; 
         this.render(); 
@@ -1109,6 +1167,7 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newText);
+        newText._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newText);
         this.interaction.selectedElements = [newText];
         this.render();
@@ -1136,6 +1195,7 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newFormula); 
+        newFormula._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newFormula);
         this.interaction.selectedElements = [newFormula]; 
         this.render(); 
@@ -1164,6 +1224,7 @@ class FluxWhiteboard {
         temp.src = src;
 
         this.elements.push(newImg);
+        newImg._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newImg);
         this.interaction.selectedElements = [newImg];
         this.render();
@@ -1196,6 +1257,7 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newPDF);
+        newPDF._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newPDF);
         this.interaction.selectedElements = [newPDF];
         this.render();
@@ -1212,7 +1274,7 @@ class FluxWhiteboard {
         this.saveHistory();
 
         const newSelected = [];
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
 
         // Calculate bounding box of source elements
@@ -1261,6 +1323,7 @@ class FluxWhiteboard {
             if (clone.type === 'pdf' && !clone.annotations) clone.annotations = [];
 
             this.elements.push(clone);
+            clone._zIndex = this.elements.length - 1;
             this.updateElementInBlocks(clone);
             newSelected.push(clone);
         }
@@ -1300,6 +1363,7 @@ class FluxWhiteboard {
             }
 
             this.elements.push(clone); 
+            clone._zIndex = this.elements.length - 1;
             this.updateElementInBlocks(clone);
             newSelected.push(clone);
         });
@@ -1312,16 +1376,30 @@ class FluxWhiteboard {
         this.saveHistory();
         this.interaction.selectedElements.forEach(el => this.removeElementFromBlocks(el));
         this.elements = this.elements.filter(el => !this.interaction.selectedElements.includes(el));
+        this.updateZIndices();
         this.interaction.selectedElements = []; 
         this.render(); 
         if(window.flux) window.flux.updateEditBar();
     }
 
+    refreshThemeColors() {
+        const styles = getComputedStyle(document.body);
+        this.themeColors = {
+            isLight: document.body.classList.contains('light-mode'),
+            bg: styles.getPropertyValue('--bg-color').trim() || '#0f0f11',
+            gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.15)',
+            accent: styles.getPropertyValue('--accent-color').trim() || '#00d2ff',
+            surface: styles.getPropertyValue('--surface-color').trim() || '#1a1a1d'
+        };
+        return this.themeColors;
+    }
+
     /**
      * @method updateThemeColors
-     * @description Switches auto-colored elements between light/dark values.
+     * @description Switches auto-colored elements between light/dark values and refreshes cached theme colors.
      */
     updateThemeColors(isLightMode) {
+        this.refreshThemeColors();
         const newColor = isLightMode ? '#1a1a1d' : '#ffffff';
         this.elements.forEach(el => { 
             if (el.isAutoColor) el.color = newColor; 
@@ -1611,7 +1689,7 @@ class FluxWhiteboard {
                 return;
             }
 
-            const isLight = document.body.classList.contains('light-mode');
+            const isLight = this.themeColors.isLight;
             let penColor = isLight ? '#1a1a1d' : '#ffffff';
             let isAuto = true;
             let strokeWidth = 3;
@@ -1634,8 +1712,10 @@ class FluxWhiteboard {
             this.interaction.activeDrawPointerType = pType;
             this.interaction.isTouchStrokeTentative = (pType === 'touch');
             this.interaction.touchStrokeStartTime = Date.now();
-            this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y });
-            this.updateElementInBlocks(this.interaction.draggedElement);
+            const firstPt = { x: mouse.x, y: mouse.y };
+            this.interaction.draggedElement.points.push(firstPt);
+            this.expandPenBounds(this.interaction.draggedElement, firstPt);
+            this.updateElementInBlocks(this.interaction.draggedElement, true);
             this.render();
             if (window.flux) window.flux.updateEditBar();
             return;
@@ -1823,19 +1903,23 @@ class FluxWhiteboard {
                 const worldPt = this.screenToWorld(pos.x, pos.y);
                 const lastPt = pts[pts.length - 1];
                 if (!lastPt) {
-                    pts.push({ x: worldPt.x, y: worldPt.y });
+                    const newPt = { x: worldPt.x, y: worldPt.y };
+                    pts.push(newPt);
+                    this.expandPenBounds(this.interaction.draggedElement, newPt);
                     added = true;
                 } else {
                     const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
                     if (screenDist >= 1.5) {
-                        pts.push({ x: worldPt.x, y: worldPt.y });
+                        const newPt = { x: worldPt.x, y: worldPt.y };
+                        pts.push(newPt);
+                        this.expandPenBounds(this.interaction.draggedElement, newPt);
                         added = true;
                     }
                 }
             }
 
             if (added) {
-                this.updateElementInBlocks(this.interaction.draggedElement);
+                this.updateElementInBlocks(this.interaction.draggedElement, true);
                 this.render();
             }
             return;
@@ -2012,8 +2096,10 @@ class FluxWhiteboard {
                 const worldPt = this.screenToWorld(pos.x, pos.y);
                 const lastPt = pts[pts.length - 1];
                 if (Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale) >= 1) {
-                    pts.push({ x: worldPt.x, y: worldPt.y });
-                    this.updateElementInBlocks(this.interaction.draggedElement);
+                    const newPt = { x: worldPt.x, y: worldPt.y };
+                    pts.push(newPt);
+                    this.expandPenBounds(this.interaction.draggedElement, newPt);
+                    this.updateElementInBlocks(this.interaction.draggedElement, true);
                 }
             }
 
@@ -2380,10 +2466,12 @@ class FluxWhiteboard {
 
     render() {
         const dpr = window.devicePixelRatio || 1;
-        // Clear background
-        this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg-color').trim();
-        // Overfill canvas heavily to prevent black areas showing during orientation change lag
-        this.ctx.fillRect(-1000, -1000, (this.canvas.width / dpr) + 2000, (this.canvas.height / dpr) + 2000);
+        const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth;
+        const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight;
+
+        // Clear exact viewport using cached theme background color
+        this.ctx.fillStyle = this.themeColors.bg;
+        this.ctx.fillRect(0, 0, logicalW, logicalH);
 
         // 1. Frequently calculate active blocks (ON) vs inactive blocks (OFF)
         const blockState = this.updateActiveBlocks();
@@ -2448,39 +2536,102 @@ class FluxWhiteboard {
         const screenGap = gap * this.view.scale;
         if (screenGap < 8) return; // Prevent dense moire patterns
 
-        this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--grid-dot-color').trim();
-        this.ctx.beginPath();
+        const dpr = window.devicePixelRatio || 1;
+        const dotColor = this.themeColors.gridDot;
+        const cache = this._gridPatternCache;
 
-        const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
-        const bs = this.config.blockSize;
-        const { minBx, maxBx, minBy, maxBy } = visibleBounds;
+        if (
+            !cache.pattern ||
+            cache.scale !== this.view.scale ||
+            cache.dpr !== dpr ||
+            cache.color !== dotColor ||
+            cache.dotGap !== gap ||
+            cache.dotRadius !== this.config.dotRadius
+        ) {
+            const physicalGap = screenGap * dpr;
+            let gridCount = 1;
+            if (physicalGap < 24) gridCount = 4;
+            else if (physicalGap < 56) gridCount = 2;
 
-        for (let bx = minBx; bx <= maxBx; bx++) {
-            const startX = bx * bs;
-            const endX = startX + bs;
-            const firstX = Math.ceil(startX / gap) * gap;
+            const cellPx = Math.min(256, Math.max(4, Math.round(physicalGap)));
+            const tilePx = cellPx * gridCount;
+            const patternScale = screenGap / cellPx;
+            const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
+            const tileDotRadius = dotRadius / patternScale;
 
-            for (let by = minBy; by <= maxBy; by++) {
-                const startY = by * bs;
-                const endY = startY + bs;
-                const firstY = Math.ceil(startY / gap) * gap;
+            if (!cache.canvas) {
+                cache.canvas = document.createElement('canvas');
+            }
+            cache.canvas.width = tilePx;
+            cache.canvas.height = tilePx;
 
-                for (let wx = firstX; wx < endX; wx += gap) {
-                    for (let wy = firstY; wy < endY; wy += gap) {
-                        const s = this.worldToScreen(wx, wy);
-                        this.ctx.moveTo(s.x, s.y);
-                        this.ctx.arc(s.x, s.y, dotRadius, 0, Math.PI * 2);
+            const tileCtx = cache.canvas.getContext('2d');
+            tileCtx.clearRect(0, 0, tilePx, tilePx);
+            tileCtx.fillStyle = dotColor;
+
+            if (tileDotRadius <= 1.1) {
+                const size = Math.max(1, tileDotRadius * 2);
+                const half = size / 2;
+                for (let ix = 0; ix < gridCount; ix++) {
+                    const cx = (ix + 0.5) * cellPx;
+                    for (let iy = 0; iy < gridCount; iy++) {
+                        const cy = (iy + 0.5) * cellPx;
+                        tileCtx.fillRect(cx - half, cy - half, size, size);
                     }
                 }
+            } else {
+                tileCtx.beginPath();
+                for (let ix = 0; ix < gridCount; ix++) {
+                    const cx = (ix + 0.5) * cellPx;
+                    for (let iy = 0; iy < gridCount; iy++) {
+                        const cy = (iy + 0.5) * cellPx;
+                        tileCtx.moveTo(cx + tileDotRadius, cy);
+                        tileCtx.arc(cx, cy, tileDotRadius, 0, Math.PI * 2);
+                    }
+                }
+                tileCtx.fill();
             }
+
+            cache.pattern = this.ctx.createPattern(cache.canvas, 'repeat');
+            cache.scale = this.view.scale;
+            cache.dpr = dpr;
+            cache.color = dotColor;
+            cache.dotGap = gap;
+            cache.dotRadius = this.config.dotRadius;
+            cache.cellPx = cellPx;
+            cache.gridCount = gridCount;
         }
-        this.ctx.fill();
+
+        if (!cache.pattern) return;
+
+        const patternScale = screenGap / cache.cellPx;
+        const tileScreenSize = cache.gridCount * screenGap;
+        const rawX = this.view.offsetX - 0.5 * screenGap;
+        const rawY = this.view.offsetY - 0.5 * screenGap;
+        const originX = ((rawX % tileScreenSize) + tileScreenSize) % tileScreenSize - tileScreenSize;
+        const originY = ((rawY % tileScreenSize) + tileScreenSize) % tileScreenSize - tileScreenSize;
+
+        const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth;
+        const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight;
+        const pad = 2 / patternScale;
+
+        this.ctx.save();
+        this.ctx.translate(originX, originY);
+        this.ctx.scale(patternScale, patternScale);
+        this.ctx.fillStyle = cache.pattern;
+        this.ctx.fillRect(
+            -originX / patternScale - pad,
+            -originY / patternScale - pad,
+            logicalW / patternScale + pad * 2,
+            logicalH / patternScale + pad * 2
+        );
+        this.ctx.restore();
     }
 
     drawBlockBorders(activeBlocks, visibleBounds) {
         if (!this.config.showBlockBorders) return;
 
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const bs = this.config.blockSize;
         const activeMap = new Map();
         for (let i = 0; i < activeBlocks.length; i++) {
@@ -2526,7 +2677,7 @@ class FluxWhiteboard {
     }
 
     drawBlockHUD(activeCount, inactiveCount, emptyCount) {
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const bg = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(22, 22, 26, 0.88)';
         const border = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.1)';
         const textMain = isLight ? '#1f2328' : '#f0f3f6';
@@ -2593,61 +2744,61 @@ class FluxWhiteboard {
         this.ctx.restore();
     }
 
-    isElementInView(el) {
-        const margin = 50; 
-        const topLeft = this.screenToWorld(-margin, -margin);
-        const bottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
+    isElementInView(el, viewTopLeft = null, viewBottomRight = null) {
+        if (!viewTopLeft || !viewBottomRight) {
+            const margin = 50;
+            viewTopLeft = this.screenToWorld(-margin, -margin);
+            viewBottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
+        }
 
         const bounds = this.getElementBounds(el);
         if (!bounds) return true;
 
-        return !(bounds.maxX < topLeft.x || bounds.minX > bottomRight.x || 
-                 bounds.maxY < topLeft.y || bounds.minY > bottomRight.y);
+        return !(bounds.maxX < viewTopLeft.x || bounds.minX > viewBottomRight.x || 
+                 bounds.maxY < viewTopLeft.y || bounds.minY > viewBottomRight.y);
     }
 
     drawElements(activeBlocks) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
+        const margin = 50;
+        const viewTopLeft = this.screenToWorld(-margin, -margin);
+        const viewBottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
 
-        // Collect elements belonging exclusively to active blocks
-        const activeElementSet = new Set();
+        // Collect only unique, in-view elements from active blocks (O(visible) instead of O(total))
+        const seen = new Set();
+        const visibleElements = [];
         for (let i = 0; i < activeBlocks.length; i++) {
             for (const el of activeBlocks[i].elements) {
-                activeElementSet.add(el);
+                if (seen.has(el)) continue;
+                seen.add(el);
+                if (this.isElementInView(el, viewTopLeft, viewBottomRight)) {
+                    visibleElements.push(el);
+                }
             }
         }
 
-        let renderedCount = 0;
-        let culledCount = 0;
+        if (visibleElements.length > 1) {
+            visibleElements.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+        }
 
-        // Render visible elements in their original z-index order
-        for (let i = 0; i < this.elements.length; i++) {
-            const el = this.elements[i];
+        const selectedSet = this.interaction.selectedElements.length > 0
+            ? new Set(this.interaction.selectedElements)
+            : null;
 
-            // Inactive blocks: elements are strictly CULLED and never rendered
-            if (!activeElementSet.has(el)) {
-                culledCount++;
-                continue;
-            }
-
-            // Frustum check for boundary elements
-            if (!this.isElementInView(el)) {
-                culledCount++;
-                continue;
-            }
-
-            renderedCount++;
-            const isSelected = this.interaction.selectedElements.includes(el);
+        for (let i = 0; i < visibleElements.length; i++) {
+            const el = visibleElements[i];
+            const isSelected = selectedSet ? selectedSet.has(el) : false;
             this.renderSingleElement(el, isLowDetail, isSelected);
         }
 
-        this.metrics.renderedElements = renderedCount;
-        this.metrics.culledElements = culledCount;
+        this.metrics.renderedElements = visibleElements.length;
+        this.metrics.culledElements = Math.max(0, this.elements.length - visibleElements.length);
     }
 
     renderSingleElement(el, isLowDetail, isSelected) {
         this.ctx.save();
         
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
 
         // Lines and pen lines
@@ -2770,7 +2921,7 @@ class FluxWhiteboard {
             const sH = el.height * this.view.scale;
 
             if (isLowDetail && (el.type === 'text' || el.type === 'pdf' || el.type === 'image')) {
-                const placeholderColor = el.color || (document.body.classList.contains('light-mode') ? '#999999' : '#555555');
+                const placeholderColor = el.color || (isLight ? '#999999' : '#555555');
                 this.ctx.fillStyle = placeholderColor;
                 this.ctx.globalAlpha = 0.15;
                 this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
@@ -2853,15 +3004,16 @@ class FluxWhiteboard {
         }
 
         if (isSelected) {
+            const accent = this.themeColors.accent;
             this.ctx.lineWidth = 1;
-            this.ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent-color');
+            this.ctx.strokeStyle = accent;
             this.ctx.setLineDash(el.locked ? [2, 4] : [5, 5]);
             this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
             this.ctx.setLineDash([]);
             if (!el.locked) {
                 this.getElementHandles(el).forEach(h => {
                     const sh = this.worldToScreen(h.x, h.y);
-                    this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
+                    this.drawHandle(sh.x, sh.y, accent);
                 });
             }
         }
@@ -2877,7 +3029,7 @@ class FluxWhiteboard {
         el.isRendering = true;
 
         const fontFamily = "Arial, Helvetica, sans-serif";
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         
         // Colors derived from main CSS logic but inline for SVG
         const bgColor = isLight ? "rgba(255, 255, 255, 0.6)" : "rgba(255, 255, 255, 0.03)";
@@ -3951,15 +4103,16 @@ class FluxWhiteboard {
     }
 
     drawSelectionBox(sPos, sW, sH, el) {
+        const accent = this.themeColors.accent;
         this.ctx.lineWidth = 1;
-        this.ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent-color');
+        this.ctx.strokeStyle = accent;
         this.ctx.setLineDash(el && el.locked ? [2, 4] : [5, 5]);
         this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
         this.ctx.setLineDash([]);
         if (!el || !el.locked) {
             this.getElementHandles(el).forEach(h => {
                 const sh = this.worldToScreen(h.x, h.y);
-                this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
+                this.drawHandle(sh.x, sh.y, accent);
             });
         }
     }
@@ -3970,7 +4123,7 @@ class FluxWhiteboard {
         const p1=this.worldToScreen(b.startX,b.startY),p2=this.worldToScreen(b.currentX,b.currentY);
         this.ctx.save(); 
         this.ctx.setLineDash([5,5]); 
-        this.ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue('--accent-color');
+        this.ctx.strokeStyle = this.themeColors.accent;
         this.ctx.lineWidth=1; 
         this.ctx.strokeRect(p1.x,p1.y,p2.x-p1.x,p2.y-p1.y);
         this.ctx.globalAlpha=0.1; 
@@ -3982,7 +4135,7 @@ class FluxWhiteboard {
     drawHandle(x,y,c) { 
         this.ctx.beginPath(); 
         this.ctx.arc(x,y,this.config.handleRadius,0,Math.PI*2); 
-        this.ctx.fillStyle=getComputedStyle(document.body).getPropertyValue('--surface-color'); 
+        this.ctx.fillStyle = this.themeColors.surface; 
         this.ctx.fill(); 
         this.ctx.strokeStyle=c; 
         this.ctx.lineWidth=2; 
@@ -4085,6 +4238,7 @@ class FluxWhiteboard {
             }
             const removeSet = new Set(toRemove);
             this.elements = this.elements.filter(el => !removeSet.has(el));
+            this.updateZIndices();
             this.interaction.selectedElements = this.interaction.selectedElements.filter(el => !removeSet.has(el));
             return true;
         }

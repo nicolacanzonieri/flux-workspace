@@ -2,10 +2,10 @@
  * @file sw.js
  * @description Service Worker for Flux Workspace.
  * Handles offline caching of core assets and libraries (KaTeX, PDF.js).
- * Uses a "Stale-While-Revalidate" strategy for assets.
+ * Uses a pure "Cache-First" strategy for static assets; updates are delivered via CACHE_NAME versioning.
  */
 
-const CACHE_NAME = 'flux-core-v87';
+const CACHE_NAME = 'flux-core-v88';
 const ASSETS = [
     './', 
     './index.html', 
@@ -128,33 +128,28 @@ self.addEventListener('fetch', evt => {
 
     evt.respondWith(
         caches.match(evt.request).then(cachedResponse => {
-            // Strategy: Network First, fallback to Cache? 
-            // Current Logic: Cache First, but update cache in background (Stale-while-revalidate hybrid)
-            
-            const fetchPromise = fetch(evt.request).then(networkResponse => {
-                // Check if valid response
+            // Pure Cache-First: return cached response immediately without triggering background network fetches
+            if (cachedResponse) {
+                return cachedResponse;
+            }
+
+            return fetch(evt.request).then(networkResponse => {
                 if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
                     return networkResponse;
                 }
-                
-                // Update cache
+
                 const responseToCache = networkResponse.clone();
                 caches.open(CACHE_NAME).then(cache => {
                     cache.put(evt.request, responseToCache);
                 });
-                
+
                 return networkResponse;
             }).catch(() => {
-                // Network failed, nothing specific needed if handled by cache logic below
+                // Fallback for uncached navigation requests while offline
+                if (evt.request.mode === 'navigate') {
+                    return caches.match('./offline.html');
+                }
             });
-
-            // Return cached response if available, otherwise wait for network
-            return cachedResponse || fetchPromise;
-        }).catch(() => {
-            // Fallback for navigation requests
-            if (evt.request.mode === 'navigate') {
-                return caches.match('./offline.html');
-            }
         })
     );
 });
