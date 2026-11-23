@@ -7,7 +7,8 @@
  * SHORTCUT MAP:
  * - Cmd/Ctrl + Enter: Save & Close Editor (Markdown/Formula)
  * - Cmd/Ctrl + S: Save Project
- * - Cmd/Ctrl + L: Lock / Unlock Selected (or Toggle Library)
+ * - Cmd/Ctrl + L: Toggle Library
+ * - Cmd/Ctrl + K: Lock / Unlock Selected
  * - Cmd/Ctrl + D: Duplicate Selected
  * - Arrow Keys: PDF Navigation (if open)
  * - Escape: Close PDF Viewer
@@ -97,9 +98,14 @@ document.addEventListener('keydown', (e) => {
 
     // Paste (Cmd/Ctrl + V)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'v' || e.key === 'V')) {
-        if (app.state.boardActive && !isTyping && !isPdfOpen) {
-            e.preventDefault();
-            app.pasteElements();
+        const isPdfFullOpen = isPdfOpen && !app.pdfViewer.isSplit();
+        if (app.state.boardActive && !isTyping && !isPdfFullOpen) {
+            app._handledNativePaste = false;
+            setTimeout(() => {
+                if (!app._handledNativePaste) {
+                    app.pasteElements();
+                }
+            }, 30);
             return;
         }
     }
@@ -113,14 +119,24 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    // Lock / Unlock Selected Elements or Toggle Library (Cmd/Ctrl + L)
-    if (isCmdOrCtrl && (e.key === 'l' || e.key === 'L')) {
-        e.preventDefault(); // Prevent browser location bar focus
+    // Lock / Unlock Selected Elements (Cmd/Ctrl + K)
+    if (isCmdOrCtrl && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault(); // Prevent browser search bar focus
         if (app.state.boardActive && !isTyping) {
             if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
                 app.toggleLockSelected();
-            } else {
-                app.dom.libPopup.classList.toggle('hidden');
+            }
+        }
+        return;
+    }
+
+    // Toggle Library (Cmd/Ctrl + L)
+    if (isCmdOrCtrl && (e.key === 'l' || e.key === 'L')) {
+        e.preventDefault(); // Prevent browser location bar focus
+        if (app.state.boardActive && !isTyping) {
+            app.dom.libPopup.classList.toggle('hidden');
+            if (!app.dom.libPopup.classList.contains('hidden')) {
+                app.switchLibraryView(app.state.libraryMode || 'boards');
             }
         }
         return;
@@ -158,7 +174,9 @@ document.addEventListener('keydown', (e) => {
         (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden'))
     );
 
-    if (isPdfOpen && !isPdfModalOpen && !isTyping) {
+    const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
+
+    if (isPdfFocused && !isPdfModalOpen && !isTyping) {
         if (e.key === 'ArrowRight') {
             e.preventDefault();
             app.pdfViewer.onNextPage();
@@ -180,7 +198,7 @@ document.addEventListener('keydown', (e) => {
 
     // Escape key: Deselect current tool, close comment modal, or close viewer
     if (e.key === 'Escape') {
-        if (isPdfOpen) {
+        if (isPdfFocused) {
             if (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
                 e.preventDefault();
                 app.pdfViewer.closeCommentModal();
@@ -189,6 +207,11 @@ document.addEventListener('keydown', (e) => {
             if (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
                 e.preventDefault();
                 app.pdfViewer.dom.gotoModal.classList.add('hidden');
+                return;
+            }
+            if (app.pdfViewer.isZoomPopoverOpen && app.pdfViewer.isZoomPopoverOpen()) {
+                e.preventDefault();
+                app.pdfViewer.closeZoomPopover();
                 return;
             }
             if (app.pdfViewer.state.activeTool) {

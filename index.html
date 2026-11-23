@@ -151,15 +151,30 @@
         <div id="library-popup" class="library-popup hidden">
             <div class="library-header">
                 <h3 id="library-title">Library</h3>
-                <button id="btn-lib-mode-toggle" class="lib-header-btn" title="Toggle Documents">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text-icon lucide-file-text"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-                </button>
+                <div class="library-header-actions">
+                    <button id="btn-lib-tab-boards" class="lib-header-btn active" data-lib-view="boards" title="Boards">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></svg>
+                    </button>
+                    <button id="btn-lib-tab-scenes" class="lib-header-btn" data-lib-view="scenes" title="Scenes">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                    </button>
+                    <button id="btn-lib-tab-pdfs" class="lib-header-btn" data-lib-view="pdfs" title="Documents">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text-icon lucide-file-text"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+                    </button>
+                </div>
             </div>
             <div class="library-content">
                 <!-- View: Boards -->
                 <div id="lib-view-boards" class="library-section">
                     <small class="section-label">Boards</small>
                     <div id="library-board-list" class="library-list"></div>
+                </div>
+                <!-- View: Scenes (Saved sections of the active board) -->
+                <div id="lib-view-scenes" class="library-section hidden">
+                    <small class="section-label">Scenes</small>
+                    <div id="library-scene-list" class="library-list">
+                        <div class="empty-state">No scenes saved in this board</div>
+                    </div>
                 </div>
                 <!-- View: PDFs (Documents inside the active board) -->
                 <div id="lib-view-pdfs" class="library-section hidden">
@@ -173,6 +188,12 @@
                 <button id="btn-lib-new-board" class="lib-action-btn">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
                     <span>New Board</span>
+                </button>
+            </div>
+            <div class="library-footer hidden" id="lib-footer-scenes">
+                <button id="btn-lib-new-scene" class="lib-action-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    <span>New Scene</span>
                 </button>
             </div>
         </div>
@@ -365,6 +386,29 @@
                     </button>
                     <button class="tool-btn mini" data-style="dotted" title="Dotted">
                         <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="12" r="2" fill="currentColor"/></svg>
+                    </button>
+                </div>
+
+                <!-- Pen Eraser Controls (Pen only) -->
+                <div class="toolbar-divider" id="divider-pen-eraser" style="display:none"></div>
+                <div class="edit-group" id="group-pen-eraser" style="display:none">
+                    <button id="btn-pen-eraser" class="tool-btn mini" title="Stroke Eraser (Tap or drag over strokes to erase)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eraser-icon lucide-eraser"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
+                    </button>
+                </div>
+
+                <!-- Pen Toolbar Position Button (Pen only) -->
+                <div class="toolbar-divider" id="divider-pen-pos" style="display:none"></div>
+                <div class="edit-group" id="group-pen-pos" style="display:none">
+                    <button id="btn-pen-toolbar-pos" class="tool-btn mini" title="Move Drawing Toolbar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="12" y1="17" x2="12" y2="3"/>
+                            <polyline points="8.5 7 12 3 15.5 7"/>
+                            <line x1="3" y1="12" x2="21" y2="12"/>
+                            <polyline points="7 8.5 3 12 7 15.5"/>
+                            <polyline points="17 8.5 21 12 17 15.5"/>
+                            <line x1="4" y1="21" x2="20" y2="21"/>
+                        </svg>
                     </button>
                 </div>
 
@@ -584,6 +628,46 @@
         </div>
     </div>
 
+    <!-- === PEN TOOLBAR POSITION MODAL === -->
+    <div id="pen-position-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>Toolbar Position</h2>
+                <button id="btn-close-pen-pos" class="close-btn">×</button>
+            </div>
+            <div class="pen-pos-grid">
+                <button type="button" class="pen-pos-opt-btn" data-pen-pos="top" title="Move to Top">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="3" rx="3"/>
+                        <line x1="7" y1="7" x2="17" y2="7" stroke-width="3"/>
+                    </svg>
+                    <span>Top</span>
+                </button>
+                <button type="button" class="pen-pos-opt-btn active" data-pen-pos="bottom" title="Move to Bottom">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="3" rx="3"/>
+                        <line x1="7" y1="17" x2="17" y2="17" stroke-width="3"/>
+                    </svg>
+                    <span>Bottom</span>
+                </button>
+                <button type="button" class="pen-pos-opt-btn" data-pen-pos="left" title="Move to Left">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="3" rx="3"/>
+                        <line x1="7" y1="7" x2="7" y2="17" stroke-width="3"/>
+                    </svg>
+                    <span>Left</span>
+                </button>
+                <button type="button" class="pen-pos-opt-btn" data-pen-pos="right" title="Move to Right">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="3" rx="3"/>
+                        <line x1="17" y1="7" x2="17" y2="17" stroke-width="3"/>
+                    </svg>
+                    <span>Right</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- === UPDATE NOTIFICATION MODAL === -->
     <div id="update-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
@@ -610,239 +694,346 @@
     <!-- === SETTINGS MODAL === -->
     <div id="settings-modal" class="modal-overlay hidden">
         <div class="modal-content">
-            <div class="modal-header">
-                <h2>Settings</h2>
+            <div class="modal-header settings-modal-header">
+                <div class="settings-header-left">
+                    <button id="btn-settings-back" class="settings-back-btn hidden" aria-label="Back to Settings" title="Back">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                    </button>
+                    <h2 id="settings-modal-title">Settings</h2>
+                </div>
                 <button id="btn-close-settings" class="close-btn">×</button>
             </div>
-            <div class="settings-scroll-area">
-                <div class="setting-section">
-                    <h3>Appearance</h3>
-                    <div class="setting-row">
-                        <label>Theme</label>
-                        <div class="toggle-wrapper">
-                            <input type="checkbox" id="theme-toggle">
-                            <label for="theme-toggle" class="eclipse-toggle">
-                                <span class="eclipse-moon"></span>
-                                <span class="eclipse-sun"></span>
-                            </label>
+            <div class="settings-scroll-area" id="settings-scroll-area">
+                <!-- Page 1: Category Groups -->
+                <div id="settings-page-home" class="settings-category-list">
+                    <button type="button" class="settings-category-btn" data-target="appearance" data-title="Appearance">
+                        <div class="settings-cat-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                        </div>
+                        <div class="settings-cat-text">
+                            <span class="settings-cat-title">Appearance</span>
+                            <span class="settings-cat-desc">Theme, top margin, Gemini button</span>
+                        </div>
+                        <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+
+                    <button type="button" class="settings-category-btn" data-target="board" data-title="Board">
+                        <div class="settings-cat-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+                        </div>
+                        <div class="settings-cat-text">
+                            <span class="settings-cat-title">Board</span>
+                            <span class="settings-cat-desc">Dot grid visibility</span>
+                        </div>
+                        <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+
+                    <button type="button" class="settings-category-btn" data-target="editor" data-title="Editor">
+                        <div class="settings-cat-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                        </div>
+                        <div class="settings-cat-text">
+                            <span class="settings-cat-title">Editor</span>
+                            <span class="settings-cat-desc">Syntax highlighting and palm rejection</span>
+                        </div>
+                        <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+
+                    <button type="button" class="settings-category-btn" data-target="performance" data-title="Performance">
+                        <div class="settings-cat-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+                        </div>
+                        <div class="settings-cat-text">
+                            <span class="settings-cat-title">Performance</span>
+                            <span class="settings-cat-desc">Spatial blocks and zoom optimization</span>
+                        </div>
+                        <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+
+                    <button type="button" class="settings-category-btn" data-target="shortcuts" data-title="Keyboard Shortcuts">
+                        <div class="settings-cat-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
+                        </div>
+                        <div class="settings-cat-text">
+                            <span class="settings-cat-title">Keyboard Shortcuts</span>
+                            <span class="settings-cat-desc">Tools, navigation, and viewer keys</span>
+                        </div>
+                        <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+
+                    <button type="button" class="settings-category-btn" data-target="updates" data-title="Updates &amp; Version">
+                        <div class="settings-cat-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" x2="12" y2="3"/></svg>
+                        </div>
+                        <div class="settings-cat-text">
+                            <span class="settings-cat-title">Updates &amp; Version</span>
+                            <span class="settings-cat-desc">Check for updates without losing data</span>
+                        </div>
+                        <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+
+                    <button type="button" class="settings-category-btn danger" data-target="system" data-title="System">
+                        <div class="settings-cat-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                        </div>
+                        <div class="settings-cat-text">
+                            <span class="settings-cat-title">System</span>
+                            <span class="settings-cat-desc">Reset app caches and local data</span>
+                        </div>
+                        <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                </div>
+
+                <!-- Page 2: Section Detail Views -->
+                <div id="settings-page-detail" class="settings-detail-page hidden">
+                    <div class="setting-section hidden" data-settings-section="appearance">
+                        <div class="setting-row">
+                            <label>Theme</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="theme-toggle">
+                                <label for="theme-toggle" class="eclipse-toggle">
+                                    <span class="eclipse-moon"></span>
+                                    <span class="eclipse-sun"></span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="setting-row" style="margin-top: 15px;">
+                            <label for="top-margin-toggle">Interface Top Margin</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="top-margin-toggle">
+                                <label for="top-margin-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div id="top-margin-controls" class="hidden" style="margin-top: 10px;">
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Active When</span>
+                            </div>
+                            <div class="margin-mode-selector">
+                                <button type="button" class="margin-mode-btn active" data-mode="portrait">Portrait</button>
+                                <button type="button" class="margin-mode-btn" data-mode="landscape">Landscape</button>
+                                <button type="button" class="margin-mode-btn" data-mode="both">Both</button>
+                            </div>
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Margin Height</span>
+                                <span id="top-margin-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">30px</span>
+                            </div>
+                            <div class="stroke-controls" style="gap: 12px;">
+                                <div class="numeric-input-group">
+                                    <button id="btn-top-margin-minus" class="step-btn">−</button>
+                                    <input type="number" id="input-top-margin-number" min="0" max="250" value="30">
+                                    <button id="btn-top-margin-plus" class="step-btn">+</button>
+                                </div>
+                                <div class="slider-group">
+                                    <input type="range" id="input-top-margin-slider" min="0" max="250" value="30" step="1">
+                                </div>
+                            </div>
+                            <p class="description" style="margin-top: 8px; margin-bottom: 0;">Adds customizable top spacing to avoid camera notches and status bars. May be necessary on iOS 27+ and iPadOS 26+.</p>
+                        </div>
+                        <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
+                            <label for="gemini-btn-toggle">Show Gemini Button</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="gemini-btn-toggle" checked>
+                                <label for="gemini-btn-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Shows the Gemini quick-launch button in the top-right toolbar.</p>
+                    </div>
+
+                    <div class="setting-section hidden" data-settings-section="board">
+                        <div class="setting-row" style="margin-bottom: 0;">
+                            <label for="grid-toggle">Show Dot Grid</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="grid-toggle" checked>
+                                <label for="grid-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
+                            </div>
                         </div>
                     </div>
-                    <div class="setting-row" style="margin-top: 15px;">
-                        <label for="top-margin-toggle">Interface Top Margin</label>
-                        <div class="toggle-wrapper">
-                            <input type="checkbox" id="top-margin-toggle">
-                            <label for="top-margin-toggle" class="grid-toggle-label">
-                                <div class="grid-pattern"></div>
-                                <div class="grid-knob"></div>
-                            </label>
-                        </div>
-                    </div>
-                    <div id="top-margin-controls" class="hidden" style="margin-top: 10px;">
+
+                    <div class="setting-section hidden" data-settings-section="editor">
                         <div class="setting-row" style="margin-bottom: 8px;">
-                            <span class="description" style="margin: 0;">Active When</span>
+                            <label for="syntax-highlight-toggle">Syntax Highlighting</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="syntax-highlight-toggle" checked>
+                                <label for="syntax-highlight-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <p class="description" style="margin-bottom: 18px;">Colors headings, bold, italic, underline, and formulas inside the Markdown text editor.</p>
+                        <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
+                            <label>Palm Rejection (Handwriting)</label>
                         </div>
                         <div class="margin-mode-selector">
-                            <button type="button" class="margin-mode-btn active" data-mode="portrait">Portrait</button>
-                            <button type="button" class="margin-mode-btn" data-mode="landscape">Landscape</button>
-                            <button type="button" class="margin-mode-btn" data-mode="both">Both</button>
+                            <button type="button" class="margin-mode-btn palm-mode-btn active" data-palm-mode="auto">Auto</button>
+                            <button type="button" class="margin-mode-btn palm-mode-btn" data-palm-mode="stylus">Stylus Only</button>
+                            <button type="button" class="margin-mode-btn palm-mode-btn" data-palm-mode="off">Off</button>
                         </div>
-                        <div class="setting-row" style="margin-bottom: 8px;">
-                            <span class="description" style="margin: 0;">Margin Height</span>
-                            <span id="top-margin-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">30px</span>
-                        </div>
-                        <div class="stroke-controls" style="gap: 12px;">
-                            <div class="numeric-input-group">
-                                <button id="btn-top-margin-minus" class="step-btn">−</button>
-                                <input type="number" id="input-top-margin-number" min="0" max="250" value="30">
-                                <button id="btn-top-margin-plus" class="step-btn">+</button>
+                        <p class="description" style="margin-bottom: 0;">In Auto mode, once Apple Pencil or a tablet stylus is detected, palms won't draw lines while 1-finger panning and 2-finger pinch &amp; zoom remain active between strokes.</p>
+                    </div>
+
+                    <div class="setting-section hidden" data-settings-section="performance">
+                        <div class="setting-row">
+                            <label for="block-grid-toggle">Show Active Blocks</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="block-grid-toggle">
+                                <label for="block-grid-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
                             </div>
-                            <div class="slider-group">
-                                <input type="range" id="input-top-margin-slider" min="0" max="250" value="30" step="1">
+                        </div>
+                        <div class="setting-row">
+                            <label for="input-lod-threshold">Zoom Optimization</label>
+                            <span id="lod-value" style="font-size: 0.8rem; color: var(--accent-color);">0.20</span>
+                        </div>
+                        <div class="slider-group">
+                            <input type="range" id="input-lod-threshold" min="0.05" max="0.60" step="0.05" value="0.20">
+                            <p class="description" style="margin-bottom: 0;">Simplifies text and documents when zooming out to improve performance.</p>
+                        </div>
+                    </div>
+
+                    <div class="setting-section hidden" data-settings-section="shortcuts">
+                        <div class="shortcuts-list" style="margin-top: 0;">
+                            <div class="shortcut-group-title">General</div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Save Project</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>S</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Toggle Library (Boards &amp; Scenes)</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>L</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Undo</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Z</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Redo</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></span>
+                            </div>
+
+                            <div class="shortcut-group-title">Tools</div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Select Tool</span>
+                                <span class="shortcut-keys"><kbd>1</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Pan Tool</span>
+                                <span class="shortcut-keys"><kbd>2</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Pen Tool</span>
+                                <span class="shortcut-keys"><kbd>3</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Line Tool</span>
+                                <span class="shortcut-keys"><kbd>L</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Shapes</span>
+                                <span class="shortcut-keys"><kbd>S</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Text Note</span>
+                                <span class="shortcut-keys"><kbd>T</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">LaTeX Formula</span>
+                                <span class="shortcut-keys"><kbd>E</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Insert Image</span>
+                                <span class="shortcut-keys"><kbd>I</kbd></span>
+                            </div>
+
+                            <div class="shortcut-group-title">Canvas &amp; Selection</div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Duplicate Selected</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>D</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Lock / Unlock Selected</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Delete Selected</span>
+                                <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Pan Canvas</span>
+                                <span class="shortcut-keys"><kbd>Space</kbd> + Drag</span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Zoom Canvas</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> + Scroll</span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Edit Text / Formula</span>
+                                <span class="shortcut-keys">Double Click</span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Deselect / Cancel</span>
+                                <span class="shortcut-keys"><kbd>Esc</kbd></span>
+                            </div>
+
+                            <div class="shortcut-group-title">Editors &amp; Comments</div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Save &amp; Close Editor</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Indent (4 spaces)</span>
+                                <span class="shortcut-keys"><kbd>Tab</kbd></span>
+                            </div>
+
+                            <div class="shortcut-group-title">PDF Viewer</div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Minimize / Restore</span>
+                                <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>M</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Next / Previous Page</span>
+                                <span class="shortcut-keys"><kbd>→</kbd> / <kbd>←</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Delete Annotation</span>
+                                <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
+                            </div>
+                            <div class="shortcut-row">
+                                <span class="shortcut-desc">Close Viewer</span>
+                                <span class="shortcut-keys"><kbd>Esc</kbd></span>
                             </div>
                         </div>
-                        <p class="description" style="margin-top: 8px; margin-bottom: 0;">Adds customizable top spacing to avoid camera notches and status bars. May be necessary on iOS 27+ and iPadOS 26+.</p>
                     </div>
-                </div>
-                <div class="setting-section">
-                    <h3>Board</h3>
-                    <div class="setting-row">
-                        <label for="grid-toggle">Show Dot Grid</label>
-                        <div class="toggle-wrapper">
-                            <input type="checkbox" id="grid-toggle" checked>
-                            <label for="grid-toggle" class="grid-toggle-label">
-                                <div class="grid-pattern"></div>
-                                <div class="grid-knob"></div>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-                <div class="setting-section">
-                    <h3>Editor</h3>
-                    <div class="setting-row" style="margin-bottom: 8px;">
-                        <label for="syntax-highlight-toggle">Syntax Highlighting</label>
-                        <div class="toggle-wrapper">
-                            <input type="checkbox" id="syntax-highlight-toggle" checked>
-                            <label for="syntax-highlight-toggle" class="grid-toggle-label">
-                                <div class="grid-pattern"></div>
-                                <div class="grid-knob"></div>
-                            </label>
-                        </div>
-                    </div>
-                    <p class="description" style="margin-bottom: 0;">Colors headings, bold, italic, underline, and formulas inside the Markdown text editor.</p>
-                </div>
-                <div class="setting-section">
-                    <h3>Performance</h3>
-                    <div class="setting-row">
-                        <label for="block-grid-toggle">Show Active Blocks</label>
-                        <div class="toggle-wrapper">
-                            <input type="checkbox" id="block-grid-toggle">
-                            <label for="block-grid-toggle" class="grid-toggle-label">
-                                <div class="grid-pattern"></div>
-                                <div class="grid-knob"></div>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="setting-row">
-                        <label for="input-lod-threshold">Zoom Optimization</label>
-                        <span id="lod-value" style="font-size: 0.8rem; color: var(--accent-color);">0.20</span>
-                    </div>
-                    <div class="slider-group">
-                        <input type="range" id="input-lod-threshold" min="0.05" max="0.60" step="0.05" value="0.20">
-                        <p class="description">Simplifies text and documents when zooming out to improve performance.</p>
-                    </div>
-                </div>
-                <div class="setting-section">
-                    <h3>Keyboard Shortcuts</h3>
-                    <div class="shortcuts-list">
-                        <div class="shortcut-group-title">General</div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Save Project</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>S</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Toggle Library</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>L</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Undo</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Z</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Redo</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></span>
-                        </div>
 
-                        <div class="shortcut-group-title">Tools</div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Select Tool</span>
-                            <span class="shortcut-keys"><kbd>1</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Pan Tool</span>
-                            <span class="shortcut-keys"><kbd>2</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Pen Tool</span>
-                            <span class="shortcut-keys"><kbd>3</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Line Tool</span>
-                            <span class="shortcut-keys"><kbd>L</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Shapes</span>
-                            <span class="shortcut-keys"><kbd>S</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Text Note</span>
-                            <span class="shortcut-keys"><kbd>T</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">LaTeX Formula</span>
-                            <span class="shortcut-keys"><kbd>E</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Insert Image</span>
-                            <span class="shortcut-keys"><kbd>I</kbd></span>
-                        </div>
-
-                        <div class="shortcut-group-title">Canvas & Selection</div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Duplicate Selected</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>D</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Lock / Unlock Selected</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>L</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Delete Selected</span>
-                            <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Pan Canvas</span>
-                            <span class="shortcut-keys"><kbd>Space</kbd> + Drag</span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Zoom Canvas</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> + Scroll</span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Edit Text / Formula</span>
-                            <span class="shortcut-keys">Double Click</span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Deselect / Cancel</span>
-                            <span class="shortcut-keys"><kbd>Esc</kbd></span>
-                        </div>
-
-                        <div class="shortcut-group-title">Editors & Comments</div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Save & Close Editor</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Indent (4 spaces)</span>
-                            <span class="shortcut-keys"><kbd>Tab</kbd></span>
-                        </div>
-
-                        <div class="shortcut-group-title">PDF Viewer</div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Minimize / Restore</span>
-                            <span class="shortcut-keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>M</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Next / Previous Page</span>
-                            <span class="shortcut-keys"><kbd>→</kbd> / <kbd>←</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Delete Annotation</span>
-                            <span class="shortcut-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span>
-                        </div>
-                        <div class="shortcut-row">
-                            <span class="shortcut-desc">Close Viewer</span>
-                            <span class="shortcut-keys"><kbd>Esc</kbd></span>
-                        </div>
+                    <div class="setting-section hidden" data-settings-section="updates">
+                        <p class="description">Download the latest version of Flux from the network without losing your notes, boards, or settings.</p>
+                        <button id="btn-soft-update" class="flux-btn" style="min-height: 48px; padding: 12px 20px; font-size: 0.95rem;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="7 10 12 15 17 10"/>
+                                <line x1="12" x2="12" y1="15" x2="12" y2="3"/>
+                            </svg>
+                            <span class="label">Update App (Keep Data)</span>
+                        </button>
                     </div>
-                </div>
-                <div class="setting-section">
-                    <h3>Updates & Version</h3>
-                    <p class="description">Download the latest version of Flux from the network without losing your notes, boards, or settings.</p>
-                    <button id="btn-soft-update" class="flux-btn" style="min-height: 48px; padding: 12px 20px; font-size: 0.95rem;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                            <polyline points="7 10 12 15 17 10"/>
-                            <line x1="12" x2="12" y1="15" x2="12" y2="3"/>
-                        </svg>
-                        <span class="label">Update App (Keep Data)</span>
-                    </button>
-                </div>
-                <div class="setting-section danger">
-                    <h3>System</h3>
-                    <p class="description">Force reset and clear all local caches and saved boards.</p>
-                    <button id="btn-hard-reset" class="flux-btn danger-btn">
-                        ⚠️ Reset App & Update
-                    </button>
+
+                    <div class="setting-section danger hidden" data-settings-section="system">
+                        <p class="description">Force reset and clear all local caches and saved boards.</p>
+                        <button id="btn-hard-reset" class="flux-btn danger-btn">
+                            ⚠️ Reset App &amp; Update
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -868,6 +1059,14 @@
             <div class="pdf-window-controls">
                 <button id="btn-export-pdf" class="icon-btn pdf-control-btn" title="Export Annotated PDF">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </button>
+                <button id="btn-zoom-menu-pdf" class="icon-btn pdf-control-btn" title="Zoom">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        <line x1="11" y1="8" x2="11" y2="14"/>
+                        <line x1="8" y1="11" x2="14" y2="11"/>
+                    </svg>
                 </button>
                 <button id="btn-fit-width-pdf" class="icon-btn pdf-control-btn" title="Fit to Width">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -902,6 +1101,19 @@
                 </button>
                 <button id="btn-close-pdf" class="icon-btn pdf-control-btn danger-hover" title="Close">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Zoom Nearby Modal Popover -->
+        <div id="pdf-zoom-popover" class="pdf-zoom-popover hidden">
+            <div class="pdf-zoom-row">
+                <button id="btn-pdf-zoom-out" class="pdf-zoom-step-btn" title="Zoom Out" aria-label="Zoom Out">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <span id="pdf-zoom-level" class="pdf-zoom-level">100%</span>
+                <button id="btn-pdf-zoom-in" class="pdf-zoom-step-btn" title="Zoom In" aria-label="Zoom In">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
             </div>
         </div>

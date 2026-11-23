@@ -27,6 +27,11 @@ class FluxPdfViewer {
             btnClose: document.getElementById('btn-close-pdf'),
             btnMinimize: document.getElementById('btn-minimize-pdf'),
             btnExport: document.getElementById('btn-export-pdf'),
+            btnZoomMenu: document.getElementById('btn-zoom-menu-pdf'),
+            zoomPopover: document.getElementById('pdf-zoom-popover'),
+            btnZoomIn: document.getElementById('btn-pdf-zoom-in'),
+            btnZoomOut: document.getElementById('btn-pdf-zoom-out'),
+            zoomLevel: document.getElementById('pdf-zoom-level'),
             btnFitWidth: document.getElementById('btn-fit-width-pdf'),
             btnFitHeight: document.getElementById('btn-fit-height-pdf'),
             btnSplit: document.getElementById('btn-split-pdf'),
@@ -119,6 +124,7 @@ class FluxPdfViewer {
         };
 
         this.renderDebounceTimer = null;
+        this.navHideTimer = null;
         this.init();
     }
 
@@ -127,9 +133,50 @@ class FluxPdfViewer {
         if (this.dom.btnMinimize) this.dom.btnMinimize.addEventListener('click', () => this.minimize());
         if (this.dom.pill) this.dom.pill.addEventListener('click', () => this.restore());
         if (this.dom.btnExport) this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
-        if (this.dom.btnFitWidth) this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
-        if (this.dom.btnFitHeight) this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
+        if (this.dom.btnZoomMenu) {
+            this.dom.btnZoomMenu.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleZoomPopover();
+            });
+            this.dom.btnZoomMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnZoomMenu.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.zoomPopover) {
+            ['pointerdown', 'mousedown', 'click', 'touchstart', 'touchend'].forEach(evt => {
+                this.dom.zoomPopover.addEventListener(evt, (e) => e.stopPropagation());
+            });
+        }
+        if (this.dom.btnZoomIn) {
+            this.dom.btnZoomIn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.zoomByStep(1.2);
+            });
+        }
+        if (this.dom.btnZoomOut) {
+            this.dom.btnZoomOut.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.zoomByStep(1 / 1.2);
+            });
+        }
+        if (this.dom.btnFitWidth) {
+            this.dom.btnFitWidth.addEventListener('click', () => this.fitWidth());
+            this.dom.btnFitWidth.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitWidth.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnFitHeight) {
+            this.dom.btnFitHeight.addEventListener('click', () => this.fitHeight());
+            this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
         if (this.dom.btnSplit) this.dom.btnSplit.addEventListener('click', () => this.toggleSplit());
+
+        window.addEventListener('pointerdown', (e) => {
+            if (this.isZoomPopoverOpen()) {
+                if (!e.target.closest('#pdf-zoom-popover, #btn-zoom-menu-pdf')) {
+                    this.closeZoomPopover();
+                }
+            }
+        });
         if (this.dom.btnFullscreen) {
             this.dom.btnFullscreen.addEventListener('click', () => this.setSplitMode(null));
             this.dom.btnFullscreen.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -195,24 +242,24 @@ class FluxPdfViewer {
             this.dom.btnNext.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnNext.addEventListener('mousedown', (e) => e.stopPropagation());
         }
-        if (this.dom.btnFitWidth) {
-            this.dom.btnFitWidth.addEventListener('pointerdown', (e) => e.stopPropagation());
-            this.dom.btnFitWidth.addEventListener('mousedown', (e) => e.stopPropagation());
-        }
-        if (this.dom.btnFitHeight) {
-            this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
-            this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
-        }
         if (this.dom.btnSplit) {
             this.dom.btnSplit.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnSplit.addEventListener('mousedown', (e) => e.stopPropagation());
         }
 
         if (this.dom.overlay) {
-            this.dom.overlay.addEventListener('pointerdown', () => {
-                this.state.lastInteracted = 'pdf';
-                if (window.flux) window.flux.syncHistoryUI();
-            });
+            this.dom.overlay.addEventListener('pointerdown', (e) => {
+                this.focusViewer(e);
+                this.showNavArrows();
+            }, { capture: true });
+            this.dom.overlay.addEventListener('pointermove', (e) => {
+                if (e.pointerType === 'mouse') {
+                    this.showNavArrows();
+                }
+            }, { passive: true });
+            this.dom.overlay.addEventListener('wheel', () => {
+                this.showNavArrows();
+            }, { passive: true });
         }
 
         this.setupPointerEvents();
@@ -259,6 +306,7 @@ class FluxPdfViewer {
                 this.updateTransform();
                 this.updateResizeBox();
                 this.updateSplitIcon();
+                if (this.isZoomPopoverOpen()) this.positionZoomPopover();
                 this.scheduleReRender(100);
             } else {
                 this.updateSplitIcon();
@@ -482,7 +530,35 @@ class FluxPdfViewer {
         return new ArrayBuffer(0);
     }
 
-    async open(element) {
+    getRuntimeState() {
+        const isOverlayOpen = this.dom.overlay && !this.dom.overlay.classList.contains('hidden');
+        const isMinimized = this.dom.pill && !this.dom.pill.classList.contains('hidden');
+        const status = isOverlayOpen ? 'open' : (isMinimized ? 'minimized' : 'closed');
+        if (status === 'closed' || !this.elementId) {
+            return { status: 'closed' };
+        }
+        const isCommentOpen = !!(this.dom.commentModal && !this.dom.commentModal.classList.contains('hidden'));
+        return {
+            status,
+            elementId: this.elementId,
+            currentPage: this.state.currentPage || 1,
+            zoom: this.state.zoom || 1,
+            panX: this.state.panX || 0,
+            panY: this.state.panY || 0,
+            splitMode: this.state.splitMode || null,
+            lastSplitMode: this.state.lastSplitMode || null,
+            lastInteracted: this.state.lastInteracted || 'pdf',
+            activeTool: this.state.activeTool || null,
+            selectedAnnotId: this.state.selectedAnnotId || null,
+            highlightColor: this.state.highlightColor || 'yellow',
+            commentModalOpen: isCommentOpen,
+            activeEditingCommentId: this.state.activeEditingCommentId || null,
+            pendingCommentCoord: this.state.pendingCommentCoord || null,
+            commentDraftText: isCommentOpen && this.dom.commentTextarea ? this.dom.commentTextarea.value : ''
+        };
+    }
+
+    async open(element, restoreState = null) {
         if (!element || (!element.src && !element.assetId)) {
             alert("This PDF element contains no file data.");
             return;
@@ -509,12 +585,23 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'visible';
         this.dom.overlay.style.opacity = '1';
         this.dom.pill.classList.add('hidden');
-        this.dom.overlay.focus();
+        if (!restoreState) {
+            this.dom.overlay.focus();
+        }
         
         this.syncHistoryUI();
-        this.selectTool(null);
+        this.showNavArrows();
+        this.selectTool(restoreState && restoreState.activeTool ? restoreState.activeTool : null);
+        if (restoreState && restoreState.highlightColor) {
+            this.state.highlightColor = restoreState.highlightColor;
+            this.updateHighlightColorUI();
+        }
         this.clearAllTouchState();
         this.updateSplitIcon();
+
+        if (restoreState && restoreState.status === 'open' && restoreState.splitMode) {
+            this.setSplitMode(restoreState.splitMode, true);
+        }
 
         try {
             if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
@@ -588,13 +675,50 @@ class FluxPdfViewer {
                 }
             }
 
-            const firstPage = await this.pdfDoc.getPage(1);
-            const unscaled = firstPage.getViewport({ scale: 1 });
-            this.state.pageWidth = unscaled.width;
-            this.state.pageHeight = unscaled.height;
+            if (restoreState) {
+                const targetPage = Math.min(Math.max(1, restoreState.currentPage || 1), this.state.totalPages || 1);
+                this.state.currentPage = targetPage;
+                const activePage = await this.pdfDoc.getPage(targetPage);
+                const unscaled = activePage.getViewport({ scale: 1 });
+                this.state.pageWidth = unscaled.width;
+                this.state.pageHeight = unscaled.height;
 
-            this.fitToViewport(false);
-            setTimeout(() => this.fitToViewport(false), 60);
+                this.state.zoom = Math.max(0.05, Math.min(12, restoreState.zoom || 1));
+                this.state.panX = typeof restoreState.panX === 'number' ? restoreState.panX : 0;
+                this.state.panY = typeof restoreState.panY === 'number' ? restoreState.panY : 0;
+                this.clampPan();
+                this.updateZoomIndicator();
+                await this.renderPage(this.state.currentPage);
+
+                if (restoreState.selectedAnnotId) {
+                    this.selectAnnotationForResize(restoreState.selectedAnnotId);
+                }
+
+                if (restoreState.status === 'minimized') {
+                    this.minimize();
+                    this.state.lastSplitMode = restoreState.lastSplitMode || null;
+                } else {
+                    if (this.isSplit()) {
+                        if (restoreState.lastInteracted === 'whiteboard') {
+                            this.blurSplitFocus();
+                        } else {
+                            this.focusViewer();
+                        }
+                    }
+                    if (restoreState.commentModalOpen) {
+                        this.state.pendingCommentCoord = restoreState.pendingCommentCoord || null;
+                        this.openCommentModal(restoreState.activeEditingCommentId || null, restoreState.commentDraftText || '');
+                    }
+                }
+            } else {
+                const firstPage = await this.pdfDoc.getPage(1);
+                const unscaled = firstPage.getViewport({ scale: 1 });
+                this.state.pageWidth = unscaled.width;
+                this.state.pageHeight = unscaled.height;
+
+                this.fitToViewport(false);
+                setTimeout(() => this.fitToViewport(false), 60);
+            }
         } catch (error) {
             console.error('Error loading PDF:', error);
             alert("Could not render PDF: " + (error.message || error));
@@ -644,14 +768,47 @@ class FluxPdfViewer {
         }
     }
 
-    setSplitMode(mode) {
+    focusViewer(fromPointerEvent = null) {
+        this.state.lastInteracted = 'pdf';
+        document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
+        if (this.dom.overlay) {
+            if (this.isSplit()) {
+                this.dom.overlay.classList.add('split-focused');
+            }
+            const isInputTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('input, textarea, select');
+            if (!isInputTarget && document.activeElement !== this.dom.overlay) {
+                try {
+                    this.dom.overlay.focus({ preventScroll: true });
+                } catch (_) {
+                    this.dom.overlay.focus();
+                }
+            }
+        }
+        if (window.flux) window.flux.syncHistoryUI();
+    }
+
+    blurSplitFocus() {
+        this.state.lastInteracted = 'whiteboard';
+        if (this.dom.overlay) {
+            this.dom.overlay.classList.remove('split-focused');
+            if (document.activeElement === this.dom.overlay && typeof this.dom.overlay.blur === 'function') {
+                this.dom.overlay.blur();
+            }
+        }
+        if (window.flux) window.flux.syncHistoryUI();
+    }
+
+    setSplitMode(mode, skipFit = false) {
         this.state.splitMode = mode;
 
         document.body.classList.remove('pdf-split-left', 'pdf-split-right', 'pdf-split-top', 'pdf-split-bottom');
-        this.dom.overlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode');
+        this.dom.overlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode', 'split-focused');
+
+        this.showNavArrows();
 
         if (mode) {
-            this.dom.overlay.classList.add('split-mode', `split-${mode}`);
+            document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
+            this.dom.overlay.classList.add('split-mode', `split-${mode}`, 'split-focused');
             document.body.classList.add(`pdf-split-${mode}`);
 
             if (this.dom.btnFullscreen) {
@@ -690,25 +847,68 @@ class FluxPdfViewer {
 
         this.updateSplitIcon();
 
-        requestAnimationFrame(() => {
+        if (!skipFit) {
+            requestAnimationFrame(() => {
+                this.clampPan();
+                this.fitToViewport(false);
+                this.updateTransform();
+                this.updateResizeBox();
+            });
+            setTimeout(() => {
+                this.clampPan();
+                this.fitToViewport(false);
+                this.updateTransform();
+                this.updateResizeBox();
+                if (window.flux && window.flux.whiteboard) {
+                    window.flux.whiteboard.render();
+                }
+                if (this.isZoomPopoverOpen()) this.positionZoomPopover();
+            }, 120);
+        } else {
             this.clampPan();
-            this.fitToViewport(false);
             this.updateTransform();
             this.updateResizeBox();
-        });
-        setTimeout(() => {
-            this.clampPan();
-            this.fitToViewport(false);
-            this.updateTransform();
-            this.updateResizeBox();
-            if (window.flux && window.flux.whiteboard) {
-                window.flux.whiteboard.render();
-            }
-        }, 120);
+        }
+    }
+
+    showNavArrows() {
+        if (this.dom.btnPrev) this.dom.btnPrev.classList.remove('auto-hidden');
+        if (this.dom.btnNext) this.dom.btnNext.classList.remove('auto-hidden');
+        this.scheduleNavArrowsHide();
+    }
+
+    hideNavArrows() {
+        const supportsTrueHover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+        if (
+            supportsTrueHover && (
+                (this.dom.btnPrev && this.dom.btnPrev.matches(':hover')) ||
+                (this.dom.btnNext && this.dom.btnNext.matches(':hover'))
+            )
+        ) {
+            this.scheduleNavArrowsHide();
+            return;
+        }
+        if (this.dom.btnPrev) this.dom.btnPrev.classList.add('auto-hidden');
+        if (this.dom.btnNext) this.dom.btnNext.classList.add('auto-hidden');
+    }
+
+    scheduleNavArrowsHide() {
+        clearTimeout(this.navHideTimer);
+        if (!this.dom.overlay || this.dom.overlay.classList.contains('hidden')) return;
+        this.navHideTimer = setTimeout(() => {
+            this.hideNavArrows();
+        }, 5000);
+    }
+
+    clearNavArrowsTimer() {
+        clearTimeout(this.navHideTimer);
+        this.navHideTimer = null;
     }
 
     close() {
+        this.clearNavArrowsTimer();
         this.saveAnnotations();
+        this.closeZoomPopover();
         this.closeHighlightColorPopup();
         this.setSplitMode(null);
         this.dom.overlay.classList.add('hidden');
@@ -737,7 +937,9 @@ class FluxPdfViewer {
     }
 
     minimize() {
+        this.clearNavArrowsTimer();
         this.saveAnnotations();
+        this.closeZoomPopover();
         if (this.state.splitMode) {
             this.state.lastSplitMode = this.state.splitMode;
             this.setSplitMode(null);
@@ -773,6 +975,7 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'visible';
         this.dom.overlay.style.opacity = '1';
         this.dom.overlay.focus();
+        this.showNavArrows();
 
         if (this.state.lastSplitMode) {
             let sm = this.state.lastSplitMode;
@@ -877,6 +1080,7 @@ class FluxPdfViewer {
         this.updateTransform();
         this.renderAnnotations();
         this.updateResizeBox();
+        this.updateZoomIndicator();
     }
 
     scheduleReRender(delay = 180) {
@@ -890,10 +1094,18 @@ class FluxPdfViewer {
         }, delay);
     }
 
+    getAvailableViewportSize() {
+        const containerW = this.dom.container.clientWidth || window.innerWidth;
+        const rawH = this.dom.container.clientHeight || (window.innerHeight - 80);
+        const toolbarEl = this.dom.container ? this.dom.container.querySelector('.pdf-toolbar') : null;
+        const toolbarH = (toolbarEl && toolbarEl.offsetHeight) ? toolbarEl.offsetHeight : 52;
+        const containerH = Math.max(100, rawH - toolbarH);
+        return { width: containerW, height: containerH, toolbarHeight: toolbarH };
+    }
+
     clampPan() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
-        const cW = this.dom.container.clientWidth || window.innerWidth;
-        const cH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
+        const { width: cW, height: cH } = this.getAvailableViewportSize();
         const pW = this.state.pageWidth * this.state.zoom;
         const pH = this.state.pageHeight * this.state.zoom;
 
@@ -919,51 +1131,106 @@ class FluxPdfViewer {
     fitToViewport(allowOverscale = true) {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const containerW = this.dom.container.clientWidth || window.innerWidth;
-        const containerH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
-        const scaleX = (containerW - 40) / this.state.pageWidth;
-        const scaleY = (containerH - 40) / this.state.pageHeight;
+        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const scaleX = (containerW - 36) / this.state.pageWidth;
+        const scaleY = (containerH - 28) / this.state.pageHeight;
         let target = Math.min(scaleX, scaleY);
         if (!allowOverscale && target > 1.25) target = 1.25;
         this.state.zoom = Math.max(0.05, target);
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
         this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
+        this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
     }
 
     fitWidth() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const containerW = this.dom.container.clientWidth || window.innerWidth;
-        const containerH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
-        const padding = 40;
+        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const padding = 36;
         const targetZoom = (containerW - padding) / this.state.pageWidth;
         this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
         this.state.panY = (containerH - this.state.pageHeight * this.state.zoom) / 2;
         this.clampPan();
+        this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
     }
 
     fitHeight() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const containerW = this.dom.container.clientWidth || window.innerWidth;
-        const containerH = Math.max(100, (this.dom.container.clientHeight || (window.innerHeight - 80)) - 60);
-        const padding = 40;
+        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const padding = 24;
         const targetZoom = (containerH - padding) / this.state.pageHeight;
         this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
+        this.state.panY = Math.max(12, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
+        this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
+    }
+
+    isZoomPopoverOpen() {
+        return !!(this.dom.zoomPopover && !this.dom.zoomPopover.classList.contains('hidden'));
+    }
+
+    toggleZoomPopover() {
+        if (this.isZoomPopoverOpen()) this.closeZoomPopover();
+        else this.openZoomPopover();
+    }
+
+    openZoomPopover() {
+        if (!this.dom.zoomPopover) return;
+        this.updateZoomIndicator();
+        this.dom.zoomPopover.classList.remove('hidden');
+        if (this.dom.btnZoomMenu) this.dom.btnZoomMenu.classList.add('active');
+        this.positionZoomPopover();
+    }
+
+    closeZoomPopover() {
+        if (!this.dom.zoomPopover) return;
+        this.dom.zoomPopover.classList.add('hidden');
+        if (this.dom.btnZoomMenu) this.dom.btnZoomMenu.classList.remove('active');
+    }
+
+    positionZoomPopover() {
+        if (!this.dom.zoomPopover || !this.dom.btnZoomMenu || !this.dom.overlay) return;
+        const overlayRect = this.dom.overlay.getBoundingClientRect();
+        const btnRect = this.dom.btnZoomMenu.getBoundingClientRect();
+        const popW = this.dom.zoomPopover.offsetWidth || 220;
+
+        const top = Math.max(8, (btnRect.bottom - overlayRect.top) + 8);
+        let left = (btnRect.right - overlayRect.left) - popW;
+        left = Math.max(8, Math.min(left, overlayRect.width - popW - 8));
+
+        this.dom.zoomPopover.style.top = `${top}px`;
+        this.dom.zoomPopover.style.left = `${left}px`;
+    }
+
+    updateZoomIndicator() {
+        const z = this.state.zoom || 1;
+        if (this.dom.zoomLevel) {
+            this.dom.zoomLevel.textContent = `${Math.round(z * 100)}%`;
+        }
+        if (this.dom.btnZoomOut) this.dom.btnZoomOut.disabled = z <= 0.055;
+        if (this.dom.btnZoomIn) this.dom.btnZoomIn.disabled = z >= 11.95;
+    }
+
+    zoomByStep(factor) {
+        if (!this.pdfDoc || !this.dom.container) return;
+        const rect = this.dom.container.getBoundingClientRect();
+        const { height: availH } = this.getAvailableViewportSize();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + availH / 2;
+        this.zoomAtPoint(factor, centerX, centerY);
     }
 
     zoomAtPoint(factor, clientX, clientY) {
         const rect = this.dom.container.getBoundingClientRect();
         const currentZoom = this.state.zoom;
-        const newZoom = Math.max(0.1, Math.min(currentZoom * factor, 12));
+        const newZoom = Math.max(0.05, Math.min(currentZoom * factor, 12));
         if (newZoom === currentZoom) return;
 
         const mouseX = clientX - rect.left;
@@ -973,6 +1240,7 @@ class FluxPdfViewer {
         this.state.panY = mouseY - (mouseY - this.state.panY) * (newZoom / currentZoom);
         this.state.zoom = newZoom;
         this.clampPan();
+        this.updateZoomIndicator();
 
         const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
         const dpr = window.devicePixelRatio || 1;
@@ -985,6 +1253,7 @@ class FluxPdfViewer {
 
     onPrevPage() {
         if (!this.pdfDoc) return;
+        this.showNavArrows();
         this.clearAllTouchState();
         const target = Math.max(1, this.state.currentPage - 1);
         if (target === this.state.currentPage) return;
@@ -997,6 +1266,7 @@ class FluxPdfViewer {
 
     onNextPage() {
         if (!this.pdfDoc) return;
+        this.showNavArrows();
         this.clearAllTouchState();
         const target = Math.min(this.state.totalPages, this.state.currentPage + 1);
         if (target === this.state.currentPage) return;
@@ -1023,6 +1293,7 @@ class FluxPdfViewer {
         const targetPage = parseInt(this.dom.gotoInput.value);
         if (targetPage >= 1 && targetPage <= this.pdfDoc.numPages) {
             this.dom.gotoModal.classList.add('hidden');
+            this.showNavArrows();
             if (targetPage !== this.state.currentPage) {
                 this.state.currentPage = targetPage;
                 this.state.selectedAnnotId = null;
@@ -1351,15 +1622,15 @@ class FluxPdfViewer {
         let newRight = b.left + b.width;
         let newBottom = b.top + b.height;
 
-        if (handle.includes('w')) newLeft = Math.min(b.left + b.width - minW, b.left + dx);
-        if (handle.includes('e')) newRight = Math.max(b.left + minW, b.left + b.width + dx);
-        if (handle.includes('n')) newTop = Math.min(b.top + b.height - minH, b.top + dy);
-        if (handle.includes('s')) newBottom = Math.max(b.top + minH, b.top + b.height + dy);
+        if (handle.includes('w')) newLeft = Math.max(0, Math.min(b.left + b.width - minW, b.left + dx));
+        if (handle.includes('e')) newRight = Math.min(currentW, Math.max(b.left + minW, b.left + b.width + dx));
+        if (handle.includes('n')) newTop = Math.max(0, Math.min(b.top + b.height - minH, b.top + dy));
+        if (handle.includes('s')) newBottom = Math.min(currentH, Math.max(b.top + minH, b.top + b.height + dy));
 
         const finalLeft = Math.max(0, Math.min(newLeft, currentW - minW));
         const finalTop = Math.max(0, Math.min(newTop, currentH - minH));
-        const finalW = Math.max(minW, Math.min(currentW - finalLeft, newRight - newLeft));
-        const finalH = Math.max(minH, Math.min(currentH - finalTop, newBottom - newTop));
+        const finalW = Math.max(minW, Math.min(currentW - finalLeft, newRight - finalLeft));
+        const finalH = Math.max(minH, Math.min(currentH - finalTop, newBottom - finalTop));
 
         annot.x = finalLeft / currentW;
         annot.y = finalTop / currentH;
@@ -1605,6 +1876,7 @@ class FluxPdfViewer {
                 this.state.panX += (vx - prevVx);
                 this.state.panY += (vy - prevVy);
                 this.clampPan();
+                this.updateZoomIndicator();
 
                 const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
                 const dpr = window.devicePixelRatio || 1;
@@ -1890,6 +2162,7 @@ class FluxPdfViewer {
 
         this.dom.resizeBox.addEventListener('pointerdown', (e) => {
             if (e.target.classList.contains('resize-handle')) return;
+            if (this.state.activeTool !== 'move') return;
             e.preventDefault();
             e.stopPropagation();
             if (window.getSelection) {

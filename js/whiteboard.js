@@ -29,7 +29,9 @@ class FluxWhiteboard {
             hitThreshold: 25,      // Tolerance for clicking lines/objects
             lodThreshold: 0.20,
             blockSize: 800,       // Dimensions of each infinite spatial chunk block
-            showBlockBorders: false // Visual borders and active status labels
+            showBlockBorders: false, // Visual borders and active status labels
+            palmRejectionMode: 'auto', // 'auto' | 'stylus' | 'off'
+            stylusDetected: false
         };
 
         // Viewport State (Camera)
@@ -45,9 +47,14 @@ class FluxWhiteboard {
         // Interaction State
         this.interaction = {
             isPanning: false, 
+            isPinching: false,
             isDraggingHandle: false, 
             isDraggingElements: false, 
             isDrawingPath: false,
+            isErasingPath: false,
+            hasErasedDuringDrag: false,
+            prevEraserWorld: null,
+            eraserCursorWorld: null,
             isSelecting: false, 
             selectionBox: null, 
             selectedElements: [],
@@ -57,7 +64,20 @@ class FluxWhiteboard {
             lastMouseY: 0,
             dragLastWorldPos: { x: 0, y: 0 }, 
             
-            // Touch specific
+            // Pointer & Palm Rejection specific
+            activePointers: new Map(),
+            activePenId: null,
+            activeDrawPointerId: null,
+            activeDrawPointerType: null,
+            activePrimaryPointerId: null,
+            isTouchStrokeTentative: false,
+            touchStrokeStartTime: 0,
+            touchStrokeGraceMs: 240,
+            lastPenActivityTime: 0,
+            ignoreTouchesUntilAllUp: false,
+            pendingTouchPan: null,
+            pinchPrevDist: 0,
+            pinchPrevMid: { x: 0, y: 0 },
             initialTouchDistance: 0, 
             initialTouchCenter: { x: 0, y: 0 },
             
@@ -380,7 +400,7 @@ class FluxWhiteboard {
 
     /**
      * @method init
-     * @description Sets up event listeners for mouse, touch, and resize events.
+     * @description Sets up event listeners for unified pointer events (stylus/touch/mouse), wheel, and resize events.
      */
     init() {
         const onResize = () => this.resize();
@@ -393,19 +413,186 @@ class FluxWhiteboard {
         if (window.visualViewport) {
             window.visualViewport.addEventListener('resize', onResize);
         }
-        
-        // Mouse Events
-        this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
-        window.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-        window.addEventListener('mouseup', () => this.handleMouseUp());
+
+        // Unified Pointer Events (distinguishes 'pen', 'touch', 'mouse' for accurate palm rejection)
+        this.canvas.addEventListener('pointerdown', (e) => this.handlePointerDown(e));
+        window.addEventListener('pointermove', (e) => this.handlePointerMove(e));
+        window.addEventListener('pointerup', (e) => this.handlePointerUp(e));
+        window.addEventListener('pointercancel', (e) => this.handlePointerCancel(e));
         this.canvas.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
-        
-        // Touch Events (Passive false to allow preventing default scrolling)
-        this.canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e), { passive: false });
-        this.canvas.addEventListener('touchmove', (e) => this.handleTouchMove(e), { passive: false });
-        this.canvas.addEventListener('touchend', () => this.handleTouchEnd());
-        
+
+        // Prevent Safari/WebKit native text-selection highlight, loupe, and Scribble while preserving multitouch pointers
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (e.cancelable) e.preventDefault();
+            if (window.getSelection) {
+                const sel = window.getSelection();
+                if (sel && sel.removeAllRanges) sel.removeAllRanges();
+            }
+        }, { passive: false });
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+        this.canvas.addEventListener('selectstart', (e) => {
+            e.preventDefault();
+        });
+        this.canvas.addEventListener('touchend', (e) => {
+            if (e.touches && e.touches.length === 0) this.cleanupStaleTouches();
+        }, { passive: true });
+        this.canvas.addEventListener('touchcancel', (e) => {
+            if (e.touches && e.touches.length === 0) this.cleanupStaleTouches();
+        }, { passive: true });
+        this.canvas.addEventListener('contextmenu', (e) => {
+            if (this.interaction.activePenId !== null || this.interaction.isDrawingPath) {
+                e.preventDefault();
+            }
+        });
+
+        // Clean up active pointers if window loses focus or is backgrounded
+        const resetPointers = () => this.resetActivePointers();
+        window.addEventListener('blur', resetPointers);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) resetPointers();
+        });
+
         this.resize();
+    }
+
+    // --- PALM REJECTION & STYLUS MANAGEMENT ---
+
+    setPalmRejectionMode(mode) {
+        const valid = (mode === 'stylus' || mode === 'off') ? mode : 'auto';
+        this.config.palmRejectionMode = valid;
+        if (valid === 'off') {
+            this.config.stylusDetected = false;
+        }
+    }
+
+    notifyStylusActivity(isContact = false) {
+        if (isContact) {
+            this.interaction.lastPenActivityTime = Date.now();
+        }
+        if (!this.config.stylusDetected) {
+            this.config.stylusDetected = true;
+            try { localStorage.setItem('flux-stylus-detected', 'true'); } catch (_) {}
+            if (window.flux) {
+                window.flux.updateEditBar();
+                if (this.config.palmRejectionMode === 'auto' && window.flux.state.activeTool === 'pen' && isContact) {
+                    window.flux.showToast('Stylus detected — Palm Rejection active');
+                }
+            }
+        }
+    }
+
+    isPalmRejectionActiveForPen() {
+        if (this.config.palmRejectionMode === 'stylus') return true;
+        if (this.config.palmRejectionMode === 'auto') return !!this.config.stylusDetected;
+        return false;
+    }
+
+    isOversizedPalmContact(e) {
+        if (this.config.palmRejectionMode === 'off') return false;
+        const w = e.width || 0;
+        const h = e.height || 0;
+        // Fingers and thumbs on iPadOS can report width up to ~75px; flat palms exceed ~95px
+        return w > 95 || h > 95;
+    }
+
+    getTouchPointers() {
+        const list = [];
+        for (const p of this.interaction.activePointers.values()) {
+            if (p.type === 'touch') list.push(p);
+        }
+        return list;
+    }
+
+    getNonPalmTouchPointers() {
+        const list = [];
+        for (const p of this.interaction.activePointers.values()) {
+            if (p.type === 'touch' && !p.isPalm) list.push(p);
+        }
+        return list;
+    }
+
+    cleanupStaleTouches() {
+        for (const [id, ptr] of this.interaction.activePointers.entries()) {
+            if (ptr.type === 'touch') {
+                this.interaction.activePointers.delete(id);
+            }
+        }
+        this.interaction.isPinching = false;
+        this.interaction.pinchPrevDist = 0;
+        this.interaction.ignoreTouchesUntilAllUp = false;
+        if (this.interaction.pendingTouchPan) {
+            this.interaction.pendingTouchPan = null;
+            this.canvas.classList.remove('panning');
+        }
+    }
+
+    abortTentativeTouchStroke() {
+        if (this.interaction.isErasingPath) {
+            if (this.interaction.hasErasedDuringDrag && this.interaction.pendingHistorySnapshot) {
+                const parsed = JSON.parse(this.interaction.pendingHistorySnapshot);
+                this.elements = parsed.map(item => this.cleanElementForHistory(item));
+                this.rebuildSpatialBlocks();
+            }
+            this.interaction.isErasingPath = false;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.prevEraserWorld = null;
+            this.interaction.eraserCursorWorld = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.pendingHistorySnapshot = null;
+            this.render();
+            return;
+        }
+        if (!this.interaction.isDrawingPath) return;
+        const el = this.interaction.draggedElement;
+        if (el) {
+            const idx = this.elements.indexOf(el);
+            if (idx !== -1) this.elements.splice(idx, 1);
+            this.removeElementFromBlocks(el);
+        }
+        this.interaction.isDrawingPath = false;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.draggedElement = null;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
+        this.interaction.pendingHistorySnapshot = null;
+        this.render();
+    }
+
+    resetActivePointers() {
+        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+            this.abortTentativeTouchStroke();
+        } else if (this.interaction.isDrawingPath || (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag)) {
+            this.commitPendingDragHistory();
+        }
+        this.interaction.activePointers.clear();
+        this.interaction.activePenId = null;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
+        this.interaction.activePrimaryPointerId = null;
+        this.interaction.pendingTouchPan = null;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.ignoreTouchesUntilAllUp = false;
+        this.interaction.isPinching = false;
+        this.interaction.isPanning = false;
+        this.interaction.isDraggingHandle = false;
+        this.interaction.isDraggingElements = false;
+        this.interaction.isDrawingPath = false;
+        this.interaction.isErasingPath = false;
+        this.interaction.hasErasedDuringDrag = false;
+        this.interaction.prevEraserWorld = null;
+        this.interaction.eraserCursorWorld = null;
+        this.interaction.isSelecting = false;
+        this.interaction.selectionBox = null;
+        this.interaction.draggedElement = null;
+        this.interaction.draggedHandle = null;
+        this.interaction.pendingHistorySnapshot = null;
+        this.interaction.hasMovedDuringDrag = false;
+        this.interaction.snappedPoint = null;
+        this.canvas.classList.remove('panning');
     }
 
     /**
@@ -499,6 +686,51 @@ class FluxWhiteboard {
         this.render();
     }
 
+    applySavedView(view) {
+        if (!view) return;
+        const scale = view.scale ? view.scale : 1;
+        this.view.scale = Math.min(Math.max(scale, this.config.minScale), this.config.maxScale);
+
+        const canvasW = this.canvas.clientWidth || this._lastWindowWidth || window.innerWidth;
+        const canvasH = this.canvas.clientHeight || this._lastWindowHeight || window.innerHeight;
+
+        if (view.centerX !== undefined && view.centerY !== undefined) {
+            this.view.offsetX = (canvasW / 2) - view.centerX * this.view.scale;
+            this.view.offsetY = (canvasH / 2) - view.centerY * this.view.scale;
+        } else if (view.offsetX !== undefined && view.offsetY !== undefined) {
+            const savedW = view.viewportWidth || canvasW;
+            const savedH = view.viewportHeight || canvasH;
+            const legacyCenterX = (savedW / 2 - view.offsetX) / this.view.scale;
+            const legacyCenterY = (savedH / 2 - view.offsetY) / this.view.scale;
+            this.view.offsetX = (canvasW / 2) - legacyCenterX * this.view.scale;
+            this.view.offsetY = (canvasH / 2) - legacyCenterY * this.view.scale;
+        }
+
+        this._lastWindowWidth = canvasW;
+        this._lastWindowHeight = canvasH;
+        this.render();
+    }
+
+    captureViewportScene() {
+        const canvasW = this.canvas.clientWidth || this._lastWindowWidth || window.innerWidth;
+        const canvasH = this.canvas.clientHeight || this._lastWindowHeight || window.innerHeight;
+        return {
+            centerX: (canvasW / 2 - this.view.offsetX) / this.view.scale,
+            centerY: (canvasH / 2 - this.view.offsetY) / this.view.scale,
+            scale: this.view.scale
+        };
+    }
+
+    goToScene(scene) {
+        if (!scene) return;
+        const vCenter = this.getVisibleCenterScreen();
+        const targetScale = Math.min(Math.max(scene.scale || 1, this.config.minScale), this.config.maxScale);
+        this.view.scale = targetScale;
+        this.view.offsetX = vCenter.x - (scene.centerX || 0) * this.view.scale;
+        this.view.offsetY = vCenter.y - (scene.centerY || 0) * this.view.scale;
+        this.render();
+    }
+
     centerOnElementsOrDefault() {
         const vCenter = this.getVisibleCenterScreen();
         if (this.elements.length > 0) {
@@ -586,6 +818,7 @@ class FluxWhiteboard {
         if (!el) return null;
         const copy = { ...el };
         delete copy.renderedImage;
+        delete copy.renderedScale;
         delete copy.imgObj;
         delete copy.isRendering;
         delete copy.isLoadingImg;
@@ -840,6 +1073,49 @@ class FluxWhiteboard {
         if(window.flux) window.flux.updateEditBar();
     }
 
+    addTextWithContent(content, color) {
+        this.saveHistory();
+        const normalized = String(content || '').replace(/\r\n?/g, '\n');
+        const trimmed = normalized.trim();
+        const isPureMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
+
+        const fontSize = 16;
+        const lines = normalized.split('\n');
+        const maxLineLen = Math.max(...lines.map(l => l.length), 1);
+        const width = Math.min(520, Math.max(250, Math.round(maxLineLen * 9.5 + 32)));
+        const charsPerLine = Math.max(20, Math.floor((width - 24) / 9.2));
+        let totalLines = 0;
+        for (let i = 0; i < lines.length; i++) {
+            totalLines += Math.max(1, Math.ceil(lines[i].length / charsPerLine));
+        }
+        const height = Math.min(600, Math.max(90, Math.round(totalLines * (fontSize * 1.55) + 28)));
+
+        const vCenter = this.getVisibleCenterScreen();
+        const center = this.screenToWorld(vCenter.x, vCenter.y);
+        const newText = {
+            id: Date.now(),
+            type: 'text',
+            content: normalized,
+            placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
+            x: center.x - width / 2,
+            y: center.y - height / 2,
+            width,
+            height,
+            color,
+            isAutoColor: true,
+            fontSize,
+            textAlign: isPureMath ? 'center' : 'left',
+            renderedImage: null
+        };
+
+        this.elements.push(newText);
+        this.updateElementInBlocks(newText);
+        this.interaction.selectedElements = [newText];
+        this.render();
+
+        if (window.flux) window.flux.updateEditBar();
+    }
+
     addFormula(color) {
         this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
@@ -873,12 +1149,14 @@ class FluxWhiteboard {
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newImg = { id: Date.now(), type: 'image', src, x: center.x - 150, y: center.y - 150, width: 300, height: 300, imgObj: null };
         
-        // Preload image to calculate aspect ratio
+        // Preload image to calculate aspect ratio and keep centered
         const temp = new Image();
         temp.onload = () => {
             const ratio = temp.width / temp.height;
             if (ratio > 1) newImg.height = newImg.width / ratio;
             else newImg.width = newImg.height * ratio;
+            newImg.x = center.x - newImg.width / 2;
+            newImg.y = center.y - newImg.height / 2;
             newImg.imgObj = temp;
             this.updateElementInBlocks(newImg);
             this.render();
@@ -949,10 +1227,10 @@ class FluxWhiteboard {
             }
         }
 
-        let shiftX = 25 / this.view.scale;
-        let shiftY = 25 / this.view.scale;
+        let shiftX = 0;
+        let shiftY = 0;
 
-        if (!isSameBoard && minX !== Infinity && maxX !== -Infinity) {
+        if (minX !== Infinity && maxX !== -Infinity) {
             const vCenter = this.getVisibleCenterScreen();
             const worldCenter = this.screenToWorld(vCenter.x, vCenter.y);
             const sourceCenterX = (minX + maxX) / 2;
@@ -1053,7 +1331,7 @@ class FluxWhiteboard {
         this.render();
     }
 
-    // --- MOUSE & TOUCH EVENT HANDLERS ---
+    // --- UNIFIED POINTER & WHEEL EVENT HANDLERS ---
 
     handleWheel(e) {
         e.preventDefault();
@@ -1066,13 +1344,16 @@ class FluxWhiteboard {
             this.view.offsetY -= e.deltaY; 
         }
         this.render();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot();
+        }
     }
 
     applyZoom(factor, x, y) {
         const newScale = Math.min(Math.max(this.view.scale * factor, this.config.minScale), this.config.maxScale);
         if (newScale === this.view.scale) return;
         
-        // Zoom towards mouse pointer logic
+        // Zoom towards pointer logic
         const pointer = this.getPointerPos({ clientX: x, clientY: y });
         const mouseWorld = this.screenToWorld(pointer.x, pointer.y); 
         
@@ -1106,19 +1387,171 @@ class FluxWhiteboard {
         return null;
     }
 
-    handleMouseDown(e) {
+    handlePointerDown(e) {
+        if (e.cancelable) e.preventDefault();
+        if (window.getSelection) {
+            const sel = window.getSelection();
+            if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        }
+
+        const pType = e.pointerType || 'mouse';
+        const tool = window.flux ? window.flux.state.activeTool : 'select';
+
+        // 1. STYLUS (Apple Pencil / S-Pen / Tablet Pen)
+        if (pType === 'pen') {
+            this.notifyStylusActivity(true);
+
+            // If a palm/touch started a stroke, erase, or pending pan right before the pen landed, abort it immediately
+            if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch') {
+                this.abortTentativeTouchStroke();
+            }
+            if (this.interaction.pendingTouchPan) {
+                this.interaction.pendingTouchPan = null;
+                this.canvas.classList.remove('panning');
+            }
+            if (this.interaction.isPinching) {
+                this.interaction.isPinching = false;
+                this.interaction.pinchPrevDist = 0;
+            }
+            if (this.interaction.isPanning && this.interaction.activePrimaryPointerId !== e.pointerId) {
+                this.interaction.isPanning = false;
+                this.canvas.classList.remove('panning');
+            }
+
+            this.interaction.activePenId = e.pointerId;
+            this.interaction.activePointers.set(e.pointerId, {
+                id: e.pointerId,
+                type: 'pen',
+                x: e.clientX,
+                y: e.clientY,
+                isPalm: false,
+                downTime: Date.now()
+            });
+
+            try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            this.handlePrimaryPointerDown(e);
+            return;
+        }
+
+        // 2. TOUCH (Finger or Palm)
+        if (pType === 'touch') {
+            // While stylus is physically touching the screen, strictly ignore all palm/finger touches
+            if (this.interaction.activePenId !== null) {
+                return;
+            }
+
+            this.interaction.activePointers.set(e.pointerId, {
+                id: e.pointerId,
+                type: 'touch',
+                x: e.clientX,
+                y: e.clientY,
+                isPalm: false,
+                downTime: Date.now()
+            });
+
+            const touches = this.getTouchPointers();
+
+            // Two-finger Pinch-to-Zoom & 2-Finger Pan (works across all tools, including Pen between strokes)
+            if (touches.length >= 2) {
+                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+                    this.abortTentativeTouchStroke();
+                }
+                if (this.interaction.isSelecting) {
+                    this.interaction.isSelecting = false;
+                    this.interaction.selectionBox = null;
+                }
+                if ((this.interaction.isDraggingElements || this.interaction.isDraggingHandle) && !this.interaction.hasMovedDuringDrag) {
+                    this.interaction.isDraggingElements = false;
+                    this.interaction.isDraggingHandle = false;
+                    this.interaction.draggedElement = null;
+                    this.interaction.pendingHistorySnapshot = null;
+                }
+                if (this.interaction.isPanning) {
+                    this.interaction.isPanning = false;
+                    this.canvas.classList.remove('panning');
+                }
+                this.interaction.pendingTouchPan = null;
+                this.interaction.activePrimaryPointerId = null;
+                this.interaction.ignoreTouchesUntilAllUp = false;
+
+                const t0 = touches[0];
+                const t1 = touches[1];
+                this.interaction.isPinching = true;
+                this.interaction.pinchPrevDist = Math.hypot(t0.x - t1.x, t0.y - t1.y);
+                this.interaction.pinchPrevMid = { x: (t0.x + t1.x) / 2, y: (t0.y + t1.y) / 2 };
+                this.render();
+                return;
+            }
+
+            if (this.interaction.ignoreTouchesUntilAllUp) {
+                return;
+            }
+
+            // Ignore oversized flat palm contacts
+            if (this.isOversizedPalmContact(e)) {
+                const ptr = this.interaction.activePointers.get(e.pointerId);
+                if (ptr) ptr.isPalm = true;
+                return;
+            }
+
+            // In Pen mode with Palm Rejection active: single touch never draws ink,
+            // but deliberate dragging (>= 10px) smoothly pans the view between writing strokes!
+            if (tool === 'pen' && this.isPalmRejectionActiveForPen()) {
+                if (Date.now() - this.interaction.lastPenActivityTime < 120) {
+                    return;
+                }
+                this.interaction.pendingTouchPan = {
+                    pointerId: e.pointerId,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    lastX: e.clientX,
+                    lastY: e.clientY,
+                    activated: false
+                };
+                return;
+            }
+
+            // Brief cooldown after pen lift when finger drawing is allowed (Auto before lock)
+            if (this.config.palmRejectionMode !== 'off' && (Date.now() - this.interaction.lastPenActivityTime < 350)) {
+                return;
+            }
+
+            this.handlePrimaryPointerDown(e);
+            return;
+        }
+
+        // 3. MOUSE
+        if (e.button !== 0 && e.button !== 1) return;
+        this.interaction.activePointers.set(e.pointerId, {
+            id: e.pointerId,
+            type: 'mouse',
+            x: e.clientX,
+            y: e.clientY,
+            isPalm: false,
+            downTime: Date.now()
+        });
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        this.handlePrimaryPointerDown(e);
+    }
+
+    handlePrimaryPointerDown(e) {
         const pos = this.getPointerPos(e);
         const mouse = this.screenToWorld(pos.x, pos.y);
         const tool = window.flux ? window.flux.state.activeTool : 'select';
+        const pType = e.pointerType || 'mouse';
 
         if (window.flux && window.flux.pdfViewer) {
-            window.flux.pdfViewer.state.lastInteracted = 'whiteboard';
-            window.flux.syncHistoryUI();
+            if (window.flux.pdfViewer.blurSplitFocus) {
+                window.flux.pdfViewer.blurSplitFocus();
+            } else {
+                window.flux.pdfViewer.state.lastInteracted = 'whiteboard';
+                window.flux.syncHistoryUI();
+            }
         }
 
-        // 1. PDF PREVIEW BUTTON DETECTION (works with both Select and Pan tools, mouse and touch)
-        const isLeftOrTouch = e.button === 0 || e.button === undefined || e.button === -1;
-        if (isLeftOrTouch && (tool === 'select' || tool === 'pan' || !tool)) {
+        // 1. PDF PREVIEW BUTTON DETECTION (works with Select and Pan tools)
+        const isLeftOrContact = pType !== 'mouse' || e.button === 0;
+        if (isLeftOrContact && (tool === 'select' || tool === 'pan' || !tool)) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: pdfEl } }));
@@ -1127,37 +1560,57 @@ class FluxWhiteboard {
         }
 
         // 2. PANNING (Middle click, Shift+Drag, or Pan Tool)
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-        if (e.shiftKey || e.button === 1 || tool === 'pan') {
-            this.interaction.isPanning = true; 
-            this.interaction.lastMouseX = clientX;
-            this.interaction.lastMouseY = clientY; 
+        if (e.shiftKey || (pType === 'mouse' && e.button === 1) || tool === 'pan') {
+            this.interaction.isPanning = true;
+            this.interaction.activePrimaryPointerId = e.pointerId;
+            this.interaction.lastMouseX = e.clientX;
+            this.interaction.lastMouseY = e.clientY;
             this.canvas.classList.add('panning');
-            this.render(); 
+            this.render();
             return;
         }
 
-        // 3. DOUBLE CLICK DETECTION (Text editing)
-        const now = Date.now();
-        if (now - this.interaction.lastClickTime < 300) {
-            for (let i = this.elements.length - 1; i >= 0; i--) {
-                const el = this.elements[i];
-                if (this.isPointInElement(mouse, el)) {
-                    if (el.type === 'text') {
-                        this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
-                        return;
+        // 3. DOUBLE CLICK DETECTION (Text editing - only in Select mode so fast handwriting doesn't open editor!)
+        if (tool === 'select' || !tool) {
+            const now = Date.now();
+            if (now - this.interaction.lastClickTime < 300) {
+                for (let i = this.elements.length - 1; i >= 0; i--) {
+                    const el = this.elements[i];
+                    if (this.isPointInElement(mouse, el)) {
+                        if (el.type === 'text') {
+                            this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
+                            return;
+                        }
                     }
                 }
             }
+            this.interaction.lastClickTime = now;
         }
-        this.interaction.lastClickTime = now;
 
         // 4. PEN TOOL
         if (tool === 'pen') {
-            this.saveHistory();
             this.interaction.selectedElements = [];
+            this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+
+            // 4A. PEN STROKE ERASER MODE (Erase entire stroke on contact)
+            if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                this.interaction.isErasingPath = true;
+                this.interaction.hasErasedDuringDrag = false;
+                this.interaction.activeDrawPointerId = e.pointerId;
+                this.interaction.activeDrawPointerType = pType;
+                this.interaction.isTouchStrokeTentative = (pType === 'touch');
+                this.interaction.touchStrokeStartTime = Date.now();
+                this.interaction.prevEraserWorld = { x: mouse.x, y: mouse.y };
+                this.interaction.eraserCursorWorld = { x: mouse.x, y: mouse.y };
+
+                if (this.erasePenStrokesAlongSegment(mouse, mouse)) {
+                    this.interaction.hasErasedDuringDrag = true;
+                }
+                this.render();
+                if (window.flux) window.flux.updateEditBar();
+                return;
+            }
+
             const isLight = document.body.classList.contains('light-mode');
             let penColor = isLight ? '#1a1a1d' : '#ffffff';
             let isAuto = true;
@@ -1177,8 +1630,14 @@ class FluxWhiteboard {
             }
 
             this.startPath(penColor, isAuto, strokeWidth, dashStyle);
+            this.interaction.activeDrawPointerId = e.pointerId;
+            this.interaction.activeDrawPointerType = pType;
+            this.interaction.isTouchStrokeTentative = (pType === 'touch');
+            this.interaction.touchStrokeStartTime = Date.now();
             this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y });
-            this.render(); 
+            this.updateElementInBlocks(this.interaction.draggedElement);
+            this.render();
+            if (window.flux) window.flux.updateEditBar();
             return;
         }
 
@@ -1189,12 +1648,13 @@ class FluxWhiteboard {
             for (let i = 0; i < handles.length; i++) {
                 const h = handles[i];
                 if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
-                    this.interaction.isDraggingHandle = true; 
+                    this.interaction.isDraggingHandle = true;
+                    this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.draggedElement = el;
-                    this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i; 
+                    this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
                     this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
                     this.interaction.hasMovedDuringDrag = false;
-                    
+
                     this.interaction.initialWidth = el.width || 0;
                     this.interaction.initialHeight = el.height || 0;
                     this.interaction.aspectRatio = (el.width / el.height) || 1;
@@ -1213,76 +1673,201 @@ class FluxWhiteboard {
                     if (!this.interaction.selectedElements.includes(el)) {
                         this.interaction.selectedElements = [el];
                     }
-                    this.interaction.isDraggingElements = true; 
+                    this.interaction.isDraggingElements = true;
+                    this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.dragLastWorldPos = mouse;
                     this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
                     this.interaction.hasMovedDuringDrag = false;
-                    hitFound = true; 
+                    hitFound = true;
                     break;
                 }
             }
-            if (!hitFound) { 
-                this.interaction.selectedElements = []; 
-                this.interaction.isSelecting = true; 
-                this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y }; 
+            if (!hitFound) {
+                this.interaction.selectedElements = [];
+                this.interaction.isSelecting = true;
+                this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y };
             }
         }
-        this.render(); 
-        if(window.flux) window.flux.updateEditBar();
+        this.render();
+        if (window.flux) window.flux.updateEditBar();
     }
 
-    handleMouseMove(e) {
-        const pos = this.getPointerPos(e);
-        const mouse = this.screenToWorld(pos.x, pos.y);
-        const tool = window.flux ? window.flux.state.activeTool : 'select';
-        
-        // 1. CURSOR HOVER LOGIC (PDF Button works in both Select and Pan modes)
-        let cursorSet = false;
-        if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
-            const pdfEl = this.getPdfPreviewHit(mouse);
-            if (pdfEl) {
-                this.canvas.style.cursor = 'pointer';
-                cursorSet = true;
-            }
-        }
-        if (!cursorSet && !this.interaction.isPanning) {
-            this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
+    handlePointerMove(e) {
+        const pType = e.pointerType || 'mouse';
+
+        // Always detect stylus hover / movement so palm rejection engages before tip touches screen
+        if (pType === 'pen') {
+            this.notifyStylusActivity(e.buttons > 0);
         }
 
-        // 2. PANNING
-        if (this.interaction.isPanning) {
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            this.view.offsetX += clientX - this.interaction.lastMouseX; 
-            this.view.offsetY += clientY - this.interaction.lastMouseY;
-            this.interaction.lastMouseX = clientX; 
-            this.interaction.lastMouseY = clientY; 
-            this.render(); 
+        const tracked = this.interaction.activePointers.get(e.pointerId);
+        if (tracked) {
+            tracked.x = e.clientX;
+            tracked.y = e.clientY;
+            if (pType === 'touch' && !tracked.isPalm && this.isOversizedPalmContact(e)) {
+                tracked.isPalm = true;
+                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerId === e.pointerId) {
+                    this.abortTentativeTouchStroke();
+                }
+            }
+        }
+
+        // Handle touch multitouch pinch-to-zoom, 1-finger pan in Pen mode, and palm filtering
+        if (pType === 'touch') {
+            if (this.interaction.activePenId !== null) return;
+
+            if (this.interaction.isPinching) {
+                const touches = this.getTouchPointers();
+                if (touches.length >= 2) {
+                    const t0 = touches[0];
+                    const t1 = touches[1];
+                    const dist = Math.hypot(t0.x - t1.x, t0.y - t1.y);
+                    const mid = { x: (t0.x + t1.x) / 2, y: (t0.y + t1.y) / 2 };
+
+                    const rect = this.canvas.getBoundingClientRect();
+                    const dpr = window.devicePixelRatio || 1;
+                    const scaleX = rect.width > 0 ? ((this.canvas.width / dpr) / rect.width) : 1;
+                    const scaleY = rect.height > 0 ? ((this.canvas.height / dpr) / rect.height) : 1;
+
+                    // Pan first by midpoint delta, then zoom around current midpoint for exact anchoring
+                    this.view.offsetX += (mid.x - this.interaction.pinchPrevMid.x) * scaleX;
+                    this.view.offsetY += (mid.y - this.interaction.pinchPrevMid.y) * scaleY;
+
+                    if (this.interaction.pinchPrevDist > 0 && dist > 0) {
+                        this.applyZoom(dist / this.interaction.pinchPrevDist, mid.x, mid.y);
+                    }
+
+                    this.interaction.pinchPrevDist = dist;
+                    this.interaction.pinchPrevMid = mid;
+                    this.render();
+                }
+                return;
+            }
+
+            if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+                const panState = this.interaction.pendingTouchPan;
+                if (this.isOversizedPalmContact(e)) {
+                    if (tracked) tracked.isPalm = true;
+                    this.interaction.pendingTouchPan = null;
+                    this.canvas.classList.remove('panning');
+                    return;
+                }
+
+                if (!panState.activated) {
+                    const moved = Math.hypot(e.clientX - panState.startX, e.clientY - panState.startY);
+                    if (moved < 10) {
+                        return;
+                    }
+                    panState.activated = true;
+                    this.canvas.classList.add('panning');
+                }
+
+                const rect = this.canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                const scaleX = rect.width > 0 ? ((this.canvas.width / dpr) / rect.width) : 1;
+                const scaleY = rect.height > 0 ? ((this.canvas.height / dpr) / rect.height) : 1;
+
+                this.view.offsetX += (e.clientX - panState.lastX) * scaleX;
+                this.view.offsetY += (e.clientY - panState.lastY) * scaleY;
+                panState.lastX = e.clientX;
+                panState.lastY = e.clientY;
+                this.render();
+                return;
+            }
+
+            if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
+        }
+
+        // 1A. STROKE ERASER (High-frequency coalesced events so fast swipes never miss a stroke)
+        if (this.interaction.isErasingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'pen' && e.buttons === 0) return;
+
+            const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+            const samples = (events && events.length > 0) ? events : [e];
+            let erasedAny = false;
+
+            for (let i = 0; i < samples.length; i++) {
+                const ev = samples[i];
+                if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
+                const pos = this.getPointerPos(ev);
+                const worldPt = this.screenToWorld(pos.x, pos.y);
+                const prevPt = this.interaction.prevEraserWorld || worldPt;
+                if (this.erasePenStrokesAlongSegment(prevPt, worldPt)) {
+                    erasedAny = true;
+                }
+                this.interaction.prevEraserWorld = worldPt;
+                this.interaction.eraserCursorWorld = worldPt;
+            }
+
+            if (erasedAny) {
+                this.interaction.hasErasedDuringDrag = true;
+            }
+            this.render();
             return;
         }
 
-        // 3. DRAWING
-        if (this.interaction.isDrawingPath) { 
-            this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y }); 
-            this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render(); 
-            return; 
+        // 1B. DRAWING (High-frequency coalesced events for crisp handwriting)
+        if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'pen' && e.buttons === 0) return;
+
+            const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+            const samples = (events && events.length > 0) ? events : [e];
+            const pts = this.interaction.draggedElement.points;
+            let added = false;
+
+            for (let i = 0; i < samples.length; i++) {
+                const ev = samples[i];
+                if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
+                const pos = this.getPointerPos(ev);
+                const worldPt = this.screenToWorld(pos.x, pos.y);
+                const lastPt = pts[pts.length - 1];
+                if (!lastPt) {
+                    pts.push({ x: worldPt.x, y: worldPt.y });
+                    added = true;
+                } else {
+                    const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
+                    if (screenDist >= 1.5) {
+                        pts.push({ x: worldPt.x, y: worldPt.y });
+                        added = true;
+                    }
+                }
+            }
+
+            if (added) {
+                this.updateElementInBlocks(this.interaction.draggedElement);
+                this.render();
+            }
+            return;
         }
-        
-        // 4. RESIZING
-        if (this.interaction.isDraggingHandle) { 
+
+        // 2. PANNING
+        if (this.interaction.isPanning && e.pointerId === this.interaction.activePrimaryPointerId) {
+            this.view.offsetX += e.clientX - this.interaction.lastMouseX;
+            this.view.offsetY += e.clientY - this.interaction.lastMouseY;
+            this.interaction.lastMouseX = e.clientX;
+            this.interaction.lastMouseY = e.clientY;
+            this.render();
+            return;
+        }
+
+        const pos = this.getPointerPos(e);
+        const mouse = this.screenToWorld(pos.x, pos.y);
+
+        // 3. RESIZING
+        if (this.interaction.isDraggingHandle && e.pointerId === this.interaction.activePrimaryPointerId) {
             if (!this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
                 this.commitPendingDragHistory();
                 this.interaction.hasMovedDuringDrag = true;
             }
-            this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse); 
+            this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse);
             this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render(); 
-            return; 
+            this.render();
+            return;
         }
-        
-        // 5. DRAGGING ELEMENTS
-        if (this.interaction.isDraggingElements) {
+
+        // 4. DRAGGING ELEMENTS
+        if (this.interaction.isDraggingElements && e.pointerId === this.interaction.activePrimaryPointerId) {
             const dx = mouse.x - this.interaction.dragLastWorldPos.x;
             const dy = mouse.y - this.interaction.dragLastWorldPos.y;
 
@@ -1296,24 +1881,44 @@ class FluxWhiteboard {
                 this.commitPendingDragHistory();
                 this.interaction.hasMovedDuringDrag = true;
             }
-            
+
             movable.forEach(el => {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
                 else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); }
                 else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') { el.x += dx; el.y += dy; }
                 this.updateElementInBlocks(el);
             });
-            this.interaction.dragLastWorldPos = mouse; 
-            this.render(); 
+            this.interaction.dragLastWorldPos = mouse;
+            this.render();
             return;
         }
 
-        // 6. MARQUEE SELECTION
-        if (this.interaction.isSelecting) { 
-            this.interaction.selectionBox.currentX = mouse.x; 
-            this.interaction.selectionBox.currentY = mouse.y; 
-            this.render(); 
-            return; 
+        // 5. MARQUEE SELECTION
+        if (this.interaction.isSelecting && e.pointerId === this.interaction.activePrimaryPointerId) {
+            this.interaction.selectionBox.currentX = mouse.x;
+            this.interaction.selectionBox.currentY = mouse.y;
+            this.render();
+            return;
+        }
+
+        // 6. HOVER CURSOR LOGIC (only when hovering directly over canvas)
+        if (e.target === this.canvas) {
+            const tool = window.flux ? window.flux.state.activeTool : 'select';
+            let cursorSet = false;
+            if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
+                const pdfEl = this.getPdfPreviewHit(mouse);
+                if (pdfEl) {
+                    this.canvas.style.cursor = 'pointer';
+                    cursorSet = true;
+                }
+            }
+            if (!cursorSet && !this.interaction.isPanning) {
+                if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                    this.canvas.style.cursor = 'crosshair';
+                } else {
+                    this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
+                }
+            }
         }
     }
 
@@ -1328,35 +1933,196 @@ class FluxWhiteboard {
         }
     }
 
-    handleMouseUp() {
-        const wasInteracting = this.interaction.isSelecting || 
-                               this.interaction.isDrawingPath || 
-                               this.interaction.isPanning || 
-                               this.interaction.isDraggingHandle || 
+    handlePointerUp(e) {
+        const pType = e.pointerType || 'mouse';
+        this.interaction.activePointers.delete(e.pointerId);
+
+        if (e.pointerId === this.interaction.activePenId) {
+            this.interaction.activePenId = null;
+            this.interaction.lastPenActivityTime = Date.now();
+        }
+
+        if (pType === 'touch' && this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+            const wasActivated = this.interaction.pendingTouchPan.activated;
+            this.interaction.pendingTouchPan = null;
+            this.canvas.classList.remove('panning');
+            if (wasActivated && window.flux) {
+                window.flux.scheduleAutoSave();
+            }
+            return;
+        }
+
+        if (pType === 'touch' && this.interaction.isPinching) {
+            const remainingTouches = this.getTouchPointers();
+            if (remainingTouches.length < 2) {
+                this.interaction.isPinching = false;
+                this.interaction.pinchPrevDist = 0;
+                this.interaction.ignoreTouchesUntilAllUp = remainingTouches.length > 0;
+                this.render();
+                if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                    window.flux.scheduleRuntimeSnapshot();
+                }
+            }
+            return;
+        }
+
+        if (pType === 'touch' && this.interaction.ignoreTouchesUntilAllUp) {
+            if (this.getTouchPointers().length === 0) {
+                this.interaction.ignoreTouchesUntilAllUp = false;
+            }
+            return;
+        }
+
+        // Finalize active pen/touch stroke eraser gesture
+        if (this.interaction.isErasingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            const pos = this.getPointerPos(e);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            const prevPt = this.interaction.prevEraserWorld || worldPt;
+            if (this.erasePenStrokesAlongSegment(prevPt, worldPt)) {
+                this.interaction.hasErasedDuringDrag = true;
+            }
+
+            const didErase = this.interaction.hasErasedDuringDrag;
+            if (didErase) {
+                this.commitPendingDragHistory();
+            }
+
+            this.interaction.isErasingPath = false;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.prevEraserWorld = null;
+            this.interaction.eraserCursorWorld = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.pendingHistorySnapshot = null;
+
+            this.render();
+            if (didErase && window.flux) {
+                window.flux.updateEditBar();
+                window.flux.scheduleAutoSave();
+            }
+            return;
+        }
+
+        // Finalize active pen/touch drawing stroke
+        if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            const pts = this.interaction.draggedElement ? this.interaction.draggedElement.points : [];
+            if (pts && pts.length > 0) {
+                const pos = this.getPointerPos(e);
+                const worldPt = this.screenToWorld(pos.x, pos.y);
+                const lastPt = pts[pts.length - 1];
+                if (Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale) >= 1) {
+                    pts.push({ x: worldPt.x, y: worldPt.y });
+                    this.updateElementInBlocks(this.interaction.draggedElement);
+                }
+            }
+
+            this.commitPendingDragHistory();
+
+            this.interaction.isDrawingPath = false;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.draggedElement = null;
+            this.interaction.pendingHistorySnapshot = null;
+
+            this.render();
+            if (window.flux) {
+                window.flux.updateEditBar();
+                window.flux.scheduleAutoSave();
+            }
+            return;
+        }
+
+        if (e.pointerId !== this.interaction.activePrimaryPointerId) {
+            return;
+        }
+
+        const wasInteracting = this.interaction.isSelecting ||
+                               this.interaction.isPanning ||
+                               this.interaction.isDraggingHandle ||
                                this.interaction.isDraggingElements;
 
         if (this.interaction.isSelecting) this.finalizeSelection();
-        if (this.interaction.isDrawingPath) this.interaction.selectedElements = [this.interaction.draggedElement];
-        
-        // Reset all states
-        this.interaction.isSelecting = false; 
-        this.interaction.isDrawingPath = false; 
+
+        this.interaction.isSelecting = false;
         this.interaction.isPanning = false;
-        this.interaction.isDraggingHandle = false; 
+        this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
-        this.interaction.draggedElement = null; 
+        this.interaction.activePrimaryPointerId = null;
+        this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
         this.interaction.pendingHistorySnapshot = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
-        
-        this.canvas.classList.remove('panning'); 
+
+        this.canvas.classList.remove('panning');
         if (wasInteracting) {
             this.render();
-            if(window.flux) {
+            if (window.flux) {
                 window.flux.updateEditBar();
                 window.flux.scheduleAutoSave();
             }
+        }
+    }
+
+    handlePointerCancel(e) {
+        const pType = e.pointerType || 'mouse';
+        this.interaction.activePointers.delete(e.pointerId);
+
+        if (e.pointerId === this.interaction.activePenId) {
+            this.interaction.activePenId = null;
+        }
+
+        if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+            this.interaction.pendingTouchPan = null;
+            this.canvas.classList.remove('panning');
+        }
+
+        // If OS palm rejection cancelled a touch stroke or erase, abort and restore cleanly
+        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'touch') {
+                this.abortTentativeTouchStroke();
+            } else {
+                if (this.interaction.isDrawingPath || this.interaction.hasErasedDuringDrag) {
+                    this.commitPendingDragHistory();
+                }
+                this.interaction.isDrawingPath = false;
+                this.interaction.isErasingPath = false;
+                this.interaction.hasErasedDuringDrag = false;
+                this.interaction.prevEraserWorld = null;
+                this.interaction.eraserCursorWorld = null;
+                this.interaction.activeDrawPointerId = null;
+                this.interaction.activeDrawPointerType = null;
+                this.interaction.draggedElement = null;
+                this.interaction.pendingHistorySnapshot = null;
+                this.render();
+            }
+        }
+
+        if (e.pointerId === this.interaction.activePrimaryPointerId) {
+            this.interaction.isSelecting = false;
+            this.interaction.selectionBox = null;
+            this.interaction.isPanning = false;
+            this.interaction.isDraggingHandle = false;
+            this.interaction.isDraggingElements = false;
+            this.interaction.activePrimaryPointerId = null;
+            this.interaction.draggedElement = null;
+            this.interaction.draggedHandle = null;
+            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.hasMovedDuringDrag = false;
+            this.interaction.snappedPoint = null;
+            this.canvas.classList.remove('panning');
+            this.render();
+        }
+
+        if (this.interaction.isPinching && this.getTouchPointers().length < 2) {
+            this.interaction.isPinching = false;
+            this.interaction.pinchPrevDist = 0;
+        }
+
+        if (this.getTouchPointers().length === 0) {
+            this.interaction.ignoreTouchesUntilAllUp = false;
         }
     }
 
@@ -1533,6 +2299,10 @@ class FluxWhiteboard {
             // Calculate distance to segment/polyline
             const effectiveHitThreshold = Math.max(this.config.hitThreshold, ((el.strokeWidth || el.width || 3) * this.view.scale) / 2 + 15);
             if (el.type === 'line') return this.getDistPointToSegment(p, el.p1, el.p2) * this.view.scale < effectiveHitThreshold;
+            if (!el.points || el.points.length === 0) return false;
+            if (el.points.length === 1) {
+                return Math.hypot(p.x - el.points[0].x, p.y - el.points[0].y) * this.view.scale < effectiveHitThreshold;
+            }
             // For pen, check every segment
             return el.points.some((pt, idx) => idx < el.points.length - 1 && this.getDistPointToSegment(p, pt, el.points[idx+1]) * this.view.scale < effectiveHitThreshold);
         }
@@ -1566,43 +2336,6 @@ class FluxWhiteboard {
         return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
     }
 
-    // --- TOUCH SUPPORT (PINCH TO ZOOM) ---
-    
-    handleTouchStart(e) {
-        if (e.touches.length === 2) {
-            e.preventDefault(); 
-            this.interaction.isPanning = true;
-            this.interaction.initialTouchDistance = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            this.interaction.initialTouchCenter = { x: (e.touches[0].clientX + e.touches[1].clientX)/2, y: (e.touches[0].clientY + e.touches[1].clientY)/2 };
-        } else if (e.touches.length === 1) {
-            e.preventDefault(); 
-            this.handleMouseDown(e); 
-        }
-    }
-
-    handleTouchMove(e) {
-        if (e.touches.length === 2 && this.interaction.isPanning) {
-            e.preventDefault();
-            const dist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
-            const center = { x: (e.touches[0].pageX + e.touches[1].pageX)/2, y: (e.touches[0].pageY + e.touches[1].pageY)/2 };
-            
-            // Calculate zoom factor based on pinch spread
-            this.applyZoom(dist / this.interaction.initialTouchDistance, center.x, center.y);
-            
-            // Pan based on center movement
-            this.view.offsetX += center.x - this.interaction.initialTouchCenter.x; 
-            this.view.offsetY += center.y - this.interaction.initialTouchCenter.y;
-            
-            this.interaction.initialTouchDistance = dist; 
-            this.interaction.initialTouchCenter = center; 
-            this.render();
-        } else if (e.touches.length === 1) {
-            e.preventDefault(); 
-            this.handleMouseMove(e); 
-        }
-    }
-
-    handleTouchEnd() { this.handleMouseUp(); }
 
     // --- RENDERING PIPELINE ---
 
@@ -1687,7 +2420,21 @@ class FluxWhiteboard {
             this.ctx.restore();
         }
 
-        // 7. Real-time spatial monitor HUD (visible when block borders are enabled)
+        // 7. Stroke eraser contact indicator
+        if (this.interaction.isErasingPath && this.interaction.eraserCursorWorld) {
+            const ep = this.worldToScreen(this.interaction.eraserCursorWorld.x, this.interaction.eraserCursorWorld.y);
+            this.ctx.save();
+            this.ctx.beginPath();
+            this.ctx.arc(ep.x, ep.y, 12, 0, Math.PI * 2);
+            this.ctx.fillStyle = 'rgba(255, 71, 87, 0.14)';
+            this.ctx.fill();
+            this.ctx.strokeStyle = 'rgba(255, 71, 87, 0.8)';
+            this.ctx.lineWidth = 1.5;
+            this.ctx.stroke();
+            this.ctx.restore();
+        }
+
+        // 8. Real-time spatial monitor HUD (visible when block borders are enabled)
         if (this.config.showBlockBorders) {
             this.drawBlockHUD(activeBlocks.length, blockState.inactiveCount, blockState.emptyVisibleCount);
         }
@@ -1975,35 +2722,44 @@ class FluxWhiteboard {
             } else {
                 if (el.points && el.points.length > 0) {
                     const strokeVal = el.strokeWidth || el.width || 3;
-                    if (isSelected) {
-                        this.ctx.save();
-                        const glowColor = isLight ? '#007aff' : '#00d2ff';
-                        this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
-                        this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
-                        this.ctx.shadowColor = glowColor;
-                        this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
-                        this.ctx.setLineDash([]);
-                        this.ctx.beginPath();
-                        const stGlow = this.worldToScreen(el.points[0].x, el.points[0].y);
-                        this.ctx.moveTo(stGlow.x, stGlow.y);
-                        for (let i = 1; i < el.points.length; i++) {
-                            const spGlow = this.worldToScreen(el.points[i].x, el.points[i].y);
-                            this.ctx.lineTo(spGlow.x, spGlow.y);
+                    if (el.points.length === 1) {
+                        const s0 = this.worldToScreen(el.points[0].x, el.points[0].y);
+                        const r = Math.max(0.5, (strokeVal * this.view.scale) / 2);
+                        if (isSelected) {
+                            this.ctx.save();
+                            const glowColor = isLight ? '#007aff' : '#00d2ff';
+                            this.ctx.fillStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                            this.ctx.shadowColor = glowColor;
+                            this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
+                            this.ctx.beginPath();
+                            this.ctx.arc(s0.x, s0.y, r + 4.5 * Math.sqrt(this.view.scale), 0, Math.PI * 2);
+                            this.ctx.fill();
+                            this.ctx.restore();
                         }
-                        this.ctx.stroke();
-                        this.ctx.restore();
-                    }
+                        this.ctx.beginPath();
+                        this.ctx.arc(s0.x, s0.y, r, 0, Math.PI * 2);
+                        this.ctx.fillStyle = strokeColor;
+                        this.ctx.fill();
+                    } else {
+                        const step = isLowDetail ? 3 : 1;
+                        if (isSelected) {
+                            this.ctx.save();
+                            const glowColor = isLight ? '#007aff' : '#00d2ff';
+                            this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                            this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
+                            this.ctx.shadowColor = glowColor;
+                            this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
+                            this.ctx.setLineDash([]);
+                            this.ctx.beginPath();
+                            this.buildSmoothPenPath(el.points, step);
+                            this.ctx.stroke();
+                            this.ctx.restore();
+                        }
 
-                    this.ctx.beginPath(); 
-                    const st = this.worldToScreen(el.points[0].x, el.points[0].y); 
-                    this.ctx.moveTo(st.x, st.y);
-                    
-                    const step = isLowDetail ? 3 : 1;
-                    for (let i = 1; i < el.points.length; i += step) {
-                        const sp = this.worldToScreen(el.points[i].x, el.points[i].y);
-                        this.ctx.lineTo(sp.x, sp.y);
+                        this.ctx.beginPath();
+                        this.buildSmoothPenPath(el.points, step);
+                        this.ctx.stroke();
                     }
-                    this.ctx.stroke();
                 }
             }
         } 
@@ -2166,8 +2922,8 @@ class FluxWhiteboard {
                         }
                         * {
                             box-sizing: border-box;
-                            -webkit-text-size-adjust: 100% !important;
-                            text-size-adjust: 100% !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                             letter-spacing: 0px !important;
                             word-spacing: 0px !important;
                             font-variant-ligatures: none !important;
@@ -2243,6 +2999,15 @@ class FluxWhiteboard {
         img.src = url;
     }
 
+    getTextRenderScale(el) {
+        const w = Math.max(1, Math.round(el.width || 1));
+        const h = Math.max(1, Math.round(el.height || 1));
+        const dpr = window.devicePixelRatio || 1;
+        const desired = Math.min(4, Math.max(2, dpr * Math.max(1, this.view.scale)));
+        const maxDimScale = 2048 / Math.max(w, h);
+        return Math.max(1, Math.min(desired, maxDimScale));
+    }
+
     drawTextElement(el, isSelected) {
         const sPos = this.worldToScreen(el.x, el.y);
         const sW = el.width * this.view.scale;
@@ -2250,11 +3015,26 @@ class FluxWhiteboard {
         
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
 
+        if (el.renderedImage instanceof HTMLCanvasElement) {
+            const desiredScale = this.getTextRenderScale(el);
+            if (el.renderedScale && Math.abs(desiredScale - el.renderedScale) > 0.75) {
+                el.renderedImage = null;
+                this.renderMarkdownToImage(el);
+            }
+            if (el.renderedImage instanceof HTMLCanvasElement) {
+                this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
+                return;
+            }
+        }
+
         if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
             this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
-        } else {
+        } else if (!el.isRendering) {
             el.renderedImage = null;
             this.renderMarkdownToImage(el);
+            if (el.renderedImage instanceof HTMLCanvasElement) {
+                this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
+            }
         }
     }
 
@@ -2410,20 +3190,555 @@ class FluxWhiteboard {
      * @description Converts Markdown + LaTeX content into an SVG image.
      * Supports text alignment (left, center, right) and comprehensive math formulas.
      */
-    renderMarkdownToImage(el) {
-        if (el.isRendering) return;
-        el.isRendering = true;
+    contentHasMath(content) {
+        if (!content) return false;
+        const withoutCode = content.replace(/(```[\s\S]*?```|`[^`\n]+`)/g, '');
+        return /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^\$\n]+?\$|\\\([\s\S]*?\\\)/.test(withoutCode);
+    }
 
+    getMeasureCtx() {
+        if (!this._measureCanvas) {
+            this._measureCanvas = document.createElement('canvas');
+            this._measureCanvas.width = 1;
+            this._measureCanvas.height = 1;
+            this._measureCtx = this._measureCanvas.getContext('2d');
+        }
+        return this._measureCtx;
+    }
+
+    renderMarkdownToImage(el) {
         const rawContent = (el.content !== undefined && el.content !== null) ? el.content : "";
         const defaultPlaceholder = FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER;
         const isPlaceholder = !rawContent.trim() || rawContent === defaultPlaceholder;
         const content = isPlaceholder ? (el.placeholder || defaultPlaceholder) : rawContent;
+
+        if (this.contentHasMath(content)) {
+            this.renderMarkdownToSvgImage(el, content, isPlaceholder);
+        } else {
+            this.renderMarkdownToCanvas(el, content, isPlaceholder);
+        }
+    }
+
+    /**
+     * @method renderMarkdownToCanvas
+     * @description Deterministic Canvas 2D Markdown renderer.
+     * Eliminates cross-device layout shifts caused by WebKit TextAutosizer,
+     * dynamic system fonts (-apple-system), and CSS <foreignObject> rounding differences.
+     */
+    renderMarkdownToCanvas(el, content, isPlaceholder) {
+        const textAlign = el.textAlign || 'left';
+        const baseFontSize = el.fontSize || 16;
+        const isLight = document.body.classList.contains('light-mode');
+        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const color = el.isAutoColor ? autoColor : (el.color || autoColor);
+
+        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const monoFont = '"Courier New", Courier, monospace';
+
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+        const renderScale = this.getTextRenderScale(el);
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = Math.max(1, Math.round(w * renderScale));
+        offCanvas.height = Math.max(1, Math.round(h * renderScale));
+        const ctx = offCanvas.getContext('2d');
+        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.clip();
+
+        if (isPlaceholder) {
+            ctx.globalAlpha = 0.6;
+        }
+
+        const mCtx = this.getMeasureCtx();
+
+        if (window.marked && typeof window.marked.setOptions === 'function') {
+            window.marked.setOptions({ breaks: true, gfm: true });
+        }
+        const html = window.marked ? window.marked.parse(content) : `<p>${this.escapeXml(content)}</p>`;
+        const doc = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html');
+
+        const padX = 8;
+        const padY = 4;
+        const baseLh = baseFontSize * 1.45;
+        const paraGap = baseFontSize * 0.5;
+        const headingGap = baseFontSize * 0.45;
+        const listItemGap = baseFontSize * 0.25;
+        const nestedListGap = baseFontSize * 0.15;
+
+        const buildCanvasFont = (style, size) => {
+            const weight = style.bold ? 'bold ' : '';
+            const italic = style.italic ? 'italic ' : '';
+            const fSize = style.code ? Math.max(8, size * 0.9) : size;
+            const family = style.code ? monoFont : sansFont;
+            return `${italic}${weight}${fSize}px ${family}`;
+        };
+
+        const measureTextWidth = (text, font) => {
+            mCtx.font = font;
+            return mCtx.measureText(text).width;
+        };
+
+        const collectInlineRuns = (node, style, outRuns) => {
+            if (!node) return;
+            if (node.nodeType === Node.TEXT_NODE) {
+                const raw = node.nodeValue || '';
+                if (raw.length > 0) {
+                    const normalized = raw.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' ');
+                    outRuns.push({ type: 'text', text: normalized, style: { ...style } });
+                }
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+            const tag = node.tagName.toLowerCase();
+            if (tag === 'br') {
+                outRuns.push({ type: 'br' });
+                return;
+            }
+            if (tag === 'input' && node.type === 'checkbox') {
+                return;
+            }
+
+            const nextStyle = { ...style };
+            if (tag === 'strong' || tag === 'b') nextStyle.bold = true;
+            else if (tag === 'em' || tag === 'i') nextStyle.italic = true;
+            else if (tag === 'u' || tag === 'ins') nextStyle.underline = true;
+            else if (tag === 'del' || tag === 's') nextStyle.strike = true;
+            else if (tag === 'code') nextStyle.code = true;
+            else if (tag === 'a') { nextStyle.link = true; nextStyle.underline = true; }
+
+            for (let i = 0; i < node.childNodes.length; i++) {
+                collectInlineRuns(node.childNodes[i], nextStyle, outRuns);
+            }
+        };
+
+        const wrapRuns = (runs, maxWidth, fontSize) => {
+            const safeMaxW = Math.max(10, maxWidth);
+            const lines = [];
+            let currentLine = [];
+            let currentW = 0;
+
+            const flushLine = () => {
+                while (currentLine.length > 0 && currentLine[currentLine.length - 1].isSpace) {
+                    currentW -= currentLine.pop().width;
+                }
+                lines.push({ segments: currentLine, totalWidth: Math.max(0, currentW) });
+                currentLine = [];
+                currentW = 0;
+            };
+
+            for (let r = 0; r < runs.length; r++) {
+                const run = runs[r];
+                if (run.type === 'br') {
+                    flushLine();
+                    continue;
+                }
+
+                const font = buildCanvasFont(run.style, fontSize);
+                const codePad = run.style.code ? 4 : 0;
+                const pieces = run.text.match(/\S+|\s+/g) || [];
+
+                for (let p = 0; p < pieces.length; p++) {
+                    const piece = pieces[p];
+                    const isSpace = /^\s+$/.test(piece);
+
+                    if (isSpace) {
+                        if (currentLine.length === 0) continue;
+                        const sw = measureTextWidth(' ', font);
+                        currentLine.push({ text: ' ', width: sw, style: run.style, font, fontSize, isSpace: true });
+                        currentW += sw;
+                        continue;
+                    }
+
+                    const pw = measureTextWidth(piece, font) + codePad;
+                    if (currentLine.length > 0 && currentW + pw > safeMaxW) {
+                        flushLine();
+                    }
+
+                    if (pw <= safeMaxW) {
+                        currentLine.push({ text: piece, width: pw, style: run.style, font, fontSize, isSpace: false, codePad });
+                        currentW += pw;
+                    } else {
+                        // Break single ultra-long word across lines safely
+                        const chars = Array.from(piece);
+                        let chunk = '';
+                        for (let c = 0; c < chars.length; c++) {
+                            const testChunk = chunk + chars[c];
+                            const testW = measureTextWidth(testChunk, font) + codePad;
+                            if (chunk.length > 0 && currentW + testW > safeMaxW) {
+                                const cw = measureTextWidth(chunk, font) + codePad;
+                                currentLine.push({ text: chunk, width: cw, style: run.style, font, fontSize, isSpace: false, codePad });
+                                currentW += cw;
+                                flushLine();
+                                chunk = chars[c];
+                            } else {
+                                chunk = testChunk;
+                            }
+                        }
+                        if (chunk.length > 0) {
+                            const cw = measureTextWidth(chunk, font) + codePad;
+                            currentLine.push({ text: chunk, width: cw, style: run.style, font, fontSize, isSpace: false, codePad });
+                            currentW += cw;
+                        }
+                    }
+                }
+            }
+
+            if (currentLine.length > 0 || lines.length === 0) {
+                flushLine();
+            }
+
+            return lines;
+        };
+
+        const drawWrappedLines = (lines, leftX, maxWidth, startY, lh, fontSize, baseAlpha) => {
+            let y = startY;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                let x = leftX;
+                if (textAlign === 'center') {
+                    x = leftX + (maxWidth - line.totalWidth) / 2;
+                } else if (textAlign === 'right') {
+                    x = leftX + (maxWidth - line.totalWidth);
+                }
+
+                for (let s = 0; s < line.segments.length; s++) {
+                    const seg = line.segments[s];
+                    const activeSize = seg.style.code ? Math.max(8, seg.fontSize * 0.9) : seg.fontSize;
+                    const baselineY = y + lh / 2 + activeSize * 0.33;
+
+                    if (seg.style.code && !seg.isSpace) {
+                        const prevAlpha = ctx.globalAlpha;
+                        ctx.globalAlpha = baseAlpha * 0.2;
+                        ctx.fillStyle = '#7f7f7f';
+                        const bgH = activeSize * 1.25;
+                        const bgY = y + (lh - bgH) / 2;
+                        ctx.beginPath();
+                        if (typeof ctx.roundRect === 'function') {
+                            ctx.roundRect(x, bgY, seg.width, bgH, 3);
+                        } else {
+                            ctx.rect(x, bgY, seg.width, bgH);
+                        }
+                        ctx.fill();
+                        ctx.globalAlpha = prevAlpha;
+                    }
+
+                    ctx.font = seg.font;
+                    ctx.fillStyle = color;
+                    ctx.textBaseline = 'alphabetic';
+                    const textDrawX = x + (seg.codePad ? seg.codePad / 2 : 0);
+                    ctx.fillText(seg.text, textDrawX, baselineY);
+
+                    if (seg.style.underline && !seg.isSpace) {
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = Math.max(1, activeSize * 0.075);
+                        const ulY = baselineY + Math.max(1.5, activeSize * 0.14);
+                        ctx.beginPath();
+                        ctx.moveTo(x, ulY);
+                        ctx.lineTo(x + seg.width, ulY);
+                        ctx.stroke();
+                    }
+
+                    if (seg.style.strike && !seg.isSpace) {
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = Math.max(1, activeSize * 0.075);
+                        const stY = baselineY - activeSize * 0.3;
+                        ctx.beginPath();
+                        ctx.moveTo(x, stY);
+                        ctx.lineTo(x + seg.width, stY);
+                        ctx.stroke();
+                    }
+
+                    x += seg.width;
+                }
+                y += lh;
+            }
+            return y;
+        };
+
+        const renderBlockNodes = (container, leftX, maxWidth, startY, baseAlpha) => {
+            let y = startY;
+            const children = Array.from(container.childNodes);
+
+            for (let idx = 0; idx < children.length; idx++) {
+                const node = children[idx];
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const txt = (node.nodeValue || '').trim();
+                    if (!txt) continue;
+                    const runs = [{ type: 'text', text: txt.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' '), style: {} }];
+                    const lines = wrapRuns(runs, maxWidth, baseFontSize);
+                    y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
+                    y += paraGap;
+                    continue;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) continue;
+
+                const tag = node.tagName.toLowerCase();
+
+                if (tag === 'p') {
+                    const runs = [];
+                    collectInlineRuns(node, {}, runs);
+                    const lines = wrapRuns(runs, maxWidth, baseFontSize);
+                    y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
+                    y += paraGap;
+                } else if (/^h[1-6]$/.test(tag)) {
+                    const level = parseInt(tag[1], 10);
+                    let hSize = baseFontSize;
+                    if (level === 1) hSize = baseFontSize * 1.5;
+                    else if (level === 2) hSize = baseFontSize * 1.3;
+                    else if (level === 3) hSize = baseFontSize * 1.1;
+                    const hLh = Math.max(baseFontSize * 1.25, hSize * 1.25);
+
+                    const runs = [];
+                    collectInlineRuns(node, { bold: true }, runs);
+                    const lines = wrapRuns(runs, maxWidth, hSize);
+                    y = drawWrappedLines(lines, leftX, maxWidth, y, hLh, hSize, baseAlpha);
+                    y += headingGap;
+                } else if (tag === 'ul' || tag === 'ol') {
+                    y = renderList(node, tag === 'ol', 0, leftX, maxWidth, y, baseAlpha);
+                    y += paraGap;
+                } else if (tag === 'blockquote') {
+                    const bPad = 10;
+                    const bLeft = textAlign === 'right' ? leftX : leftX + bPad + 3;
+                    const bWidth = textAlign === 'center'
+                        ? Math.max(10, maxWidth - (bPad + 2) * 2)
+                        : Math.max(10, maxWidth - bPad - 3);
+                    const blockStartY = y;
+
+                    const prevAlpha = ctx.globalAlpha;
+                    const qAlpha = baseAlpha * 0.8;
+                    ctx.globalAlpha = qAlpha;
+                    const endY = renderBlockNodes(node, bLeft, bWidth, y, qAlpha);
+                    const barBottom = Math.max(blockStartY + baseLh, endY - paraGap);
+
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = textAlign === 'center' ? 2 : 3;
+                    ctx.beginPath();
+                    if (textAlign === 'right') {
+                        const rx = leftX + maxWidth - 1.5;
+                        ctx.moveTo(rx, blockStartY);
+                        ctx.lineTo(rx, barBottom);
+                    } else if (textAlign === 'center') {
+                        const lx = leftX + 1;
+                        const rx = leftX + maxWidth - 1;
+                        ctx.moveTo(lx, blockStartY);
+                        ctx.lineTo(lx, barBottom);
+                        ctx.moveTo(rx, blockStartY);
+                        ctx.lineTo(rx, barBottom);
+                    } else {
+                        const lx = leftX + 1.5;
+                        ctx.moveTo(lx, blockStartY);
+                        ctx.lineTo(lx, barBottom);
+                    }
+                    ctx.stroke();
+                    ctx.globalAlpha = prevAlpha;
+
+                    y = barBottom + paraGap;
+                } else if (tag === 'pre') {
+                    const codeText = (node.textContent || '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
+                    const codeSize = Math.max(8, baseFontSize * 0.9);
+                    const codeLh = codeSize * 1.45;
+                    const codeFont = buildCanvasFont({ code: true }, baseFontSize);
+                    const boxPad = 8;
+                    const innerW = Math.max(10, maxWidth - boxPad * 2);
+
+                    const rawLines = codeText.split('\n');
+                    const wrappedLines = [];
+                    for (let rl = 0; rl < rawLines.length; rl++) {
+                        const lineStr = rawLines[rl];
+                        if (lineStr.length === 0) {
+                            wrappedLines.push({ segments: [], totalWidth: 0 });
+                            continue;
+                        }
+                        const chars = Array.from(lineStr);
+                        let chunk = '';
+                        for (let c = 0; c < chars.length; c++) {
+                            const test = chunk + chars[c];
+                            if (chunk.length > 0 && measureTextWidth(test, codeFont) > innerW) {
+                                const cw = measureTextWidth(chunk, codeFont);
+                                wrappedLines.push({
+                                    segments: [{ text: chunk, width: cw, style: { code: false }, font: codeFont, fontSize: codeSize, isSpace: false }],
+                                    totalWidth: cw
+                                });
+                                chunk = chars[c];
+                            } else {
+                                chunk = test;
+                            }
+                        }
+                        if (chunk.length > 0) {
+                            const cw = measureTextWidth(chunk, codeFont);
+                            wrappedLines.push({
+                                segments: [{ text: chunk, width: cw, style: { code: false }, font: codeFont, fontSize: codeSize, isSpace: false }],
+                                totalWidth: cw
+                            });
+                        }
+                    }
+
+                    const boxH = wrappedLines.length * codeLh + boxPad * 2;
+                    const prevAlpha = ctx.globalAlpha;
+                    ctx.globalAlpha = baseAlpha * 0.14;
+                    ctx.fillStyle = '#7f7f7f';
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') {
+                        ctx.roundRect(leftX, y, maxWidth, boxH, 6);
+                    } else {
+                        ctx.rect(leftX, y, maxWidth, boxH);
+                    }
+                    ctx.fill();
+                    ctx.globalAlpha = prevAlpha;
+
+                    drawWrappedLines(wrappedLines, leftX + boxPad, innerW, y + boxPad, codeLh, codeSize, baseAlpha);
+                    y += boxH + paraGap;
+                } else if (tag === 'hr') {
+                    const prevAlpha = ctx.globalAlpha;
+                    ctx.globalAlpha = baseAlpha * 0.3;
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1;
+                    const hrY = y + baseFontSize * 0.35;
+                    ctx.beginPath();
+                    ctx.moveTo(leftX, hrY);
+                    ctx.lineTo(leftX + maxWidth, hrY);
+                    ctx.stroke();
+                    ctx.globalAlpha = prevAlpha;
+                    y += baseFontSize * 0.7 + paraGap;
+                } else {
+                    const runs = [];
+                    collectInlineRuns(node, {}, runs);
+                    if (runs.length > 0) {
+                        const lines = wrapRuns(runs, maxWidth, baseFontSize);
+                        y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
+                        y += paraGap;
+                    }
+                }
+            }
+
+            return y;
+        };
+
+        const renderList = (listEl, isOrdered, depth, leftX, maxWidth, startY, baseAlpha) => {
+            let y = startY;
+            const indent = depth === 0 ? baseFontSize * 1.6 : baseFontSize * 1.25;
+            const listLeft = textAlign === 'left' ? leftX + indent : leftX;
+            const listW = textAlign === 'left' ? Math.max(10, maxWidth - indent) : maxWidth;
+            let counter = parseInt(listEl.getAttribute('start') || '1', 10) || 1;
+
+            const items = Array.from(listEl.children).filter(c => c.tagName && c.tagName.toLowerCase() === 'li');
+            for (let i = 0; i < items.length; i++) {
+                const li = items[i];
+                const checkbox = li.querySelector(':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]');
+                const isTask = !!checkbox;
+                const isChecked = isTask && checkbox.checked;
+
+                const inlineRuns = [];
+                const nestedLists = [];
+                for (let c = 0; c < li.childNodes.length; c++) {
+                    const child = li.childNodes[c];
+                    if (child.nodeType === Node.ELEMENT_NODE) {
+                        const cTag = child.tagName.toLowerCase();
+                        if (cTag === 'ul' || cTag === 'ol') {
+                            nestedLists.push(child);
+                            continue;
+                        }
+                    }
+                    collectInlineRuns(child, {}, inlineRuns);
+                }
+
+                if (textAlign !== 'left') {
+                    let prefix = isOrdered ? `${counter}. ` : '• ';
+                    if (isTask) prefix = isChecked ? '☑ ' : '☐ ';
+                    inlineRuns.unshift({ type: 'text', text: prefix, style: {} });
+                } else {
+                    const markerCenterY = y + baseLh / 2;
+                    if (isTask) {
+                        const cbSize = baseFontSize * 0.82;
+                        const cbX = listLeft - cbSize - baseFontSize * 0.45;
+                        const cbY = markerCenterY - cbSize / 2;
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = Math.max(1.2, baseFontSize * 0.08);
+                        ctx.beginPath();
+                        if (typeof ctx.roundRect === 'function') {
+                            ctx.roundRect(cbX, cbY, cbSize, cbSize, Math.max(2, cbSize * 0.2));
+                        } else {
+                            ctx.rect(cbX, cbY, cbSize, cbSize);
+                        }
+                        if (isChecked) {
+                            const prevAlpha = ctx.globalAlpha;
+                            ctx.globalAlpha = baseAlpha * 0.25;
+                            ctx.fillStyle = color;
+                            ctx.fill();
+                            ctx.globalAlpha = prevAlpha;
+                        }
+                        ctx.stroke();
+
+                        if (isChecked) {
+                            ctx.beginPath();
+                            ctx.moveTo(cbX + cbSize * 0.22, cbY + cbSize * 0.52);
+                            ctx.lineTo(cbX + cbSize * 0.43, cbY + cbSize * 0.74);
+                            ctx.lineTo(cbX + cbSize * 0.80, cbY + cbSize * 0.28);
+                            ctx.stroke();
+                        }
+                    } else if (isOrdered) {
+                        const numStr = `${counter}.`;
+                        const numFont = buildCanvasFont({}, baseFontSize);
+                        const numW = measureTextWidth(numStr, numFont);
+                        ctx.font = numFont;
+                        ctx.fillStyle = color;
+                        ctx.textBaseline = 'alphabetic';
+                        ctx.fillText(numStr, listLeft - numW - baseFontSize * 0.4, markerCenterY + baseFontSize * 0.33);
+                    } else {
+                        const r = Math.max(1.8, baseFontSize * 0.16);
+                        const bx = listLeft - baseFontSize * 0.6;
+                        ctx.beginPath();
+                        ctx.arc(bx, markerCenterY, r, 0, Math.PI * 2);
+                        if (depth % 2 === 0) {
+                            ctx.fillStyle = color;
+                            ctx.fill();
+                        } else {
+                            ctx.strokeStyle = color;
+                            ctx.lineWidth = Math.max(1, baseFontSize * 0.08);
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                if (inlineRuns.length > 0) {
+                    const lines = wrapRuns(inlineRuns, listW, baseFontSize);
+                    y = drawWrappedLines(lines, listLeft, listW, y, baseLh, baseFontSize, baseAlpha);
+                }
+
+                for (let n = 0; n < nestedLists.length; n++) {
+                    const nl = nestedLists[n];
+                    y += nestedListGap;
+                    y = renderList(nl, nl.tagName.toLowerCase() === 'ol', depth + 1, listLeft, listW, y, baseAlpha);
+                    y += nestedListGap;
+                }
+
+                y += listItemGap;
+                counter++;
+            }
+            return y;
+        };
+
+        renderBlockNodes(doc.body, padX, Math.max(1, w - padX * 2), padY, isPlaceholder ? 0.6 : 1);
+
+        el.renderedImage = offCanvas;
+        el.renderedScale = renderScale;
+        el.isRendering = false;
+    }
+
+    renderMarkdownToSvgImage(el, content, isPlaceholder) {
+        if (el.isRendering) return;
+        el.isRendering = true;
+
         const textAlign = el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
         const isLight = document.body.classList.contains('light-mode');
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
-        const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+        const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
         const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
 
         let htmlContent = "";
@@ -2469,12 +3784,14 @@ class FluxWhiteboard {
                             height: 100% !important;
                             overflow: hidden !important;
                             background: transparent !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                         }
                         ${katexCSS}
                         * {
                             box-sizing: border-box;
-                            -webkit-text-size-adjust: 100% !important;
-                            text-size-adjust: 100% !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                             letter-spacing: 0px !important;
                             word-spacing: 0px !important;
                             font-variant-ligatures: none !important;
@@ -2496,8 +3813,8 @@ class FluxWhiteboard {
                             box-sizing: border-box;
                             padding: 4px 8px;
                             ${isPlaceholder ? 'opacity: 0.6;' : ''}
-                            -webkit-text-size-adjust: 100% !important;
-                            text-size-adjust: 100% !important;
+                            -webkit-text-size-adjust: none !important;
+                            text-size-adjust: none !important;
                             text-rendering: geometricPrecision;
                             -webkit-font-smoothing: antialiased;
                             -moz-osx-font-smoothing: grayscale;
@@ -2555,7 +3872,7 @@ class FluxWhiteboard {
                             background: rgba(127,127,127,0.2);
                             padding: 2px 4px;
                             border-radius: 3px;
-                            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+                            font-family: 'Courier New', Courier, monospace;
                             font-size: ${fontSize * 0.9}px !important;
                         }
                         .pure-formula-container, .katex-block-wrapper {
@@ -2672,6 +3989,108 @@ class FluxWhiteboard {
         this.ctx.stroke(); 
     }
     
+    buildSmoothPenPath(points, step = 1) {
+        if (!points || points.length === 0) return;
+        const s0 = this.worldToScreen(points[0].x, points[0].y);
+        this.ctx.moveTo(s0.x, s0.y);
+
+        if (points.length === 2 || step > 1) {
+            for (let i = step; i < points.length; i += step) {
+                const sp = this.worldToScreen(points[i].x, points[i].y);
+                this.ctx.lineTo(sp.x, sp.y);
+            }
+            const sLast = this.worldToScreen(points[points.length - 1].x, points[points.length - 1].y);
+            this.ctx.lineTo(sLast.x, sLast.y);
+            return;
+        }
+
+        // Quadratic Bezier smoothing through midpoints for fluid, natural handwriting
+        for (let i = 1; i < points.length - 1; i++) {
+            const pCurr = this.worldToScreen(points[i].x, points[i].y);
+            const pNext = this.worldToScreen(points[i + 1].x, points[i + 1].y);
+            const midX = (pCurr.x + pNext.x) / 2;
+            const midY = (pCurr.y + pNext.y) / 2;
+            this.ctx.quadraticCurveTo(pCurr.x, pCurr.y, midX, midY);
+        }
+        const sLast = this.worldToScreen(points[points.length - 1].x, points[points.length - 1].y);
+        this.ctx.lineTo(sLast.x, sLast.y);
+    }
+
+    segmentsIntersect(a1, a2, b1, b2) {
+        const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+        return (ccw(a1, b1, b2) !== ccw(a2, b1, b2)) && (ccw(a1, a2, b1) !== ccw(a1, a2, b2));
+    }
+
+    getDistSegmentToSegment(a1, a2, b1, b2) {
+        if (a1.x === a2.x && a1.y === a2.y) {
+            return this.getDistPointToSegment(a1, b1, b2);
+        }
+        if (b1.x === b2.x && b1.y === b2.y) {
+            return this.getDistPointToSegment(b1, a1, a2);
+        }
+        if (this.segmentsIntersect(a1, a2, b1, b2)) return 0;
+        return Math.min(
+            this.getDistPointToSegment(a1, b1, b2),
+            this.getDistPointToSegment(a2, b1, b2),
+            this.getDistPointToSegment(b1, a1, a2),
+            this.getDistPointToSegment(b2, a1, a2)
+        );
+    }
+
+    erasePenStrokesAlongSegment(p1, p2) {
+        const screenRadius = 12;
+        const worldRadius = screenRadius / this.view.scale;
+        const segMinX = Math.min(p1.x, p2.x) - worldRadius;
+        const segMaxX = Math.max(p1.x, p2.x) + worldRadius;
+        const segMinY = Math.min(p1.y, p2.y) - worldRadius;
+        const segMaxY = Math.max(p1.y, p2.y) + worldRadius;
+
+        const toRemove = [];
+        for (let i = 0; i < this.elements.length; i++) {
+            const el = this.elements[i];
+            if (el.type !== 'pen' || el.locked || !el.points || el.points.length === 0) continue;
+
+            const bounds = this.getElementBounds(el);
+            if (bounds) {
+                if (bounds.maxX < segMinX || bounds.minX > segMaxX || bounds.maxY < segMinY || bounds.minY > segMaxY) {
+                    continue;
+                }
+            }
+
+            const halfStroke = (el.strokeWidth || el.width || 3) / 2;
+            const threshold = worldRadius + halfStroke;
+
+            let hit = false;
+            if (el.points.length === 1) {
+                if (this.getDistPointToSegment(el.points[0], p1, p2) <= threshold) {
+                    hit = true;
+                }
+            } else {
+                for (let j = 0; j < el.points.length - 1; j++) {
+                    if (this.getDistSegmentToSegment(p1, p2, el.points[j], el.points[j + 1]) <= threshold) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+
+            if (hit) {
+                toRemove.push(el);
+            }
+        }
+
+        if (toRemove.length > 0) {
+            for (let i = 0; i < toRemove.length; i++) {
+                this.removeElementFromBlocks(toRemove[i]);
+            }
+            const removeSet = new Set(toRemove);
+            this.elements = this.elements.filter(el => !removeSet.has(el));
+            this.interaction.selectedElements = this.interaction.selectedElements.filter(el => !removeSet.has(el));
+            return true;
+        }
+        return false;
+    }
+
     setGridEnabled(on) { this.config.gridEnabled = on; this.render(); }
 }
 
