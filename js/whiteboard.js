@@ -71,6 +71,7 @@ class FluxWhiteboard {
             touchStrokeGraceMs: 240,
             lastPenActivityTime: 0,
             ignoreTouchesUntilAllUp: false,
+            pendingTouchPan: null,
             pinchPrevDist: 0,
             pinchPrevMid: { x: 0, y: 0 },
             initialTouchDistance: 0, 
@@ -416,13 +417,13 @@ class FluxWhiteboard {
         window.addEventListener('pointercancel', (e) => this.handlePointerCancel(e));
         this.canvas.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
 
-        // Prevent Safari/WebKit native scrolling, double-tap zoom, and Scribble interference on canvas
-        this.canvas.addEventListener('touchstart', (e) => {
-            if (e.cancelable) e.preventDefault();
-        }, { passive: false });
-        this.canvas.addEventListener('touchmove', (e) => {
-            if (e.cancelable) e.preventDefault();
-        }, { passive: false });
+        // Synchronize touch pointer map when all physical contacts lift (matches pdf-viewer.js behavior on iPadOS)
+        this.canvas.addEventListener('touchend', (e) => {
+            if (e.touches && e.touches.length === 0) this.cleanupStaleTouches();
+        }, { passive: true });
+        this.canvas.addEventListener('touchcancel', (e) => {
+            if (e.touches && e.touches.length === 0) this.cleanupStaleTouches();
+        }, { passive: true });
         this.canvas.addEventListener('contextmenu', (e) => {
             if (this.interaction.activePenId !== null || this.interaction.isDrawingPath) {
                 e.preventDefault();
@@ -450,7 +451,9 @@ class FluxWhiteboard {
     }
 
     notifyStylusActivity(isContact = false) {
-        this.interaction.lastPenActivityTime = Date.now();
+        if (isContact) {
+            this.interaction.lastPenActivityTime = Date.now();
+        }
         if (!this.config.stylusDetected) {
             this.config.stylusDetected = true;
             try { localStorage.setItem('flux-stylus-detected', 'true'); } catch (_) {}
@@ -473,16 +476,16 @@ class FluxWhiteboard {
         if (this.config.palmRejectionMode === 'off') return false;
         const w = e.width || 0;
         const h = e.height || 0;
-        return w > 55 || h > 55;
+        // Fingers and thumbs on iPadOS can report width up to ~75px; flat palms exceed ~95px
+        return w > 95 || h > 95;
     }
 
-    shouldIgnoreTouchEvent(e) {
-        if (this.interaction.activePenId !== null) return true;
-        if (this.config.palmRejectionMode !== 'off' && (Date.now() - this.interaction.lastPenActivityTime < 650)) {
-            return true;
+    getTouchPointers() {
+        const list = [];
+        for (const p of this.interaction.activePointers.values()) {
+            if (p.type === 'touch') list.push(p);
         }
-        if (this.isOversizedPalmContact(e)) return true;
-        return false;
+        return list;
     }
 
     getNonPalmTouchPointers() {
@@ -491,6 +494,21 @@ class FluxWhiteboard {
             if (p.type === 'touch' && !p.isPalm) list.push(p);
         }
         return list;
+    }
+
+    cleanupStaleTouches() {
+        for (const [id, ptr] of this.interaction.activePointers.entries()) {
+            if (ptr.type === 'touch') {
+                this.interaction.activePointers.delete(id);
+            }
+        }
+        this.interaction.isPinching = false;
+        this.interaction.pinchPrevDist = 0;
+        this.interaction.ignoreTouchesUntilAllUp = false;
+        if (this.interaction.pendingTouchPan) {
+            this.interaction.pendingTouchPan = null;
+            this.canvas.classList.remove('panning');
+        }
     }
 
     abortTentativeTouchStroke() {
@@ -521,6 +539,7 @@ class FluxWhiteboard {
         this.interaction.activeDrawPointerId = null;
         this.interaction.activeDrawPointerType = null;
         this.interaction.activePrimaryPointerId = null;
+        this.interaction.pendingTouchPan = null;
         this.interaction.isTouchStrokeTentative = false;
         this.interaction.ignoreTouchesUntilAllUp = false;
         this.interaction.isPinching = false;
@@ -1340,11 +1359,14 @@ class FluxWhiteboard {
         if (pType === 'pen') {
             this.notifyStylusActivity(true);
 
-            // If a palm/touch started a stroke right before the pen landed, erase that stray touch stroke immediately
+            // If a palm/touch started a stroke or pending pan right before the pen landed, abort it immediately
             if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch') {
                 this.abortTentativeTouchStroke();
             }
-            // Cancel any touch-initiated pinch or pan so stylus takes immediate control
+            if (this.interaction.pendingTouchPan) {
+                this.interaction.pendingTouchPan = null;
+                this.canvas.classList.remove('panning');
+            }
             if (this.interaction.isPinching) {
                 this.interaction.isPinching = false;
                 this.interaction.pinchPrevDist = 0;
@@ -1371,25 +1393,24 @@ class FluxWhiteboard {
 
         // 2. TOUCH (Finger or Palm)
         if (pType === 'touch') {
-            const isPalm = this.shouldIgnoreTouchEvent(e);
+            // While stylus is physically touching the screen, strictly ignore all palm/finger touches
+            if (this.interaction.activePenId !== null) {
+                return;
+            }
+
             this.interaction.activePointers.set(e.pointerId, {
                 id: e.pointerId,
                 type: 'touch',
                 x: e.clientX,
                 y: e.clientY,
-                isPalm: isPalm,
+                isPalm: false,
                 downTime: Date.now()
             });
 
-            if (isPalm) {
-                return;
-            }
+            const touches = this.getTouchPointers();
 
-            const touches = this.getNonPalmTouchPointers();
-
-            // Two-finger Pinch-to-Zoom & Pan
+            // Two-finger Pinch-to-Zoom & 2-Finger Pan (works across all tools, including Pen between strokes)
             if (touches.length >= 2) {
-                // Cancel any tentative 1-finger stroke, marquee selection, or early un-moved drag
                 if (this.interaction.isDrawingPath && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
@@ -1407,6 +1428,7 @@ class FluxWhiteboard {
                     this.interaction.isPanning = false;
                     this.canvas.classList.remove('panning');
                 }
+                this.interaction.pendingTouchPan = null;
                 this.interaction.activePrimaryPointerId = null;
                 this.interaction.ignoreTouchesUntilAllUp = false;
 
@@ -1419,18 +1441,39 @@ class FluxWhiteboard {
                 return;
             }
 
-            // Single touch
             if (this.interaction.ignoreTouchesUntilAllUp) {
                 return;
             }
 
-            // If Stylus-Only / Auto-detected Stylus Palm Rejection is active in Pen mode,
-            // single touches must neither draw nor pan (preventing palm marks & palm-drags).
-            if (tool === 'pen' && this.isPalmRejectionActiveForPen()) {
+            // Ignore oversized flat palm contacts
+            if (this.isOversizedPalmContact(e)) {
+                const ptr = this.interaction.activePointers.get(e.pointerId);
+                if (ptr) ptr.isPalm = true;
                 return;
             }
 
-            try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            // In Pen mode with Palm Rejection active: single touch never draws ink,
+            // but deliberate dragging (>= 10px) smoothly pans the view between writing strokes!
+            if (tool === 'pen' && this.isPalmRejectionActiveForPen()) {
+                if (Date.now() - this.interaction.lastPenActivityTime < 120) {
+                    return;
+                }
+                this.interaction.pendingTouchPan = {
+                    pointerId: e.pointerId,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    lastX: e.clientX,
+                    lastY: e.clientY,
+                    activated: false
+                };
+                return;
+            }
+
+            // Brief cooldown after pen lift when finger drawing is allowed (Auto before lock)
+            if (this.config.palmRejectionMode !== 'off' && (Date.now() - this.interaction.lastPenActivityTime < 350)) {
+                return;
+            }
+
             this.handlePrimaryPointerDown(e);
             return;
         }
@@ -1609,28 +1652,30 @@ class FluxWhiteboard {
             }
         }
 
-        // Ignore all touch movement while a stylus is actively pressed, or if contact is a palm
+        // Handle touch multitouch pinch-to-zoom, 1-finger pan in Pen mode, and palm filtering
         if (pType === 'touch') {
             if (this.interaction.activePenId !== null) return;
+
             if (this.interaction.isPinching) {
-                const touches = this.getNonPalmTouchPointers();
+                const touches = this.getTouchPointers();
                 if (touches.length >= 2) {
                     const t0 = touches[0];
                     const t1 = touches[1];
                     const dist = Math.hypot(t0.x - t1.x, t0.y - t1.y);
                     const mid = { x: (t0.x + t1.x) / 2, y: (t0.y + t1.y) / 2 };
 
-                    if (this.interaction.pinchPrevDist > 0 && dist > 0) {
-                        this.applyZoom(dist / this.interaction.pinchPrevDist, mid.x, mid.y);
-                    }
-
                     const rect = this.canvas.getBoundingClientRect();
                     const dpr = window.devicePixelRatio || 1;
                     const scaleX = rect.width > 0 ? ((this.canvas.width / dpr) / rect.width) : 1;
                     const scaleY = rect.height > 0 ? ((this.canvas.height / dpr) / rect.height) : 1;
 
+                    // Pan first by midpoint delta, then zoom around current midpoint for exact anchoring
                     this.view.offsetX += (mid.x - this.interaction.pinchPrevMid.x) * scaleX;
                     this.view.offsetY += (mid.y - this.interaction.pinchPrevMid.y) * scaleY;
+
+                    if (this.interaction.pinchPrevDist > 0 && dist > 0) {
+                        this.applyZoom(dist / this.interaction.pinchPrevDist, mid.x, mid.y);
+                    }
 
                     this.interaction.pinchPrevDist = dist;
                     this.interaction.pinchPrevMid = mid;
@@ -1638,6 +1683,38 @@ class FluxWhiteboard {
                 }
                 return;
             }
+
+            if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+                const panState = this.interaction.pendingTouchPan;
+                if (this.isOversizedPalmContact(e)) {
+                    if (tracked) tracked.isPalm = true;
+                    this.interaction.pendingTouchPan = null;
+                    this.canvas.classList.remove('panning');
+                    return;
+                }
+
+                if (!panState.activated) {
+                    const moved = Math.hypot(e.clientX - panState.startX, e.clientY - panState.startY);
+                    if (moved < 10) {
+                        return;
+                    }
+                    panState.activated = true;
+                    this.canvas.classList.add('panning');
+                }
+
+                const rect = this.canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                const scaleX = rect.width > 0 ? ((this.canvas.width / dpr) / rect.width) : 1;
+                const scaleY = rect.height > 0 ? ((this.canvas.height / dpr) / rect.height) : 1;
+
+                this.view.offsetX += (e.clientX - panState.lastX) * scaleX;
+                this.view.offsetY += (e.clientY - panState.lastY) * scaleY;
+                panState.lastX = e.clientX;
+                panState.lastY = e.clientY;
+                this.render();
+                return;
+            }
+
             if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
         }
 
@@ -1772,8 +1849,18 @@ class FluxWhiteboard {
             this.interaction.lastPenActivityTime = Date.now();
         }
 
+        if (pType === 'touch' && this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+            const wasActivated = this.interaction.pendingTouchPan.activated;
+            this.interaction.pendingTouchPan = null;
+            this.canvas.classList.remove('panning');
+            if (wasActivated && window.flux) {
+                window.flux.scheduleAutoSave();
+            }
+            return;
+        }
+
         if (pType === 'touch' && this.interaction.isPinching) {
-            const remainingTouches = this.getNonPalmTouchPointers();
+            const remainingTouches = this.getTouchPointers();
             if (remainingTouches.length < 2) {
                 this.interaction.isPinching = false;
                 this.interaction.pinchPrevDist = 0;
@@ -1787,7 +1874,7 @@ class FluxWhiteboard {
         }
 
         if (pType === 'touch' && this.interaction.ignoreTouchesUntilAllUp) {
-            if (this.getNonPalmTouchPointers().length === 0) {
+            if (this.getTouchPointers().length === 0) {
                 this.interaction.ignoreTouchesUntilAllUp = false;
             }
             return;
@@ -1863,6 +1950,11 @@ class FluxWhiteboard {
             this.interaction.activePenId = null;
         }
 
+        if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+            this.interaction.pendingTouchPan = null;
+            this.canvas.classList.remove('panning');
+        }
+
         // If OS palm rejection cancelled a touch stroke, abort and remove it completely
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
             if (pType === 'touch') {
@@ -1894,12 +1986,12 @@ class FluxWhiteboard {
             this.render();
         }
 
-        if (this.interaction.isPinching && this.getNonPalmTouchPointers().length < 2) {
+        if (this.interaction.isPinching && this.getTouchPointers().length < 2) {
             this.interaction.isPinching = false;
             this.interaction.pinchPrevDist = 0;
         }
 
-        if (this.getNonPalmTouchPointers().length === 0) {
+        if (this.getTouchPointers().length === 0) {
             this.interaction.ignoreTouchesUntilAllUp = false;
         }
     }
