@@ -84,9 +84,11 @@ class FluxWhiteboard {
             // Double click detection
             lastClickTime: 0,
             
-            // Deferred drag history tracking
+            // Deferred delta history tracking
             hasMovedDuringDrag: false,
-            pendingHistorySnapshot: null,
+            pendingModifyBefore: null,
+            pendingModifyElements: null,
+            pendingErasedItems: [],
 
             // Proportional scaling data snapshot
             initialWidth: 0, 
@@ -610,10 +612,16 @@ class FluxWhiteboard {
 
     abortTentativeTouchStroke() {
         if (this.interaction.isErasingPath) {
-            if (this.interaction.hasErasedDuringDrag && this.interaction.pendingHistorySnapshot) {
-                const parsed = JSON.parse(this.interaction.pendingHistorySnapshot);
-                this.elements = parsed.map(item => this.cleanElementForHistory(item));
-                this.rebuildSpatialBlocks();
+            const erased = this.interaction.pendingErasedItems;
+            if (erased && erased.length > 0) {
+                for (let i = erased.length - 1; i >= 0; i--) {
+                    const entry = erased[i];
+                    const restored = this.cloneCleanElement(entry.el);
+                    const insertAt = Math.min(Math.max(0, entry.index), this.elements.length);
+                    this.elements.splice(insertAt, 0, restored);
+                    this.updateElementInBlocks(restored);
+                }
+                this.updateZIndices();
             }
             this.interaction.isErasingPath = false;
             this.interaction.hasErasedDuringDrag = false;
@@ -622,7 +630,7 @@ class FluxWhiteboard {
             this.interaction.isTouchStrokeTentative = false;
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
-            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.pendingErasedItems = [];
             this.render();
             return;
         }
@@ -639,15 +647,27 @@ class FluxWhiteboard {
         this.interaction.draggedElement = null;
         this.interaction.activeDrawPointerId = null;
         this.interaction.activeDrawPointerType = null;
-        this.interaction.pendingHistorySnapshot = null;
         this.render();
     }
 
     resetActivePointers() {
         if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
             this.abortTentativeTouchStroke();
-        } else if (this.interaction.isDrawingPath || (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag)) {
-            this.commitPendingDragHistory();
+        } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+            const el = this.interaction.draggedElement;
+            if (el.points && el.points.length > 2) {
+                const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
+                el.points = this.simplifyPenPoints(el.points, tolerance);
+                this.updateElementInBlocks(el);
+            }
+            this.recordAdd([el]);
+        } else if (this.interaction.isErasingPath && this.interaction.pendingErasedItems && this.interaction.pendingErasedItems.length > 0) {
+            this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
+        } else if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+            this.recordModify(
+                this.interaction.pendingModifyBefore,
+                this.interaction.pendingModifyElements.map(item => this.cloneCleanElement(item))
+            );
         }
         this.interaction.activePointers.clear();
         this.interaction.activePenId = null;
@@ -670,7 +690,9 @@ class FluxWhiteboard {
         this.interaction.selectionBox = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
-        this.interaction.pendingHistorySnapshot = null;
+        this.interaction.pendingModifyBefore = null;
+        this.interaction.pendingModifyElements = null;
+        this.interaction.pendingErasedItems = [];
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
         this.canvas.classList.remove('panning');
@@ -692,7 +714,7 @@ class FluxWhiteboard {
         const currentCenterY = (canvasH / 2 - this.view.offsetY) / this.view.scale;
 
         return {
-            elements: JSON.parse(JSON.stringify(cleanElements)),
+            elements: cleanElements,
             view: {
                 centerX: currentCenterX,
                 centerY: currentCenterY,
@@ -916,40 +938,228 @@ class FluxWhiteboard {
         return copy;
     }
 
-    serializeForHistory(elements) {
-        return JSON.stringify(elements.map(el => this.cleanElementForHistory(el)));
+    cloneCleanElement(el) {
+        if (!el) return null;
+        const copy = this.cleanElementForHistory(el);
+        if (copy.type === 'line') {
+            copy.p1 = { x: copy.p1.x, y: copy.p1.y };
+            copy.p2 = { x: copy.p2.x, y: copy.p2.y };
+        } else if (copy.type === 'pen' && Array.isArray(copy.points)) {
+            const pts = new Array(copy.points.length);
+            for (let i = 0; i < copy.points.length; i++) {
+                pts[i] = { x: copy.points[i].x, y: copy.points[i].y };
+            }
+            copy.points = pts;
+        } else if (copy.type === 'pdf' && Array.isArray(copy.annotations)) {
+            copy.annotations = JSON.parse(JSON.stringify(copy.annotations));
+        }
+        return copy;
     }
 
-    saveHistory() {
-        const snapshot = this.serializeForHistory(this.elements);
-        if (this.history.undoStack.length > 0 && this.history.undoStack[this.history.undoStack.length - 1] === snapshot) return;
-        
-        this.history.undoStack.push(snapshot);
-        this.history.redoStack = []; 
-        
-        if (this.history.undoStack.length > this.history.maxDepth) this.history.undoStack.shift();
-        
-        if(window.flux) {
+    simplifyPenPoints(points, tolerance = 0.5) {
+        if (!points || points.length <= 2) return points;
+        const len = points.length;
+        const sqTolerance = tolerance * tolerance;
+        const keep = new Uint8Array(len);
+        keep[0] = 1;
+        keep[len - 1] = 1;
+
+        const stack = [[0, len - 1]];
+        while (stack.length > 0) {
+            const pair = stack.pop();
+            const first = pair[0];
+            const last = pair[1];
+            if (last - first <= 1) continue;
+
+            const a = points[first];
+            const b = points[last];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const lenSq = dx * dx + dy * dy;
+
+            let maxDistSq = 0;
+            let index = -1;
+
+            for (let i = first + 1; i < last; i++) {
+                const p = points[i];
+                let distSq;
+                if (lenSq === 0) {
+                    const px = p.x - a.x;
+                    const py = p.y - a.y;
+                    distSq = px * px + py * py;
+                } else {
+                    const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+                    if (t <= 0) {
+                        const px = p.x - a.x;
+                        const py = p.y - a.y;
+                        distSq = px * px + py * py;
+                    } else if (t >= 1) {
+                        const px = p.x - b.x;
+                        const py = p.y - b.y;
+                        distSq = px * px + py * py;
+                    } else {
+                        const projX = a.x + t * dx;
+                        const projY = a.y + t * dy;
+                        const px = p.x - projX;
+                        const py = p.y - projY;
+                        distSq = px * px + py * py;
+                    }
+                }
+                if (distSq > maxDistSq) {
+                    maxDistSq = distSq;
+                    index = i;
+                }
+            }
+
+            if (maxDistSq > sqTolerance && index !== -1) {
+                keep[index] = 1;
+                stack.push([first, index]);
+                stack.push([index, last]);
+            }
+        }
+
+        const result = [];
+        for (let i = 0; i < len; i++) {
+            if (keep[i]) result.push(points[i]);
+        }
+        return result;
+    }
+
+    pushHistory(cmd) {
+        if (!cmd) return;
+        this.history.undoStack.push(cmd);
+        this.history.redoStack = [];
+        if (this.history.undoStack.length > this.history.maxDepth) {
+            this.history.undoStack.shift();
+        }
+        if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.scheduleAutoSave();
         }
     }
 
+    recordAdd(elements) {
+        if (!elements || elements.length === 0) return;
+        const items = [];
+        for (let i = 0; i < elements.length; i++) {
+            const el = elements[i];
+            const idx = this.elements.indexOf(el);
+            if (idx !== -1) {
+                items.push({ index: idx, el: this.cloneCleanElement(el) });
+            }
+        }
+        if (items.length > 0) {
+            this.pushHistory({ type: 'add', items });
+        }
+    }
+
+    recordModify(beforeList, afterList) {
+        if (!beforeList || !afterList || beforeList.length === 0) return;
+        const items = [];
+        const len = Math.min(beforeList.length, afterList.length);
+        for (let i = 0; i < len; i++) {
+            if (beforeList[i] && afterList[i]) {
+                items.push({ before: beforeList[i], after: afterList[i] });
+            }
+        }
+        if (items.length > 0) {
+            this.pushHistory({ type: 'modify', items });
+        }
+    }
+
+    recordReorder(fromIndex, toIndex) {
+        if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+        this.pushHistory({ type: 'reorder', fromIndex, toIndex });
+    }
+
+    applyHistoryCommand(cmd, isUndo) {
+        if (!cmd) return;
+
+        if (cmd.type === 'add') {
+            if (isUndo) {
+                for (let i = cmd.items.length - 1; i >= 0; i--) {
+                    const item = cmd.items[i];
+                    const idx = this.elements.findIndex(e => e.id === item.el.id);
+                    if (idx !== -1) {
+                        const liveEl = this.elements[idx];
+                        item.index = idx;
+                        item.el = this.cloneCleanElement(liveEl);
+                        this.removeElementFromBlocks(liveEl);
+                        this.releaseElementBitmap(liveEl);
+                        this.elements.splice(idx, 1);
+                    }
+                }
+                this.updateZIndices();
+            } else {
+                for (let i = 0; i < cmd.items.length; i++) {
+                    const item = cmd.items[i];
+                    const restored = this.cloneCleanElement(item.el);
+                    const insertAt = Math.min(Math.max(0, item.index), this.elements.length);
+                    this.elements.splice(insertAt, 0, restored);
+                    this.updateElementInBlocks(restored);
+                }
+                this.updateZIndices();
+            }
+        } else if (cmd.type === 'delete') {
+            if (isUndo) {
+                for (let i = cmd.items.length - 1; i >= 0; i--) {
+                    const item = cmd.items[i];
+                    const restored = this.cloneCleanElement(item.el);
+                    const insertAt = Math.min(Math.max(0, item.index), this.elements.length);
+                    this.elements.splice(insertAt, 0, restored);
+                    this.updateElementInBlocks(restored);
+                }
+                this.updateZIndices();
+            } else {
+                for (let i = 0; i < cmd.items.length; i++) {
+                    const item = cmd.items[i];
+                    const idx = this.elements.findIndex(e => e.id === item.el.id);
+                    if (idx !== -1) {
+                        const liveEl = this.elements[idx];
+                        item.index = idx;
+                        this.removeElementFromBlocks(liveEl);
+                        this.releaseElementBitmap(liveEl);
+                        this.elements.splice(idx, 1);
+                    }
+                }
+                this.updateZIndices();
+            }
+        } else if (cmd.type === 'modify') {
+            for (let i = 0; i < cmd.items.length; i++) {
+                const item = cmd.items[i];
+                const target = isUndo ? item.before : item.after;
+                const idx = this.elements.findIndex(e => e.id === target.id);
+                if (idx !== -1) {
+                    const oldEl = this.elements[idx];
+                    this.removeElementFromBlocks(oldEl);
+                    this.releaseElementBitmap(oldEl);
+                    const restored = this.cloneCleanElement(target);
+                    restored._zIndex = idx;
+                    this.elements[idx] = restored;
+                    this.updateElementInBlocks(restored);
+                }
+            }
+        } else if (cmd.type === 'reorder') {
+            const src = isUndo ? cmd.toIndex : cmd.fromIndex;
+            const dst = isUndo ? cmd.fromIndex : cmd.toIndex;
+            if (src >= 0 && src < this.elements.length && dst >= 0 && dst < this.elements.length) {
+                const moved = this.elements.splice(src, 1)[0];
+                this.elements.splice(dst, 0, moved);
+                this.updateZIndices();
+            }
+        }
+    }
+
     undo() {
         if (this.history.undoStack.length === 0) return;
-        const currentSnapshot = this.serializeForHistory(this.elements);
-        this.history.redoStack.push(currentSnapshot);
-        
-        this.releaseAllElementBitmaps();
-        const previousState = this.history.undoStack.pop();
-        const parsed = JSON.parse(previousState);
-        this.elements = parsed.map(el => this.cleanElementForHistory(el));
+        const cmd = this.history.undoStack.pop();
+        this.history.redoStack.push(cmd);
+
+        this.applyHistoryCommand(cmd, true);
         this.interaction.selectedElements = [];
-        this.rebuildSpatialBlocks();
         this.render();
-        
-        if(window.flux) {
-            window.flux.saveCurrentBoardState();
+
+        if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
             window.flux.scheduleAutoSave();
@@ -958,19 +1168,14 @@ class FluxWhiteboard {
 
     redo() {
         if (this.history.redoStack.length === 0) return;
-        const currentSnapshot = this.serializeForHistory(this.elements);
-        this.history.undoStack.push(currentSnapshot);
-        
-        this.releaseAllElementBitmaps();
-        const nextState = this.history.redoStack.pop();
-        const parsed = JSON.parse(nextState);
-        this.elements = parsed.map(el => this.cleanElementForHistory(el));
+        const cmd = this.history.redoStack.pop();
+        this.history.undoStack.push(cmd);
+
+        this.applyHistoryCommand(cmd, false);
         this.interaction.selectedElements = [];
-        this.rebuildSpatialBlocks();
         this.render();
-        
-        if(window.flux) {
-            window.flux.saveCurrentBoardState();
+
+        if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
             window.flux.scheduleAutoSave();
@@ -998,7 +1203,6 @@ class FluxWhiteboard {
     }
 
     addLine(color, snapAngle = false, snapEndpoints = false) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newLine = { 
@@ -1020,6 +1224,7 @@ class FluxWhiteboard {
         this.elements.push(newLine); 
         newLine._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newLine);
+        this.recordAdd([newLine]);
         this.interaction.selectedElements = [newLine]; 
         this.render(); 
         
@@ -1109,7 +1314,6 @@ class FluxWhiteboard {
     }
 
     addShape(shapeType, color) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newShape = { 
@@ -1131,6 +1335,7 @@ class FluxWhiteboard {
         this.elements.push(newShape); 
         newShape._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newShape);
+        this.recordAdd([newShape]);
         this.interaction.selectedElements = [newShape]; 
         this.render(); 
         
@@ -1138,7 +1343,6 @@ class FluxWhiteboard {
     }
 
     addText(color) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newText = { 
@@ -1160,6 +1364,7 @@ class FluxWhiteboard {
         this.elements.push(newText); 
         newText._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newText);
+        this.recordAdd([newText]);
         this.interaction.selectedElements = [newText]; 
         this.render(); 
         
@@ -1167,7 +1372,6 @@ class FluxWhiteboard {
     }
 
     addTextWithContent(content, color) {
-        this.saveHistory();
         const normalized = String(content || '').replace(/\r\n?/g, '\n');
         const trimmed = normalized.trim();
         const isPureMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
@@ -1204,6 +1408,7 @@ class FluxWhiteboard {
         this.elements.push(newText);
         newText._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newText);
+        this.recordAdd([newText]);
         this.interaction.selectedElements = [newText];
         this.render();
 
@@ -1211,7 +1416,6 @@ class FluxWhiteboard {
     }
 
     addFormula(color) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newFormula = { 
@@ -1232,6 +1436,7 @@ class FluxWhiteboard {
         this.elements.push(newFormula); 
         newFormula._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newFormula);
+        this.recordAdd([newFormula]);
         this.interaction.selectedElements = [newFormula]; 
         this.render(); 
         
@@ -1239,7 +1444,6 @@ class FluxWhiteboard {
     }
 
     addImage(src, assetId = null, blob = null) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newImg = {
@@ -1297,6 +1501,7 @@ class FluxWhiteboard {
         this.elements.push(newImg);
         newImg._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newImg);
+        this.recordAdd([newImg]);
         this.interaction.selectedElements = [newImg];
         this.render();
         if(window.flux) window.flux.updateEditBar();
@@ -1309,7 +1514,6 @@ class FluxWhiteboard {
      * It renders a preview card, and opens the full reader on double click.
      */
     addPDF(fileName, fileUrl, assetId = null) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         
@@ -1330,6 +1534,7 @@ class FluxWhiteboard {
         this.elements.push(newPDF);
         newPDF._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newPDF);
+        this.recordAdd([newPDF]);
         this.interaction.selectedElements = [newPDF];
         this.render();
         if(window.flux) window.flux.updateEditBar();
@@ -1342,7 +1547,6 @@ class FluxWhiteboard {
      */
     pasteElements(rawElements, isSameBoard) {
         if (!rawElements || rawElements.length === 0) return;
-        this.saveHistory();
 
         const newSelected = [];
         const isLight = this.themeColors.isLight;
@@ -1404,18 +1608,18 @@ class FluxWhiteboard {
             newSelected.push(clone);
         }
 
+        this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected;
         this.render();
         if (window.flux) window.flux.updateEditBar();
     }
 
     duplicateSelected() {
-        this.saveHistory();
+        if (this.interaction.selectedElements.length === 0) return;
         const newSelected = [];
         
         this.interaction.selectedElements.forEach(el => {
-            // Deep copy via JSON to break references
-            const clone = JSON.parse(JSON.stringify(this.cleanElementForHistory(el))); 
+            const clone = this.cloneCleanElement(el);
             clone.id = Date.now() + Math.random();
             clone.locked = false;
             
@@ -1444,18 +1648,32 @@ class FluxWhiteboard {
             newSelected.push(clone);
         });
 
+        this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected; 
         this.render();
     }
 
     deleteSelected() {
-        this.saveHistory();
-        this.interaction.selectedElements.forEach(el => {
-            this.removeElementFromBlocks(el);
-            this.releaseElementBitmap(el);
-        });
-        this.elements = this.elements.filter(el => !this.interaction.selectedElements.includes(el));
-        this.updateZIndices();
+        if (this.interaction.selectedElements.length === 0) return;
+        const selectedSet = new Set(this.interaction.selectedElements);
+        const deletedItems = [];
+
+        // Remove in descending index order so undo re-insert in reverse restores exact indices
+        for (let i = this.elements.length - 1; i >= 0; i--) {
+            const el = this.elements[i];
+            if (selectedSet.has(el)) {
+                deletedItems.push({ index: i, el: this.cloneCleanElement(el) });
+                this.removeElementFromBlocks(el);
+                this.releaseElementBitmap(el);
+                this.elements.splice(i, 1);
+            }
+        }
+
+        if (deletedItems.length > 0) {
+            this.updateZIndices();
+            this.pushHistory({ type: 'delete', items: deletedItems });
+        }
+
         this.interaction.selectedElements = []; 
         this.render(); 
         if(window.flux) window.flux.updateEditBar();
@@ -1621,7 +1839,8 @@ class FluxWhiteboard {
                     this.interaction.isDraggingElements = false;
                     this.interaction.isDraggingHandle = false;
                     this.interaction.draggedElement = null;
-                    this.interaction.pendingHistorySnapshot = null;
+                    this.interaction.pendingModifyBefore = null;
+                    this.interaction.pendingModifyElements = null;
                 }
                 if (this.interaction.isPanning) {
                     this.interaction.isPanning = false;
@@ -1747,10 +1966,10 @@ class FluxWhiteboard {
         // 4. PEN TOOL
         if (tool === 'pen') {
             this.interaction.selectedElements = [];
-            this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
 
             // 4A. PEN STROKE ERASER MODE (Erase entire stroke on contact)
             if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                this.interaction.pendingErasedItems = [];
                 this.interaction.isErasingPath = true;
                 this.interaction.hasErasedDuringDrag = false;
                 this.interaction.activeDrawPointerId = e.pointerId;
@@ -1811,7 +2030,8 @@ class FluxWhiteboard {
                     this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.draggedElement = el;
                     this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
-                    this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+                    this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                    this.interaction.pendingModifyElements = [el];
                     this.interaction.hasMovedDuringDrag = false;
 
                     this.interaction.initialWidth = el.width || 0;
@@ -1835,7 +2055,8 @@ class FluxWhiteboard {
                     this.interaction.isDraggingElements = true;
                     this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.dragLastWorldPos = mouse;
-                    this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+                    this.interaction.pendingModifyBefore = null;
+                    this.interaction.pendingModifyElements = null;
                     this.interaction.hasMovedDuringDrag = false;
                     hitFound = true;
                     break;
@@ -2019,8 +2240,7 @@ class FluxWhiteboard {
 
         // 3. RESIZING
         if (this.interaction.isDraggingHandle && e.pointerId === this.interaction.activePrimaryPointerId) {
-            if (!this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
-                this.commitPendingDragHistory();
+            if (!this.interaction.hasMovedDuringDrag) {
                 this.interaction.hasMovedDuringDrag = true;
             }
             this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse);
@@ -2040,8 +2260,9 @@ class FluxWhiteboard {
                 return;
             }
 
-            if ((Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) && !this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
-                this.commitPendingDragHistory();
+            if ((Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) && !this.interaction.hasMovedDuringDrag) {
+                this.interaction.pendingModifyBefore = movable.map(el => this.cloneCleanElement(el));
+                this.interaction.pendingModifyElements = movable;
                 this.interaction.hasMovedDuringDrag = true;
             }
 
@@ -2082,17 +2303,6 @@ class FluxWhiteboard {
                     this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
                 }
             }
-        }
-    }
-
-    commitPendingDragHistory() {
-        if (!this.interaction.pendingHistorySnapshot) return;
-        const snapshot = this.interaction.pendingHistorySnapshot;
-        if (this.history.undoStack.length === 0 || this.history.undoStack[this.history.undoStack.length - 1] !== snapshot) {
-            this.history.undoStack.push(snapshot);
-            this.history.redoStack = [];
-            if (this.history.undoStack.length > this.history.maxDepth) this.history.undoStack.shift();
-            if (window.flux) window.flux.syncHistoryUI();
         }
     }
 
@@ -2145,9 +2355,9 @@ class FluxWhiteboard {
                 this.interaction.hasErasedDuringDrag = true;
             }
 
-            const didErase = this.interaction.hasErasedDuringDrag;
+            const didErase = this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0;
             if (didErase) {
-                this.commitPendingDragHistory();
+                this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
             }
 
             this.interaction.isErasingPath = false;
@@ -2157,19 +2367,19 @@ class FluxWhiteboard {
             this.interaction.isTouchStrokeTentative = false;
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
-            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.pendingErasedItems = [];
 
             this.render();
             if (didErase && window.flux) {
                 window.flux.updateEditBar();
-                window.flux.scheduleAutoSave();
             }
             return;
         }
 
-        // Finalize active pen/touch drawing stroke
+        // Finalize active pen/touch drawing stroke with Ramer-Douglas-Peucker simplification
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
-            const pts = this.interaction.draggedElement ? this.interaction.draggedElement.points : [];
+            const drawnEl = this.interaction.draggedElement;
+            const pts = drawnEl ? drawnEl.points : [];
             if (pts && pts.length > 0) {
                 const pos = this.getPointerPos(e);
                 const worldPt = this.screenToWorld(pos.x, pos.y);
@@ -2177,30 +2387,42 @@ class FluxWhiteboard {
                 if (Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale) >= 1) {
                     const newPt = { x: worldPt.x, y: worldPt.y };
                     pts.push(newPt);
-                    this.expandPenBounds(this.interaction.draggedElement, newPt);
-                    this.updateElementInBlocks(this.interaction.draggedElement, true);
+                    this.expandPenBounds(drawnEl, newPt);
+                    this.updateElementInBlocks(drawnEl, true);
+                }
+                if (pts.length > 2) {
+                    const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
+                    drawnEl.points = this.simplifyPenPoints(pts, tolerance);
+                    this.updateElementInBlocks(drawnEl);
                 }
             }
 
-            this.commitPendingDragHistory();
+            if (drawnEl) {
+                this.recordAdd([drawnEl]);
+            }
 
             this.interaction.isDrawingPath = false;
             this.interaction.isTouchStrokeTentative = false;
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
             this.interaction.draggedElement = null;
-            this.interaction.pendingHistorySnapshot = null;
 
             this.render();
             if (window.flux) {
                 window.flux.updateEditBar();
-                window.flux.scheduleAutoSave();
             }
             return;
         }
 
         if (e.pointerId !== this.interaction.activePrimaryPointerId) {
             return;
+        }
+
+        if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+            this.recordModify(
+                this.interaction.pendingModifyBefore,
+                this.interaction.pendingModifyElements.map(el => this.cloneCleanElement(el))
+            );
         }
 
         const wasInteracting = this.interaction.isSelecting ||
@@ -2217,7 +2439,8 @@ class FluxWhiteboard {
         this.interaction.activePrimaryPointerId = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
-        this.interaction.pendingHistorySnapshot = null;
+        this.interaction.pendingModifyBefore = null;
+        this.interaction.pendingModifyElements = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
 
@@ -2249,8 +2472,16 @@ class FluxWhiteboard {
             if (pType === 'touch') {
                 this.abortTentativeTouchStroke();
             } else {
-                if (this.interaction.isDrawingPath || this.interaction.hasErasedDuringDrag) {
-                    this.commitPendingDragHistory();
+                if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+                    const drawnEl = this.interaction.draggedElement;
+                    if (drawnEl.points && drawnEl.points.length > 2) {
+                        const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
+                        drawnEl.points = this.simplifyPenPoints(drawnEl.points, tolerance);
+                        this.updateElementInBlocks(drawnEl);
+                    }
+                    this.recordAdd([drawnEl]);
+                } else if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
+                    this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
                 }
                 this.interaction.isDrawingPath = false;
                 this.interaction.isErasingPath = false;
@@ -2260,12 +2491,18 @@ class FluxWhiteboard {
                 this.interaction.activeDrawPointerId = null;
                 this.interaction.activeDrawPointerType = null;
                 this.interaction.draggedElement = null;
-                this.interaction.pendingHistorySnapshot = null;
+                this.interaction.pendingErasedItems = [];
                 this.render();
             }
         }
 
         if (e.pointerId === this.interaction.activePrimaryPointerId) {
+            if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+                this.recordModify(
+                    this.interaction.pendingModifyBefore,
+                    this.interaction.pendingModifyElements.map(el => this.cloneCleanElement(el))
+                );
+            }
             this.interaction.isSelecting = false;
             this.interaction.selectionBox = null;
             this.interaction.isPanning = false;
@@ -2274,7 +2511,8 @@ class FluxWhiteboard {
             this.interaction.activePrimaryPointerId = null;
             this.interaction.draggedElement = null;
             this.interaction.draggedHandle = null;
-            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.pendingModifyBefore = null;
+            this.interaction.pendingModifyElements = null;
             this.interaction.hasMovedDuringDrag = false;
             this.interaction.snappedPoint = null;
             this.canvas.classList.remove('panning');
@@ -4578,11 +4816,18 @@ class FluxWhiteboard {
         }
 
         if (toRemove.length > 0) {
-            for (let i = 0; i < toRemove.length; i++) {
-                this.removeElementFromBlocks(toRemove[i]);
-            }
             const removeSet = new Set(toRemove);
-            this.elements = this.elements.filter(el => !removeSet.has(el));
+            if (!this.interaction.pendingErasedItems) {
+                this.interaction.pendingErasedItems = [];
+            }
+            for (let i = this.elements.length - 1; i >= 0; i--) {
+                const el = this.elements[i];
+                if (removeSet.has(el)) {
+                    this.interaction.pendingErasedItems.push({ index: i, el: this.cloneCleanElement(el) });
+                    this.removeElementFromBlocks(el);
+                    this.elements.splice(i, 1);
+                }
+            }
             this.updateZIndices();
             this.interaction.selectedElements = this.interaction.selectedElements.filter(el => !removeSet.has(el));
             return true;

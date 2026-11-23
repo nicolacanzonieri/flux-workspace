@@ -2062,7 +2062,15 @@ class FluxApp {
 
             // Stream assets directly into the ZIP using fast STORE mode (no redundant re-compression)
             const assetsFolder = zip.folder("assets");
-            const cleanProject = JSON.parse(JSON.stringify(this.project));
+            const cleanProject = {
+                ...this.project,
+                boards: this.project.boards.map(b => ({
+                    ...b,
+                    elements: Array.isArray(b.elements)
+                        ? b.elements.map(el => ({ ...el }))
+                        : []
+                }))
+            };
             const exportedAssetIds = new Set();
 
             const getImageExtension = (data) => {
@@ -2854,14 +2862,18 @@ class FluxApp {
         const text = this.dom.mdInput.value;
         const elId = this.state.editingElementId;
         const align = this.state.editingTextAlignment || 'left';
-        this.whiteboard.saveHistory();
         if (elId && this.whiteboard) {
             const el = this.whiteboard.elements.find(e => e.id === elId);
             if (el) { 
+                const before = this.whiteboard.cloneCleanElement(el);
                 el.content = text; 
                 el.textAlign = align;
                 if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
                 else el.renderedImage = null;
+                const after = this.whiteboard.cloneCleanElement(el);
+                if (before.content !== after.content || before.textAlign !== after.textAlign) {
+                    this.whiteboard.recordModify([before], [after]);
+                }
                 this.whiteboard.render(); 
             }
         }
@@ -2928,14 +2940,18 @@ class FluxApp {
     saveAndCloseFormulaEditor() {
         const rawLatex = this.dom.formulaInput.value;
         const elId = this.state.editingElementId;
-        this.whiteboard.saveHistory();
         if (elId && this.whiteboard) {
             const el = this.whiteboard.elements.find(e => e.id === elId);
             if (el) { 
+                const before = this.whiteboard.cloneCleanElement(el);
                 el.content = `$$ ${rawLatex} $$`; 
                 if (!el.textAlign) el.textAlign = 'center';
                 if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
                 else el.renderedImage = null;
+                const after = this.whiteboard.cloneCleanElement(el);
+                if (before.content !== after.content || before.textAlign !== after.textAlign) {
+                    this.whiteboard.recordModify([before], [after]);
+                }
                 this.whiteboard.render(); 
             }
         }
@@ -3012,12 +3028,16 @@ class FluxApp {
     syncPickerButtonAppearance(btn, c, isA) { if(isA){ btn.className='color-dot auto'; btn.style.background=''; } else if(c==='transparent'){ btn.className='color-dot transparent'; btn.style.background=''; } else { btn.className='color-dot'; btn.style.background=c; } }
     
     updateSelectedProperty(cb) { 
-        if(this.whiteboard) { 
-            this.whiteboard.saveHistory(); 
-            this.whiteboard.interaction.selectedElements.forEach(el => {
+        if (this.whiteboard) { 
+            const selected = this.whiteboard.interaction.selectedElements;
+            if (selected.length === 0) return;
+            const beforeList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+            selected.forEach(el => {
                 cb(el);
                 this.whiteboard.updateElementInBlocks(el);
-            }); 
+            });
+            const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+            this.whiteboard.recordModify(beforeList, afterList);
             this.whiteboard.render(); 
             this.updateEditBar(); 
             this.syncHistoryUI(); 
@@ -3616,10 +3636,10 @@ class FluxApp {
                     const srcIndex = allElements.findIndex(el => el.id == srcId);
                     const targetIndex = allElements.findIndex(el => el.id == targetId);
                     if (srcIndex > -1 && targetIndex > -1) {
-                        this.whiteboard.saveHistory();
                         const [movedPDF] = allElements.splice(srcIndex, 1);
                         allElements.splice(targetIndex, 0, movedPDF);
                         if (this.whiteboard.updateZIndices) this.whiteboard.updateZIndices();
+                        if (this.whiteboard.recordReorder) this.whiteboard.recordReorder(srcIndex, targetIndex);
                         this.renderPDFLibrary();
                         this.whiteboard.render();
                     }
@@ -3694,15 +3714,17 @@ class FluxApp {
 
     toggleLockSelected() {
         if (!this.whiteboard || this.whiteboard.interaction.selectedElements.length === 0) return;
-        this.whiteboard.saveHistory();
-        const allLocked = this.whiteboard.interaction.selectedElements.every(el => !!el.locked);
+        const selected = this.whiteboard.interaction.selectedElements;
+        const beforeList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+        const allLocked = selected.every(el => !!el.locked);
         const nextLocked = !allLocked;
-        this.whiteboard.interaction.selectedElements.forEach(el => {
+        selected.forEach(el => {
             el.locked = nextLocked;
         });
+        const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+        this.whiteboard.recordModify(beforeList, afterList);
         this.whiteboard.render();
         this.updateEditBar();
-        this.scheduleAutoSave();
     }
 
     // --- AUTOMATIC STARTUP UPDATE SYSTEM ---
