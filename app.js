@@ -1535,7 +1535,10 @@ class FluxApp {
                         if(color === 'auto') { el.fillColor = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoFill = true; }
                         else { el.fillColor = color; el.isAutoFill = false; }
                     }
-                    if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
+                    if (el.type === 'text' || el.type === 'pdf') {
+                        if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
+                        else el.renderedImage = null;
+                    }
                 });
             } else if (this.state.activeTool === 'pen') {
                 this.state.penColor = color;
@@ -2719,7 +2722,8 @@ class FluxApp {
             if (el) { 
                 el.content = text; 
                 el.textAlign = align;
-                el.renderedImage = null; 
+                if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
+                else el.renderedImage = null;
                 this.whiteboard.render(); 
             }
         }
@@ -2792,7 +2796,8 @@ class FluxApp {
             if (el) { 
                 el.content = `$$ ${rawLatex} $$`; 
                 if (!el.textAlign) el.textAlign = 'center';
-                el.renderedImage = null; 
+                if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
+                else el.renderedImage = null;
                 this.whiteboard.render(); 
             }
         }
