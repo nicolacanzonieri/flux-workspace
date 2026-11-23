@@ -849,6 +849,9 @@ class FluxApp {
             if (this.dom.themeToggle) this.dom.themeToggle.checked = true; 
             const metaTheme = document.querySelector('meta[name="theme-color"]');
             if (metaTheme) metaTheme.setAttribute('content', '#f0f2f5');
+            if (this.whiteboard && this.whiteboard.refreshThemeColors) {
+                this.whiteboard.refreshThemeColors();
+            }
         }
 
         const savedTopMargin = localStorage.getItem('flux-top-margin-enabled') ?? localStorage.getItem('flux-portrait-margin-enabled');
@@ -3264,6 +3267,7 @@ class FluxApp {
                         this.whiteboard.saveHistory();
                         const [movedPDF] = allElements.splice(srcIndex, 1);
                         allElements.splice(targetIndex, 0, movedPDF);
+                        if (this.whiteboard.updateZIndices) this.whiteboard.updateZIndices();
                         this.renderPDFLibrary();
                         this.whiteboard.render();
                     }
