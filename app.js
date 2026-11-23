@@ -325,7 +325,6 @@ class FluxApp {
             arrowBtns: document.querySelectorAll('[data-arrow]'),
             btnLineSnap: document.getElementById('btn-line-snap'),
             btnLineEndpointSnap: document.getElementById('btn-line-endpoint-snap'),
-            btnPenPalmRejection: document.getElementById('btn-pen-palm-rejection'),
             btnPenEraser: document.getElementById('btn-pen-eraser'),
             btnPenToolbarPos: document.getElementById('btn-pen-toolbar-pos'),
             penPositionModal: document.getElementById('pen-position-modal'),
@@ -1529,12 +1528,6 @@ class FluxApp {
             });
         }
 
-        if (this.dom.btnPenPalmRejection) {
-            this.dom.btnPenPalmRejection.addEventListener('click', () => {
-                this.toggleQuickPalmRejection();
-            });
-        }
-
         if (this.dom.btnPenEraser) {
             this.dom.btnPenEraser.addEventListener('click', () => {
                 this.togglePenEraser();
@@ -1608,18 +1601,6 @@ class FluxApp {
             });
         }
         this.updateEditBar();
-    }
-
-    toggleQuickPalmRejection() {
-        if (!this.whiteboard) return;
-        const currentlyActive = this.whiteboard.isPalmRejectionActiveForPen();
-        if (currentlyActive) {
-            this.setPalmRejectionMode('off');
-            this.showToast('Finger + Stylus drawing enabled');
-        } else {
-            this.setPalmRejectionMode('stylus');
-            this.showToast('Stylus Only — Palm Rejection ON');
-        }
     }
 
     togglePenEraser(forceState) {
@@ -2758,11 +2739,6 @@ class FluxApp {
                     this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
                 }
                 
-                const dividerPenPalm = document.getElementById('divider-pen-palm');
-                const groupPenPalm = document.getElementById('group-pen-palm');
-                if (dividerPenPalm) dividerPenPalm.style.display = 'none';
-                if (groupPenPalm) groupPenPalm.style.display = 'none';
-
                 const dividerPenEraser = document.getElementById('divider-pen-eraser');
                 const groupPenEraser = document.getElementById('group-pen-eraser');
                 if (dividerPenEraser) dividerPenEraser.style.display = 'none';
@@ -2827,18 +2803,6 @@ class FluxApp {
             const groupLineSnap = document.getElementById('group-line-snap');
             if (dividerLineSnap) dividerLineSnap.style.display = 'none';
             if (groupLineSnap) groupLineSnap.style.display = 'none';
-
-            const dividerPenPalm = document.getElementById('divider-pen-palm');
-            const groupPenPalm = document.getElementById('group-pen-palm');
-            if (dividerPenPalm) dividerPenPalm.style.display = 'block';
-            if (groupPenPalm) groupPenPalm.style.display = 'flex';
-            if (this.dom.btnPenPalmRejection && this.whiteboard) {
-                const isActive = this.whiteboard.isPalmRejectionActiveForPen();
-                this.dom.btnPenPalmRejection.classList.toggle('active', isActive);
-                this.dom.btnPenPalmRejection.title = isActive
-                    ? 'Palm Rejection Active: Stylus Only (Tap to allow finger)'
-                    : 'Palm Rejection: Finger + Stylus (Tap for Stylus Only)';
-            }
 
             const dividerPenEraser = document.getElementById('divider-pen-eraser');
             const groupPenEraser = document.getElementById('group-pen-eraser');
