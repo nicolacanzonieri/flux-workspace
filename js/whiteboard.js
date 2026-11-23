@@ -112,6 +112,19 @@ class FluxWhiteboard {
             culledElements: 0
         };
 
+        // Cached CanvasPattern for dot grid rendering
+        this._gridPatternCache = {
+            canvas: null,
+            pattern: null,
+            scale: null,
+            dpr: null,
+            color: null,
+            dotGap: null,
+            dotRadius: null,
+            cellPx: 0,
+            gridCount: 0
+        };
+
         // The core data model
         this.elements = [];
         this.initBlockSystem();
@@ -2448,33 +2461,96 @@ class FluxWhiteboard {
         const screenGap = gap * this.view.scale;
         if (screenGap < 8) return; // Prevent dense moire patterns
 
-        this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--grid-dot-color').trim();
-        this.ctx.beginPath();
+        const dpr = window.devicePixelRatio || 1;
+        const dotColor = getComputedStyle(document.body).getPropertyValue('--grid-dot-color').trim();
+        const cache = this._gridPatternCache;
 
-        const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
-        const bs = this.config.blockSize;
-        const { minBx, maxBx, minBy, maxBy } = visibleBounds;
+        if (
+            !cache.pattern ||
+            cache.scale !== this.view.scale ||
+            cache.dpr !== dpr ||
+            cache.color !== dotColor ||
+            cache.dotGap !== gap ||
+            cache.dotRadius !== this.config.dotRadius
+        ) {
+            const physicalGap = screenGap * dpr;
+            let gridCount = 1;
+            if (physicalGap < 24) gridCount = 4;
+            else if (physicalGap < 56) gridCount = 2;
 
-        for (let bx = minBx; bx <= maxBx; bx++) {
-            const startX = bx * bs;
-            const endX = startX + bs;
-            const firstX = Math.ceil(startX / gap) * gap;
+            const cellPx = Math.min(256, Math.max(4, Math.round(physicalGap)));
+            const tilePx = cellPx * gridCount;
+            const patternScale = screenGap / cellPx;
+            const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
+            const tileDotRadius = dotRadius / patternScale;
 
-            for (let by = minBy; by <= maxBy; by++) {
-                const startY = by * bs;
-                const endY = startY + bs;
-                const firstY = Math.ceil(startY / gap) * gap;
+            if (!cache.canvas) {
+                cache.canvas = document.createElement('canvas');
+            }
+            cache.canvas.width = tilePx;
+            cache.canvas.height = tilePx;
 
-                for (let wx = firstX; wx < endX; wx += gap) {
-                    for (let wy = firstY; wy < endY; wy += gap) {
-                        const s = this.worldToScreen(wx, wy);
-                        this.ctx.moveTo(s.x, s.y);
-                        this.ctx.arc(s.x, s.y, dotRadius, 0, Math.PI * 2);
+            const tileCtx = cache.canvas.getContext('2d');
+            tileCtx.clearRect(0, 0, tilePx, tilePx);
+            tileCtx.fillStyle = dotColor;
+
+            if (tileDotRadius <= 1.1) {
+                const size = Math.max(1, tileDotRadius * 2);
+                const half = size / 2;
+                for (let ix = 0; ix < gridCount; ix++) {
+                    const cx = (ix + 0.5) * cellPx;
+                    for (let iy = 0; iy < gridCount; iy++) {
+                        const cy = (iy + 0.5) * cellPx;
+                        tileCtx.fillRect(cx - half, cy - half, size, size);
                     }
                 }
+            } else {
+                tileCtx.beginPath();
+                for (let ix = 0; ix < gridCount; ix++) {
+                    const cx = (ix + 0.5) * cellPx;
+                    for (let iy = 0; iy < gridCount; iy++) {
+                        const cy = (iy + 0.5) * cellPx;
+                        tileCtx.moveTo(cx + tileDotRadius, cy);
+                        tileCtx.arc(cx, cy, tileDotRadius, 0, Math.PI * 2);
+                    }
+                }
+                tileCtx.fill();
             }
+
+            cache.pattern = this.ctx.createPattern(cache.canvas, 'repeat');
+            cache.scale = this.view.scale;
+            cache.dpr = dpr;
+            cache.color = dotColor;
+            cache.dotGap = gap;
+            cache.dotRadius = this.config.dotRadius;
+            cache.cellPx = cellPx;
+            cache.gridCount = gridCount;
         }
-        this.ctx.fill();
+
+        if (!cache.pattern) return;
+
+        const patternScale = screenGap / cache.cellPx;
+        const tileScreenSize = cache.gridCount * screenGap;
+        const rawX = this.view.offsetX - 0.5 * screenGap;
+        const rawY = this.view.offsetY - 0.5 * screenGap;
+        const originX = ((rawX % tileScreenSize) + tileScreenSize) % tileScreenSize - tileScreenSize;
+        const originY = ((rawY % tileScreenSize) + tileScreenSize) % tileScreenSize - tileScreenSize;
+
+        const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth;
+        const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight;
+        const pad = 2 / patternScale;
+
+        this.ctx.save();
+        this.ctx.translate(originX, originY);
+        this.ctx.scale(patternScale, patternScale);
+        this.ctx.fillStyle = cache.pattern;
+        this.ctx.fillRect(
+            -originX / patternScale - pad,
+            -originY / patternScale - pad,
+            logicalW / patternScale + pad * 2,
+            logicalH / patternScale + pad * 2
+        );
+        this.ctx.restore();
     }
 
     drawBlockBorders(activeBlocks, visibleBounds) {
