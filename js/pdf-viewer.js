@@ -2419,52 +2419,6 @@ class FluxPdfViewer {
     }
 
     static async applyAnnotationsToPdf(pdfBytes, annotations, fileName = "Document.pdf") {
-        const r = Math.min(w, h) / 2;
-        const cx = w / 2;
-        const cy = h / 2;
-        const k = r * 0.55228475;
-
-        const ops = [
-            'q',
-            '0.008 0.518 0.780 rg',
-            '0.008 0.518 0.780 RG',
-            '1 w',
-            `${cx} ${cy + r} m`,
-            `${(cx + k).toFixed(2)} ${cy + r} ${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${cx + r} ${cy} c`,
-            `${cx + r} ${(cy - k).toFixed(2)} ${(cx + k).toFixed(2)} ${cy - r} ${cx} ${cy - r} c`,
-            `${(cx - k).toFixed(2)} ${cy - r} ${cx - r} ${(cy - k).toFixed(2)} ${cx - r} ${cy} c`,
-            `${cx - r} ${(cy + k).toFixed(2)} ${(cx - k).toFixed(2)} ${cy + r} ${cx} ${cy + r} c`,
-            'B',
-            '1 1 1 rg',
-            '1 1 1 RG',
-            `${Math.max(1, r * 0.14).toFixed(2)} w`,
-            '1 J 1 j',
-            `${(cx - r * 0.42).toFixed(2)} ${(cy - r * 0.22).toFixed(2)} m`,
-            `${(cx - r * 0.48).toFixed(2)} ${(cy - r * 0.50).toFixed(2)} l`,
-            `${(cx - r * 0.20).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
-            `${(cx + r * 0.44).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
-            `${(cx + r * 0.44).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
-            `${(cx - r * 0.42).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
-            'h',
-            'B',
-            '0.008 0.518 0.780 RG',
-            `${Math.max(1, r * 0.12).toFixed(2)} w`,
-            `${(cx - r * 0.22).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} m ${(cx + r * 0.24).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} l S`,
-            `${(cx - r * 0.22).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} m ${(cx + r * 0.10).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} l S`,
-            'Q'
-        ].join('\n');
-
-        const stream = pdfDoc.context.stream(ops, {
-            Type: 'XObject',
-            Subtype: 'Form',
-            FormType: 1,
-            BBox: [0, 0, w, h],
-            Resources: {}
-        });
-        return pdfDoc.context.register(stream);
-    }
-
-    static async applyAnnotationsToPdf(pdfBytes, annotations, fileName = "Document.pdf") {
         if (!window.PDFLib || !pdfBytes) return pdfBytes;
         if (!annotations || annotations.length === 0) return pdfBytes;
 

@@ -655,6 +655,7 @@ class FluxWhiteboard {
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
             this.interaction.pendingErasedItems = [];
+            this.invalidateStaticLayer();
             this.render();
             return;
         }
