@@ -433,7 +433,40 @@ class FluxApp {
         try {
             const response = await fetch('lib/katex/katex.min.css');
             if (response.ok) {
-                this.katexStyles = await response.text();
+                let css = await response.text();
+                // Inline KaTeX .woff2 fonts as data URIs so blob: SVG images can render math fonts offline
+                const woff2Urls = new Set();
+                const regex = /url\((fonts\/[^)]+\.woff2)\)/g;
+                let match;
+                while ((match = regex.exec(css)) !== null) {
+                    woff2Urls.add(match[1]);
+                }
+                if (woff2Urls.size > 0) {
+                    const dataMap = new Map();
+                    await Promise.all(Array.from(woff2Urls).map(async (relPath) => {
+                        try {
+                            const fontRes = await fetch(`lib/katex/${relPath}`);
+                            if (!fontRes.ok) return;
+                            const buf = await fontRes.arrayBuffer();
+                            const bytes = new Uint8Array(buf);
+                            let binary = '';
+                            const chunkSize = 0x8000;
+                            for (let i = 0; i < bytes.length; i += chunkSize) {
+                                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+                            }
+                            dataMap.set(relPath, `data:font/woff2;base64,${btoa(binary)}`);
+                        } catch (_) {}
+                    }));
+
+                    css = css.replace(/src:([^;}]+);/g, (full, srcVal) => {
+                        const w2Match = srcVal.match(/url\((fonts\/[^)]+\.woff2)\)/);
+                        if (w2Match && dataMap.has(w2Match[1])) {
+                            return `src:url("${dataMap.get(w2Match[1])}") format("woff2");`;
+                        }
+                        return full;
+                    });
+                }
+                this.katexStyles = css;
             }
         } catch (e) {
             console.warn("Flux: Failed to load KaTeX styles.", e);
