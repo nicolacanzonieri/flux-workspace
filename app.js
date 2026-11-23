@@ -1460,6 +1460,7 @@ class FluxApp {
             this.dom.lodValueDisplay.textContent = val.toFixed(2);
             if (this.whiteboard) {
                 this.whiteboard.config.lodThreshold = val;
+                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                 this.whiteboard.render(); // Aggiorna subito la vista
             }
             localStorage.setItem('flux-lod-threshold', val);
@@ -2874,6 +2875,7 @@ class FluxApp {
                 if (before.content !== after.content || before.textAlign !== after.textAlign) {
                     this.whiteboard.recordModify([before], [after]);
                 }
+                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                 this.whiteboard.render(); 
             }
         }
@@ -2952,6 +2954,7 @@ class FluxApp {
                 if (before.content !== after.content || before.textAlign !== after.textAlign) {
                     this.whiteboard.recordModify([before], [after]);
                 }
+                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                 this.whiteboard.render(); 
             }
         }
@@ -3038,6 +3041,7 @@ class FluxApp {
             });
             const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
             this.whiteboard.recordModify(beforeList, afterList);
+            if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
             this.whiteboard.render(); 
             this.updateEditBar(); 
             this.syncHistoryUI(); 
@@ -3640,6 +3644,7 @@ class FluxApp {
                         allElements.splice(targetIndex, 0, movedPDF);
                         if (this.whiteboard.updateZIndices) this.whiteboard.updateZIndices();
                         if (this.whiteboard.recordReorder) this.whiteboard.recordReorder(srcIndex, targetIndex);
+                        if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                         this.renderPDFLibrary();
                         this.whiteboard.render();
                     }
@@ -3723,6 +3728,7 @@ class FluxApp {
         });
         const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
         this.whiteboard.recordModify(beforeList, afterList);
+        if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
         this.whiteboard.render();
         this.updateEditBar();
     }

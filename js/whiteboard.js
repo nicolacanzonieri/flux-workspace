@@ -129,9 +129,29 @@ class FluxWhiteboard {
 
         // Bounded LRU cache for off-screen text/PDF canvases and image bitmaps
         this._renderFrameId = 0;
+        this._staticRenderFrameId = 0;
         this.bitmapCache = {
             entries: new Map(),
             totalBytes: 0
+        };
+
+        // 2-Layer Architecture: off-screen Static Cache Layer + incremental Active Stroke buffer
+        this.staticCanvas = document.createElement('canvas');
+        this.staticCtx = this.staticCanvas.getContext('2d');
+        this.staticCacheValid = false;
+        this._lastExcludedSignature = '';
+        this._lastBlockState = null;
+
+        this.activeStrokeCanvas = document.createElement('canvas');
+        this.activeStrokeCtx = this.activeStrokeCanvas.getContext('2d');
+        this.activeStroke = {
+            element: null,
+            committedIndex: 0,
+            lastPoint: null,
+            scale: 1,
+            offsetX: 0,
+            offsetY: 0,
+            dpr: 1
         };
 
         // Cached CSS theme colors (refreshed on init and theme toggle)
@@ -647,6 +667,7 @@ class FluxWhiteboard {
         this.interaction.draggedElement = null;
         this.interaction.activeDrawPointerId = null;
         this.interaction.activeDrawPointerType = null;
+        this.resetActiveStrokeBuffer();
         this.render();
     }
 
@@ -695,7 +716,43 @@ class FluxWhiteboard {
         this.interaction.pendingErasedItems = [];
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
+        this.resetActiveStrokeBuffer();
         this.canvas.classList.remove('panning');
+    }
+
+    invalidateStaticLayer() {
+        this.staticCacheValid = false;
+    }
+
+    resetActiveStrokeBuffer() {
+        if (this.activeStrokeCtx && this.activeStrokeCanvas) {
+            this.activeStrokeCtx.save();
+            this.activeStrokeCtx.setTransform(1, 0, 0, 1, 0, 0);
+            this.activeStrokeCtx.clearRect(0, 0, this.activeStrokeCanvas.width, this.activeStrokeCanvas.height);
+            this.activeStrokeCtx.restore();
+        }
+        this.activeStroke.element = null;
+        this.activeStroke.committedIndex = 0;
+        this.activeStroke.lastPoint = null;
+    }
+
+    initActiveStrokeBuffer(el) {
+        const dpr = window.devicePixelRatio || 1;
+        if (this.activeStrokeCanvas.width !== this.canvas.width || this.activeStrokeCanvas.height !== this.canvas.height) {
+            this.activeStrokeCanvas.width = this.canvas.width;
+            this.activeStrokeCanvas.height = this.canvas.height;
+        }
+        this.activeStrokeCtx.setTransform(1, 0, 0, 1, 0, 0);
+        this.activeStrokeCtx.clearRect(0, 0, this.activeStrokeCanvas.width, this.activeStrokeCanvas.height);
+        this.activeStrokeCtx.scale(dpr, dpr);
+
+        this.activeStroke.element = el;
+        this.activeStroke.committedIndex = 0;
+        this.activeStroke.lastPoint = null;
+        this.activeStroke.scale = this.view.scale;
+        this.activeStroke.offsetX = this.view.offsetX;
+        this.activeStroke.offsetY = this.view.offsetY;
+        this.activeStroke.dpr = dpr;
     }
 
     /**
@@ -788,6 +845,7 @@ class FluxWhiteboard {
 
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -813,6 +871,7 @@ class FluxWhiteboard {
 
         this._lastWindowWidth = canvasW;
         this._lastWindowHeight = canvasH;
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -833,6 +892,7 @@ class FluxWhiteboard {
         this.view.scale = targetScale;
         this.view.offsetX = vCenter.x - (scene.centerX || 0) * this.view.scale;
         this.view.offsetY = vCenter.y - (scene.centerY || 0) * this.view.scale;
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -854,12 +914,14 @@ class FluxWhiteboard {
                 const midY = (minY + maxY) / 2;
                 this.view.offsetX = vCenter.x - midX * this.view.scale;
                 this.view.offsetY = vCenter.y - midY * this.view.scale;
+                this.invalidateStaticLayer();
                 return;
             }
         }
         this.view.offsetX = vCenter.x;
         this.view.offsetY = vCenter.y;
         this.view.scale = 1;
+        this.invalidateStaticLayer();
     }
 
     clearBoard() {
@@ -871,6 +933,8 @@ class FluxWhiteboard {
         this.view.offsetY = this._lastWindowHeight / 2; 
         this.view.scale = 1;
         this.rebuildSpatialBlocks();
+        this.resetActiveStrokeBuffer();
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -1157,6 +1221,7 @@ class FluxWhiteboard {
 
         this.applyHistoryCommand(cmd, true);
         this.interaction.selectedElements = [];
+        this.invalidateStaticLayer();
         this.render();
 
         if (window.flux) {
@@ -1173,6 +1238,7 @@ class FluxWhiteboard {
 
         this.applyHistoryCommand(cmd, false);
         this.interaction.selectedElements = [];
+        this.invalidateStaticLayer();
         this.render();
 
         if (window.flux) {
@@ -1226,6 +1292,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newLine);
         this.recordAdd([newLine]);
         this.interaction.selectedElements = [newLine]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
@@ -1337,6 +1404,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newShape);
         this.recordAdd([newShape]);
         this.interaction.selectedElements = [newShape]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
@@ -1366,6 +1434,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newText);
         this.recordAdd([newText]);
         this.interaction.selectedElements = [newText]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
@@ -1410,6 +1479,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newText);
         this.recordAdd([newText]);
         this.interaction.selectedElements = [newText];
+        this.invalidateStaticLayer();
         this.render();
 
         if (window.flux) window.flux.updateEditBar();
@@ -1438,6 +1508,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newFormula);
         this.recordAdd([newFormula]);
         this.interaction.selectedElements = [newFormula]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
@@ -1489,6 +1560,7 @@ class FluxWhiteboard {
                 newImg.isLoadingImg = false;
                 this.registerBitmapCache(newImg, temp);
                 this.updateElementInBlocks(newImg);
+                this.invalidateStaticLayer();
                 this.render();
             };
             temp.onerror = () => {
@@ -1503,6 +1575,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newImg);
         this.recordAdd([newImg]);
         this.interaction.selectedElements = [newImg];
+        this.invalidateStaticLayer();
         this.render();
         if(window.flux) window.flux.updateEditBar();
     }
@@ -1536,6 +1609,7 @@ class FluxWhiteboard {
         this.updateElementInBlocks(newPDF);
         this.recordAdd([newPDF]);
         this.interaction.selectedElements = [newPDF];
+        this.invalidateStaticLayer();
         this.render();
         if(window.flux) window.flux.updateEditBar();
     }
@@ -1610,6 +1684,7 @@ class FluxWhiteboard {
 
         this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected;
+        this.invalidateStaticLayer();
         this.render();
         if (window.flux) window.flux.updateEditBar();
     }
@@ -1650,6 +1725,7 @@ class FluxWhiteboard {
 
         this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected; 
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -1675,6 +1751,7 @@ class FluxWhiteboard {
         }
 
         this.interaction.selectedElements = []; 
+        this.invalidateStaticLayer();
         this.render(); 
         if(window.flux) window.flux.updateEditBar();
     }
@@ -1688,6 +1765,7 @@ class FluxWhiteboard {
             accent: styles.getPropertyValue('--accent-color').trim() || '#00d2ff',
             surface: styles.getPropertyValue('--surface-color').trim() || '#1a1a1d'
         };
+        if (this.staticCanvas) this.invalidateStaticLayer();
         return this.themeColors;
     }
 
@@ -1703,6 +1781,7 @@ class FluxWhiteboard {
             if (el.isAutoFill) el.fillColor = newColor; 
             if (el.type === 'text' || el.type === 'pdf') this.releaseRenderedImage(el);
         });
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -1718,6 +1797,7 @@ class FluxWhiteboard {
             this.view.offsetX -= e.deltaX; 
             this.view.offsetY -= e.deltaY; 
         }
+        this.invalidateStaticLayer();
         this.render();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot();
@@ -1981,6 +2061,7 @@ class FluxWhiteboard {
 
                 if (this.erasePenStrokesAlongSegment(mouse, mouse)) {
                     this.interaction.hasErasedDuringDrag = true;
+                    this.invalidateStaticLayer();
                 }
                 this.render();
                 if (window.flux) window.flux.updateEditBar();
@@ -2014,6 +2095,7 @@ class FluxWhiteboard {
             this.interaction.draggedElement.points.push(firstPt);
             this.expandPenBounds(this.interaction.draggedElement, firstPt);
             this.updateElementInBlocks(this.interaction.draggedElement, true);
+            this.initActiveStrokeBuffer(this.interaction.draggedElement);
             this.render();
             if (window.flux) window.flux.updateEditBar();
             return;
@@ -2120,6 +2202,7 @@ class FluxWhiteboard {
 
                     this.interaction.pinchPrevDist = dist;
                     this.interaction.pinchPrevMid = mid;
+                    this.invalidateStaticLayer();
                     this.render();
                 }
                 return;
@@ -2152,6 +2235,7 @@ class FluxWhiteboard {
                 this.view.offsetY += (e.clientY - panState.lastY) * scaleY;
                 panState.lastX = e.clientX;
                 panState.lastY = e.clientY;
+                this.invalidateStaticLayer();
                 this.render();
                 return;
             }
@@ -2182,6 +2266,7 @@ class FluxWhiteboard {
 
             if (erasedAny) {
                 this.interaction.hasErasedDuringDrag = true;
+                this.invalidateStaticLayer();
             }
             this.render();
             return;
@@ -2231,6 +2316,7 @@ class FluxWhiteboard {
             this.view.offsetY += e.clientY - this.interaction.lastMouseY;
             this.interaction.lastMouseX = e.clientX;
             this.interaction.lastMouseY = e.clientY;
+            this.invalidateStaticLayer();
             this.render();
             return;
         }
@@ -2353,6 +2439,7 @@ class FluxWhiteboard {
             const prevPt = this.interaction.prevEraserWorld || worldPt;
             if (this.erasePenStrokesAlongSegment(prevPt, worldPt)) {
                 this.interaction.hasErasedDuringDrag = true;
+                this.invalidateStaticLayer();
             }
 
             const didErase = this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0;
@@ -2406,6 +2493,8 @@ class FluxWhiteboard {
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
             this.interaction.draggedElement = null;
+            this.resetActiveStrokeBuffer();
+            this.invalidateStaticLayer();
 
             this.render();
             if (window.flux) {
@@ -2492,6 +2581,8 @@ class FluxWhiteboard {
                 this.interaction.activeDrawPointerType = null;
                 this.interaction.draggedElement = null;
                 this.interaction.pendingErasedItems = [];
+                this.resetActiveStrokeBuffer();
+                this.invalidateStaticLayer();
                 this.render();
             }
         }
@@ -2778,7 +2869,34 @@ class FluxWhiteboard {
         this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale
         this.ctx.scale(dpr, dpr); 
         this.ctx.imageSmoothingEnabled = true; 
+
+        if (this.staticCanvas && this.staticCtx) {
+            this.staticCanvas.width = this.canvas.width;
+            this.staticCanvas.height = this.canvas.height;
+            this.staticCtx.setTransform(1, 0, 0, 1, 0, 0);
+            this.staticCtx.scale(dpr, dpr);
+            this.staticCtx.imageSmoothingEnabled = true;
+        }
+
+        this.resetActiveStrokeBuffer();
+        this.invalidateStaticLayer();
         this.render(); 
+    }
+
+    getStaticExcludedSet() {
+        const selected = this.interaction.selectedElements;
+        if (!selected || selected.length === 0) return null;
+        return new Set(selected);
+    }
+
+    getExcludedSignature(excludedSet) {
+        if (!excludedSet || excludedSet.size === 0) return '';
+        const ids = [];
+        for (const el of excludedSet) {
+            ids.push(el.id);
+        }
+        if (ids.length > 1) ids.sort();
+        return ids.join(',');
     }
 
     render() {
@@ -2786,33 +2904,107 @@ class FluxWhiteboard {
         const dpr = window.devicePixelRatio || 1;
         const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth;
         const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight;
+        if (!logicalW || !logicalH || this.canvas.width === 0 || this.canvas.height === 0) return;
 
-        // Clear exact viewport using cached theme background color
-        this.ctx.fillStyle = this.themeColors.bg;
-        this.ctx.fillRect(0, 0, logicalW, logicalH);
+        // Elements excluded from the static cache (selected/dragged/resized elements)
+        const excludedSet = this.getStaticExcludedSet();
+        const excludedSignature = this.getExcludedSignature(excludedSet);
+        if (excludedSignature !== this._lastExcludedSignature) {
+            this.staticCacheValid = false;
+            this._lastExcludedSignature = excludedSignature;
+        }
 
-        // 1. Frequently calculate active blocks (ON) vs inactive blocks (OFF)
-        const blockState = this.updateActiveBlocks();
-        const activeBlocks = blockState.activeBlocks;
+        // 1. Rebuild Static Cache Layer ONLY when invalidated (pan, zoom, element add/edit/delete, theme, resize)
+        if (
+            !this.staticCacheValid ||
+            this.staticCanvas.width !== this.canvas.width ||
+            this.staticCanvas.height !== this.canvas.height
+        ) {
+            this.renderStaticLayer(excludedSet);
+            this.staticCacheValid = true;
+        }
 
-        // 2. Render dot grid across the visible viewport (hidden when zoom optimization threshold is exceeded)
+        // 2. Blit Static Cache Layer onto the primary canvas (1:1 pixel copy, zero resampling)
+        this.ctx.save();
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.ctx.drawImage(this.staticCanvas, 0, 0);
+        this.ctx.restore();
+
+        // 3. Active Interaction Layer: live stroke, selected/moving elements, marquee, indicators, HUD
+        this.renderActiveLayer(excludedSet);
+    }
+
+    renderStaticLayer(excludedSet) {
+        const dpr = window.devicePixelRatio || 1;
+        if (this.staticCanvas.width !== this.canvas.width || this.staticCanvas.height !== this.canvas.height) {
+            this.staticCanvas.width = this.canvas.width;
+            this.staticCanvas.height = this.canvas.height;
+        }
+        this.staticCtx.setTransform(1, 0, 0, 1, 0, 0);
+        this.staticCtx.scale(dpr, dpr);
+        this.staticCtx.imageSmoothingEnabled = true;
+
+        const logicalW = (this.staticCanvas.width / dpr) || this._lastWindowWidth;
+        const logicalH = (this.staticCanvas.height / dpr) || this._lastWindowHeight;
+
+        const prevCtx = this.ctx;
+        this.ctx = this.staticCtx;
+        try {
+            // Clear exact viewport using cached theme background color
+            this.ctx.fillStyle = this.themeColors.bg;
+            this.ctx.fillRect(0, 0, logicalW, logicalH);
+
+            // 1. Calculate active blocks (ON) vs inactive blocks (OFF)
+            const blockState = this.updateActiveBlocks();
+            this._lastBlockState = blockState;
+            const activeBlocks = blockState.activeBlocks;
+            this._staticRenderFrameId = this._renderFrameId;
+
+            // 2. Render dot grid across visible viewport
+            const isLowDetail = this.view.scale < this.config.lodThreshold;
+            if (this.config.gridEnabled && !isLowDetail) {
+                this.drawBlockGrid(blockState.visibleBounds);
+            }
+
+            // 3. Render block borders if enabled
+            if (this.config.showBlockBorders) {
+                this.drawBlockBorders(activeBlocks, blockState.visibleBounds);
+            }
+
+            // 4. Render all non-active/non-excluded elements belonging to active blocks
+            this.drawElements(activeBlocks, excludedSet);
+        } finally {
+            this.ctx = prevCtx;
+        }
+    }
+
+    renderActiveLayer(excludedSet) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
-        if (this.config.gridEnabled && !isLowDetail) {
-            this.drawBlockGrid(blockState.visibleBounds);
+
+        // 1. Render selected / dragged / resized elements on top of the static cache
+        if (excludedSet && excludedSet.size > 0) {
+            const activeSelected = Array.from(excludedSet);
+            if (activeSelected.length > 1) {
+                activeSelected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+            }
+            for (let i = 0; i < activeSelected.length; i++) {
+                const el = activeSelected[i];
+                if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
+                if (this.isElementInView(el)) {
+                    this.renderSingleElement(el, isLowDetail, true);
+                }
+            }
         }
 
-        // 3. Render block boundaries, distinguishing Active content blocks vs Empty sectors
-        if (this.config.showBlockBorders) {
-            this.drawBlockBorders(activeBlocks, blockState.visibleBounds);
+        // 2. Render active pen stroke incrementally
+        if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+            this.drawIncrementalPenStroke(this.interaction.draggedElement);
         }
 
-        // 4. Render elements belonging to active blocks (elements in inactive blocks are CULLED)
-        this.drawElements(activeBlocks);
-
-        // 5. Render marquee selection
+        // 3. Render marquee selection box
         this.drawSelectionMarquee();
 
-        // 6. Render magnetic snap indicator
+        // 4. Render magnetic snap indicator
         if (this.interaction.snappedPoint) {
             const sp = this.worldToScreen(this.interaction.snappedPoint.x, this.interaction.snappedPoint.y);
             this.ctx.save();
@@ -2826,7 +3018,7 @@ class FluxWhiteboard {
             this.ctx.restore();
         }
 
-        // 7. Stroke eraser contact indicator
+        // 5. Stroke eraser contact indicator
         if (this.interaction.isErasingPath && this.interaction.eraserCursorWorld) {
             const ep = this.worldToScreen(this.interaction.eraserCursorWorld.x, this.interaction.eraserCursorWorld.y);
             this.ctx.save();
@@ -2840,10 +3032,106 @@ class FluxWhiteboard {
             this.ctx.restore();
         }
 
-        // 8. Real-time spatial monitor HUD (visible when block borders are enabled)
-        if (this.config.showBlockBorders) {
-            this.drawBlockHUD(activeBlocks.length, blockState.inactiveCount, blockState.emptyVisibleCount);
+        // 6. Real-time spatial monitor HUD
+        if (this.config.showBlockBorders && this._lastBlockState) {
+            const bs = this._lastBlockState;
+            this.drawBlockHUD(bs.activeBlocks.length, bs.inactiveCount, bs.emptyVisibleCount);
         }
+    }
+
+    drawIncrementalPenStroke(el) {
+        if (!el || !el.points || el.points.length === 0) return;
+        const pts = el.points;
+        const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+        const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
+        const lineW = (el.strokeWidth || el.width || 3) * this.view.scale;
+
+        // Dashed/dotted strokes depend on global path dash offset, so render just this single stroke cleanly
+        if (el.dashStyle === 'dashed' || el.dashStyle === 'dotted') {
+            this.renderSingleElement(el, false, false);
+            return;
+        }
+
+        // Single dot before stroke moves
+        if (pts.length === 1) {
+            const s0 = this.worldToScreen(pts[0].x, pts[0].y);
+            const r = Math.max(0.5, lineW / 2);
+            this.ctx.save();
+            this.ctx.beginPath();
+            this.ctx.arc(s0.x, s0.y, r, 0, Math.PI * 2);
+            this.ctx.fillStyle = strokeColor;
+            this.ctx.fill();
+            this.ctx.restore();
+            return;
+        }
+
+        // If viewport or DPR changed mid-stroke, reset incremental buffer so it catches up cleanly
+        const dpr = window.devicePixelRatio || 1;
+        if (
+            this.activeStroke.element !== el ||
+            this.activeStroke.scale !== this.view.scale ||
+            this.activeStroke.offsetX !== this.view.offsetX ||
+            this.activeStroke.offsetY !== this.view.offsetY ||
+            this.activeStroke.dpr !== dpr ||
+            this.activeStrokeCanvas.width !== this.canvas.width ||
+            this.activeStrokeCanvas.height !== this.canvas.height
+        ) {
+            this.initActiveStrokeBuffer(el);
+        }
+
+        // Commit only newly finalized quadratic Bezier segments (1..pts.length-2) onto activeStrokeCanvas
+        if (pts.length >= 3 && this.activeStroke.committedIndex < pts.length - 2) {
+            const aCtx = this.activeStrokeCtx;
+            aCtx.save();
+            aCtx.strokeStyle = strokeColor;
+            aCtx.lineWidth = lineW;
+            aCtx.lineCap = 'round';
+            aCtx.lineJoin = 'round';
+            aCtx.beginPath();
+
+            let startIdx = Math.max(1, this.activeStroke.committedIndex + 1);
+            let prevEnd = (startIdx === 1)
+                ? this.worldToScreen(pts[0].x, pts[0].y)
+                : this.activeStroke.lastPoint;
+
+            aCtx.moveTo(prevEnd.x, prevEnd.y);
+            for (let i = startIdx; i < pts.length - 1; i++) {
+                const pCurr = this.worldToScreen(pts[i].x, pts[i].y);
+                const pNext = this.worldToScreen(pts[i + 1].x, pts[i + 1].y);
+                const midX = (pCurr.x + pNext.x) / 2;
+                const midY = (pCurr.y + pNext.y) / 2;
+                aCtx.quadraticCurveTo(pCurr.x, pCurr.y, midX, midY);
+                this.activeStroke.lastPoint = { x: midX, y: midY };
+                this.activeStroke.committedIndex = i;
+            }
+            aCtx.stroke();
+            aCtx.restore();
+        }
+
+        // Blit committed stroke buffer 1:1 onto main canvas
+        if (this.activeStroke.committedIndex >= 1) {
+            this.ctx.save();
+            this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+            this.ctx.drawImage(this.activeStrokeCanvas, 0, 0);
+            this.ctx.restore();
+        }
+
+        // Draw only the transient tail from last committed midpoint (or p0) to the newest point
+        const tailStart = (this.activeStroke.committedIndex >= 1 && this.activeStroke.lastPoint)
+            ? this.activeStroke.lastPoint
+            : this.worldToScreen(pts[0].x, pts[0].y);
+        const sLast = this.worldToScreen(pts[pts.length - 1].x, pts[pts.length - 1].y);
+
+        this.ctx.save();
+        this.ctx.strokeStyle = strokeColor;
+        this.ctx.lineWidth = lineW;
+        this.ctx.lineCap = 'round';
+        this.ctx.lineJoin = 'round';
+        this.ctx.beginPath();
+        this.ctx.moveTo(tailStart.x, tailStart.y);
+        this.ctx.lineTo(sLast.x, sLast.y);
+        this.ctx.stroke();
+        this.ctx.restore();
     }
 
     drawBlockGrid(visibleBounds) {
@@ -3076,19 +3364,22 @@ class FluxWhiteboard {
                  bounds.maxY < viewTopLeft.y || bounds.minY > viewBottomRight.y);
     }
 
-    drawElements(activeBlocks) {
+    drawElements(activeBlocks, excludedSet = null) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
         const margin = 50;
         const viewTopLeft = this.screenToWorld(-margin, -margin);
         const viewBottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
+        const activeDrawEl = this.interaction.isDrawingPath ? this.interaction.draggedElement : null;
 
-        // Collect only unique, in-view elements from active blocks (O(visible) instead of O(total))
+        // Collect only unique, in-view static elements from active blocks (O(visible) instead of O(total))
         const seen = new Set();
         const visibleElements = [];
         for (let i = 0; i < activeBlocks.length; i++) {
             for (const el of activeBlocks[i].elements) {
                 if (seen.has(el)) continue;
                 seen.add(el);
+                if (el === activeDrawEl) continue;
+                if (excludedSet && excludedSet.has(el)) continue;
                 if (this.isElementInView(el, viewTopLeft, viewBottomRight)) {
                     visibleElements.push(el);
                 }
@@ -3099,19 +3390,14 @@ class FluxWhiteboard {
             visibleElements.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
         }
 
-        const selectedSet = this.interaction.selectedElements.length > 0
-            ? new Set(this.interaction.selectedElements)
-            : null;
-
         for (let i = 0; i < visibleElements.length; i++) {
-            const el = visibleElements[i];
-            const isSelected = selectedSet ? selectedSet.has(el) : false;
-            this.renderSingleElement(el, isLowDetail, isSelected);
+            this.renderSingleElement(visibleElements[i], isLowDetail, false);
         }
 
         this.evictBitmapCache();
-        this.metrics.renderedElements = visibleElements.length;
-        this.metrics.culledElements = Math.max(0, this.elements.length - visibleElements.length);
+        const extraActiveCount = (excludedSet ? excludedSet.size : 0) + (activeDrawEl ? 1 : 0);
+        this.metrics.renderedElements = visibleElements.length + extraActiveCount;
+        this.metrics.culledElements = Math.max(0, this.elements.length - this.metrics.renderedElements);
     }
 
     renderSingleElement(el, isLowDetail, isSelected) {
@@ -3281,6 +3567,7 @@ class FluxWhiteboard {
 
     setBlockBordersEnabled(on) {
         this.config.showBlockBorders = on;
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -3384,8 +3671,9 @@ class FluxWhiteboard {
             if (projectedBytes <= maxBytes && projectedCount <= maxItems) {
                 break;
             }
-            // Do not evict bitmaps actively rendered in the current frame
-            if (entry.lastUsedFrame >= this._renderFrameId) {
+            // Do not evict bitmaps currently visible in the cached static layer or active frame
+            const minActiveFrame = this._staticRenderFrameId || this._renderFrameId;
+            if (entry.lastUsedFrame >= minActiveFrame) {
                 continue;
             }
             toEvict.push(el);
@@ -3508,6 +3796,7 @@ class FluxWhiteboard {
                 el.imgObj = img;
                 el.isLoadingImg = false;
                 this.registerBitmapCache(el, img);
+                this.invalidateStaticLayer();
                 this.render();
             };
             img.onerror = () => {
@@ -3699,6 +3988,7 @@ class FluxWhiteboard {
             el.renderedImage = img;
             el.isRendering = false;
             this.registerBitmapCache(el, img);
+            this.invalidateStaticLayer();
             this.render();
         };
         img.onerror = () => {
@@ -4654,6 +4944,7 @@ class FluxWhiteboard {
             el.renderedImage = img;
             el.isRendering = false;
             this.registerBitmapCache(el, img);
+            this.invalidateStaticLayer();
             this.render();
         };
         img.onerror = () => { el.isRendering = false; };
@@ -4835,7 +5126,11 @@ class FluxWhiteboard {
         return false;
     }
 
-    setGridEnabled(on) { this.config.gridEnabled = on; this.render(); }
+    setGridEnabled(on) {
+        this.config.gridEnabled = on;
+        this.invalidateStaticLayer();
+        this.render();
+    }
 }
 
 /**
