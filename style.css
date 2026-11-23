@@ -217,7 +217,9 @@ body {
 
 /* Standard Circular Icon Button */
 .icon-btn { background: var(--glass-bg); border: 1px solid var(--border-color); cursor: pointer; width: 44px; height: 44px; display: flex; justify-content: center; align-items: center; border-radius: 50%; color: var(--text-secondary); transition: all 0.3s ease; flex-shrink: 0; }
-.icon-btn:hover { color: var(--text-primary); background: var(--btn-hover-bg); border-color: var(--accent-color); }
+@media (hover: hover) and (pointer: fine) {
+    .icon-btn:hover { color: var(--text-primary); background: var(--btn-hover-bg); border-color: var(--accent-color); }
+}
 .top-nav .icon-btn { border: none; background: transparent; }
 
 /* Mobile Top Nav Collapsible Controls */
@@ -287,6 +289,18 @@ body {
 
     body.board-active .top-nav.expanded .top-nav-toggle-sep {
         display: block !important;
+    }
+
+    body.board-active .top-nav.expanded > .hidden,
+    body.board-active .top-nav.expanded > .hidden + .nav-separator {
+        display: none !important;
+    }
+
+    body.board-active .top-nav.expanded > .icon-btn:not(.hidden) {
+        flex: 0 0 36px;
+        width: 36px;
+        min-width: 36px;
+        max-width: 36px;
     }
 
     body.board-active .top-nav:not(.expanded) #icon-top-nav-close {
@@ -1639,9 +1653,12 @@ body.pdf-split-bottom .edit-toolbar {
     display: none !important;
 }
 
-.pdf-control-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); border-color: var(--accent-color); }
 .pdf-control-btn.active { background: var(--btn-hover-bg); color: var(--accent-color); border-color: var(--accent-color); box-shadow: inset 0 0 10px var(--accent-glow); }
-.pdf-control-btn.danger-hover:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(255, 71, 87, 0.1); }
+.pdf-control-btn:active { transform: scale(0.93); }
+@media (hover: hover) and (pointer: fine) {
+    .pdf-control-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); border-color: var(--accent-color); }
+    .pdf-control-btn.danger-hover:hover { color: var(--danger-color); border-color: var(--danger-color); background: rgba(255, 71, 87, 0.1); }
+}
 
 /* PDF Zoom Popover Modal */
 .pdf-zoom-popover {
@@ -1686,10 +1703,12 @@ body.pdf-split-bottom .edit-toolbar {
     transition: all 0.15s ease;
     flex-shrink: 0;
 }
-.pdf-zoom-step-btn:hover:not(:disabled) {
-    background: var(--btn-hover-bg);
-    border-color: var(--accent-color);
-    color: var(--accent-color);
+@media (hover: hover) and (pointer: fine) {
+    .pdf-zoom-step-btn:hover:not(:disabled) {
+        background: var(--btn-hover-bg);
+        border-color: var(--accent-color);
+        color: var(--accent-color);
+    }
 }
 .pdf-zoom-step-btn:active:not(:disabled) {
     transform: scale(0.92);
@@ -1716,34 +1735,16 @@ body.pdf-split-bottom .edit-toolbar {
     background: rgba(255, 71, 87, 0.12);
     border-color: rgba(255, 71, 87, 0.35);
 }
-#btn-close-pdf:hover,
-#btn-close-editor:hover,
-#btn-close-formula:hover {
-    color: #ff6b81;
-    background: rgba(255, 71, 87, 0.25);
-    border-color: #ff4757;
-}
-
 #btn-minimize-pdf {
     color: #f59e0b;
     background: rgba(245, 158, 11, 0.12);
     border-color: rgba(245, 158, 11, 0.35);
-}
-#btn-minimize-pdf:hover {
-    color: #fbbf24;
-    background: rgba(245, 158, 11, 0.25);
-    border-color: #f59e0b;
 }
 
 #btn-export-pdf {
     color: #00d2ff;
     background: rgba(0, 210, 255, 0.12);
     border-color: rgba(0, 210, 255, 0.35);
-}
-#btn-export-pdf:hover {
-    color: #38bdf8;
-    background: rgba(0, 210, 255, 0.25);
-    border-color: #00d2ff;
 }
 
 body.light-mode #btn-close-pdf,
@@ -1753,23 +1754,11 @@ body.light-mode #btn-close-formula {
     background: rgba(224, 49, 49, 0.1);
     border-color: rgba(224, 49, 49, 0.35);
 }
-body.light-mode #btn-close-pdf:hover,
-body.light-mode #btn-close-editor:hover,
-body.light-mode #btn-close-formula:hover {
-    color: #c92a2a;
-    background: rgba(224, 49, 49, 0.2);
-    border-color: #e03131;
-}
 
 body.light-mode #btn-minimize-pdf {
     color: #d97706;
     background: rgba(217, 119, 6, 0.1);
     border-color: rgba(217, 119, 6, 0.35);
-}
-body.light-mode #btn-minimize-pdf:hover {
-    color: #b45309;
-    background: rgba(217, 119, 6, 0.2);
-    border-color: #d97706;
 }
 
 body.light-mode #btn-export-pdf {
@@ -1777,10 +1766,42 @@ body.light-mode #btn-export-pdf {
     background: rgba(0, 122, 255, 0.1);
     border-color: rgba(0, 122, 255, 0.35);
 }
-body.light-mode #btn-export-pdf:hover {
-    color: #0056b3;
-    background: rgba(0, 122, 255, 0.2);
-    border-color: #007aff;
+
+@media (hover: hover) and (pointer: fine) {
+    #btn-close-pdf:hover,
+    #btn-close-editor:hover,
+    #btn-close-formula:hover {
+        color: #ff6b81;
+        background: rgba(255, 71, 87, 0.25);
+        border-color: #ff4757;
+    }
+    #btn-minimize-pdf:hover {
+        color: #fbbf24;
+        background: rgba(245, 158, 11, 0.25);
+        border-color: #f59e0b;
+    }
+    #btn-export-pdf:hover {
+        color: #38bdf8;
+        background: rgba(0, 210, 255, 0.25);
+        border-color: #00d2ff;
+    }
+    body.light-mode #btn-close-pdf:hover,
+    body.light-mode #btn-close-editor:hover,
+    body.light-mode #btn-close-formula:hover {
+        color: #c92a2a;
+        background: rgba(224, 49, 49, 0.2);
+        border-color: #e03131;
+    }
+    body.light-mode #btn-minimize-pdf:hover {
+        color: #b45309;
+        background: rgba(217, 119, 6, 0.2);
+        border-color: #d97706;
+    }
+    body.light-mode #btn-export-pdf:hover {
+        color: #0056b3;
+        background: rgba(0, 122, 255, 0.2);
+        border-color: #007aff;
+    }
 }
 
 .pdf-container {
@@ -1865,7 +1886,10 @@ body.light-mode #btn-export-pdf:hover {
     transition: all 0.2s ease; display: inline-block;
 }
 
-#pdf-page-indicator:hover { background: var(--btn-hover-bg); border-color: var(--accent-color); color: var(--text-primary); transform: translateY(-1px); }
+#pdf-page-indicator:active { background: var(--btn-hover-bg); border-color: var(--accent-color); color: var(--text-primary); }
+@media (hover: hover) and (pointer: fine) {
+    #pdf-page-indicator:hover { background: var(--btn-hover-bg); border-color: var(--accent-color); color: var(--text-primary); transform: translateY(-1px); }
+}
 
 #input-goto-page {
     width: 100%; background: var(--glass-bg); border: 1px solid var(--border-color);
@@ -1927,8 +1951,11 @@ body.light-mode #btn-export-pdf:hover {
     height: 19px;
 }
 
-.pdf-tool-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); }
+.pdf-tool-btn:active { transform: scale(0.92); }
 .pdf-tool-btn.active { background: var(--btn-hover-bg); color: var(--accent-color); box-shadow: inset 0 0 10px var(--accent-glow); }
+@media (hover: hover) and (pointer: fine) {
+    .pdf-tool-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); }
+}
 
 .pdf-highlight-color-section {
     display: flex;
@@ -1953,10 +1980,15 @@ body.light-mode #btn-export-pdf:hover {
     transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
     padding: 0;
 }
-.pdf-highlight-color-btn:hover {
-    transform: scale(1.1);
-    border-color: var(--accent-color);
-    background: var(--btn-hover-bg);
+.pdf-highlight-color-btn:active {
+    transform: scale(0.92);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-highlight-color-btn:hover {
+        transform: scale(1.1);
+        border-color: var(--accent-color);
+        background: var(--btn-hover-bg);
+    }
 }
 
 .color-dot.mini {
@@ -1988,8 +2020,13 @@ body.light-mode #btn-export-pdf:hover {
     transition: transform 0.15s ease;
     flex-shrink: 0;
 }
-.pdf-hl-color-opt:hover {
-    transform: scale(1.15);
+.pdf-hl-color-opt:active {
+    transform: scale(0.92);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-hl-color-opt:hover {
+        transform: scale(1.15);
+    }
 }
 .pdf-hl-color-opt.active .color-dot {
     outline: 2px solid var(--accent-color);
@@ -2016,7 +2053,7 @@ body.light-mode #btn-export-pdf:hover {
     color: var(--text-primary); 
     cursor: pointer;
     box-shadow: 0 4px 12px rgba(0,0,0,0.2); 
-    transition: all 0.2s ease; 
+    transition: opacity 0.35s ease, transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease; 
     z-index: 10;
 }
 
@@ -2027,14 +2064,25 @@ body.light-mode #btn-export-pdf:hover {
     flex-shrink: 0;
 }
 
-.pdf-nav-btn:hover { 
-    background: var(--btn-hover-bg); 
-    transform: translateY(-50%) scale(1.1); 
-    border-color: var(--accent-color); 
+.pdf-nav-btn:active:not(:disabled) {
+    background: var(--btn-hover-bg);
+    transform: translateY(-50%) scale(0.94);
+    border-color: var(--accent-color);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-nav-btn:hover { 
+        background: var(--btn-hover-bg); 
+        transform: translateY(-50%) scale(1.1); 
+        border-color: var(--accent-color); 
+    }
 }
 .pdf-nav-btn.left { left: 20px; }
 .pdf-nav-btn.right { right: 20px; }
 .pdf-nav-btn:disabled { opacity: 0.2; cursor: default; }
+.pdf-nav-btn.auto-hidden {
+    opacity: 0 !important;
+    pointer-events: none;
+}
 
 .pdf-canvas-wrapper {
     position: absolute;
@@ -2074,9 +2122,14 @@ body.light-mode #btn-export-pdf:hover {
     will-change: transform, backdrop-filter;
 }
 
-.pdf-pill:hover {
-    background: var(--btn-hover-bg); border-color: var(--accent-color);
-    transform: translateX(-50%) translateY(-2px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+.pdf-pill:active {
+    transform: translateX(-50%) scale(0.95);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-pill:hover {
+        background: var(--btn-hover-bg); border-color: var(--accent-color);
+        transform: translateX(-50%) translateY(-2px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+    }
 }
 
 .pdf-pill.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(-20px); }
@@ -2132,7 +2185,9 @@ body.light-mode #btn-export-pdf:hover {
     pointer-events: auto;
     touch-action: none;
 }
-.annotation-comment-marker:hover { background: #38bdf8; }
+@media (hover: hover) and (pointer: fine) {
+    .annotation-comment-marker:hover { background: #38bdf8; }
+}
 .annotation-comment-marker svg { pointer-events: none; }
 
 #pdf-annotation-layer {
@@ -2170,7 +2225,9 @@ body.light-mode #btn-export-pdf:hover {
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
     transition: transform 0.15s ease;
 }
-.resize-handle:hover { transform: scale(1.18); }
+@media (hover: hover) and (pointer: fine) {
+    .resize-handle:hover { transform: scale(1.18); }
+}
 .resize-handle.nw { top: -9px; left: -9px; cursor: nwse-resize; }
 .resize-handle.ne { top: -9px; right: -9px; cursor: nesw-resize; }
 .resize-handle.se { bottom: -9px; right: -9px; cursor: nwse-resize; }
@@ -2227,11 +2284,13 @@ body.light-mode #btn-export-pdf:hover {
     flex-shrink: 0;
 }
 
-.comment-step-btn:hover:not(:disabled) {
-    background: var(--btn-hover-bg);
-    border-color: var(--accent-color);
-    color: var(--accent-color);
-    transform: scale(1.08);
+@media (hover: hover) and (pointer: fine) {
+    .comment-step-btn:hover:not(:disabled) {
+        background: var(--btn-hover-bg);
+        border-color: var(--accent-color);
+        color: var(--accent-color);
+        transform: scale(1.08);
+    }
 }
 
 .comment-step-btn:active:not(:disabled) {
