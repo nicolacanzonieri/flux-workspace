@@ -4207,7 +4207,7 @@ class FluxWhiteboard {
         this.registerBitmapCache(el, offCanvas);
     }
 
-    renderMarkdownToSvgImage(el, content, isPlaceholder) {
+    async renderMarkdownToSvgImage(el, content, isPlaceholder) {
         if (el.isRendering) return;
         el.isRendering = true;
 
@@ -4217,7 +4217,6 @@ class FluxWhiteboard {
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
         const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-        const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
 
         let htmlContent = "";
 
@@ -4234,6 +4233,20 @@ class FluxWhiteboard {
         }
 
         htmlContent = this.sanitizeHtmlToXhtml(htmlContent);
+
+        let katexCSS = "";
+        if (window.flux) {
+            if (typeof window.flux.getKatexStylesForHtml === 'function') {
+                katexCSS = await window.flux.getKatexStylesForHtml(htmlContent);
+            } else {
+                katexCSS = window.flux.katexStyles || "";
+            }
+        }
+
+        if (!this.elements.includes(el)) {
+            el.isRendering = false;
+            return;
+        }
 
         const justifyVal = textAlign === 'center' ? 'center' : (textAlign === 'right' ? 'flex-end' : 'flex-start');
 
