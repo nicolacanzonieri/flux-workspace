@@ -155,7 +155,7 @@ document.addEventListener('keydown', (e) => {
     if (isCmdOrCtrl && (e.key === 'm' || e.key === 'M')) {
         e.preventDefault();
         
-        if (app.pdfViewer && app.pdfViewer.pdfDoc) {
+        if (app.pdfViewer && (app.pdfViewer.pdfDoc || app.pdfViewer.elementId)) {
             const isFullOpen = !app.pdfViewer.dom.overlay.classList.contains('hidden');
             const isMinimized = !app.pdfViewer.dom.pill.classList.contains('hidden');
             

@@ -66,12 +66,14 @@ class FluxPdfViewer {
         };
         
         this.pdfDoc = null;
+        this._activePage = null;
         this.loadingTask = null;
         this.elementId = null;
         this.assetId = null;
         this.fileName = "Document.pdf";
         this.currentBlobUrl = null;
         this.offscreenCanvas = null;
+        this._minimizedViewState = null;
 
         this.lastActiveEditor = null;
         this.lastCaretStart = 0;
@@ -640,21 +642,31 @@ class FluxPdfViewer {
                 if (db) {
                     const asset = await db.getAsset(element.assetId);
                     if (asset) {
-                        let arrayBuffer = null;
                         if (asset instanceof Blob) {
-                            arrayBuffer = await asset.arrayBuffer();
-                        } else if (asset instanceof ArrayBuffer) {
-                            arrayBuffer = asset;
-                        } else if (asset && asset.buffer instanceof ArrayBuffer) {
-                            arrayBuffer = asset.buffer;
-                        } else if (typeof asset === 'string') {
-                            arrayBuffer = await this.dataUrlToArrayBuffer(asset);
-                        }
-
-                        if (arrayBuffer) {
+                            if (this.currentBlobUrl) {
+                                URL.revokeObjectURL(this.currentBlobUrl);
+                            }
+                            this.currentBlobUrl = URL.createObjectURL(asset);
                             docParams = {
-                                data: new Uint8Array(arrayBuffer)
+                                url: this.currentBlobUrl,
+                                disableAutoFetch: true,
+                                disableStream: false
                             };
+                        } else {
+                            let arrayBuffer = null;
+                            if (asset instanceof ArrayBuffer) {
+                                arrayBuffer = asset;
+                            } else if (asset && asset.buffer instanceof ArrayBuffer) {
+                                arrayBuffer = asset.buffer;
+                            } else if (typeof asset === 'string') {
+                                arrayBuffer = await this.dataUrlToArrayBuffer(asset);
+                            }
+
+                            if (arrayBuffer) {
+                                docParams = {
+                                    data: new Uint8Array(arrayBuffer)
+                                };
+                            }
                         }
                     }
                 }
@@ -975,8 +987,13 @@ class FluxPdfViewer {
             this.currentBlobUrl = null;
         }
 
+        if (this._activePage) {
+            try { this._activePage.cleanup(); } catch (_) {}
+            this._activePage = null;
+        }
         const docToDestroy = this.pdfDoc;
         this.pdfDoc = null;
+        this._minimizedViewState = null;
         this.elementId = null;
         this.assetId = null;
         this.state.selectedAnnotId = null;
@@ -1012,7 +1029,7 @@ class FluxPdfViewer {
         }
     }
 
-    minimize() {
+    async minimize() {
         this.clearNavArrowsTimer();
         this.cancelPendingTransformUpdate();
         this.cancelPendingAnnotationRefresh();
@@ -1021,12 +1038,29 @@ class FluxPdfViewer {
             try { this.state.renderTask.cancel(); } catch (_) {}
             this.state.renderTask = null;
         }
+        if (this.loadingTask) {
+            try { this.loadingTask.destroy(); } catch (_) {}
+            this.loadingTask = null;
+        }
         this.saveAnnotations();
         this.closeZoomPopover();
         if (this.state.splitMode) {
             this.state.lastSplitMode = this.state.splitMode;
             this.setSplitMode(null);
         }
+
+        this._minimizedViewState = {
+            currentPage: this.state.currentPage || 1,
+            zoom: this.state.zoom || 1,
+            panX: this.state.panX || 0,
+            panY: this.state.panY || 0,
+            activeTool: this.state.activeTool || null,
+            selectedAnnotId: this.state.selectedAnnotId || null,
+            highlightColor: this.state.highlightColor || 'yellow',
+            undoStack: this.state.undoStack.slice(),
+            redoStack: this.state.redoStack.slice()
+        };
+
         this.dom.overlay.classList.add('hidden');
         this.dom.overlay.style.display = 'none';
         this.dom.overlay.style.visibility = 'hidden';
@@ -1048,6 +1082,22 @@ class FluxPdfViewer {
             this.dom.canvas.height = 0;
         }
 
+        if (this._activePage) {
+            try { this._activePage.cleanup(); } catch (_) {}
+            this._activePage = null;
+        }
+
+        // Release PDF.js document and worker memory when persisted in IndexedDB
+        if (this.assetId && this.pdfDoc) {
+            if (this.currentBlobUrl) {
+                URL.revokeObjectURL(this.currentBlobUrl);
+                this.currentBlobUrl = null;
+            }
+            const docToDestroy = this.pdfDoc;
+            this.pdfDoc = null;
+            try { await docToDestroy.destroy(); } catch (_) {}
+        }
+
         if (this.lastActiveEditor) {
             const el = this.lastActiveEditor;
             const start = this.lastCaretStart;
@@ -1063,7 +1113,7 @@ class FluxPdfViewer {
         }
     }
 
-    restore() {
+    async restore() {
         this.captureEditorFocus();
         if (document.activeElement) document.activeElement.blur();
         if (this.dom.overlay.parentElement) document.body.appendChild(this.dom.overlay);
@@ -1075,16 +1125,52 @@ class FluxPdfViewer {
         this.dom.overlay.focus();
         this.showNavArrows();
 
+        let targetSplitMode = null;
         if (this.state.lastSplitMode) {
-            let sm = this.state.lastSplitMode;
+            targetSplitMode = this.state.lastSplitMode;
             this.state.lastSplitMode = null;
             const isLandscape = window.innerWidth >= window.innerHeight;
-            if (isLandscape && (sm === 'top' || sm === 'bottom')) {
-                sm = sm === 'top' ? 'left' : 'right';
-            } else if (!isLandscape && (sm === 'left' || sm === 'right')) {
-                sm = sm === 'left' ? 'top' : 'bottom';
+            if (isLandscape && (targetSplitMode === 'top' || targetSplitMode === 'bottom')) {
+                targetSplitMode = targetSplitMode === 'top' ? 'left' : 'right';
+            } else if (!isLandscape && (targetSplitMode === 'left' || targetSplitMode === 'right')) {
+                targetSplitMode = targetSplitMode === 'left' ? 'top' : 'bottom';
             }
-            this.setSplitMode(sm);
+        }
+
+        if (!this.pdfDoc && this.elementId && window.flux) {
+            let targetEl = window.flux.whiteboard
+                ? window.flux.whiteboard.elements.find(el => el.id === this.elementId)
+                : null;
+            if (!targetEl && window.flux.project && Array.isArray(window.flux.project.boards)) {
+                for (const board of window.flux.project.boards) {
+                    const found = (board.elements || []).find(el => el.id === this.elementId);
+                    if (found) { targetEl = found; break; }
+                }
+            }
+            if (targetEl) {
+                const minState = this._minimizedViewState || {};
+                this._minimizedViewState = null;
+                await this.open(targetEl, {
+                    status: 'open',
+                    currentPage: minState.currentPage || this.state.currentPage || 1,
+                    zoom: minState.zoom || this.state.zoom || 1,
+                    panX: minState.panX || 0,
+                    panY: minState.panY || 0,
+                    splitMode: targetSplitMode,
+                    activeTool: minState.activeTool || null,
+                    selectedAnnotId: minState.selectedAnnotId || null,
+                    highlightColor: minState.highlightColor || this.state.highlightColor || 'yellow'
+                });
+                if (Array.isArray(minState.undoStack)) this.state.undoStack = minState.undoStack;
+                if (Array.isArray(minState.redoStack)) this.state.redoStack = minState.redoStack;
+                this.syncHistoryUI();
+                return;
+            }
+        }
+
+        this._minimizedViewState = null;
+        if (targetSplitMode) {
+            this.setSplitMode(targetSplitMode);
         } else {
             this.dom.bottomToolbar.classList.add('hidden');
             if (this.pdfDoc) {
@@ -1104,6 +1190,11 @@ class FluxPdfViewer {
         }
 
         const page = await this.pdfDoc.getPage(pageNum);
+        if (this._activePage && this._activePage !== page) {
+            try { this._activePage.cleanup(); } catch (_) {}
+        }
+        this._activePage = page;
+
         const unscaledViewport = page.getViewport({ scale: 1 });
         this.state.pageWidth = unscaledViewport.width;
         this.state.pageHeight = unscaledViewport.height;
@@ -1118,8 +1209,10 @@ class FluxPdfViewer {
         let pixelH = Math.round(displayH * dpr);
         let renderScale = currentZoom * dpr;
 
-        // Cap canvas backing store at 4 MP on mobile/low-memory devices and 8 MP on desktop
-        const isMobileOrLowMem = window.innerWidth < 1024 ||
+        // Cap canvas backing store at 4 MP on mobile/tablet/low-memory devices and 8 MP on desktop
+        const isTouchDevice = (navigator.maxTouchPoints && navigator.maxTouchPoints > 1) ||
+            /iPad|iPhone|iPod|Android/i.test(navigator.userAgent || '');
+        const isMobileOrLowMem = isTouchDevice || window.innerWidth < 1024 ||
             (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4);
         const maxPixels = isMobileOrLowMem ? (4 * 1024 * 1024) : (8 * 1024 * 1024);
         if (pixelW * pixelH > maxPixels) {

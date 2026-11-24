@@ -109,6 +109,15 @@ const FluxDB = {
         } catch (e) {}
     },
 
+    async getAllAssetKeys() {
+        try {
+            const res = await this._runTx(this.assetsStoreName, 'readonly', store => store.getAllKeys());
+            return Array.isArray(res) ? res : [];
+        } catch (e) {
+            return [];
+        }
+    },
+
     async clearAllAssets() {
         try {
             await this._runTx(this.assetsStoreName, 'readwrite', store => store.clear());
@@ -1047,6 +1056,7 @@ class FluxApp {
         } catch (err) {
             console.warn('Error restoring RAM snapshot:', err);
         } finally {
+            this.savedProject = null;
             this._isRestoringSnapshot = false;
         }
     }
@@ -1074,6 +1084,7 @@ class FluxApp {
         if (this.savedProject && this.savedProject.boards && this.savedProject.boards.length > 0) {
             this.state.activeBoardId = null;
             this.project = this.savedProject;
+            this.savedProject = null;
             await this.migrateLegacyEmbeddedAssets(this.project);
             this.syncProjectThemeColors(this.project);
             this.loadProjectAndStart();
@@ -1915,11 +1926,14 @@ class FluxApp {
                             assetBlob = new Blob([assetBlob], { type: assetMimeMap[ext] });
                         }
                         await FluxDB.saveAsset(assetId, assetBlob);
+                        contents.remove(assetPath);
+                        assetBlob = null;
                     }
 
                     const jsonFileName = Object.keys(contents.files).find(name => name.endsWith('.json'));
                     if (jsonFileName) {
                         const jsonContent = await zip.file(jsonFileName).async("string");
+                        contents.remove(jsonFileName);
                         await this.loadProjectFromJSON(jsonContent, baseFileName);
                     } else {
                         throw new Error("No JSON project file found in the ZIP archive.");
@@ -1996,6 +2010,7 @@ class FluxApp {
                     this._deletedBoardIds.clear();
                     this.loadProjectAndStart();
                     this.autoSaveProject(true);
+                    this.cleanupUnusedAssets();
                 }
             } else {
                 alert("Invalid project file format.");
@@ -3416,13 +3431,16 @@ class FluxApp {
                     this._projectMetaDirty = true;
                     if (this.project.boards.length === 0) {
                         FluxDB.clearProject();
+                        FluxDB.clearAllAssets();
                         this.returnToHome();
                     } else if(this.state.activeBoardId === board.id) {
                         this.switchToBoard(this.project.boards[0].id);
                         this.autoSaveProject();
+                        this.cleanupUnusedAssets();
                     } else {
                         this.renderLibrary();
                         this.autoSaveProject();
+                        this.cleanupUnusedAssets();
                     }
                 }
             });
@@ -4073,6 +4091,59 @@ class FluxApp {
         this.renderLibrary();
 
         this.checkSavedProject();
+    }
+
+    async cleanupUnusedAssets() {
+        try {
+            const allKeys = await FluxDB.getAllAssetKeys();
+            if (!allKeys || allKeys.length === 0) return;
+
+            const referencedIds = new Set();
+            const collectFromElements = (els) => {
+                if (!Array.isArray(els)) return;
+                for (let i = 0; i < els.length; i++) {
+                    if (els[i] && els[i].assetId) {
+                        referencedIds.add(els[i].assetId);
+                    }
+                }
+            };
+
+            if (this.project && Array.isArray(this.project.boards)) {
+                for (let i = 0; i < this.project.boards.length; i++) {
+                    collectFromElements(this.project.boards[i].elements);
+                }
+            }
+
+            if (this.whiteboard) {
+                collectFromElements(this.whiteboard.elements);
+                const collectFromStack = (stack) => {
+                    if (!Array.isArray(stack)) return;
+                    for (let i = 0; i < stack.length; i++) {
+                        const cmd = stack[i];
+                        if (!cmd || !Array.isArray(cmd.items)) continue;
+                        for (let j = 0; j < cmd.items.length; j++) {
+                            const item = cmd.items[j];
+                            if (item.el && item.el.assetId) referencedIds.add(item.el.assetId);
+                            if (item.before && item.before.assetId) referencedIds.add(item.before.assetId);
+                            if (item.after && item.after.assetId) referencedIds.add(item.after.assetId);
+                        }
+                    }
+                };
+                if (this.whiteboard.history) {
+                    collectFromStack(this.whiteboard.history.undoStack);
+                    collectFromStack(this.whiteboard.history.redoStack);
+                }
+            }
+
+            for (let i = 0; i < allKeys.length; i++) {
+                const key = allKeys[i];
+                if (!referencedIds.has(key)) {
+                    await FluxDB.deleteAsset(key);
+                }
+            }
+        } catch (err) {
+            console.warn("Asset cleanup skipped:", err);
+        }
     }
 
     async hardResetApp() { 

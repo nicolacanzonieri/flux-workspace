@@ -397,6 +397,14 @@ class FluxWhiteboard {
             }
         }
 
+        // 1-block hysteresis buffer around the viewport to avoid thrashing on small pans
+        const keepWarmKeySet = new Set();
+        for (let bx = minBx - 1; bx <= maxBx + 1; bx++) {
+            for (let by = minBy - 1; by <= maxBy + 1; by++) {
+                keepWarmKeySet.add(this.getBlockKey(bx, by));
+            }
+        }
+
         const activeBlocks = [];
         let inactiveContentCount = 0;
 
@@ -408,38 +416,42 @@ class FluxWhiteboard {
                 if (visibleKeySet.has(key)) {
                     // Block has drawn content AND is visible -> ACTIVE [ON]
                     block.active = true;
+                    block._warm = true;
                     activeBlocks.push(block);
                 } else {
                     // Block has drawn content BUT is off-screen -> INACTIVE [OFF] (Sleeping)
-                    if (block.active) {
+                    block.active = false;
+                    block.rendered = false;
+                    inactiveContentCount++;
+
+                    if (!keepWarmKeySet.has(key) && block._warm) {
                         for (const el of block.elements) {
                             if (el === this.interaction.draggedElement) continue;
                             const hasUnloadableImage = el.type === 'image' && (el.imgObj || el.imgObjectUrl) && (el.assetId || el.src);
                             const hasUnloadableRender = (el.type === 'text' || el.type === 'pdf') && !!el.renderedImage;
                             if (hasUnloadableImage || hasUnloadableRender) {
                                 const keys = this.elementBlockMap.get(el.id);
-                                let stillVisible = false;
+                                let stillWarm = false;
                                 if (keys) {
                                     for (const k of keys) {
-                                        if (visibleKeySet.has(k)) {
-                                            stillVisible = true;
+                                        if (keepWarmKeySet.has(k)) {
+                                            stillWarm = true;
                                             break;
                                         }
                                     }
                                 }
-                                if (!stillVisible) {
+                                if (!stillWarm) {
                                     this.releaseElementBitmap(el);
                                 }
                             }
                         }
+                        block._warm = false;
                     }
-                    block.active = false;
-                    block.rendered = false;
-                    inactiveContentCount++;
                 }
             } else {
                 // Empty block: NEVER counted as active!
                 block.active = false;
+                block._warm = false;
                 block.rendered = false;
             }
         }
@@ -737,11 +749,9 @@ class FluxWhiteboard {
     }
 
     resetActiveStrokeBuffer() {
-        if (this.activeStrokeCtx && this.activeStrokeCanvas) {
-            this.activeStrokeCtx.save();
-            this.activeStrokeCtx.setTransform(1, 0, 0, 1, 0, 0);
-            this.activeStrokeCtx.clearRect(0, 0, this.activeStrokeCanvas.width, this.activeStrokeCanvas.height);
-            this.activeStrokeCtx.restore();
+        if (this.activeStrokeCanvas) {
+            this.activeStrokeCanvas.width = 0;
+            this.activeStrokeCanvas.height = 0;
         }
         this.activeStroke.element = null;
         this.activeStroke.committedIndex = 0;
@@ -1014,6 +1024,8 @@ class FluxWhiteboard {
         delete copy.renderedScale;
         delete copy.imgObj;
         delete copy.imgObjectUrl;
+        delete copy.imgNaturalWidth;
+        delete copy.imgDecodedWidth;
         delete copy.isRendering;
         delete copy.isLoadingImg;
         delete copy._bounds;
@@ -1567,30 +1579,44 @@ class FluxWhiteboard {
 
         if (imgSource) {
             newImg.isLoadingImg = true;
-            // Preload image to calculate aspect ratio and keep centered
+            // Preload image to calculate aspect ratio, downscale for RAM efficiency, and keep centered
             const temp = new Image();
             temp.onload = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
                 if (!this.elements.includes(newImg)) {
-                    if (objectUrl) URL.revokeObjectURL(objectUrl);
-                    temp.src = '';
+                    this.disposeBitmapRef(temp);
                     newImg.isLoadingImg = false;
                     return;
                 }
-                const ratio = temp.width / temp.height;
+                const ratio = (temp.naturalWidth || temp.width) / Math.max(1, temp.naturalHeight || temp.height);
                 if (ratio > 1) newImg.height = newImg.width / ratio;
                 else newImg.width = newImg.height * ratio;
                 newImg.x = center.x - newImg.width / 2;
                 newImg.y = center.y - newImg.height / 2;
-                newImg.imgObjectUrl = objectUrl;
-                newImg.imgObj = temp;
+
+                const targetW = this.getImageTargetWidth(newImg);
+                const downscaled = this.createDownscaledBitmapFromImage(temp, targetW);
+                if (downscaled && downscaled.ref) {
+                    if (downscaled.ref !== temp) {
+                        this.disposeBitmapRef(temp);
+                    }
+                    newImg.imgObj = downscaled.ref;
+                    newImg.imgNaturalWidth = downscaled.natW;
+                    newImg.imgDecodedWidth = downscaled.decodedW;
+                    this.registerBitmapCache(newImg, downscaled.ref);
+                } else {
+                    newImg.imgObj = temp;
+                    this.registerBitmapCache(newImg, temp);
+                }
+                newImg.imgObjectUrl = null;
                 newImg.isLoadingImg = false;
-                this.registerBitmapCache(newImg, temp);
                 this.updateElementInBlocks(newImg);
                 this.invalidateStaticLayer();
                 this.render();
             };
             temp.onerror = () => {
                 if (objectUrl) URL.revokeObjectURL(objectUrl);
+                this.disposeBitmapRef(temp);
                 newImg.isLoadingImg = false;
             };
             temp.src = imgSource;
@@ -3638,21 +3664,40 @@ class FluxWhiteboard {
     }
 
     isMobileOrLowMem() {
-        return window.innerWidth < 1024 ||
+        const isTouchDevice = (navigator.maxTouchPoints && navigator.maxTouchPoints > 1) ||
+            /iPad|iPhone|iPod|Android/i.test(navigator.userAgent || '');
+        return isTouchDevice || window.innerWidth < 1024 ||
             (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4);
     }
 
     getBitmapCacheLimits() {
         const isMobile = this.isMobileOrLowMem();
         return {
-            maxBytes: isMobile ? (40 * 1024 * 1024) : (60 * 1024 * 1024),
-            maxItems: isMobile ? 60 : 120
+            maxBytes: isMobile ? (32 * 1024 * 1024) : (56 * 1024 * 1024),
+            maxItems: isMobile ? 45 : 90
         };
+    }
+
+    disposeBitmapRef(ref) {
+        if (!ref) return;
+        if (ref instanceof HTMLCanvasElement) {
+            ref.width = 0;
+            ref.height = 0;
+        } else if (typeof ImageBitmap !== 'undefined' && ref instanceof ImageBitmap) {
+            try { ref.close(); } catch (_) {}
+        } else if (ref instanceof HTMLImageElement) {
+            ref.onload = null;
+            ref.onerror = null;
+            ref.src = '';
+        }
     }
 
     estimateBitmapBytes(el, ref) {
         if (!ref) return 0;
         if (ref instanceof HTMLCanvasElement) {
+            return Math.max(0, (ref.width || 0) * (ref.height || 0) * 4);
+        }
+        if (typeof ImageBitmap !== 'undefined' && ref instanceof ImageBitmap) {
             return Math.max(0, (ref.width || 0) * (ref.height || 0) * 4);
         }
         if (ref instanceof HTMLImageElement) {
@@ -3681,14 +3726,7 @@ class FluxWhiteboard {
         if (existing) {
             this.bitmapCache.totalBytes = Math.max(0, this.bitmapCache.totalBytes - existing.bytes);
             if (existing.ref && existing.ref !== ref) {
-                if (existing.ref instanceof HTMLCanvasElement) {
-                    existing.ref.width = 0;
-                    existing.ref.height = 0;
-                } else if (existing.ref instanceof HTMLImageElement) {
-                    existing.ref.onload = null;
-                    existing.ref.onerror = null;
-                    existing.ref.src = '';
-                }
+                this.disposeBitmapRef(existing.ref);
             }
             this.bitmapCache.entries.delete(el);
         }
@@ -3711,14 +3749,7 @@ class FluxWhiteboard {
         if (existing) {
             this.bitmapCache.totalBytes = Math.max(0, this.bitmapCache.totalBytes - existing.bytes);
             if (existing.ref && existing.ref !== el.renderedImage && existing.ref !== el.imgObj) {
-                if (existing.ref instanceof HTMLCanvasElement) {
-                    existing.ref.width = 0;
-                    existing.ref.height = 0;
-                } else if (existing.ref instanceof HTMLImageElement) {
-                    existing.ref.onload = null;
-                    existing.ref.onerror = null;
-                    existing.ref.src = '';
-                }
+                this.disposeBitmapRef(existing.ref);
             }
             this.bitmapCache.entries.delete(el);
         }
@@ -3755,14 +3786,7 @@ class FluxWhiteboard {
     releaseRenderedImage(el) {
         if (!el) return;
         if (el.renderedImage) {
-            if (el.renderedImage instanceof HTMLCanvasElement) {
-                el.renderedImage.width = 0;
-                el.renderedImage.height = 0;
-            } else if (el.renderedImage instanceof HTMLImageElement) {
-                el.renderedImage.onload = null;
-                el.renderedImage.onerror = null;
-                el.renderedImage.src = '';
-            }
+            this.disposeBitmapRef(el.renderedImage);
             el.renderedImage = null;
             el.renderedScale = null;
         }
@@ -3777,11 +3801,11 @@ class FluxWhiteboard {
             el.imgObjectUrl = null;
         }
         if (el.imgObj) {
-            el.imgObj.onload = null;
-            el.imgObj.onerror = null;
-            el.imgObj.src = '';
+            this.disposeBitmapRef(el.imgObj);
             el.imgObj = null;
         }
+        el.imgNaturalWidth = null;
+        el.imgDecodedWidth = null;
         el.isLoadingImg = false;
         this.unregisterBitmapCache(el);
     }
@@ -3810,6 +3834,49 @@ class FluxWhiteboard {
 
     releaseAllImageBitmaps() {
         this.releaseAllElementBitmaps();
+    }
+
+    getImageTargetWidth(el) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const isMobile = this.isMobileOrLowMem();
+        const maxEdge = isMobile ? 1024 : 1536;
+        return Math.min(maxEdge, Math.max(128, Math.round((el.width || 300) * Math.max(1, this.view.scale) * dpr)));
+    }
+
+    createDownscaledBitmapFromImage(img, targetW) {
+        const natW = img.naturalWidth || img.width || 0;
+        const natH = img.naturalHeight || img.height || 0;
+        if (!natW || !natH) return null;
+
+        const isMobile = this.isMobileOrLowMem();
+        const maxEdge = isMobile ? 1024 : 1536;
+        const ratio = natW / natH;
+        let outW = natW;
+        let outH = natH;
+
+        if (outW > targetW) {
+            outW = targetW;
+            outH = Math.max(1, Math.round(outW / ratio));
+        }
+        if (outH > maxEdge) {
+            outH = maxEdge;
+            outW = Math.max(1, Math.round(outH * ratio));
+        }
+
+        if (outW >= natW && outH >= natH) {
+            return { ref: img, natW, natH, decodedW: natW };
+        }
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = outW;
+        offCanvas.height = outH;
+        const ctx = offCanvas.getContext('2d');
+        if (ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, outW, outH);
+        }
+        return { ref: offCanvas, natW, natH, decodedW: outW };
     }
 
     async loadImageElementBitmap(el) {
@@ -3849,24 +3916,36 @@ class FluxWhiteboard {
 
             const img = new Image();
             img.onload = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
                 if (!this.elements.includes(el)) {
-                    if (objectUrl) URL.revokeObjectURL(objectUrl);
-                    img.src = '';
+                    this.disposeBitmapRef(img);
                     el.isLoadingImg = false;
                     return;
                 }
-                if (el.imgObjectUrl && el.imgObjectUrl !== objectUrl) {
-                    URL.revokeObjectURL(el.imgObjectUrl);
+
+                const targetW = this.getImageTargetWidth(el);
+                const downscaled = this.createDownscaledBitmapFromImage(img, targetW);
+                if (downscaled && downscaled.ref) {
+                    if (downscaled.ref !== img) {
+                        this.disposeBitmapRef(img);
+                    }
+                    el.imgObj = downscaled.ref;
+                    el.imgNaturalWidth = downscaled.natW;
+                    el.imgDecodedWidth = downscaled.decodedW;
+                    this.registerBitmapCache(el, downscaled.ref);
+                } else {
+                    el.imgObj = img;
+                    this.registerBitmapCache(el, img);
                 }
-                el.imgObjectUrl = objectUrl;
-                el.imgObj = img;
+
+                el.imgObjectUrl = null;
                 el.isLoadingImg = false;
-                this.registerBitmapCache(el, img);
                 this.invalidateStaticLayer();
                 this.render();
             };
             img.onerror = () => {
                 if (objectUrl) URL.revokeObjectURL(objectUrl);
+                this.disposeBitmapRef(img);
                 el.isLoadingImg = false;
                 console.warn("Could not load image element:", el.id);
             };
@@ -3882,7 +3961,18 @@ class FluxWhiteboard {
         const sW = el.width * this.view.scale;
         const sH = el.height * this.view.scale;
 
-        if (el.imgObj instanceof HTMLImageElement && el.imgObj.complete && el.imgObj.naturalWidth > 0) {
+        const isValidCanvas = el.imgObj instanceof HTMLCanvasElement && el.imgObj.width > 0 && el.imgObj.height > 0;
+        const isValidImage = el.imgObj instanceof HTMLImageElement && el.imgObj.complete && el.imgObj.naturalWidth > 0;
+        const isValidBitmap = typeof ImageBitmap !== 'undefined' && el.imgObj instanceof ImageBitmap && el.imgObj.width > 0;
+
+        if (isValidCanvas || isValidImage || isValidBitmap) {
+            const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
+            if (!isActivelyZooming && !el.isLoadingImg && el.imgNaturalWidth && el.imgDecodedWidth && (el.assetId || el.src)) {
+                const desiredW = this.getImageTargetWidth(el);
+                if (desiredW > el.imgDecodedWidth * 1.5 && el.imgDecodedWidth < el.imgNaturalWidth) {
+                    this.loadImageElementBitmap(el);
+                }
+            }
             this.touchBitmapCache(el, el.imgObj);
             this.ctx.drawImage(el.imgObj, sPos.x, sPos.y, sW, sH);
         } else if (!el.isLoadingImg && (el.assetId || el.src)) {
@@ -3897,7 +3987,10 @@ class FluxWhiteboard {
         const sW = el.width * this.view.scale;
         const sH = el.height * this.view.scale;
 
-        if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
+        const isValidCanvas = el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0 && el.renderedImage.height > 0;
+        const isValidImage = el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0;
+
+        if (isValidCanvas || isValidImage) {
             this.touchBitmapCache(el, el.renderedImage);
             this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
         } else if (!el.isRendering) {
@@ -3923,8 +4016,8 @@ class FluxWhiteboard {
 
     /**
      * @method renderPDFToImage
-     * @description Generates an SVG representation of the PDF Preview Card.
-     * Uses foreignObject to embed HTML styled via inline CSS.
+     * @description Generates an SVG representation of the PDF Preview Card and rasterizes it to Canvas.
+     * Uses foreignObject to embed HTML styled via inline CSS, then releases the SVG DOM immediately.
      */
     renderPDFToImage(el) {
         if (el.isRendering) return;
@@ -4047,18 +4140,31 @@ class FluxWhiteboard {
         img.onload = () => {
             URL.revokeObjectURL(url);
             if (!this.elements.includes(el)) {
-                img.src = '';
+                this.disposeBitmapRef(img);
                 el.isRendering = false;
                 return;
             }
-            el.renderedImage = img;
+            const renderScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = Math.max(1, Math.round(w * renderScale));
+            offCanvas.height = Math.max(1, Math.round(h * renderScale));
+            const oCtx = offCanvas.getContext('2d');
+            if (oCtx) {
+                oCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+                oCtx.drawImage(img, 0, 0, w, h);
+            }
+            this.disposeBitmapRef(img);
+
+            el.renderedImage = offCanvas;
+            el.renderedScale = renderScale;
             el.isRendering = false;
-            this.registerBitmapCache(el, img);
+            this.registerBitmapCache(el, offCanvas);
             this.invalidateStaticLayer();
             this.render();
         };
         img.onerror = () => {
             URL.revokeObjectURL(url);
+            this.disposeBitmapRef(img);
             el.isRendering = false;
         };
         img.src = url;
@@ -4067,13 +4173,16 @@ class FluxWhiteboard {
     getTextRenderScale(el) {
         const w = Math.max(1, Math.round(el.width || 1));
         const h = Math.max(1, Math.round(el.height || 1));
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = Math.min(2.5, window.devicePixelRatio || 1);
         const isMobile = this.isMobileOrLowMem();
-        const maxScale = isMobile ? 2.5 : 4;
-        const maxDim = isMobile ? 1280 : 2048;
-        const desired = Math.min(maxScale, Math.max(2, dpr * Math.max(1, this.view.scale)));
+        const maxScale = isMobile ? 2.25 : 3;
+        const maxDim = isMobile ? 2400 : 3200;
+        const maxArea = isMobile ? (1.5 * 1024 * 1024) : (2.5 * 1024 * 1024);
+
+        const desired = Math.min(maxScale, Math.max(0.75, dpr * Math.max(0.5, this.view.scale)));
         const maxDimScale = maxDim / Math.max(w, h);
-        return Math.max(1, Math.min(desired, maxDimScale));
+        const maxAreaScale = Math.sqrt(maxArea / (w * h));
+        return Math.max(0.5, Math.min(desired, maxDimScale, maxAreaScale));
     }
 
     drawTextElement(el, isSelected) {
@@ -4083,16 +4192,15 @@ class FluxWhiteboard {
         
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
 
-        if (el.renderedImage instanceof HTMLCanvasElement) {
+        if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0 && el.renderedImage.height > 0) {
             const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
-            if (!isActivelyZooming) {
+            if (!isActivelyZooming && !el.isRendering) {
                 const desiredScale = this.getTextRenderScale(el);
                 if (el.renderedScale && Math.abs(desiredScale - el.renderedScale) > 0.75) {
-                    this.releaseRenderedImage(el);
                     this.renderMarkdownToImage(el);
                 }
             }
-            if (el.renderedImage instanceof HTMLCanvasElement) {
+            if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0) {
                 this.touchBitmapCache(el, el.renderedImage);
                 this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
                 return;
@@ -4105,7 +4213,7 @@ class FluxWhiteboard {
         } else if (!el.isRendering) {
             if (el.renderedImage) this.releaseRenderedImage(el);
             this.renderMarkdownToImage(el);
-            if (el.renderedImage instanceof HTMLCanvasElement) {
+            if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0) {
                 this.touchBitmapCache(el, el.renderedImage);
                 this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
             }
@@ -5043,17 +5151,35 @@ class FluxWhiteboard {
         img.onload = () => {
             URL.revokeObjectURL(url);
             if (!this.elements.includes(el)) {
-                img.src = '';
+                this.disposeBitmapRef(img);
                 el.isRendering = false;
                 return;
             }
-            el.renderedImage = img;
+
+            // Rasterize SVG into a bounded Canvas and immediately destroy the heavy SVG document + embedded fonts
+            const renderScale = this.getTextRenderScale(el);
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = Math.max(1, Math.round(w * renderScale));
+            offCanvas.height = Math.max(1, Math.round(h * renderScale));
+            const oCtx = offCanvas.getContext('2d');
+            if (oCtx) {
+                oCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+                oCtx.drawImage(img, 0, 0, w, h);
+            }
+            this.disposeBitmapRef(img);
+
+            el.renderedImage = offCanvas;
+            el.renderedScale = renderScale;
             el.isRendering = false;
-            this.registerBitmapCache(el, img);
+            this.registerBitmapCache(el, offCanvas);
             this.invalidateStaticLayer();
             this.render();
         };
-        img.onerror = () => { el.isRendering = false; };
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            this.disposeBitmapRef(img);
+            el.isRendering = false;
+        };
         img.src = url;
     }
 
