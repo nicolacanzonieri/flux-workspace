@@ -126,6 +126,10 @@ class FluxPdfViewer {
 
         this.renderDebounceTimer = null;
         this.navHideTimer = null;
+        this._transformRafPending = false;
+        this._transformRafId = null;
+        this._annotRafPending = false;
+        this._annotRafId = null;
         this.init();
     }
 
@@ -311,7 +315,7 @@ class FluxPdfViewer {
                 this.updateResizeBox();
                 this.updateSplitIcon();
                 if (this.isZoomPopoverOpen()) this.positionZoomPopover();
-                this.scheduleReRender(100);
+                this.scheduleReRender(180);
             } else {
                 this.updateSplitIcon();
             }
@@ -939,6 +943,8 @@ class FluxPdfViewer {
 
     async close() {
         this.clearNavArrowsTimer();
+        this.cancelPendingTransformUpdate();
+        this.cancelPendingAnnotationRefresh();
         clearTimeout(this.renderDebounceTimer);
         if (this.state.renderTask) {
             try { this.state.renderTask.cancel(); } catch (_) {}
@@ -1008,6 +1014,8 @@ class FluxPdfViewer {
 
     minimize() {
         this.clearNavArrowsTimer();
+        this.cancelPendingTransformUpdate();
+        this.cancelPendingAnnotationRefresh();
         clearTimeout(this.renderDebounceTimer);
         if (this.state.renderTask) {
             try { this.state.renderTask.cancel(); } catch (_) {}
@@ -1176,7 +1184,7 @@ class FluxPdfViewer {
         this.updateZoomIndicator();
     }
 
-    scheduleReRender(delay = 180) {
+    scheduleReRender(delay = 200) {
         clearTimeout(this.renderDebounceTimer);
         if (delay === 0) {
             this.renderPage(this.state.currentPage);
@@ -1215,10 +1223,53 @@ class FluxPdfViewer {
     }
 
     updateTransform() {
+        this.cancelPendingTransformUpdate();
         const dpr = window.devicePixelRatio || 1;
         const snappedX = Math.round(this.state.panX * dpr) / dpr;
         const snappedY = Math.round(this.state.panY * dpr) / dpr;
-        this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px)`;
+        const tempScale = this.state.zoom / (this.state.renderedZoom || this.state.zoom || 1);
+        if (Math.abs(tempScale - 1) > 0.0005) {
+            this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px) scale(${tempScale})`;
+        } else {
+            this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px)`;
+        }
+    }
+
+    requestTransformUpdate() {
+        if (this._transformRafPending) return;
+        this._transformRafPending = true;
+        this._transformRafId = requestAnimationFrame(() => {
+            this._transformRafPending = false;
+            this._transformRafId = null;
+            this.updateTransform();
+        });
+    }
+
+    cancelPendingTransformUpdate() {
+        if (this._transformRafId !== null) {
+            cancelAnimationFrame(this._transformRafId);
+            this._transformRafId = null;
+        }
+        this._transformRafPending = false;
+    }
+
+    requestAnnotationRefresh() {
+        if (this._annotRafPending) return;
+        this._annotRafPending = true;
+        this._annotRafId = requestAnimationFrame(() => {
+            this._annotRafPending = false;
+            this._annotRafId = null;
+            this.updateResizeBox();
+            this.renderAnnotations();
+        });
+    }
+
+    cancelPendingAnnotationRefresh() {
+        if (this._annotRafId !== null) {
+            cancelAnimationFrame(this._annotRafId);
+            this._annotRafId = null;
+        }
+        this._annotRafPending = false;
     }
 
     fitToViewport(allowOverscale = true) {
@@ -1335,13 +1386,8 @@ class FluxPdfViewer {
         this.clampPan();
         this.updateZoomIndicator();
 
-        const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
-        const dpr = window.devicePixelRatio || 1;
-        const snappedX = Math.round(this.state.panX * dpr) / dpr;
-        const snappedY = Math.round(this.state.panY * dpr) / dpr;
-        this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px) scale(${tempScale})`;
-
-        this.scheduleReRender(100);
+        this.requestTransformUpdate();
+        this.scheduleReRender(200);
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot(1000);
         }
@@ -1742,11 +1788,11 @@ class FluxPdfViewer {
         annot.width = finalW / currentW;
         annot.height = finalH / currentH;
 
-        this.updateResizeBox();
-        this.renderAnnotations();
+        this.requestAnnotationRefresh();
     }
 
     finishResizeOperation() {
+        this.cancelPendingAnnotationRefresh();
         this.state.isResizing = false;
         this.state.activeResizeHandle = null;
         this.state.resizeInitialBounds = null;
@@ -1784,11 +1830,11 @@ class FluxPdfViewer {
             annot.y = (finalTop + b.height / 2) / currentH;
         }
 
-        this.updateResizeBox();
-        this.renderAnnotations();
+        this.requestAnnotationRefresh();
     }
 
     finishMoveOperation() {
+        this.cancelPendingAnnotationRefresh();
         this.state.isMovingSelected = false;
         this.state.resizeInitialBounds = null;
         if (this.state.hasPushedHistoryForDrag) {
@@ -1982,12 +2028,7 @@ class FluxPdfViewer {
                 this.state.panY += (vy - prevVy);
                 this.clampPan();
                 this.updateZoomIndicator();
-
-                const tempScale = this.state.zoom / (this.state.renderedZoom || 1);
-                const dpr = window.devicePixelRatio || 1;
-                const snappedX = Math.round(this.state.panX * dpr) / dpr;
-                const snappedY = Math.round(this.state.panY * dpr) / dpr;
-                this.dom.wrapper.style.transform = `translate(${snappedX}px, ${snappedY}px) scale(${tempScale})`;
+                this.requestTransformUpdate();
             }
 
             this.state.prevPinchDist = dist;
@@ -2019,7 +2060,7 @@ class FluxPdfViewer {
             this.state.panX = this.state.stageStartPos.x + dx;
             this.state.panY = this.state.stageStartPos.y + dy;
             this.clampPan();
-            this.updateTransform();
+            this.requestTransformUpdate();
             if (window.flux && window.flux.scheduleRuntimeSnapshot) {
                 window.flux.scheduleRuntimeSnapshot(1000);
             }
@@ -2050,7 +2091,11 @@ class FluxPdfViewer {
                 this.state.prevPinchDist = 0;
                 this.state.isInteracting = false;
                 this.dom.selectionBox.style.display = 'none';
-                this.renderPage(this.state.currentPage);
+                if (Math.abs(this.state.zoom - (this.state.renderedZoom || 1)) > 0.005) {
+                    this.renderPage(this.state.currentPage);
+                } else {
+                    this.updateTransform();
+                }
             } else {
                 this.state.prevPinchDist = 0;
             }
@@ -2179,7 +2224,7 @@ class FluxPdfViewer {
         } else if (e.shiftKey) {
             this.state.panX -= e.deltaY || e.deltaX;
             this.clampPan();
-            this.updateTransform();
+            this.requestTransformUpdate();
             if (window.flux && window.flux.scheduleRuntimeSnapshot) {
                 window.flux.scheduleRuntimeSnapshot(1000);
             }
@@ -2187,7 +2232,7 @@ class FluxPdfViewer {
             this.state.panX -= e.deltaX;
             this.state.panY -= e.deltaY;
             this.clampPan();
-            this.updateTransform();
+            this.requestTransformUpdate();
             if (window.flux && window.flux.scheduleRuntimeSnapshot) {
                 window.flux.scheduleRuntimeSnapshot(1000);
             }
@@ -2328,52 +2373,6 @@ class FluxPdfViewer {
     };
 
     static createCommentAppearanceStream(pdfDoc, w, h) {
-        const r = Math.min(w, h) / 2;
-        const cx = w / 2;
-        const cy = h / 2;
-        const k = r * 0.55228475;
-
-        const ops = [
-            'q',
-            '0.008 0.518 0.780 rg',
-            '0.008 0.518 0.780 RG',
-            '1 w',
-            `${cx} ${cy + r} m`,
-            `${(cx + k).toFixed(2)} ${cy + r} ${(cx + r).toFixed(2)} ${(cy + k).toFixed(2)} ${cx + r} ${cy} c`,
-            `${cx + r} ${(cy - k).toFixed(2)} ${(cx + k).toFixed(2)} ${cy - r} ${cx} ${cy - r} c`,
-            `${(cx - k).toFixed(2)} ${cy - r} ${cx - r} ${(cy - k).toFixed(2)} ${cx - r} ${cy} c`,
-            `${cx - r} ${(cy + k).toFixed(2)} ${(cx - k).toFixed(2)} ${cy + r} ${cx} ${cy + r} c`,
-            'B',
-            '1 1 1 rg',
-            '1 1 1 RG',
-            `${Math.max(1, r * 0.14).toFixed(2)} w`,
-            '1 J 1 j',
-            `${(cx - r * 0.42).toFixed(2)} ${(cy - r * 0.22).toFixed(2)} m`,
-            `${(cx - r * 0.48).toFixed(2)} ${(cy - r * 0.50).toFixed(2)} l`,
-            `${(cx - r * 0.20).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
-            `${(cx + r * 0.44).toFixed(2)} ${(cy - r * 0.38).toFixed(2)} l`,
-            `${(cx + r * 0.44).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
-            `${(cx - r * 0.42).toFixed(2)} ${(cy + r * 0.38).toFixed(2)} l`,
-            'h',
-            'B',
-            '0.008 0.518 0.780 RG',
-            `${Math.max(1, r * 0.12).toFixed(2)} w`,
-            `${(cx - r * 0.22).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} m ${(cx + r * 0.24).toFixed(2)} ${(cy + r * 0.12).toFixed(2)} l S`,
-            `${(cx - r * 0.22).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} m ${(cx + r * 0.10).toFixed(2)} ${(cy - r * 0.12).toFixed(2)} l S`,
-            'Q'
-        ].join('\n');
-
-        const stream = pdfDoc.context.stream(ops, {
-            Type: 'XObject',
-            Subtype: 'Form',
-            FormType: 1,
-            BBox: [0, 0, w, h],
-            Resources: {}
-        });
-        return pdfDoc.context.register(stream);
-    }
-
-    static async applyAnnotationsToPdf(pdfBytes, annotations, fileName = "Document.pdf") {
         const r = Math.min(w, h) / 2;
         const cx = w / 2;
         const cy = h / 2;
