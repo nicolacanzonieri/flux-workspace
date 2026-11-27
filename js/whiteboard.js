@@ -169,9 +169,15 @@ class FluxWhiteboard {
         this.refreshThemeColors();
 
         // The core data model
+        this._idCounter = 0;
         this.elements = [];
         this.initBlockSystem();
         this.init();
+    }
+
+    generateElementId() {
+        this._idCounter = (this._idCounter || 0) + 1;
+        return `el_${Date.now().toString(36)}_${this._idCounter.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     }
 
     // --- SPATIAL BLOCK SYSTEM ---
@@ -308,17 +314,17 @@ class FluxWhiteboard {
     }
 
     updateElementInBlocks(el, keepBounds = false) {
-        if (!el || el.id === undefined) return;
+        if (!el) return;
         if (!keepBounds) {
             el._bounds = null;
         }
         const currentKeys = this.getElementBlockKeys(el);
         const newKeySet = new Set(currentKeys);
-        let oldKeySet = this.elementBlockMap.get(el.id);
+        let oldKeySet = this.elementBlockMap.get(el);
 
         if (!oldKeySet) {
             oldKeySet = new Set();
-            this.elementBlockMap.set(el.id, oldKeySet);
+            this.elementBlockMap.set(el, oldKeySet);
         }
 
         // Remove element from blocks it no longer occupies
@@ -342,12 +348,12 @@ class FluxWhiteboard {
             }
         }
 
-        this.elementBlockMap.set(el.id, newKeySet);
+        this.elementBlockMap.set(el, newKeySet);
     }
 
     removeElementFromBlocks(el) {
-        if (!el || el.id === undefined) return;
-        const oldKeySet = this.elementBlockMap.get(el.id);
+        if (!el) return;
+        const oldKeySet = this.elementBlockMap.get(el);
         if (oldKeySet) {
             for (const key of oldKeySet) {
                 const block = this.blocks.get(key);
@@ -355,7 +361,7 @@ class FluxWhiteboard {
                     block.elements.delete(el);
                 }
             }
-            this.elementBlockMap.delete(el.id);
+            this.elementBlockMap.delete(el);
         }
     }
 
@@ -821,10 +827,15 @@ class FluxWhiteboard {
         this.releaseAllElementBitmaps();
         const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const seenIds = new Set();
 
         this.elements = (state.elements || []).map(el => {
             const item = this.cleanElementForHistory(el);
             if (item) {
+                if (item.id === undefined || item.id === null || seenIds.has(item.id)) {
+                    item.id = this.generateElementId();
+                }
+                seenIds.add(item.id);
                 if (item.isAutoColor) item.color = autoColor;
                 if (item.isAutoFill) item.fillColor = autoColor;
                 if (item.type === 'text' || item.type === 'pdf') {
@@ -1309,7 +1320,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newLine = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'line', 
             p1: { x: center.x - 50, y: center.y }, 
             p2: { x: center.x + 50, y: center.y }, 
@@ -1400,7 +1411,7 @@ class FluxWhiteboard {
 
     startPath(color, isAutoColor = true, width = 3, dashStyle = 'solid') {
         const newLine = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'pen', 
             points: [], 
             color, 
@@ -1422,7 +1433,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newShape = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'shape', 
             shapeType, 
             x: center.x - 100, 
@@ -1452,7 +1463,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newText = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'text', 
             content: "", 
             placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
@@ -1497,7 +1508,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newText = {
-            id: Date.now(),
+            id: this.generateElementId(),
             type: 'text',
             content: normalized,
             placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
@@ -1527,7 +1538,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newFormula = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'text', 
             content: "$$ x = 0 $$", 
             x: center.x - 100, 
@@ -1556,7 +1567,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newImg = {
-            id: Date.now(),
+            id: this.generateElementId(),
             type: 'image',
             assetId: assetId || null,
             x: center.x - 150,
@@ -1643,7 +1654,7 @@ class FluxWhiteboard {
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         
         const newPDF = {
-            id: Date.now(),
+            id: this.generateElementId(),
             type: 'pdf',
             name: fileName,
             assetId: assetId || null,
@@ -1704,7 +1715,9 @@ class FluxWhiteboard {
 
         for (const raw of rawElements) {
             const clone = JSON.parse(JSON.stringify(raw));
-            clone.id = Date.now() + Math.random();
+            delete clone._bounds;
+            delete clone._zIndex;
+            clone.id = this.generateElementId();
             clone.locked = false;
 
             if (clone.isAutoColor) clone.color = autoColor;
@@ -1747,7 +1760,7 @@ class FluxWhiteboard {
         
         this.interaction.selectedElements.forEach(el => {
             const clone = this.cloneCleanElement(el);
-            clone.id = Date.now() + Math.random();
+            clone.id = this.generateElementId();
             clone.locked = false;
             
             const offset = 20 / this.view.scale;
