@@ -1428,11 +1428,13 @@ class FluxApp {
         this.dom.btnColorPicker.addEventListener('click', () => { 
             this.state.pickingMode = 'stroke'; 
             document.getElementById('color-modal-title').textContent = 'Color'; 
+            this.syncColorModalSelection('stroke');
             this.dom.colorModal.classList.remove('hidden'); 
         });
         this.dom.btnFillPicker.addEventListener('click', () => { 
             this.state.pickingMode = 'fill'; 
             document.getElementById('color-modal-title').textContent = 'Fill Color'; 
+            this.syncColorModalSelection('fill');
             this.dom.colorModal.classList.remove('hidden'); 
         });
         this.dom.btnStrokePicker.addEventListener('click', () => this.dom.strokeModal.classList.remove('hidden'));
@@ -3043,7 +3045,69 @@ class FluxApp {
         this.dom.strokeSlider.value = v;
         this.dom.strokeNumber.value = v;
     }
-    syncPickerButtonAppearance(btn, c, isA) { if(isA){ btn.className='color-dot auto'; btn.style.background=''; } else if(c==='transparent'){ btn.className='color-dot transparent'; btn.style.background=''; } else { btn.className='color-dot'; btn.style.background=c; } }
+    syncPickerButtonAppearance(btn, c, isA) {
+        if (!btn) return;
+        if (c === 'transparent') {
+            btn.className = 'color-dot transparent';
+            btn.style.background = '';
+        } else if (isA || c === 'auto' || !c) {
+            btn.className = 'color-dot auto';
+            btn.style.background = '';
+        } else {
+            btn.className = 'color-dot';
+            btn.style.background = c;
+        }
+    }
+
+    syncColorModalSelection(mode = 'stroke') {
+        let targetAuto = false;
+        let targetColor = null;
+        let isMixed = false;
+
+        if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+            const sel = this.whiteboard.interaction.selectedElements;
+            if (mode === 'fill') {
+                const shapes = sel.filter(el => el.type === 'shape');
+                if (shapes.length > 0) {
+                    const first = shapes[0];
+                    if (shapes.every(el => !!el.isAutoFill)) {
+                        targetAuto = true;
+                    } else if (!first.isAutoFill && shapes.every(el => !el.isAutoFill && (el.fillColor || 'transparent').toLowerCase() === (first.fillColor || 'transparent').toLowerCase())) {
+                        targetColor = (first.fillColor || 'transparent').toLowerCase();
+                    } else {
+                        isMixed = true;
+                    }
+                }
+            } else {
+                const colorable = sel.filter(el => el.type !== 'image' && el.type !== 'pdf');
+                if (colorable.length > 0) {
+                    const first = colorable[0];
+                    if (colorable.every(el => !!el.isAutoColor)) {
+                        targetAuto = true;
+                    } else if (!first.isAutoColor && colorable.every(el => !el.isAutoColor && (el.color || '').toLowerCase() === (first.color || '').toLowerCase())) {
+                        targetColor = (first.color || '').toLowerCase();
+                    } else {
+                        isMixed = true;
+                    }
+                }
+            }
+        } else if (this.state.activeTool === 'pen' && mode === 'stroke') {
+            if (this.state.penIsAuto || this.state.penColor === 'auto') {
+                targetAuto = true;
+            } else {
+                targetColor = (this.state.penColor || '').toLowerCase();
+            }
+        }
+
+        this.dom.colorDots.forEach(dot => {
+            const dotColor = (dot.getAttribute('data-color') || '').toLowerCase();
+            const isActive = !isMixed && (
+                (targetAuto && dotColor === 'auto') ||
+                (!targetAuto && targetColor && dotColor === targetColor)
+            );
+            dot.classList.toggle('active', !!isActive);
+        });
+    }
     
     updateSelectedProperty(cb) { 
         if (this.whiteboard) { 
@@ -3092,75 +3156,121 @@ class FluxApp {
                     ? `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-icon lucide-lock"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
                     : `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole-open-icon lucide-lock-open"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`;
             }
-            if(sel.length === 1) {
-                const el = sel[0];
-                const isL = el.type === 'line', isS = el.type === 'shape', isT = el.type === 'text', isI = el.type === 'image', isP = el.type === 'pdf';
-                
-                // Show/Hide groups based on element type
-                this.dom.dividerTextActions.style.display = isT ? 'block' : 'none';
-                this.dom.groupTextActions.style.display = isT ? 'flex' : 'none';
+            const isSingle = sel.length === 1;
+            const allText = sel.every(el => el.type === 'text');
+            const allLines = sel.every(el => el.type === 'line');
+            const shapes = sel.filter(el => el.type === 'shape');
+            const hasShapes = shapes.length > 0;
+            const strokeElements = sel.filter(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
+            const hasStroke = strokeElements.length > 0;
+            const colorable = sel.filter(el => el.type !== 'image' && el.type !== 'pdf');
 
-                if (isT) {
-                    const currentAlign = el.textAlign || 'left';
-                    if (this.dom.btnAlignLeft) this.dom.btnAlignLeft.classList.toggle('active', currentAlign === 'left');
-                    if (this.dom.btnAlignCenter) this.dom.btnAlignCenter.classList.toggle('active', currentAlign === 'center');
-                    if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', currentAlign === 'right');
-                }
+            // Show/Hide groups based on selected element types
+            this.dom.dividerTextActions.style.display = allText ? 'block' : 'none';
+            this.dom.groupTextActions.style.display = allText ? 'flex' : 'none';
+            if (this.dom.btnEditText) {
+                this.dom.btnEditText.style.display = (isSingle && allText) ? 'flex' : 'none';
+            }
 
-                document.getElementById('divider-stroke').style.display = (isT || isI || isP) ? 'none' : 'block';
-                document.getElementById('group-stroke').style.display = (isT || isI || isP) ? 'none' : 'flex';
-                document.getElementById('divider-style').style.display = (isT || isI || isP) ? 'none' : 'block';
-                document.getElementById('group-style').style.display = (isT || isI || isP) ? 'none' : 'flex';
-                document.getElementById('divider-arrows').style.display = isL ? 'block' : 'none';
-                document.getElementById('group-arrows').style.display = isL ? 'flex' : 'none';
+            if (allText) {
+                const firstAlign = sel[0].textAlign || 'left';
+                const sameAlign = sel.every(el => (el.textAlign || 'left') === firstAlign);
+                if (this.dom.btnAlignLeft) this.dom.btnAlignLeft.classList.toggle('active', sameAlign && firstAlign === 'left');
+                if (this.dom.btnAlignCenter) this.dom.btnAlignCenter.classList.toggle('active', sameAlign && firstAlign === 'center');
+                if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', sameAlign && firstAlign === 'right');
+            }
 
-                if (isL) {
-                    this.dom.arrowBtns.forEach(b => {
-                        const t = b.getAttribute('data-arrow');
-                        if (t === 'start') b.classList.toggle('active', !!el.arrowStart);
-                        if (t === 'end') b.classList.toggle('active', !!el.arrowEnd);
-                    });
+            document.getElementById('divider-stroke').style.display = hasStroke ? 'block' : 'none';
+            document.getElementById('group-stroke').style.display = hasStroke ? 'flex' : 'none';
+            document.getElementById('divider-style').style.display = hasStroke ? 'block' : 'none';
+            document.getElementById('group-style').style.display = hasStroke ? 'flex' : 'none';
+            document.getElementById('divider-arrows').style.display = allLines ? 'block' : 'none';
+            document.getElementById('group-arrows').style.display = allLines ? 'flex' : 'none';
+
+            if (allLines) {
+                const allArrowStart = sel.every(el => !!el.arrowStart);
+                const allArrowEnd = sel.every(el => !!el.arrowEnd);
+                this.dom.arrowBtns.forEach(b => {
+                    const t = b.getAttribute('data-arrow');
+                    if (t === 'start') b.classList.toggle('active', allArrowStart);
+                    if (t === 'end') b.classList.toggle('active', allArrowEnd);
+                });
+            } else {
+                this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
+            }
+
+            const dividerPenEraser = document.getElementById('divider-pen-eraser');
+            const groupPenEraser = document.getElementById('group-pen-eraser');
+            if (dividerPenEraser) dividerPenEraser.style.display = 'none';
+            if (groupPenEraser) groupPenEraser.style.display = 'none';
+
+            const dividerPenPos = document.getElementById('divider-pen-pos');
+            const groupPenPos = document.getElementById('group-pen-pos');
+            if (dividerPenPos) dividerPenPos.style.display = 'none';
+            if (groupPenPos) groupPenPos.style.display = 'none';
+
+            const dividerLineSnap = document.getElementById('divider-line-snap');
+            const groupLineSnap = document.getElementById('group-line-snap');
+            if (dividerLineSnap) dividerLineSnap.style.display = allLines ? 'block' : 'none';
+            if (groupLineSnap) groupLineSnap.style.display = allLines ? 'flex' : 'none';
+            if (allLines && this.dom.btnLineSnap) {
+                this.dom.btnLineSnap.classList.toggle('active', sel.every(el => !!el.snapAngle));
+            }
+            if (allLines && this.dom.btnLineEndpointSnap) {
+                this.dom.btnLineEndpointSnap.classList.toggle('active', sel.every(el => !!el.snapEndpoints));
+            }
+
+            this.dom.btnFillPicker.style.display = hasShapes ? 'flex' : 'none';
+            this.dom.colorOptEmpty.style.display = hasShapes ? 'flex' : 'none';
+
+            if (hasStroke) {
+                const getStrokeWidth = el => el.type === 'shape' ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
+                const firstSw = getStrokeWidth(strokeElements[0]);
+                const sameSw = strokeElements.every(el => getStrokeWidth(el) === firstSw);
+                if (sameSw) {
+                    this.syncStrokeUI(firstSw);
                 } else {
-                    this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
-                }
-                
-                const dividerPenEraser = document.getElementById('divider-pen-eraser');
-                const groupPenEraser = document.getElementById('group-pen-eraser');
-                if (dividerPenEraser) dividerPenEraser.style.display = 'none';
-                if (groupPenEraser) groupPenEraser.style.display = 'none';
-
-                const dividerPenPos = document.getElementById('divider-pen-pos');
-                const groupPenPos = document.getElementById('group-pen-pos');
-                if (dividerPenPos) dividerPenPos.style.display = 'none';
-                if (groupPenPos) groupPenPos.style.display = 'none';
-
-                const dividerLineSnap = document.getElementById('divider-line-snap');
-                const groupLineSnap = document.getElementById('group-line-snap');
-                if (dividerLineSnap) dividerLineSnap.style.display = isL ? 'block' : 'none';
-                if (groupLineSnap) groupLineSnap.style.display = isL ? 'flex' : 'none';
-                if (isL && this.dom.btnLineSnap) {
-                    this.dom.btnLineSnap.classList.toggle('active', !!el.snapAngle);
-                }
-                if (isL && this.dom.btnLineEndpointSnap) {
-                    this.dom.btnLineEndpointSnap.classList.toggle('active', !!el.snapEndpoints);
+                    if (this.dom.btnStrokePicker.textContent.trim() !== '—') {
+                        this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">—</span>`;
+                    }
+                    this.dom.strokeSlider.value = firstSw;
+                    this.dom.strokeNumber.value = firstSw;
                 }
 
-                this.dom.btnFillPicker.style.display = isS ? 'flex' : 'none';
-                this.dom.colorOptEmpty.style.display = isS ? 'flex' : 'none';
-                
-                if(!isT && !isI && !isP) {
-                    const sw = isS ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
-                    this.syncStrokeUI(sw);
-                }
-                const currentStyle = el.dashStyle || 'solid';
-                this.dom.styleBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-style') === currentStyle));
-                if(isS) this.syncPickerButtonAppearance(this.dom.btnFillPicker, el.fillColor, el.isAutoFill);
-                if (!isI && !isP) {
-                    this.dom.btnColorPicker.style.display = 'flex'; 
-                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, el.color, el.isAutoColor);
+                const firstStyle = strokeElements[0].dashStyle || 'solid';
+                const sameStyle = strokeElements.every(el => (el.dashStyle || 'solid') === firstStyle);
+                this.dom.styleBtns.forEach(b => b.classList.toggle('active', sameStyle && b.getAttribute('data-style') === firstStyle));
+            }
+
+            if (hasShapes) {
+                const firstShape = shapes[0];
+                const allSameAutoFill = shapes.every(el => !!el.isAutoFill);
+                const allSameFill = !firstShape.isAutoFill && shapes.every(el => !el.isAutoFill && (el.fillColor || 'transparent').toLowerCase() === (firstShape.fillColor || 'transparent').toLowerCase());
+                if (allSameAutoFill) {
+                    this.syncPickerButtonAppearance(this.dom.btnFillPicker, firstShape.fillColor, true);
+                } else if (allSameFill) {
+                    this.syncPickerButtonAppearance(this.dom.btnFillPicker, firstShape.fillColor || 'transparent', false);
                 } else {
-                    this.dom.btnColorPicker.style.display = 'none'; 
+                    this.dom.btnFillPicker.className = 'color-dot mixed';
+                    this.dom.btnFillPicker.style.background = '';
                 }
+            }
+
+            if (colorable.length > 0) {
+                this.dom.btnColorPicker.style.display = 'flex';
+                const firstColorEl = colorable[0];
+                const allSameAutoColor = colorable.every(el => !!el.isAutoColor);
+                const allSameColor = !firstColorEl.isAutoColor && colorable.every(el => !el.isAutoColor && (el.color || '').toLowerCase() === (firstColorEl.color || '').toLowerCase());
+                if (allSameAutoColor) {
+                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, true);
+                } else if (allSameColor) {
+                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, false);
+                } else {
+                    this.dom.btnColorPicker.className = 'color-dot mixed';
+                    this.dom.btnColorPicker.style.background = '';
+                }
+            } else {
+                this.dom.btnColorPicker.style.display = 'none';
             }
         } else if (this.state.activeTool === 'pen') {
             const pos = this.state.penToolbarPosition || 'bottom';
@@ -3212,6 +3322,7 @@ class FluxApp {
             this.dom.btnColorPicker.style.display = 'flex';
             this.syncPickerButtonAppearance(this.dom.btnColorPicker, this.state.penColor, this.state.penIsAuto);
 
+            if (this.dom.btnEditText) this.dom.btnEditText.style.display = 'flex';
             const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
             if (actionsParent) {
                 actionsParent.style.display = 'none';

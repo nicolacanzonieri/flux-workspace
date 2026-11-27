@@ -678,6 +678,7 @@ body {
 .color-dot:hover { transform: scale(1.15); }
 .color-dot.active { border-width: 2px; border-color: var(--accent-color); transform: scale(1.1); }
 .color-dot.auto { background: linear-gradient(135deg, #ffffff 50%, #1a1a1d 50%); }
+.color-dot.mixed { background: conic-gradient(#ff4757, #ffa502, #2ed573, #1e90ff, #a29bfe, #fd79a8, #ff4757); }
 .color-dot.transparent { background-color: transparent; }
 .color-dot.transparent::after { content: ''; position: absolute; top: 50%; left: 50%; width: 140%; height: 2px; background: #ff4757; transform: translate(-50%, -50%) rotate(-45deg); }
 .color-dot.big { width: 44px; height: 44px; }

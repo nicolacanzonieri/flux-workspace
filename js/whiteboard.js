@@ -1792,6 +1792,7 @@ class FluxWhiteboard {
         this.interaction.selectedElements = newSelected; 
         this.invalidateStaticLayer();
         this.render();
+        if (window.flux) window.flux.updateEditBar();
     }
 
     deleteSelected() {
