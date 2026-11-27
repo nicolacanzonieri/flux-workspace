@@ -12,10 +12,13 @@ class FluxPdfViewer {
         this.dom = {
             overlay: document.getElementById('pdf-viewer-overlay'),
             header: document.querySelector('.pdf-header'),
+            headerScroll: document.querySelector('.pdf-header-scroll'),
             container: document.querySelector('.pdf-container'),
             wrapper: document.querySelector('.pdf-canvas-wrapper'),
             
             canvas: document.getElementById('pdf-render-canvas'),
+            textLayer: document.getElementById('pdf-text-layer'),
+            searchLayer: document.getElementById('pdf-search-layer'),
             annotationLayer: document.getElementById('pdf-annotation-layer'),
             selectionBox: document.getElementById('pdf-selection-box'),
             resizeBox: document.getElementById('pdf-resize-box'),
@@ -24,6 +27,13 @@ class FluxPdfViewer {
 
             title: document.getElementById('pdf-viewer-title'),
             indicator: document.getElementById('pdf-page-indicator'),
+            btnSearch: document.getElementById('btn-search-pdf'),
+            searchBar: document.getElementById('pdf-search-bar'),
+            searchInput: document.getElementById('pdf-search-input'),
+            searchCount: document.getElementById('pdf-search-count'),
+            btnSearchPrev: document.getElementById('btn-pdf-search-prev'),
+            btnSearchNext: document.getElementById('btn-pdf-search-next'),
+            btnSearchClose: document.getElementById('btn-pdf-search-close'),
             btnClose: document.getElementById('btn-close-pdf'),
             btnMinimize: document.getElementById('btn-minimize-pdf'),
             btnExport: document.getElementById('btn-export-pdf'),
@@ -79,10 +89,21 @@ class FluxPdfViewer {
         this.lastCaretStart = 0;
         this.lastCaretEnd = 0;
 
+        this.pageTextCache = new Map();
+        this.pageSearchCache = new Map();
+        this.textRenderTask = null;
+        this.searchDebounceTimer = null;
+        this.searchState = {
+            query: '',
+            matches: [],
+            currentIndex: -1,
+            searchToken: 0
+        };
+
         this.state = {
             currentPage: 1,
             totalPages: 0,
-            activeTool: null,
+            activeTool: 'select',
             splitMode: null, // null | 'left' | 'right' | 'top' | 'bottom'
             lastSplitMode: null,
             lastInteracted: 'pdf',
@@ -140,6 +161,64 @@ class FluxPdfViewer {
         if (this.dom.btnMinimize) this.dom.btnMinimize.addEventListener('click', () => this.minimize());
         if (this.dom.pill) this.dom.pill.addEventListener('click', () => this.restore());
         if (this.dom.btnExport) this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
+
+        if (this.dom.btnSearch) {
+            this.dom.btnSearch.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleSearch();
+            });
+            this.dom.btnSearch.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnSearch.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.searchBar) {
+            ['pointerdown', 'mousedown', 'touchstart', 'touchend'].forEach(evt => {
+                this.dom.searchBar.addEventListener(evt, (e) => e.stopPropagation());
+            });
+        }
+        if (this.dom.searchInput) {
+            this.dom.searchInput.addEventListener('input', () => {
+                clearTimeout(this.searchDebounceTimer);
+                const q = this.dom.searchInput.value;
+                this.searchDebounceTimer = setTimeout(() => {
+                    this.performSearch(q);
+                }, 160);
+            });
+            this.dom.searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(this.searchDebounceTimer);
+                    const q = this.dom.searchInput.value;
+                    if (q !== this.searchState.query) {
+                        this.performSearch(q);
+                    } else if (e.shiftKey) {
+                        this.prevSearchMatch();
+                    } else {
+                        this.nextSearchMatch();
+                    }
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeSearch();
+                }
+            });
+        }
+        if (this.dom.btnSearchPrev) {
+            this.dom.btnSearchPrev.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.prevSearchMatch();
+            });
+        }
+        if (this.dom.btnSearchNext) {
+            this.dom.btnSearchNext.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.nextSearchMatch();
+            });
+        }
+        if (this.dom.btnSearchClose) {
+            this.dom.btnSearchClose.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.closeSearch();
+            });
+        }
         if (this.dom.btnZoomMenu) {
             this.dom.btnZoomMenu.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -233,11 +312,12 @@ class FluxPdfViewer {
             pdfToolbar.addEventListener('mousedown', (e) => e.stopPropagation());
         }
 
-        if (this.dom.header) {
-            this.dom.header.addEventListener('wheel', (e) => {
-                if (this.dom.header.scrollWidth > this.dom.header.clientWidth) {
+        const scrollHeaderTarget = this.dom.headerScroll || this.dom.header;
+        if (scrollHeaderTarget) {
+            scrollHeaderTarget.addEventListener('wheel', (e) => {
+                if (scrollHeaderTarget.scrollWidth > scrollHeaderTarget.clientWidth) {
                     e.preventDefault();
-                    this.dom.header.scrollLeft += (e.deltaX || e.deltaY);
+                    scrollHeaderTarget.scrollLeft += (e.deltaX || e.deltaY);
                 }
             }, { passive: false });
         }
@@ -383,10 +463,15 @@ class FluxPdfViewer {
         });
         
         if (this.dom.container) {
-            this.dom.container.classList.remove('tool-pan', 'tool-move', 'tool-highlight', 'tool-comment', 'tool-resize', 'tool-eraser');
-            if (tool && (tool === 'pan' || tool === 'move' || tool === 'highlight' || tool === 'comment' || tool === 'resize' || tool === 'eraser')) {
+            this.dom.container.classList.remove('tool-select', 'tool-pan', 'tool-move', 'tool-highlight', 'tool-comment', 'tool-resize', 'tool-eraser');
+            if (tool && (tool === 'select' || tool === 'pan' || tool === 'move' || tool === 'highlight' || tool === 'comment' || tool === 'resize' || tool === 'eraser')) {
                 this.dom.container.classList.add(`tool-${tool}`);
             }
+        }
+
+        if (tool !== 'select' && window.getSelection) {
+            const sel = window.getSelection();
+            if (sel && sel.removeAllRanges) sel.removeAllRanges();
         }
 
         if (tool !== 'resize' && tool !== 'move') {
@@ -604,6 +689,9 @@ class FluxPdfViewer {
         this.state.annotations = element.annotations ? JSON.parse(JSON.stringify(element.annotations)) : [];
         this.state.undoStack = [];
         this.state.redoStack = [];
+        this.pageTextCache.clear();
+        this.pageSearchCache.clear();
+        this.closeSearch();
 
         this.dom.title.textContent = this.fileName;
         this.dom.pillTitle.textContent = this.fileName;
@@ -619,7 +707,8 @@ class FluxPdfViewer {
         
         this.syncHistoryUI();
         this.showNavArrows();
-        this.selectTool(restoreState && restoreState.activeTool ? restoreState.activeTool : null);
+        const initialTool = restoreState && ('activeTool' in restoreState) ? restoreState.activeTool : 'select';
+        this.selectTool(initialTool);
         if (restoreState && restoreState.highlightColor) {
             this.state.highlightColor = restoreState.highlightColor;
             this.updateHighlightColorUI();
@@ -824,7 +913,12 @@ class FluxPdfViewer {
                 this.dom.overlay.classList.add('split-focused');
             }
             const isInputTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('input, textarea, select');
-            if (!isInputTarget && document.activeElement !== this.dom.overlay) {
+            const isTextLayerTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('#pdf-text-layer');
+            if (isTextLayerTarget) {
+                if (document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable]')) {
+                    document.activeElement.blur();
+                }
+            } else if (!isInputTarget && document.activeElement !== this.dom.overlay) {
                 try {
                     this.dom.overlay.focus({ preventScroll: true });
                 } catch (_) {
@@ -958,9 +1052,14 @@ class FluxPdfViewer {
         this.cancelPendingTransformUpdate();
         this.cancelPendingAnnotationRefresh();
         clearTimeout(this.renderDebounceTimer);
+        clearTimeout(this.searchDebounceTimer);
         if (this.state.renderTask) {
             try { this.state.renderTask.cancel(); } catch (_) {}
             this.state.renderTask = null;
+        }
+        if (this.textRenderTask) {
+            try { this.textRenderTask.cancel(); } catch (_) {}
+            this.textRenderTask = null;
         }
         if (this.loadingTask) {
             try { this.loadingTask.destroy(); } catch (_) {}
@@ -968,6 +1067,7 @@ class FluxPdfViewer {
         }
 
         this.saveAnnotations();
+        this.closeSearch();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
         this.setSplitMode(null);
@@ -1002,7 +1102,15 @@ class FluxPdfViewer {
         this.state.undoStack = [];
         this.state.redoStack = [];
         this.clearAllTouchState();
+        this.pageTextCache.clear();
+        this.pageSearchCache.clear();
 
+        if (this.dom.textLayer) {
+            this.dom.textLayer.innerHTML = '';
+        }
+        if (this.dom.searchLayer) {
+            this.dom.searchLayer.innerHTML = '';
+        }
         if (this.dom.annotationLayer) {
             this.dom.annotationLayer.innerHTML = '';
         }
@@ -1275,6 +1383,377 @@ class FluxPdfViewer {
         this.renderAnnotations();
         this.updateResizeBox();
         this.updateZoomIndicator();
+        this.renderSearchHighlights();
+        this.renderTextLayer(page, currentZoom, displayW, displayH);
+    }
+
+    async getPageTextContent(pageNum, pageObj = null) {
+        if (this.pageTextCache.has(pageNum)) {
+            return this.pageTextCache.get(pageNum);
+        }
+        if (!this.pdfDoc) return { items: [], styles: {} };
+        const page = pageObj || await this.pdfDoc.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        this.pageTextCache.set(pageNum, textContent);
+        return textContent;
+    }
+
+    async renderTextLayer(page, scale, displayW, displayH) {
+        const container = this.dom.textLayer;
+        if (!container || typeof pdfjsLib === 'undefined') return;
+        if (this.textRenderTask) {
+            try { this.textRenderTask.cancel(); } catch (_) {}
+            this.textRenderTask = null;
+        }
+
+        container.innerHTML = '';
+        container.style.width = `${displayW}px`;
+        container.style.height = `${displayH}px`;
+        container.style.setProperty('--scale-factor', String(scale));
+
+        try {
+            const pageNum = page.pageNumber;
+            const textContent = await this.getPageTextContent(pageNum, page);
+            if (!this.pdfDoc || this.state.currentPage !== pageNum) return;
+
+            const textViewport = page.getViewport({ scale });
+            if (typeof pdfjsLib.renderTextLayer === 'function') {
+                const textDivs = [];
+                const task = pdfjsLib.renderTextLayer({
+                    textContentSource: textContent,
+                    container,
+                    viewport: textViewport,
+                    textDivs
+                });
+                this.textRenderTask = task;
+                if (task && task.promise) {
+                    await task.promise;
+                }
+                if (this.textRenderTask === task) {
+                    this.textRenderTask = null;
+                }
+            } else if (typeof pdfjsLib.TextLayer === 'function') {
+                const textLayerObj = new pdfjsLib.TextLayer({
+                    textContentSource: textContent,
+                    container,
+                    viewport: textViewport
+                });
+                this.textRenderTask = textLayerObj;
+                await textLayerObj.render();
+                if (this.textRenderTask === textLayerObj) {
+                    this.textRenderTask = null;
+                }
+            }
+        } catch (err) {
+            if (err && (err.name === 'RenderingCancelledException' || (err.message && err.message.includes('cancel')))) {
+                return;
+            }
+            console.warn('PDF text layer render warning:', err);
+        }
+    }
+
+    isSearchOpen() {
+        return !!(this.dom.searchBar && !this.dom.searchBar.classList.contains('hidden'));
+    }
+
+    toggleSearch() {
+        if (this.isSearchOpen()) this.closeSearch();
+        else this.openSearch();
+    }
+
+    openSearch() {
+        if (!this.dom.searchBar) return;
+        this.closeZoomPopover();
+        this.dom.searchBar.classList.remove('hidden');
+        if (this.dom.btnSearch) this.dom.btnSearch.classList.add('active');
+        setTimeout(() => {
+            if (this.dom.searchInput) {
+                this.dom.searchInput.focus();
+                this.dom.searchInput.select();
+            }
+        }, 40);
+    }
+
+    closeSearch() {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchState.searchToken++;
+        this.searchState.query = '';
+        this.searchState.matches = [];
+        this.searchState.currentIndex = -1;
+        if (this.dom.searchBar) this.dom.searchBar.classList.add('hidden');
+        if (this.dom.btnSearch) this.dom.btnSearch.classList.remove('active');
+        if (this.dom.searchInput) this.dom.searchInput.value = '';
+        if (this.dom.searchCount) this.dom.searchCount.textContent = '';
+        if (this.dom.btnSearchPrev) this.dom.btnSearchPrev.disabled = true;
+        if (this.dom.btnSearchNext) this.dom.btnSearchNext.disabled = true;
+        if (this.dom.searchLayer) this.dom.searchLayer.innerHTML = '';
+    }
+
+    async getPageSearchIndex(pageNum) {
+        if (this.pageSearchCache.has(pageNum)) {
+            return this.pageSearchCache.get(pageNum);
+        }
+        if (!this.pdfDoc) return { fullText: '', segments: [] };
+
+        const page = (this._activePage && this._activePage.pageNumber === pageNum)
+            ? this._activePage
+            : await this.pdfDoc.getPage(pageNum);
+        const textContent = await this.getPageTextContent(pageNum, page);
+        const unscaledViewport = page.getViewport({ scale: 1 });
+        const pW = unscaledViewport.width || 1;
+        const pH = unscaledViewport.height || 1;
+
+        let fullText = '';
+        const segments = [];
+        const items = textContent.items || [];
+        let prevEndX = null;
+        let prevBaselineY = null;
+
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const str = item.str || '';
+            if (str.length === 0) {
+                if (item.hasEOL && fullText.length > 0 && !/\s$/.test(fullText)) {
+                    fullText += ' ';
+                }
+                continue;
+            }
+
+            const tx = pdfjsLib.Util.transform(unscaledViewport.transform, item.transform);
+            const baselineX = tx[4];
+            const baselineY = tx[5];
+            const fontHeight = Math.hypot(tx[2], tx[3]) || item.height || 10;
+
+            if (fullText.length > 0 && !/\s$/.test(fullText) && !/^\s/.test(str)) {
+                if (prevBaselineY !== null) {
+                    const dy = Math.abs(baselineY - prevBaselineY);
+                    const dx = baselineX - prevEndX;
+                    if (dy > fontHeight * 0.45 || dx > fontHeight * 0.22) {
+                        fullText += ' ';
+                    }
+                }
+            }
+
+            const start = fullText.length;
+            fullText += str;
+            const end = fullText.length;
+
+            segments.push({
+                start,
+                end,
+                str,
+                tx,
+                fontHeight,
+                itemWidth: item.width || 0,
+                pW,
+                pH
+            });
+
+            const approxWidth = item.width > 0 ? item.width : (str.length * fontHeight * 0.52);
+            prevEndX = baselineX + approxWidth;
+            prevBaselineY = baselineY;
+
+            if (item.hasEOL && !/\s$/.test(fullText)) {
+                fullText += ' ';
+            }
+        }
+
+        const result = { fullText, segments };
+        this.pageSearchCache.set(pageNum, result);
+        return result;
+    }
+
+    buildMatchBoxes(pageIndex, mStart, mEnd) {
+        const boxes = [];
+        const segs = pageIndex.segments;
+        for (let i = 0; i < segs.length; i++) {
+            const seg = segs[i];
+            if (seg.end <= mStart) continue;
+            if (seg.start >= mEnd) break;
+
+            const subStart = Math.max(0, mStart - seg.start);
+            const subEnd = Math.min(seg.str.length, mEnd - seg.start);
+            if (subEnd <= subStart) continue;
+
+            const strLen = Math.max(1, seg.str.length);
+            const segW = seg.itemWidth > 0 ? seg.itemWidth : (strLen * seg.fontHeight * 0.52);
+            const angle = Math.atan2(seg.tx[1], seg.tx[0]);
+
+            if (Math.abs(angle) < 0.05) {
+                const left = seg.tx[4] + segW * (subStart / strLen);
+                const top = seg.tx[5] - seg.fontHeight * 0.85;
+                const width = Math.max(2, segW * ((subEnd - subStart) / strLen));
+                const height = Math.max(4, seg.fontHeight * 1.1);
+                boxes.push({
+                    x: left / seg.pW,
+                    y: top / seg.pH,
+                    width: width / seg.pW,
+                    height: height / seg.pH,
+                    angle: 0
+                });
+            } else {
+                const offsetAlong = segW * (subStart / strLen);
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                const rx = seg.tx[4] + offsetAlong * cos + (seg.fontHeight * 0.85) * sin;
+                const ry = seg.tx[5] + offsetAlong * sin - (seg.fontHeight * 0.85) * cos;
+                const rw = Math.max(2, segW * ((subEnd - subStart) / strLen));
+                const rh = Math.max(4, seg.fontHeight * 1.1);
+                boxes.push({
+                    x: rx / seg.pW,
+                    y: ry / seg.pH,
+                    width: rw / seg.pW,
+                    height: rh / seg.pH,
+                    angle
+                });
+            }
+        }
+        return boxes;
+    }
+
+    async performSearch(rawQuery) {
+        const query = (rawQuery || '').trim();
+        const token = ++this.searchState.searchToken;
+        this.searchState.query = rawQuery || '';
+        this.searchState.matches = [];
+        this.searchState.currentIndex = -1;
+
+        if (!query || !this.pdfDoc) {
+            this.updateSearchUI();
+            this.renderSearchHighlights();
+            return;
+        }
+
+        const qLower = query.toLowerCase();
+        const qLen = qLower.length;
+        const allMatches = [];
+
+        for (let p = 1; p <= this.state.totalPages; p++) {
+            if (token !== this.searchState.searchToken || !this.pdfDoc) return;
+            const pageIndex = await this.getPageSearchIndex(p);
+            if (token !== this.searchState.searchToken || !this.pdfDoc) return;
+
+            const textLower = pageIndex.fullText.toLowerCase();
+            let pos = 0;
+            while (pos <= textLower.length - qLen) {
+                const foundIdx = textLower.indexOf(qLower, pos);
+                if (foundIdx === -1) break;
+                const boxes = this.buildMatchBoxes(pageIndex, foundIdx, foundIdx + qLen);
+                if (boxes.length > 0) {
+                    allMatches.push({ page: p, boxes });
+                }
+                pos = foundIdx + Math.max(1, qLen);
+            }
+        }
+
+        if (token !== this.searchState.searchToken) return;
+        this.searchState.matches = allMatches;
+
+        if (allMatches.length > 0) {
+            let startIdx = allMatches.findIndex(m => m.page >= this.state.currentPage);
+            if (startIdx === -1) startIdx = 0;
+            await this.goToSearchMatch(startIdx);
+        } else {
+            this.updateSearchUI();
+            this.renderSearchHighlights();
+        }
+    }
+
+    updateSearchUI() {
+        const total = this.searchState.matches.length;
+        const cur = this.searchState.currentIndex;
+        const hasQuery = !!(this.searchState.query && this.searchState.query.trim().length > 0);
+
+        if (this.dom.searchCount) {
+            if (!hasQuery) {
+                this.dom.searchCount.textContent = '';
+            } else if (total === 0) {
+                this.dom.searchCount.textContent = '0 / 0';
+            } else {
+                this.dom.searchCount.textContent = `${cur + 1} / ${total}`;
+            }
+        }
+        if (this.dom.btnSearchPrev) this.dom.btnSearchPrev.disabled = total === 0;
+        if (this.dom.btnSearchNext) this.dom.btnSearchNext.disabled = total === 0;
+    }
+
+    async nextSearchMatch() {
+        const total = this.searchState.matches.length;
+        if (total === 0) return;
+        const nextIdx = (this.searchState.currentIndex + 1) % total;
+        await this.goToSearchMatch(nextIdx);
+    }
+
+    async prevSearchMatch() {
+        const total = this.searchState.matches.length;
+        if (total === 0) return;
+        const prevIdx = (this.searchState.currentIndex - 1 + total) % total;
+        await this.goToSearchMatch(prevIdx);
+    }
+
+    async goToSearchMatch(idx) {
+        const matches = this.searchState.matches;
+        if (idx < 0 || idx >= matches.length) return;
+        this.searchState.currentIndex = idx;
+        const match = matches[idx];
+
+        this.updateSearchUI();
+
+        if (match.page !== this.state.currentPage) {
+            this.state.currentPage = match.page;
+            this.state.selectedAnnotId = null;
+            this.updateResizeBox();
+            await this.renderPage(match.page);
+        } else {
+            this.renderSearchHighlights();
+        }
+
+        this.scrollToSearchMatch(match);
+    }
+
+    scrollToSearchMatch(match) {
+        if (!match || !match.boxes || match.boxes.length === 0) return;
+        const box = match.boxes[0];
+        const { width: cW, height: cH } = this.getAvailableViewportSize();
+        const matchCenterX = (box.x + box.width / 2) * this.state.pageWidth * this.state.zoom;
+        const matchCenterY = (box.y + box.height / 2) * this.state.pageHeight * this.state.zoom;
+
+        this.state.panX = cW / 2 - matchCenterX;
+        this.state.panY = cH / 2 - matchCenterY;
+        this.clampPan();
+        this.updateTransform();
+    }
+
+    renderSearchHighlights() {
+        if (!this.dom.searchLayer) return;
+        this.dom.searchLayer.innerHTML = '';
+
+        const matches = this.searchState.matches;
+        if (!matches || matches.length === 0) return;
+
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+        if (!currentW || !currentH) return;
+
+        for (let i = 0; i < matches.length; i++) {
+            const match = matches[i];
+            if (match.page !== this.state.currentPage) continue;
+            const isActive = (i === this.searchState.currentIndex);
+
+            for (let b = 0; b < match.boxes.length; b++) {
+                const box = match.boxes[b];
+                const el = document.createElement('div');
+                el.className = `pdf-search-match${isActive ? ' active' : ''}`;
+                el.style.left = `${box.x * currentW}px`;
+                el.style.top = `${box.y * currentH}px`;
+                el.style.width = `${box.width * currentW}px`;
+                el.style.height = `${box.height * currentH}px`;
+                if (box.angle) {
+                    el.style.transform = `rotate(${box.angle}rad)`;
+                }
+                this.dom.searchLayer.appendChild(el);
+            }
+        }
     }
 
     scheduleReRender(delay = 200) {
@@ -2013,7 +2492,7 @@ class FluxPdfViewer {
 
     handlePointerDown(e) {
         if (!this.pdfDoc) return;
-        if (e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .modal-overlay, .annotation-comment-marker, .pdf-comment-size-control')) {
+        if (e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .annotation-comment-marker, .pdf-comment-size-control, .pdf-highlight-color-control')) {
             return;
         }
 
@@ -2022,15 +2501,22 @@ class FluxPdfViewer {
             return;
         }
 
-        e.preventDefault();
-        if (window.getSelection) {
-            const sel = window.getSelection();
-            if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        const isTextSelectMode = this.state.activeTool === 'select';
+        if (!isTextSelectMode) {
+            e.preventDefault();
+            if (window.getSelection) {
+                const sel = window.getSelection();
+                if (sel && sel.removeAllRanges) sel.removeAllRanges();
+            }
         }
 
         this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (this.state.activePointers.size >= 2) {
+            if (window.getSelection) {
+                const sel = window.getSelection();
+                if (sel && sel.removeAllRanges) sel.removeAllRanges();
+            }
             clearTimeout(this.renderDebounceTimer);
             this.state.isPinching = true;
             this.state.isInteracting = false;
@@ -2098,6 +2584,7 @@ class FluxPdfViewer {
         this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (this.state.activePointers.size >= 2) {
+            if (e.cancelable) e.preventDefault();
             const pts = Array.from(this.state.activePointers.values());
             const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
             const midX = (pts[0].x + pts[1].x) / 2;
@@ -2134,6 +2621,7 @@ class FluxPdfViewer {
         }
 
         if (this.state.isPinching || !this.state.isInteracting) return;
+        if (this.state.activeTool === 'select') return;
 
         e.preventDefault();
 
