@@ -17,6 +17,7 @@ const ASSETS = [
     './js/pdf-viewer.js',
     './js/gemini-viewer.js',
     './js/shortcuts.js',
+    './js/timers.js',
     
     // External Libraries (Local)
     './lib/katex/katex.min.css',
@@ -120,6 +121,19 @@ self.addEventListener('activate', evt => {
         )
     );
     self.clients.claim();
+});
+
+// --- NOTIFICATION CLICK ---
+self.addEventListener('notificationclick', evt => {
+    evt.notification.close();
+    evt.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+            for (const client of clientList) {
+                if ('focus' in client) return client.focus();
+            }
+            if (self.clients.openWindow) return self.clients.openWindow('./index.html');
+        })
+    );
 });
 
 // --- FETCH EVENT ---

@@ -321,13 +321,16 @@ class FluxApp {
             btnLibTabBoards: document.getElementById('btn-lib-tab-boards'),
             btnLibTabScenes: document.getElementById('btn-lib-tab-scenes'),
             btnLibTabPdfs: document.getElementById('btn-lib-tab-pdfs'),
+            btnLibTabTimers: document.getElementById('btn-lib-tab-timers'),
             libViewBoards: document.getElementById('lib-view-boards'),
             libViewScenes: document.getElementById('lib-view-scenes'),
             libViewPdfs: document.getElementById('lib-view-pdfs'),
+            libViewTimers: document.getElementById('lib-view-timers'),
             libSceneList: document.getElementById('library-scene-list'),
             libPdfList: document.getElementById('library-pdf-list'),
             libFooterBoards: document.getElementById('lib-footer-boards'),
             libFooterScenes: document.getElementById('lib-footer-scenes'),
+            libFooterTimers: document.getElementById('lib-footer-timers'),
             btnLibNewScene: document.getElementById('btn-lib-new-scene'),
             libTitle: document.getElementById('library-title'),
 
@@ -1429,6 +1432,9 @@ class FluxApp {
         }
         if (this.dom.btnLibTabPdfs) {
             this.dom.btnLibTabPdfs.addEventListener('click', () => this.switchLibraryView('pdfs'));
+        }
+        if (this.dom.btnLibTabTimers) {
+            this.dom.btnLibTabTimers.addEventListener('click', () => this.switchLibraryView('timers'));
         }
 
         this.dom.btnLibNewBoard.addEventListener('click', () => {
@@ -3707,19 +3713,22 @@ class FluxApp {
     }
     
     switchLibraryView(mode) {
-        const validMode = (mode === 'scenes' || mode === 'pdfs') ? mode : 'boards';
+        const validMode = (mode === 'scenes' || mode === 'pdfs' || mode === 'timers') ? mode : 'boards';
         this.state.libraryMode = validMode;
 
         if (this.dom.libViewBoards) this.dom.libViewBoards.classList.toggle('hidden', validMode !== 'boards');
         if (this.dom.libViewScenes) this.dom.libViewScenes.classList.toggle('hidden', validMode !== 'scenes');
         if (this.dom.libViewPdfs) this.dom.libViewPdfs.classList.toggle('hidden', validMode !== 'pdfs');
+        if (this.dom.libViewTimers) this.dom.libViewTimers.classList.toggle('hidden', validMode !== 'timers');
 
         if (this.dom.libFooterBoards) this.dom.libFooterBoards.classList.toggle('hidden', validMode !== 'boards');
         if (this.dom.libFooterScenes) this.dom.libFooterScenes.classList.toggle('hidden', validMode !== 'scenes');
+        if (this.dom.libFooterTimers) this.dom.libFooterTimers.classList.toggle('hidden', validMode !== 'timers');
 
         if (this.dom.btnLibTabBoards) this.dom.btnLibTabBoards.classList.toggle('active', validMode === 'boards');
         if (this.dom.btnLibTabScenes) this.dom.btnLibTabScenes.classList.toggle('active', validMode === 'scenes');
         if (this.dom.btnLibTabPdfs) this.dom.btnLibTabPdfs.classList.toggle('active', validMode === 'pdfs');
+        if (this.dom.btnLibTabTimers) this.dom.btnLibTabTimers.classList.toggle('active', validMode === 'timers');
 
         if (validMode === 'boards') {
             this.dom.libTitle.textContent = "Library";
@@ -3727,9 +3736,12 @@ class FluxApp {
         } else if (validMode === 'scenes') {
             this.dom.libTitle.textContent = "Scenes";
             this.renderScenesLibrary();
-        } else {
+        } else if (validMode === 'pdfs') {
             this.dom.libTitle.textContent = "Documents";
             this.renderPDFLibrary();
+        } else {
+            this.dom.libTitle.textContent = "Timers";
+            if (window.fluxTimers) window.fluxTimers.render();
         }
     }
 

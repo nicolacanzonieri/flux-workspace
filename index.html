@@ -161,6 +161,9 @@
                     <button id="btn-lib-tab-pdfs" class="lib-header-btn" data-lib-view="pdfs" title="Documents">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text-icon lucide-file-text"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
                     </button>
+                    <button id="btn-lib-tab-timers" class="lib-header-btn" data-lib-view="timers" title="Timers">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
+                    </button>
                 </div>
             </div>
             <div class="library-content">
@@ -183,6 +186,25 @@
                         <div class="empty-state">No PDFs in this board</div>
                     </div>
                 </div>
+                <!-- View: Timers -->
+                <div id="lib-view-timers" class="library-section hidden">
+                    <div class="timer-section-header">
+                        <small class="section-label" style="padding: 0;">Timers</small>
+                        <label class="timer-bg-toggle" title="Keeps timers active &amp; ringing in background on iOS/iPadOS">
+                            <input type="checkbox" id="timer-bg-keepalive" checked>
+                            <span class="timer-bg-pill">Background Audio</span>
+                        </label>
+                    </div>
+                    <div class="timer-presets-row">
+                        <button type="button" class="timer-preset-chip" data-preset-min="5">5m</button>
+                        <button type="button" class="timer-preset-chip" data-preset-min="15">15m</button>
+                        <button type="button" class="timer-preset-chip" data-preset-min="25">25m</button>
+                        <button type="button" class="timer-preset-chip" data-preset-min="45">45m</button>
+                    </div>
+                    <div id="library-timer-list" class="library-list">
+                        <div class="empty-state">No timers yet</div>
+                    </div>
+                </div>
             </div>
             <div class="library-footer" id="lib-footer-boards">
                 <button id="btn-lib-new-board" class="lib-action-btn">
@@ -194,6 +216,12 @@
                 <button id="btn-lib-new-scene" class="lib-action-btn">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
                     <span>New Scene</span>
+                </button>
+            </div>
+            <div class="library-footer hidden" id="lib-footer-timers">
+                <button id="btn-lib-new-timer" class="lib-action-btn">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    <span>New Timer</span>
                 </button>
             </div>
         </div>
@@ -624,6 +652,58 @@
                     <span class="label">Choose from Device</span>
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- === CREATE TIMER MODAL === -->
+    <div id="timer-create-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>New Timer</h2>
+                <button id="btn-close-timer-modal" class="close-btn">×</button>
+            </div>
+            <div class="timer-modal-body">
+                <input type="text" id="input-timer-name" class="timer-name-input" placeholder="Timer label (e.g. Focus)" maxlength="40" autocomplete="off">
+                <div class="timer-duration-inputs">
+                    <div class="timer-unit-col">
+                        <label for="input-timer-hours">Hours</label>
+                        <input type="number" id="input-timer-hours" min="0" max="23" value="0">
+                    </div>
+                    <span class="timer-colon">:</span>
+                    <div class="timer-unit-col">
+                        <label for="input-timer-minutes">Min</label>
+                        <input type="number" id="input-timer-minutes" min="0" max="59" value="25">
+                    </div>
+                    <span class="timer-colon">:</span>
+                    <div class="timer-unit-col">
+                        <label for="input-timer-seconds">Sec</label>
+                        <input type="number" id="input-timer-seconds" min="0" max="59" value="0">
+                    </div>
+                </div>
+                <div class="timer-modal-actions">
+                    <button type="button" id="btn-confirm-create-timer" class="lib-action-btn">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                        <span>Start Timer</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- === TIMER ALARM BANNER === -->
+    <div id="timer-alarm-banner" class="timer-alarm-banner hidden" role="alert">
+        <div class="timer-alarm-info">
+            <span class="timer-alarm-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </span>
+            <div class="timer-alarm-text">
+                <span id="timer-alarm-title" class="timer-alarm-title">Timer Complete</span>
+                <span id="timer-alarm-sub" class="timer-alarm-sub">Time's up</span>
+            </div>
+        </div>
+        <div class="timer-alarm-actions">
+            <button type="button" id="btn-timer-alarm-plus1" class="timer-alarm-btn secondary" title="Add 1 minute">+1m</button>
+            <button type="button" id="btn-timer-alarm-stop" class="timer-alarm-btn primary">Stop</button>
         </div>
     </div>
 
@@ -1325,6 +1405,7 @@
     <script src="js/pdf-viewer.js"></script>
     <script src="js/gemini-viewer.js"></script>
     <script src="js/shortcuts.js"></script>
+    <script src="js/timers.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

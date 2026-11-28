@@ -207,6 +207,11 @@ document.addEventListener('keydown', (e) => {
 
     // Escape key: Deselect current tool, close comment modal, or close viewer
     if (e.key === 'Escape') {
+        if (window.fluxTimers && window.fluxTimers.dom.modal && !window.fluxTimers.dom.modal.classList.contains('hidden')) {
+            e.preventDefault();
+            window.fluxTimers.closeCreateModal();
+            return;
+        }
         if (isPdfFocused) {
             if (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
                 e.preventDefault();

@@ -421,6 +421,380 @@ body {
 
 .library-footer { padding: 15px; border-top: 1px solid var(--border-color); }
 .library-footer.hidden { display: none !important; }
+
+/* === TIMERS SECTION IN LIBRARY === */
+#btn-library-toggle {
+    position: relative;
+}
+
+#btn-library-toggle.has-running-timer::after,
+#btn-library-toggle.has-ringing-timer::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-color);
+    box-shadow: 0 0 8px var(--accent-glow);
+    animation: fluxTimerDotPulse 1.6s ease-in-out infinite;
+}
+
+#btn-library-toggle.has-ringing-timer::after {
+    background: var(--danger-color);
+    box-shadow: 0 0 10px var(--danger-glow);
+    animation-duration: 0.7s;
+}
+
+@keyframes fluxTimerDotPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.35); opacity: 0.7; }
+}
+
+.timer-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 10px 14px;
+    gap: 8px;
+}
+
+.timer-bg-toggle {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+}
+
+.timer-bg-toggle input {
+    display: none;
+}
+
+.timer-bg-pill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 20px;
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-secondary);
+    transition: all 0.2s ease;
+}
+
+.timer-bg-toggle input:checked + .timer-bg-pill {
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+    background: var(--btn-hover-bg);
+}
+
+.timer-presets-row {
+    display: flex;
+    gap: 6px;
+    padding: 0 10px 10px 10px;
+}
+
+.timer-preset-chip {
+    flex: 1;
+    height: 30px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.timer-preset-chip:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.timer-preset-chip:active {
+    transform: scale(0.95);
+}
+
+.timer-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+}
+
+.timer-item.status-running {
+    background: var(--btn-hover-bg);
+    border-color: rgba(0, 210, 255, 0.28);
+}
+
+body.light-mode .timer-item.status-running {
+    border-color: rgba(0, 122, 255, 0.25);
+}
+
+.timer-item.status-ringing {
+    background: rgba(255, 71, 87, 0.14);
+    border-color: var(--danger-color);
+    animation: fluxTimerRingingPulse 1s ease-in-out infinite;
+}
+
+@keyframes fluxTimerRingingPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.35); }
+    50% { box-shadow: 0 0 14px 2px rgba(255, 71, 87, 0.35); }
+}
+
+.timer-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.timer-item-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.timer-name {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.timer-countdown {
+    font-family: monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.25;
+}
+
+.timer-item.status-running .timer-countdown {
+    color: var(--accent-color);
+}
+
+.timer-item.status-ringing .timer-countdown {
+    color: var(--danger-color);
+}
+
+.timer-actions .lib-mini-btn {
+    opacity: 0.85;
+}
+
+.timer-actions .timer-play-btn.play {
+    color: var(--accent-color);
+}
+
+.timer-actions .timer-play-btn.pause {
+    color: var(--text-primary);
+    background: var(--btn-hover-bg);
+}
+
+.timer-actions .timer-play-btn.stop-ring {
+    color: #fff;
+    background: var(--danger-color);
+    opacity: 1;
+}
+
+.timer-progress-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--border-color);
+    overflow: hidden;
+}
+
+.timer-progress-fill {
+    height: 100%;
+    background: var(--accent-color);
+    border-radius: 3px;
+    transition: width 0.25s linear;
+}
+
+.timer-item.status-ringing .timer-progress-fill {
+    background: var(--danger-color);
+}
+
+/* Create Timer Modal */
+.timer-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 100%;
+}
+
+.timer-name-input {
+    width: 100%;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 11px 14px;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.timer-name-input:focus {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.timer-duration-inputs {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+}
+
+.timer-unit-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.timer-unit-col label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-secondary);
+}
+
+.timer-unit-col input[type="number"] {
+    width: 66px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    color: var(--text-primary);
+    font-size: 1.35rem;
+    padding: 10px 6px;
+    text-align: center;
+    font-family: monospace;
+}
+
+.timer-unit-col input[type="number"]:focus {
+    border-color: var(--accent-color);
+}
+
+.timer-colon {
+    font-size: 1.4rem;
+    font-family: monospace;
+    color: var(--text-secondary);
+    padding-bottom: 11px;
+}
+
+/* Floating Timer Alarm Banner */
+.timer-alarm-banner {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 68px);
+    left: 50%;
+    transform: translateX(-50%) translateZ(0);
+    z-index: 9700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 280px;
+    max-width: calc(100vw - 28px);
+    padding: 10px 14px;
+    border-radius: 20px;
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+    border: 1px solid var(--danger-color);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), 0 0 22px var(--danger-glow);
+    transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out), visibility 0.25s;
+}
+
+.timer-alarm-banner.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(-50%) translateY(-16px) translateZ(0);
+}
+
+.timer-alarm-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.timer-alarm-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 71, 87, 0.16);
+    color: var(--danger-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    animation: fluxTimerDotPulse 0.8s ease-in-out infinite;
+}
+
+.timer-alarm-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.timer-alarm-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.timer-alarm-sub {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.timer-alarm-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.timer-alarm-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.timer-alarm-btn.secondary {
+    background: var(--glass-bg);
+    color: var(--text-primary);
+}
+
+.timer-alarm-btn.primary {
+    background: var(--danger-color);
+    border-color: var(--danger-color);
+    color: #ffffff;
+}
+
+.timer-alarm-btn:active {
+    transform: scale(0.95);
+}
 .lib-action-btn { 
     width: 100%; padding: 12px; background: var(--accent-color); color: #000;
     border: none; border-radius: 14px; font-weight: 600; font-size: 0.9rem;
