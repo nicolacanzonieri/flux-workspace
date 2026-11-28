@@ -862,6 +862,9 @@ class FluxWhiteboard {
                     item.id = this.generateElementId();
                 }
                 seenIds.add(item.id);
+                if (item.type === 'pdf' && item.isAutoColor === undefined && !item.color) {
+                    item.isAutoColor = true;
+                }
                 if (item.isAutoColor) item.color = autoColor;
                 if (item.isAutoFill) item.fillColor = autoColor;
                 if (item.type === 'text' || item.type === 'pdf') {
@@ -1769,6 +1772,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         
+        const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
         const newPDF = {
             id: this.generateElementId(),
             type: 'pdf',
@@ -1779,6 +1783,8 @@ class FluxWhiteboard {
             y: center.y - 45,  
             width: 310,
             height: 90, 
+            color: autoColor,
+            isAutoColor: true,
             renderedImage: null,
             annotations: [] // Stores highlights/drawings relative to the PDF pages
         };
@@ -3826,14 +3832,27 @@ class FluxWhiteboard {
             const sH = el.height * this.view.scale;
 
             if (isLowDetail && (el.type === 'text' || el.type === 'pdf' || el.type === 'image')) {
-                const placeholderColor = el.color || (isLight ? '#999999' : '#555555');
-                this.ctx.fillStyle = placeholderColor;
-                this.ctx.globalAlpha = 0.15;
-                this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
-                this.ctx.globalAlpha = 1;
-                this.ctx.lineWidth = 1;
-                this.ctx.strokeStyle = placeholderColor;
-                this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
+                if (el.type === 'pdf') {
+                    const isAutoBorder = (el.isAutoColor !== false && !el.color) || !!el.isAutoColor;
+                    const borderColor = isAutoBorder
+                        ? (isLight ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.18)')
+                        : el.color;
+                    this.ctx.fillStyle = this.themeColors.surface || (isLight ? '#ffffff' : '#1a1a1d');
+                    this.ctx.globalAlpha = 1;
+                    this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
+                    this.ctx.lineWidth = isAutoBorder ? 1 : 2;
+                    this.ctx.strokeStyle = borderColor;
+                    this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
+                } else {
+                    const placeholderColor = el.color || (isLight ? '#999999' : '#555555');
+                    this.ctx.fillStyle = placeholderColor;
+                    this.ctx.globalAlpha = 0.15;
+                    this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
+                    this.ctx.globalAlpha = 1;
+                    this.ctx.lineWidth = 1;
+                    this.ctx.strokeStyle = placeholderColor;
+                    this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
+                }
             } 
             else if (el.type === 'shape') {
                 const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
@@ -4235,8 +4254,11 @@ class FluxWhiteboard {
         const isLight = this.themeColors.isLight;
         
         // Colors derived from main CSS logic but inline for SVG
-        const bgColor = isLight ? "rgba(255, 255, 255, 0.6)" : "rgba(255, 255, 255, 0.03)";
-        const borderColor = isLight ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)";
+        const bgColor = this.themeColors.surface || (isLight ? "#ffffff" : "#1a1a1d");
+        const isAutoBorder = (el.isAutoColor !== false && !el.color) || !!el.isAutoColor;
+        const borderColor = isAutoBorder
+            ? (isLight ? "rgba(0, 0, 0, 0.14)" : "rgba(255, 255, 255, 0.16)")
+            : el.color;
         const textColor = isLight ? "#1a1a1d" : "#ffffff";
         const btnColor = isLight ? "#1a1a1d" : "#ffffff";
         
@@ -4255,7 +4277,7 @@ class FluxWhiteboard {
         const btnPaddingY = 6 * scale;
         const btnPaddingX = 16 * scale;
         const btnBorderRadius = 8 * scale;
-        const borderWidth = Math.max(1, 1 * scale); // Ensure at least 1px
+        const borderWidth = isAutoBorder ? Math.max(1, 1 * scale) : Math.max(1.5, 2 * scale);
 
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));

@@ -1603,7 +1603,9 @@ class FluxApp {
         }
         this.dom.btnColorPicker.addEventListener('click', () => { 
             this.state.pickingMode = 'stroke'; 
-            document.getElementById('color-modal-title').textContent = 'Color'; 
+            const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
+            const allPdf = sel.length > 0 && sel.every(el => el.type === 'pdf');
+            document.getElementById('color-modal-title').textContent = allPdf ? 'Border Color' : 'Color'; 
             this.syncColorModalSelection('stroke');
             this.dom.colorModal.classList.remove('hidden'); 
         });
@@ -3319,12 +3321,13 @@ class FluxApp {
                     }
                 }
             } else {
-                const colorable = sel.filter(el => el.type !== 'image' && el.type !== 'pdf');
+                const colorable = sel.filter(el => el.type !== 'image');
+                const isElAutoColor = (el) => !!el.isAutoColor || (el.type === 'pdf' && el.isAutoColor === undefined && !el.color);
                 if (colorable.length > 0) {
                     const first = colorable[0];
-                    if (colorable.every(el => !!el.isAutoColor)) {
+                    if (colorable.every(el => isElAutoColor(el))) {
                         targetAuto = true;
-                    } else if (!first.isAutoColor && colorable.every(el => !el.isAutoColor && (el.color || '').toLowerCase() === (first.color || '').toLowerCase())) {
+                    } else if (!isElAutoColor(first) && colorable.every(el => !isElAutoColor(el) && (el.color || '').toLowerCase() === (first.color || '').toLowerCase())) {
                         targetColor = (first.color || '').toLowerCase();
                     } else {
                         isMixed = true;
@@ -3403,7 +3406,7 @@ class FluxApp {
             const hasShapes = shapes.length > 0;
             const strokeElements = sel.filter(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
             const hasStroke = strokeElements.length > 0;
-            const colorable = sel.filter(el => el.type !== 'image' && el.type !== 'pdf');
+            const colorable = sel.filter(el => el.type !== 'image');
 
             // Show/Hide groups based on selected element types
             this.dom.dividerTextActions.style.display = allText ? 'block' : 'none';
@@ -3498,9 +3501,12 @@ class FluxApp {
 
             if (colorable.length > 0) {
                 this.dom.btnColorPicker.style.display = 'flex';
+                const allPdf = colorable.length === sel.length && sel.every(el => el.type === 'pdf');
+                this.dom.btnColorPicker.title = allPdf ? 'Border Color' : 'Color';
+                const isElAutoColor = (el) => !!el.isAutoColor || (el.type === 'pdf' && el.isAutoColor === undefined && !el.color);
                 const firstColorEl = colorable[0];
-                const allSameAutoColor = colorable.every(el => !!el.isAutoColor);
-                const allSameColor = !firstColorEl.isAutoColor && colorable.every(el => !el.isAutoColor && (el.color || '').toLowerCase() === (firstColorEl.color || '').toLowerCase());
+                const allSameAutoColor = colorable.every(el => isElAutoColor(el));
+                const allSameColor = !isElAutoColor(firstColorEl) && colorable.every(el => !isElAutoColor(el) && (el.color || '').toLowerCase() === (firstColorEl.color || '').toLowerCase());
                 if (allSameAutoColor) {
                     this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, true);
                 } else if (allSameColor) {
@@ -4415,6 +4421,9 @@ class FluxApp {
         project.boards.forEach(board => {
             if (board.elements) {
                 board.elements.forEach(el => {
+                    if (el.type === 'pdf' && el.isAutoColor === undefined && !el.color) {
+                        el.isAutoColor = true;
+                    }
                     if (el.isAutoColor) el.color = autoColor;
                     if (el.isAutoFill) el.fillColor = autoColor;
                     if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
