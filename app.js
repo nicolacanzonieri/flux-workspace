@@ -1339,13 +1339,72 @@ class FluxApp {
             }
         });
 
-        // Prevent iOS/iPadOS native page zoom gestures and layout/visual viewport scroll drift
+        // Prevent iOS/iPadOS native page zoom gestures, double-tap-to-zoom, and layout/visual viewport scroll drift
         document.addEventListener('gesturestart', (e) => {
             e.preventDefault();
         }, { passive: false });
         document.addEventListener('gesturechange', (e) => {
             e.preventDefault();
         }, { passive: false });
+        document.addEventListener('gestureend', (e) => {
+            e.preventDefault();
+        }, { passive: false });
+
+        let lastTouchStartPos = null;
+        let lastTouchEndTime = 0;
+        let lastTouchEndPos = null;
+
+        document.addEventListener('touchstart', (e) => {
+            if (e.touches && e.touches.length === 1) {
+                lastTouchStartPos = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            } else {
+                lastTouchStartPos = null;
+            }
+        }, { passive: true, capture: true });
+
+        document.addEventListener('touchend', (e) => {
+            if (!e.changedTouches || e.changedTouches.length !== 1) return;
+            if (e.touches && e.touches.length > 0) return;
+
+            const target = e.target;
+            if (!target) return;
+
+            // Canvas and PDF stage manage their own touch prevention
+            if (target === this.dom.canvas) return;
+            if (target.closest('.pdf-container') && !target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-comment-size-control, .pdf-highlight-color-control')) return;
+            // Preserve native text editing & PDF text selection gestures
+            if (target.closest('input, textarea, [contenteditable="true"], .pdf-text-layer')) return;
+
+            const touch = e.changedTouches[0];
+            const now = Date.now();
+            const moved = lastTouchStartPos
+                ? Math.hypot(touch.clientX - lastTouchStartPos.x, touch.clientY - lastTouchStartPos.y)
+                : 0;
+
+            if (moved > 12) {
+                lastTouchEndTime = 0;
+                lastTouchEndPos = null;
+                return;
+            }
+
+            const isDoubleTap = lastTouchEndTime > 0 &&
+                (now - lastTouchEndTime) <= 380 &&
+                lastTouchEndPos &&
+                Math.hypot(touch.clientX - lastTouchEndPos.x, touch.clientY - lastTouchEndPos.y) <= 45;
+
+            lastTouchEndTime = now;
+            lastTouchEndPos = { x: touch.clientX, y: touch.clientY };
+
+            if (isDoubleTap && e.cancelable) {
+                e.preventDefault();
+                const clickable = target.closest(
+                    'button:not(:disabled), [role="button"], a[href], label, .lib-item-info, .pdf-pill, #pdf-page-indicator'
+                );
+                if (clickable) {
+                    clickable.click();
+                }
+            }
+        }, { passive: false, capture: true });
 
         const resetViewportScroll = () => {
             const active = document.activeElement;
