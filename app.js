@@ -554,11 +554,14 @@ class FluxApp {
         );
 
         if (canRestoreRuntime) {
+            document.body.classList.add('board-entrance-pending');
             await this.restoreFromRuntimeSnapshot(ramSnapshot);
             this.revealApplication(true);
             setTimeout(() => {
                 if (this.state.boardActive) {
                     this.playBoardEntranceSequence();
+                } else {
+                    document.body.classList.remove('board-entrance-pending');
                 }
             }, 120);
         } else {
@@ -4368,6 +4371,7 @@ class FluxApp {
     }
 
     clearBoardEntranceAnimations() {
+        document.body.classList.remove('board-entrance-pending');
         if (this._entranceTimer) {
             clearTimeout(this._entranceTimer);
             this._entranceTimer = null;
@@ -4377,7 +4381,7 @@ class FluxApp {
             this._switchTimer = null;
         }
 
-        [this.dom.canvas, this.dom.toolbar, this.dom.libNav, this.dom.topNav].forEach(el => {
+        [this.dom.canvas, this.dom.toolbar, this.dom.editBar, this.dom.libNav, this.dom.topNav].forEach(el => {
             if (el) el.classList.remove('board-entering', 'board-switching');
         });
         if (this.dom.toolBtns) {
@@ -4385,34 +4389,61 @@ class FluxApp {
                 btn.style.removeProperty('--tool-delay');
             });
         }
+        if (this.dom.editBar) {
+            this.dom.editBar.querySelectorAll('.tool-btn, .color-dot').forEach(item => {
+                item.style.removeProperty('--tool-delay');
+            });
+        }
     }
 
     playBoardEntranceSequence() {
         this.clearBoardEntranceAnimations();
 
-        if (this.dom.toolBtns) {
+        const hasVisibleToolbar = this.dom.toolbar && !this.dom.toolbar.classList.contains('hidden');
+        const hasVisibleEditBar = this.dom.editBar && !this.dom.editBar.classList.contains('hidden');
+
+        if (hasVisibleToolbar && this.dom.toolBtns) {
             this.dom.toolBtns.forEach((btn, idx) => {
                 btn.style.setProperty('--tool-delay', `${540 + idx * 34}ms`);
             });
         }
 
+        if (hasVisibleEditBar) {
+            const editItems = Array.from(this.dom.editBar.querySelectorAll('.tool-btn, .color-dot')).filter(item => {
+                const group = item.closest('.edit-group');
+                if (group && getComputedStyle(group).display === 'none') return false;
+                return getComputedStyle(item).display !== 'none';
+            });
+            editItems.forEach((item, idx) => {
+                item.style.setProperty('--tool-delay', `${540 + idx * 34}ms`);
+            });
+        }
+
         if (this.dom.canvas) void this.dom.canvas.offsetWidth;
-        if (this.dom.toolbar) void this.dom.toolbar.offsetWidth;
+        if (hasVisibleToolbar) void this.dom.toolbar.offsetWidth;
+        if (hasVisibleEditBar) void this.dom.editBar.offsetWidth;
         if (this.dom.libNav) void this.dom.libNav.offsetWidth;
         if (this.dom.topNav) void this.dom.topNav.offsetWidth;
 
         if (this.dom.canvas) this.dom.canvas.classList.add('board-entering');
-        if (this.dom.toolbar) this.dom.toolbar.classList.add('board-entering');
+        if (hasVisibleToolbar) this.dom.toolbar.classList.add('board-entering');
+        if (hasVisibleEditBar) this.dom.editBar.classList.add('board-entering');
         if (this.dom.libNav) this.dom.libNav.classList.add('board-entering');
         if (this.dom.topNav) this.dom.topNav.classList.add('board-entering');
 
         this._entranceTimer = setTimeout(() => {
             if (this.dom.canvas) this.dom.canvas.classList.remove('board-entering');
             if (this.dom.toolbar) this.dom.toolbar.classList.remove('board-entering');
+            if (this.dom.editBar) this.dom.editBar.classList.remove('board-entering');
             if (this.dom.libNav) this.dom.libNav.classList.remove('board-entering');
             if (this.dom.topNav) this.dom.topNav.classList.remove('board-entering');
             if (this.dom.toolBtns) {
                 this.dom.toolBtns.forEach(btn => btn.style.removeProperty('--tool-delay'));
+            }
+            if (this.dom.editBar) {
+                this.dom.editBar.querySelectorAll('.tool-btn, .color-dot').forEach(item => {
+                    item.style.removeProperty('--tool-delay');
+                });
             }
             this._entranceTimer = null;
         }, 1880);
