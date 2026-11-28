@@ -33,7 +33,8 @@
     --btn-hover-bg: rgba(0, 210, 255, 0.08);
     --glass-bg: rgba(25, 25, 30, 0.65);
 
-    --grid-dot-color: rgba(255, 255, 255, 0.15);
+    --grid-dot-color: rgba(255, 255, 255, 0.30);
+    --grid-line-color: rgba(255, 255, 255, 0.14);
     
     /* Environment Safe Areas (Top status bar, bottom safe area for mobile home indicator) */
     --safe-top: env(safe-area-inset-top, 0px);
@@ -82,7 +83,8 @@ body.light-mode {
     --accent-glow: rgba(0, 122, 255, 0.2);
     --border-color: rgba(0, 0, 0, 0.1);
     --btn-hover-bg: rgba(0, 122, 255, 0.08);
-    --grid-dot-color: rgba(0, 0, 0, 0.1);
+    --grid-dot-color: rgba(0, 0, 0, 0.24);
+    --grid-line-color: rgba(0, 0, 0, 0.12);
     --glass-bg: rgba(255, 255, 255, 0.65);
 }
 
@@ -125,6 +127,7 @@ body {
 
 /* === 3. SPLASH SCREEN === */
 #splash-screen { position: fixed; top: 0; bottom: 0; left: 0; right: 0; width: 100%; height: auto; background-color: #000000; z-index: 9999; transition: opacity 1s var(--ease-out), visibility 1s; }
+#splash-screen.fast-fade-out { transition: opacity 0.28s var(--ease-out), visibility 0.28s; }
 #splash-screen.fade-out { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* === 4. TOP NAVIGATION BARS === */
@@ -418,6 +421,380 @@ body {
 
 .library-footer { padding: 15px; border-top: 1px solid var(--border-color); }
 .library-footer.hidden { display: none !important; }
+
+/* === TIMERS SECTION IN LIBRARY === */
+#btn-library-toggle {
+    position: relative;
+}
+
+#btn-library-toggle.has-running-timer::after,
+#btn-library-toggle.has-ringing-timer::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-color);
+    box-shadow: 0 0 8px var(--accent-glow);
+    animation: fluxTimerDotPulse 1.6s ease-in-out infinite;
+}
+
+#btn-library-toggle.has-ringing-timer::after {
+    background: var(--danger-color);
+    box-shadow: 0 0 10px var(--danger-glow);
+    animation-duration: 0.7s;
+}
+
+@keyframes fluxTimerDotPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.35); opacity: 0.7; }
+}
+
+.timer-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 10px 14px;
+    gap: 8px;
+}
+
+.timer-bg-toggle {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+}
+
+.timer-bg-toggle input {
+    display: none;
+}
+
+.timer-bg-pill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 20px;
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-secondary);
+    transition: all 0.2s ease;
+}
+
+.timer-bg-toggle input:checked + .timer-bg-pill {
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+    background: var(--btn-hover-bg);
+}
+
+.timer-presets-row {
+    display: flex;
+    gap: 6px;
+    padding: 0 10px 10px 10px;
+}
+
+.timer-preset-chip {
+    flex: 1;
+    height: 30px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.timer-preset-chip:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.timer-preset-chip:active {
+    transform: scale(0.95);
+}
+
+.timer-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+}
+
+.timer-item.status-running {
+    background: var(--btn-hover-bg);
+    border-color: rgba(0, 210, 255, 0.28);
+}
+
+body.light-mode .timer-item.status-running {
+    border-color: rgba(0, 122, 255, 0.25);
+}
+
+.timer-item.status-ringing {
+    background: rgba(255, 71, 87, 0.14);
+    border-color: var(--danger-color);
+    animation: fluxTimerRingingPulse 1s ease-in-out infinite;
+}
+
+@keyframes fluxTimerRingingPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.35); }
+    50% { box-shadow: 0 0 14px 2px rgba(255, 71, 87, 0.35); }
+}
+
+.timer-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.timer-item-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.timer-name {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.timer-countdown {
+    font-family: monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.25;
+}
+
+.timer-item.status-running .timer-countdown {
+    color: var(--accent-color);
+}
+
+.timer-item.status-ringing .timer-countdown {
+    color: var(--danger-color);
+}
+
+.timer-actions .lib-mini-btn {
+    opacity: 0.85;
+}
+
+.timer-actions .timer-play-btn.play {
+    color: var(--accent-color);
+}
+
+.timer-actions .timer-play-btn.pause {
+    color: var(--text-primary);
+    background: var(--btn-hover-bg);
+}
+
+.timer-actions .timer-play-btn.stop-ring {
+    color: #fff;
+    background: var(--danger-color);
+    opacity: 1;
+}
+
+.timer-progress-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--border-color);
+    overflow: hidden;
+}
+
+.timer-progress-fill {
+    height: 100%;
+    background: var(--accent-color);
+    border-radius: 3px;
+    transition: width 0.25s linear;
+}
+
+.timer-item.status-ringing .timer-progress-fill {
+    background: var(--danger-color);
+}
+
+/* Create Timer Modal */
+.timer-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 100%;
+}
+
+.timer-name-input {
+    width: 100%;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 11px 14px;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.timer-name-input:focus {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.timer-duration-inputs {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+}
+
+.timer-unit-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.timer-unit-col label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-secondary);
+}
+
+.timer-unit-col input[type="number"] {
+    width: 66px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    color: var(--text-primary);
+    font-size: 1.35rem;
+    padding: 10px 6px;
+    text-align: center;
+    font-family: monospace;
+}
+
+.timer-unit-col input[type="number"]:focus {
+    border-color: var(--accent-color);
+}
+
+.timer-colon {
+    font-size: 1.4rem;
+    font-family: monospace;
+    color: var(--text-secondary);
+    padding-bottom: 11px;
+}
+
+/* Floating Timer Alarm Banner */
+.timer-alarm-banner {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 68px);
+    left: 50%;
+    transform: translateX(-50%) translateZ(0);
+    z-index: 9700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 280px;
+    max-width: calc(100vw - 28px);
+    padding: 10px 14px;
+    border-radius: 20px;
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+    border: 1px solid var(--danger-color);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), 0 0 22px var(--danger-glow);
+    transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out), visibility 0.25s;
+}
+
+.timer-alarm-banner.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(-50%) translateY(-16px) translateZ(0);
+}
+
+.timer-alarm-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.timer-alarm-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 71, 87, 0.16);
+    color: var(--danger-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    animation: fluxTimerDotPulse 0.8s ease-in-out infinite;
+}
+
+.timer-alarm-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.timer-alarm-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.timer-alarm-sub {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.timer-alarm-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.timer-alarm-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.timer-alarm-btn.secondary {
+    background: var(--glass-bg);
+    color: var(--text-primary);
+}
+
+.timer-alarm-btn.primary {
+    background: var(--danger-color);
+    border-color: var(--danger-color);
+    color: #ffffff;
+}
+
+.timer-alarm-btn:active {
+    transform: scale(0.95);
+}
 .lib-action-btn { 
     width: 100%; padding: 12px; background: var(--accent-color); color: #000;
     border: none; border-radius: 14px; font-weight: 600; font-size: 0.9rem;
@@ -688,7 +1065,12 @@ body {
 .numeric-input-group { display: flex; align-items: center; gap: 15px; }
 .step-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--glass-bg); color: var(--text-primary); font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
 .step-btn:active { background: var(--btn-hover-bg); transform: scale(0.9); }
-#input-stroke-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
+#input-stroke-number,
+#input-top-margin-number,
+#input-grid-spacing-number,
+#input-grid-opacity-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
+#top-margin-controls.hidden,
+#grid-settings-controls.hidden { display: none !important; }
 .slider-group { width: 100%; padding: 0 10px; }
 .slider-group input[type="range"] { width: 100%; height: 6px; }
 
@@ -2781,6 +3163,276 @@ body.light-mode.is-drawing .edit-toolbar,
 body.light-mode.is-drawing .top-nav,
 body.light-mode.is-drawing .top-left-nav {
     background: rgba(255, 255, 255, 0.94) !important;
+}
+
+/* === 11.6. BOARD STARTUP SEQUENCE ANIMATIONS (< 2.0s TOTAL) === */
+@keyframes fluxCanvasBlurIn {
+    0% {
+        opacity: 0;
+        filter: blur(18px);
+    }
+    28% {
+        opacity: 0.8;
+        filter: blur(9px);
+    }
+    100% {
+        opacity: 1;
+        filter: blur(0px);
+    }
+}
+
+@keyframes fluxCanvasSwitchBlurIn {
+    0% {
+        opacity: 0.35;
+        filter: blur(10px);
+    }
+    100% {
+        opacity: 1;
+        filter: blur(0px);
+    }
+}
+
+@keyframes fluxToolbarDockEnter {
+    0% {
+        opacity: 0;
+        transform: translateX(-50%) translateY(10px) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxDividerFade {
+    0% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 0.5;
+    }
+}
+
+@keyframes fluxToolBtnOvershoot {
+    0% {
+        opacity: 0;
+        transform: translateY(20px) scale(0.86) translateZ(0);
+    }
+    35% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxTopPillRise {
+    0% {
+        opacity: 0;
+        transform: translateY(8px) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) translateZ(0);
+    }
+}
+
+@keyframes fluxFadeOnly {
+    0% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 1;
+    }
+}
+
+@keyframes fluxTopBtnRise {
+    0% {
+        opacity: 0;
+        transform: translateY(12px) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) translateZ(0);
+    }
+}
+
+@keyframes fluxTopBtnRiseTransform {
+    0% {
+        transform: translateY(12px) translateZ(0);
+    }
+    100% {
+        transform: translateY(0) translateZ(0);
+    }
+}
+
+body.board-entrance-pending #flux-canvas,
+body.board-entrance-pending #toolbar,
+body.board-entrance-pending #edit-bar,
+body.board-entrance-pending .top-left-nav,
+body.board-entrance-pending .top-nav {
+    opacity: 0 !important;
+}
+
+#flux-canvas.board-entering {
+    will-change: filter, opacity;
+    animation: fluxCanvasBlurIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#flux-canvas.board-switching {
+    will-change: filter, opacity;
+    animation: fluxCanvasSwitchBlurIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bottom-toolbar.board-entering {
+    will-change: transform, opacity;
+    animation: fluxToolbarDockEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.bottom-toolbar.board-entering .toolbar-scroll-container {
+    padding-top: 14px;
+    padding-bottom: 24px;
+    margin-top: -12px;
+    margin-bottom: -22px;
+}
+
+.bottom-toolbar.board-entering .toolbar-divider {
+    animation: fluxDividerFade 0.26s ease-out 0.56s both;
+}
+
+.bottom-toolbar.board-entering .tool-btn {
+    animation: fluxToolBtnOvershoot 0.34s cubic-bezier(0.22, 1.48, 0.36, 1) var(--tool-delay, 0.54s) both;
+}
+
+@keyframes fluxEditBarEnterCenter {
+    0% {
+        opacity: 0;
+        transform: translateX(-50%) translateY(14px) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxEditBarEnterSide {
+    0% {
+        opacity: 0;
+        transform: translateY(calc(-50% + 14px)) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(-50%) scale(1) translateZ(0);
+    }
+}
+
+.edit-toolbar.board-entering:not(.hidden) {
+    will-change: transform, opacity;
+    animation: fluxEditBarEnterCenter 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.edit-toolbar.pen-pos-left.board-entering:not(.hidden),
+.edit-toolbar.pen-pos-right.board-entering:not(.hidden) {
+    animation: fluxEditBarEnterSide 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.edit-toolbar.board-entering:not(.hidden):not(.pen-pos-left):not(.pen-pos-right) .toolbar-scroll-container {
+    padding-top: 14px;
+    padding-bottom: 24px;
+    margin-top: -12px;
+    margin-bottom: -22px;
+}
+
+.edit-toolbar.board-entering:not(.hidden) .toolbar-divider {
+    animation: fluxDividerFade 0.26s ease-out 0.56s both;
+}
+
+.edit-toolbar.board-entering:not(.hidden) .tool-btn,
+.edit-toolbar.board-entering:not(.hidden) .color-dot {
+    animation: fluxToolBtnOvershoot 0.34s cubic-bezier(0.22, 1.48, 0.36, 1) var(--tool-delay, 0.54s) both;
+}
+
+.top-left-nav.board-entering {
+    animation: fluxTopPillRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) 1.2s both;
+}
+
+.top-left-nav.board-entering > .nav-separator,
+.top-left-nav.board-entering .history-pill > .nav-separator {
+    animation: fluxDividerFade 0.28s ease-out 1.26s both;
+}
+
+.top-left-nav.board-entering #btn-library-toggle {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.26s both;
+}
+
+.top-left-nav.board-entering .history-pill {
+    animation: fluxFadeOnly 0.34s ease-out 1.34s both;
+}
+
+.top-left-nav.board-entering #btn-undo {
+    animation: fluxTopBtnRiseTransform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.34s both;
+}
+
+.top-left-nav.board-entering #btn-redo {
+    animation: fluxTopBtnRiseTransform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.42s both;
+}
+
+.top-nav.board-entering {
+    animation: fluxTopPillRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) 1.2s both;
+}
+
+.top-nav.board-entering > .icon-btn:not(.hidden) {
+    overflow: visible;
+    transition: none !important;
+}
+
+.top-nav.board-entering > .nav-separator {
+    animation: fluxDividerFade 0.28s ease-out 1.26s both;
+    transition: none !important;
+}
+
+.top-nav.board-entering #btn-home .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.26s both;
+}
+
+.top-nav.board-entering #btn-gemini-toggle .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.33s both;
+}
+
+.top-nav.board-entering #btn-save-project .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.4s both;
+}
+
+.top-nav.board-entering #btn-settings-toggle .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.47s both;
+}
+
+.top-nav.board-entering #btn-top-nav-toggle .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.3s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #flux-canvas.board-entering,
+    #flux-canvas.board-switching,
+    .bottom-toolbar.board-entering,
+    .bottom-toolbar.board-entering .toolbar-divider,
+    .bottom-toolbar.board-entering .tool-btn,
+    .edit-toolbar.board-entering:not(.hidden),
+    .edit-toolbar.board-entering:not(.hidden) .toolbar-divider,
+    .edit-toolbar.board-entering:not(.hidden) .tool-btn,
+    .edit-toolbar.board-entering:not(.hidden) .color-dot,
+    .top-left-nav.board-entering,
+    .top-left-nav.board-entering .nav-separator,
+    .top-left-nav.board-entering #btn-library-toggle,
+    .top-left-nav.board-entering .history-pill,
+    .top-left-nav.board-entering #btn-undo,
+    .top-left-nav.board-entering #btn-redo,
+    .top-nav.board-entering,
+    .top-nav.board-entering .nav-separator,
+    .top-nav.board-entering .icon-wrapper {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+    }
 }
 
 /* === 12. CANVAS & UTILITY CLASSES === */

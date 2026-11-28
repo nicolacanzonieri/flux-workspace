@@ -19,8 +19,19 @@ class FluxWhiteboard {
         /** @type {Object} Engine configuration parameters */
         this.config = {
             gridEnabled: true,
-            dotGap: 40,           // Distance between grid dots in world space
-            dotRadius: 1.2,
+            gridStyle: 'dots',    // 'dots' | 'squares' | 'lines'
+            gridSpacings: {
+                dots: 40,
+                squares: 40,
+                lines: 36
+            },
+            gridOpacities: {
+                dots: 30,
+                squares: 15,
+                lines: 15
+            },
+            dotGap: 40,           // Distance between grid elements in world space
+            dotRadius: 1.6,
             minScale: 0.1,        // Max zoom out
             maxScale: 10,         // Max zoom in
             zoomSensitivity: 0.005,
@@ -116,10 +127,11 @@ class FluxWhiteboard {
             culledElements: 0
         };
 
-        // Cached CanvasPattern for dot grid rendering
+        // Cached CanvasPattern for background grid rendering
         this._gridPatternCache = {
             canvas: null,
             pattern: null,
+            gridStyle: null,
             scale: null,
             dpr: null,
             color: null,
@@ -163,7 +175,8 @@ class FluxWhiteboard {
         this.themeColors = {
             isLight: false,
             bg: '#0f0f11',
-            gridDot: 'rgba(255, 255, 255, 0.15)',
+            gridDot: 'rgba(255, 255, 255, 0.30)',
+            gridLine: 'rgba(255, 255, 255, 0.14)',
             accent: '#00d2ff',
             surface: '#1a1a1d'
         };
@@ -702,8 +715,9 @@ class FluxWhiteboard {
         } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
             const el = this.interaction.draggedElement;
             if (el.points && el.points.length > 2) {
-                const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
-                el.points = this.simplifyPenPoints(el.points, tolerance);
+                const tolerance = Math.min(0.35, 0.35 / Math.max(0.5, this.view.scale));
+                const maxSegDist = 6 / Math.max(0.2, this.view.scale);
+                el.points = this.simplifyPenPoints(el.points, tolerance, maxSegDist);
                 this.updateElementInBlocks(el);
             }
             this.recordAdd([el]);
@@ -1070,12 +1084,13 @@ class FluxWhiteboard {
         return copy;
     }
 
-    simplifyPenPoints(points, tolerance = 0.5) {
+    simplifyPenPoints(points, tolerance = 0.35, maxSegmentDist = Infinity) {
         if (!points || points.length <= 2) return points;
         const len = points.length;
         const sqTolerance = tolerance * tolerance;
         const keep = new Uint8Array(len);
         keep[0] = 1;
+        keep[len - 2] = 1;
         keep[len - 1] = 1;
 
         const stack = [[0, len - 1]];
@@ -1132,11 +1147,100 @@ class FluxWhiteboard {
             }
         }
 
+        // Preserve intermediate points whenever gaps exceed maxSegmentDist so midpoint
+        // quadratic Bezier smoothing never cuts corners or shortens stroke endings
+        if (Number.isFinite(maxSegmentDist) && maxSegmentDist > 0) {
+            const maxSq = maxSegmentDist * maxSegmentDist;
+            let lastKeptIdx = 0;
+            for (let i = 1; i < len - 1; i++) {
+                if (keep[i]) {
+                    lastKeptIdx = i;
+                    continue;
+                }
+                const prev = points[lastKeptIdx];
+                const curr = points[i];
+                const dx = curr.x - prev.x;
+                const dy = curr.y - prev.y;
+                if (dx * dx + dy * dy >= maxSq) {
+                    keep[i] = 1;
+                    lastKeptIdx = i;
+                }
+            }
+        }
+
         const result = [];
         for (let i = 0; i < len; i++) {
             if (keep[i]) result.push(points[i]);
         }
         return result;
+    }
+
+    appendSamplesToPenStroke(el, samples, minScreenDist = 1.5) {
+        if (!el || !el.points) return false;
+        const pts = el.points;
+        let added = false;
+
+        for (let i = 0; i < samples.length; i++) {
+            const ev = samples[i];
+            if (!ev || !Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
+            const pos = this.getPointerPos(ev);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            const lastPt = pts[pts.length - 1];
+            if (!lastPt) {
+                const newPt = { x: worldPt.x, y: worldPt.y };
+                pts.push(newPt);
+                this.expandPenBounds(el, newPt);
+                added = true;
+            } else {
+                const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
+                if (screenDist >= minScreenDist) {
+                    const newPt = { x: worldPt.x, y: worldPt.y };
+                    pts.push(newPt);
+                    this.expandPenBounds(el, newPt);
+                    added = true;
+                }
+            }
+        }
+
+        if (added) {
+            this.updateElementInBlocks(el, true);
+        }
+        return added;
+    }
+
+    finalizePenStroke(e) {
+        const drawnEl = this.interaction.draggedElement;
+        const pts = drawnEl ? drawnEl.points : [];
+        if (drawnEl && pts && pts.length > 0) {
+            if (e) {
+                const coalesced = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+                if (coalesced && coalesced.length > 0) {
+                    this.appendSamplesToPenStroke(drawnEl, coalesced, 0.5);
+                }
+                this.appendSamplesToPenStroke(drawnEl, [e], 0.25);
+            }
+            if (pts.length > 2) {
+                const tolerance = Math.min(0.35, 0.35 / Math.max(0.5, this.view.scale));
+                const maxSegDist = 6 / Math.max(0.2, this.view.scale);
+                drawnEl.points = this.simplifyPenPoints(pts, tolerance, maxSegDist);
+                this.updateElementInBlocks(drawnEl);
+            }
+            this.recordAdd([drawnEl]);
+        }
+
+        this.interaction.isDrawingPath = false;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
+        this.interaction.draggedElement = null;
+        this.resetActiveStrokeBuffer();
+        this.invalidateStaticLayer();
+        document.body.classList.remove('is-drawing');
+
+        this.render();
+        if (window.flux) {
+            window.flux.updateEditBar();
+        }
     }
 
     pushHistory(cmd) {
@@ -1829,7 +1933,8 @@ class FluxWhiteboard {
         this.themeColors = {
             isLight: document.body.classList.contains('light-mode'),
             bg: styles.getPropertyValue('--bg-color').trim() || '#0f0f11',
-            gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.15)',
+            gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.30)',
+            gridLine: styles.getPropertyValue('--grid-line-color').trim() || 'rgba(255, 255, 255, 0.14)',
             accent: styles.getPropertyValue('--accent-color').trim() || '#00d2ff',
             surface: styles.getPropertyValue('--surface-color').trim() || '#1a1a1d'
         };
@@ -2377,37 +2482,27 @@ class FluxWhiteboard {
 
         // 1B. DRAWING (High-frequency coalesced events for crisp handwriting)
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
-            if (pType === 'pen' && e.buttons === 0) return;
+            if (pType === 'pen' && e.buttons === 0 && (!e.pressure || e.pressure <= 0)) {
+                return;
+            }
 
             const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
             const samples = (events && events.length > 0) ? events : [e];
-            const pts = this.interaction.draggedElement.points;
-            let added = false;
+            const added = this.appendSamplesToPenStroke(this.interaction.draggedElement, samples, 1.5);
 
-            for (let i = 0; i < samples.length; i++) {
-                const ev = samples[i];
-                if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
-                const pos = this.getPointerPos(ev);
-                const worldPt = this.screenToWorld(pos.x, pos.y);
-                const lastPt = pts[pts.length - 1];
-                if (!lastPt) {
-                    const newPt = { x: worldPt.x, y: worldPt.y };
-                    pts.push(newPt);
-                    this.expandPenBounds(this.interaction.draggedElement, newPt);
-                    added = true;
-                } else {
-                    const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
-                    if (screenDist >= 1.5) {
-                        const newPt = { x: worldPt.x, y: worldPt.y };
-                        pts.push(newPt);
-                        this.expandPenBounds(this.interaction.draggedElement, newPt);
-                        added = true;
+            if (pType === 'touch' && this.interaction.isTouchStrokeTentative) {
+                const pts = this.interaction.draggedElement ? this.interaction.draggedElement.points : null;
+                if (pts && pts.length >= 2) {
+                    const p0 = pts[0];
+                    const pLast = pts[pts.length - 1];
+                    const travelPx = Math.hypot((pLast.x - p0.x) * this.view.scale, (pLast.y - p0.y) * this.view.scale);
+                    if (travelPx > 24 || (Date.now() - this.interaction.touchStrokeStartTime) > this.interaction.touchStrokeGraceMs) {
+                        this.interaction.isTouchStrokeTentative = false;
                     }
                 }
             }
 
             if (added) {
-                this.updateElementInBlocks(this.interaction.draggedElement, true);
                 this.requestRender();
             }
             return;
@@ -2575,44 +2670,9 @@ class FluxWhiteboard {
             return;
         }
 
-        // Finalize active pen/touch drawing stroke with Ramer-Douglas-Peucker simplification
+        // Finalize active pen/touch drawing stroke cleanly without cutting corners or tails
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
-            const drawnEl = this.interaction.draggedElement;
-            const pts = drawnEl ? drawnEl.points : [];
-            if (pts && pts.length > 0) {
-                const pos = this.getPointerPos(e);
-                const worldPt = this.screenToWorld(pos.x, pos.y);
-                const lastPt = pts[pts.length - 1];
-                if (Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale) >= 1) {
-                    const newPt = { x: worldPt.x, y: worldPt.y };
-                    pts.push(newPt);
-                    this.expandPenBounds(drawnEl, newPt);
-                    this.updateElementInBlocks(drawnEl, true);
-                }
-                if (pts.length > 2) {
-                    const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
-                    drawnEl.points = this.simplifyPenPoints(pts, tolerance);
-                    this.updateElementInBlocks(drawnEl);
-                }
-            }
-
-            if (drawnEl) {
-                this.recordAdd([drawnEl]);
-            }
-
-            this.interaction.isDrawingPath = false;
-            this.interaction.isTouchStrokeTentative = false;
-            this.interaction.activeDrawPointerId = null;
-            this.interaction.activeDrawPointerType = null;
-            this.interaction.draggedElement = null;
-            this.resetActiveStrokeBuffer();
-            this.invalidateStaticLayer();
-            document.body.classList.remove('is-drawing');
-
-            this.render();
-            if (window.flux) {
-                window.flux.updateEditBar();
-            }
+            this.finalizePenStroke(e);
             return;
         }
 
@@ -2676,29 +2736,25 @@ class FluxWhiteboard {
                 this.abortTentativeTouchStroke();
             } else {
                 if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
-                    const drawnEl = this.interaction.draggedElement;
-                    if (drawnEl.points && drawnEl.points.length > 2) {
-                        const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
-                        drawnEl.points = this.simplifyPenPoints(drawnEl.points, tolerance);
-                        this.updateElementInBlocks(drawnEl);
+                    this.finalizePenStroke(e);
+                } else {
+                    if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
+                        this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
                     }
-                    this.recordAdd([drawnEl]);
-                } else if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
-                    this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
+                    this.interaction.isDrawingPath = false;
+                    this.interaction.isErasingPath = false;
+                    this.interaction.hasErasedDuringDrag = false;
+                    this.interaction.prevEraserWorld = null;
+                    this.interaction.eraserCursorWorld = null;
+                    this.interaction.activeDrawPointerId = null;
+                    this.interaction.activeDrawPointerType = null;
+                    this.interaction.draggedElement = null;
+                    this.interaction.pendingErasedItems = [];
+                    this.resetActiveStrokeBuffer();
+                    this.invalidateStaticLayer();
+                    document.body.classList.remove('is-drawing');
+                    this.render();
                 }
-                this.interaction.isDrawingPath = false;
-                this.interaction.isErasingPath = false;
-                this.interaction.hasErasedDuringDrag = false;
-                this.interaction.prevEraserWorld = null;
-                this.interaction.eraserCursorWorld = null;
-                this.interaction.activeDrawPointerId = null;
-                this.interaction.activeDrawPointerType = null;
-                this.interaction.draggedElement = null;
-                this.interaction.pendingErasedItems = [];
-                this.resetActiveStrokeBuffer();
-                this.invalidateStaticLayer();
-                document.body.classList.remove('is-drawing');
-                this.render();
             }
         }
 
@@ -3277,19 +3333,27 @@ class FluxWhiteboard {
         // Disappear if zoom optimization threshold is exceeded
         if (this.view.scale < this.config.lodThreshold) return;
 
-        const gap = this.config.dotGap;
+        const gridStyle = this.config.gridStyle || 'dots';
+        const gap = (this.config.gridSpacings && this.config.gridSpacings[gridStyle]) || this.config.dotGap || 40;
         const screenGap = gap * this.view.scale;
         if (screenGap < 8) return; // Prevent dense moire patterns
 
         const dpr = window.devicePixelRatio || 1;
-        const dotColor = this.themeColors.gridDot;
+        const defaultOpacity = gridStyle === 'dots' ? 30 : 15;
+        const opacityPct = (this.config.gridOpacities && this.config.gridOpacities[gridStyle] !== undefined)
+            ? this.config.gridOpacities[gridStyle]
+            : defaultOpacity;
+        const alpha = Math.min(1, Math.max(0.05, opacityPct / 100));
+        const rgb = this.themeColors.isLight ? '0, 0, 0' : '255, 255, 255';
+        const activeColor = `rgba(${rgb}, ${alpha})`;
         const cache = this._gridPatternCache;
 
         if (
             !cache.pattern ||
+            cache.gridStyle !== gridStyle ||
             cache.scale !== this.view.scale ||
             cache.dpr !== dpr ||
-            cache.color !== dotColor ||
+            cache.color !== activeColor ||
             cache.dotGap !== gap ||
             cache.dotRadius !== this.config.dotRadius
         ) {
@@ -3301,8 +3365,6 @@ class FluxWhiteboard {
             const cellPx = Math.min(256, Math.max(4, Math.round(physicalGap)));
             const tilePx = cellPx * gridCount;
             const patternScale = screenGap / cellPx;
-            const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
-            const tileDotRadius = dotRadius / patternScale;
 
             if (!cache.canvas) {
                 cache.canvas = document.createElement('canvas');
@@ -3312,35 +3374,55 @@ class FluxWhiteboard {
 
             const tileCtx = cache.canvas.getContext('2d');
             tileCtx.clearRect(0, 0, tilePx, tilePx);
-            tileCtx.fillStyle = dotColor;
+            tileCtx.fillStyle = activeColor;
 
-            if (tileDotRadius <= 1.1) {
-                const size = Math.max(1, tileDotRadius * 2);
-                const half = size / 2;
-                for (let ix = 0; ix < gridCount; ix++) {
-                    const cx = (ix + 0.5) * cellPx;
-                    for (let iy = 0; iy < gridCount; iy++) {
-                        const cy = (iy + 0.5) * cellPx;
-                        tileCtx.fillRect(cx - half, cy - half, size, size);
+            if (gridStyle === 'dots') {
+                const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
+                const tileDotRadius = dotRadius / patternScale;
+
+                if (tileDotRadius <= 1.1) {
+                    const size = Math.max(1, tileDotRadius * 2);
+                    const half = size / 2;
+                    for (let ix = 0; ix < gridCount; ix++) {
+                        const cx = (ix + 0.5) * cellPx;
+                        for (let iy = 0; iy < gridCount; iy++) {
+                            const cy = (iy + 0.5) * cellPx;
+                            tileCtx.fillRect(cx - half, cy - half, size, size);
+                        }
                     }
+                } else {
+                    tileCtx.beginPath();
+                    for (let ix = 0; ix < gridCount; ix++) {
+                        const cx = (ix + 0.5) * cellPx;
+                        for (let iy = 0; iy < gridCount; iy++) {
+                            const cy = (iy + 0.5) * cellPx;
+                            tileCtx.moveTo(cx + tileDotRadius, cy);
+                            tileCtx.arc(cx, cy, tileDotRadius, 0, Math.PI * 2);
+                        }
+                    }
+                    tileCtx.fill();
                 }
             } else {
-                tileCtx.beginPath();
-                for (let ix = 0; ix < gridCount; ix++) {
-                    const cx = (ix + 0.5) * cellPx;
-                    for (let iy = 0; iy < gridCount; iy++) {
-                        const cy = (iy + 0.5) * cellPx;
-                        tileCtx.moveTo(cx + tileDotRadius, cy);
-                        tileCtx.arc(cx, cy, tileDotRadius, 0, Math.PI * 2);
+                const lineThickness = Math.max(1 / (patternScale * dpr), 0.9 / patternScale);
+                const half = lineThickness / 2;
+
+                if (gridStyle === 'squares') {
+                    for (let ix = 0; ix < gridCount; ix++) {
+                        const cx = (ix + 0.5) * cellPx;
+                        tileCtx.fillRect(cx - half, 0, lineThickness, tilePx);
                     }
                 }
-                tileCtx.fill();
+                for (let iy = 0; iy < gridCount; iy++) {
+                    const cy = (iy + 0.5) * cellPx;
+                    tileCtx.fillRect(0, cy - half, tilePx, lineThickness);
+                }
             }
 
             cache.pattern = this.ctx.createPattern(cache.canvas, 'repeat');
+            cache.gridStyle = gridStyle;
             cache.scale = this.view.scale;
             cache.dpr = dpr;
-            cache.color = dotColor;
+            cache.color = activeColor;
             cache.dotGap = gap;
             cache.dotRadius = this.config.dotRadius;
             cache.cellPx = cellPx;
@@ -5407,6 +5489,44 @@ class FluxWhiteboard {
 
     setGridEnabled(on) {
         this.config.gridEnabled = on;
+        this.invalidateStaticLayer();
+        this.render();
+    }
+
+    setGridStyle(style) {
+        const valid = (style === 'squares' || style === 'lines') ? style : 'dots';
+        this.config.gridStyle = valid;
+        if (!this.config.gridSpacings) {
+            this.config.gridSpacings = { dots: 40, squares: 40, lines: 36 };
+        }
+        this.config.dotGap = this.config.gridSpacings[valid] || 40;
+        this.invalidateStaticLayer();
+        this.render();
+    }
+
+    setGridSpacing(style, spacing) {
+        const valid = (style === 'squares' || style === 'lines') ? style : 'dots';
+        const num = Math.min(Math.max(parseInt(spacing, 10) || 40, 15), 150);
+        if (!this.config.gridSpacings) {
+            this.config.gridSpacings = { dots: 40, squares: 40, lines: 36 };
+        }
+        this.config.gridSpacings[valid] = num;
+        if (this.config.gridStyle === valid) {
+            this.config.dotGap = num;
+        }
+        this.invalidateStaticLayer();
+        this.render();
+    }
+
+    setGridOpacity(style, opacity) {
+        const valid = (style === 'squares' || style === 'lines') ? style : 'dots';
+        const fallback = valid === 'dots' ? 30 : 15;
+        const parsed = parseInt(opacity, 10);
+        const num = Math.min(Math.max(Number.isFinite(parsed) ? parsed : fallback, 5), 100);
+        if (!this.config.gridOpacities) {
+            this.config.gridOpacities = { dots: 30, squares: 15, lines: 15 };
+        }
+        this.config.gridOpacities[valid] = num;
         this.invalidateStaticLayer();
         this.render();
     }
