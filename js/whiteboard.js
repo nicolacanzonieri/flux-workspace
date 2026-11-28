@@ -25,6 +25,11 @@ class FluxWhiteboard {
                 squares: 40,
                 lines: 36
             },
+            gridOpacities: {
+                dots: 30,
+                squares: 15,
+                lines: 15
+            },
             dotGap: 40,           // Distance between grid elements in world space
             dotRadius: 1.6,
             minScale: 0.1,        // Max zoom out
@@ -3292,7 +3297,13 @@ class FluxWhiteboard {
         if (screenGap < 8) return; // Prevent dense moire patterns
 
         const dpr = window.devicePixelRatio || 1;
-        const activeColor = gridStyle === 'dots' ? this.themeColors.gridDot : this.themeColors.gridLine;
+        const defaultOpacity = gridStyle === 'dots' ? 30 : 15;
+        const opacityPct = (this.config.gridOpacities && this.config.gridOpacities[gridStyle] !== undefined)
+            ? this.config.gridOpacities[gridStyle]
+            : defaultOpacity;
+        const alpha = Math.min(1, Math.max(0.05, opacityPct / 100));
+        const rgb = this.themeColors.isLight ? '0, 0, 0' : '255, 255, 255';
+        const activeColor = `rgba(${rgb}, ${alpha})`;
         const cache = this._gridPatternCache;
 
         if (
@@ -5461,6 +5472,19 @@ class FluxWhiteboard {
         if (this.config.gridStyle === valid) {
             this.config.dotGap = num;
         }
+        this.invalidateStaticLayer();
+        this.render();
+    }
+
+    setGridOpacity(style, opacity) {
+        const valid = (style === 'squares' || style === 'lines') ? style : 'dots';
+        const fallback = valid === 'dots' ? 30 : 15;
+        const parsed = parseInt(opacity, 10);
+        const num = Math.min(Math.max(Number.isFinite(parsed) ? parsed : fallback, 5), 100);
+        if (!this.config.gridOpacities) {
+            this.config.gridOpacities = { dots: 30, squares: 15, lines: 15 };
+        }
+        this.config.gridOpacities[valid] = num;
         this.invalidateStaticLayer();
         this.render();
     }

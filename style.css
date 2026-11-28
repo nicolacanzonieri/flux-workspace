@@ -692,7 +692,8 @@ body {
 .step-btn:active { background: var(--btn-hover-bg); transform: scale(0.9); }
 #input-stroke-number,
 #input-top-margin-number,
-#input-grid-spacing-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
+#input-grid-spacing-number,
+#input-grid-opacity-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
 #top-margin-controls.hidden,
 #grid-settings-controls.hidden { display: none !important; }
 .slider-group { width: 100%; padding: 0 10px; }

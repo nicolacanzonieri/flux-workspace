@@ -397,6 +397,12 @@ class FluxApp {
             gridSpacingNumber: document.getElementById('input-grid-spacing-number'),
             btnGridSpacingMinus: document.getElementById('btn-grid-spacing-minus'),
             btnGridSpacingPlus: document.getElementById('btn-grid-spacing-plus'),
+            gridOpacityLabel: document.getElementById('grid-opacity-label'),
+            gridOpacityValue: document.getElementById('grid-opacity-value'),
+            gridOpacitySlider: document.getElementById('input-grid-opacity-slider'),
+            gridOpacityNumber: document.getElementById('input-grid-opacity-number'),
+            btnGridOpacityMinus: document.getElementById('btn-grid-opacity-minus'),
+            btnGridOpacityPlus: document.getElementById('btn-grid-opacity-plus'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
@@ -469,6 +475,11 @@ class FluxApp {
                 dots: 40,
                 squares: 40,
                 lines: 36
+            },
+            gridOpacities: {
+                dots: 30,
+                squares: 15,
+                lines: 15
             },
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true
@@ -1155,6 +1166,24 @@ class FluxApp {
             this.whiteboard.setGridSpacing('squares', this.state.gridSpacings.squares);
             this.whiteboard.setGridSpacing('lines', this.state.gridSpacings.lines);
         }
+
+        const parseGridOpacity = (key, fallback) => {
+            const raw = localStorage.getItem(key);
+            if (raw === null) return fallback;
+            const parsed = parseInt(raw, 10);
+            return Number.isFinite(parsed) ? Math.min(Math.max(parsed, 5), 100) : fallback;
+        };
+        this.state.gridOpacities = {
+            dots: parseGridOpacity('flux-grid-opacity-dots', 30),
+            squares: parseGridOpacity('flux-grid-opacity-squares', 15),
+            lines: parseGridOpacity('flux-grid-opacity-lines', 15)
+        };
+        if (this.whiteboard) {
+            this.whiteboard.setGridOpacity('dots', this.state.gridOpacities.dots);
+            this.whiteboard.setGridOpacity('squares', this.state.gridOpacities.squares);
+            this.whiteboard.setGridOpacity('lines', this.state.gridOpacities.lines);
+        }
+
         const savedGridStyle = localStorage.getItem('flux-grid-style') || 'dots';
         this.setGridStyle(savedGridStyle);
 
@@ -1705,6 +1734,32 @@ class FluxApp {
             this.dom.btnGridSpacingPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.gridSpacingNumber.value, 10) || 40;
                 this.setGridSpacing(current + 5);
+            });
+        }
+
+        if (this.dom.gridOpacitySlider) {
+            this.dom.gridOpacitySlider.addEventListener('input', e => {
+                this.setGridOpacity(e.target.value);
+            });
+        }
+
+        if (this.dom.gridOpacityNumber) {
+            this.dom.gridOpacityNumber.addEventListener('change', e => {
+                this.setGridOpacity(e.target.value);
+            });
+        }
+
+        if (this.dom.btnGridOpacityMinus) {
+            this.dom.btnGridOpacityMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 30;
+                this.setGridOpacity(current - 5);
+            });
+        }
+
+        if (this.dom.btnGridOpacityPlus) {
+            this.dom.btnGridOpacityPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 30;
+                this.setGridOpacity(current + 5);
             });
         }
 
@@ -4138,15 +4193,18 @@ class FluxApp {
         const meta = {
             dots: {
                 label: 'Dot Spacing',
-                desc: 'Adjust the distance between each dot on the board.'
+                desc: 'Adjust the distance between each dot on the board.',
+                visLabel: 'Dot Visibility'
             },
             squares: {
                 label: 'Square Size',
-                desc: 'Adjust the width and height of each square cell.'
+                desc: 'Adjust the width and height of each square cell.',
+                visLabel: 'Square Visibility'
             },
             lines: {
                 label: 'Line Spacing',
-                desc: 'Adjust the vertical space between horizontal lines.'
+                desc: 'Adjust the vertical space between horizontal lines.',
+                visLabel: 'Line Visibility'
             }
         }[validStyle];
 
@@ -4157,6 +4215,14 @@ class FluxApp {
         if (this.dom.gridSpacingNumber) this.dom.gridSpacingNumber.value = spacing;
         if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = spacing;
         if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${spacing}px`;
+
+        const opacity = (this.state.gridOpacities && this.state.gridOpacities[validStyle] !== undefined)
+            ? this.state.gridOpacities[validStyle]
+            : (validStyle === 'dots' ? 30 : 15);
+        if (this.dom.gridOpacityLabel) this.dom.gridOpacityLabel.textContent = meta.visLabel;
+        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = opacity;
+        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = opacity;
+        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${opacity}%`;
 
         if (this.whiteboard) {
             this.whiteboard.setGridStyle(validStyle);
@@ -4178,6 +4244,24 @@ class FluxApp {
 
         if (this.whiteboard) {
             this.whiteboard.setGridSpacing(style, num);
+        }
+    }
+
+    setGridOpacity(val) {
+        const style = this.state.gridStyle || 'dots';
+        const fallback = style === 'dots' ? 30 : 15;
+        const parsed = parseInt(val, 10);
+        const num = Math.min(Math.max(Number.isFinite(parsed) ? parsed : fallback, 5), 100);
+
+        this.state.gridOpacities[style] = num;
+        localStorage.setItem(`flux-grid-opacity-${style}`, num);
+
+        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = num;
+        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = num;
+        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${num}%`;
+
+        if (this.whiteboard) {
+            this.whiteboard.setGridOpacity(style, num);
         }
     }
 
