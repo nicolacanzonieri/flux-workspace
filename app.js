@@ -553,6 +553,11 @@ class FluxApp {
         if (canRestoreRuntime) {
             await this.restoreFromRuntimeSnapshot(ramSnapshot);
             this.revealApplication(true);
+            setTimeout(() => {
+                if (this.state.boardActive) {
+                    this.playBoardEntranceSequence();
+                }
+            }, 120);
         } else {
             this.revealApplication(false);
         }
@@ -756,6 +761,7 @@ class FluxApp {
             this.dom.mainTitle.classList.add('fade-in');
             this.dom.menuContent.classList.remove('invisible');
             this.dom.menuContent.classList.add('fade-in');
+            this.dom.splash.classList.add('fast-fade-out');
             requestAnimationFrame(() => {
                 this.dom.splash.classList.add('fade-out');
             });
@@ -975,7 +981,7 @@ class FluxApp {
                 if (snapshot.penSettings.lineEndpointSnapActive !== undefined) this.state.lineEndpointSnapActive = snapshot.penSettings.lineEndpointSnapActive;
             }
 
-            this.loadProjectAndStart(true);
+            this.loadProjectAndStart(false);
 
             if (this.whiteboard) {
                 if (snapshot.boardView) {
@@ -4374,7 +4380,7 @@ class FluxApp {
 
         if (this.dom.toolBtns) {
             this.dom.toolBtns.forEach((btn, idx) => {
-                btn.style.setProperty('--tool-delay', `${580 + idx * 36}ms`);
+                btn.style.setProperty('--tool-delay', `${540 + idx * 34}ms`);
             });
         }
 
@@ -4397,7 +4403,7 @@ class FluxApp {
                 this.dom.toolBtns.forEach(btn => btn.style.removeProperty('--tool-delay'));
             }
             this._entranceTimer = null;
-        }, 1920);
+        }, 1880);
     }
 
     playBoardSwitchAnimation() {
