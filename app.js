@@ -1339,6 +1339,43 @@ class FluxApp {
             }
         });
 
+        // Prevent iOS/iPadOS native page zoom gestures and layout/visual viewport scroll drift
+        document.addEventListener('gesturestart', (e) => {
+            e.preventDefault();
+        }, { passive: false });
+        document.addEventListener('gesturechange', (e) => {
+            e.preventDefault();
+        }, { passive: false });
+
+        const resetViewportScroll = () => {
+            const active = document.activeElement;
+            const isTypingEl = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+            if (isTypingEl) return;
+
+            const vv = window.visualViewport;
+            const hasWindowScroll = window.scrollX !== 0 || window.scrollY !== 0 ||
+                document.documentElement.scrollTop !== 0 || document.body.scrollTop !== 0;
+            const hasVisualScroll = vv && (Math.abs(vv.offsetTop) > 0.5 || Math.abs(vv.offsetLeft) > 0.5);
+
+            if (hasWindowScroll || hasVisualScroll) {
+                window.scrollTo(0, 0);
+                document.documentElement.scrollTop = 0;
+                document.body.scrollTop = 0;
+                if (this.state.boardActive && this.whiteboard) {
+                    this.whiteboard.performResize();
+                }
+            }
+        };
+
+        window.addEventListener('scroll', resetViewportScroll, { passive: true });
+        document.addEventListener('focusout', () => {
+            setTimeout(resetViewportScroll, 60);
+            setTimeout(resetViewportScroll, 260);
+        });
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('scroll', resetViewportScroll, { passive: true });
+        }
+
         if (this.dom.btnGeminiToggle) {
             this.dom.btnGeminiToggle.addEventListener('click', () => {
                 this.closeTopNavMenu();

@@ -103,6 +103,7 @@ html, body {
     height: 100%; 
     overflow: hidden; 
     overscroll-behavior: none;
+    touch-action: manipulation;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     user-select: none; 
@@ -110,10 +111,62 @@ html, body {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%; 
 }
+button,
+[role="button"],
+input,
+select,
+textarea,
+label {
+    touch-action: manipulation;
+}
 input, textarea, [contenteditable="true"] {
     -webkit-user-select: text;
     user-select: text;
     -webkit-touch-callout: default;
+}
+
+/* Prevent iOS/iPadOS Safari double-tap zoom & viewport scroll drift on floating chrome */
+.top-nav,
+.top-left-nav,
+.history-pill,
+.top-nav .icon-btn,
+.top-left-nav .icon-btn,
+.pdf-header-pinned,
+.pdf-header-pinned .pdf-control-btn,
+.pdf-nav-btn,
+.pdf-pill,
+.pdf-comment-size-control,
+.timer-alarm-banner,
+.modal-overlay {
+    touch-action: none;
+}
+
+.toolbar-scroll-container,
+.toolbar-scroll-container .tool-btn,
+.toolbar-scroll-container .color-dot,
+.pdf-header-scroll,
+.pdf-header-scroll .pdf-control-btn,
+.pdf-toolbar,
+.pdf-toolbar .pdf-tool-btn,
+.pdf-toolbar .pdf-highlight-color-btn,
+.editor-toolbar-bottom,
+.editor-toolbar-bottom .md-btn,
+.editor-toolbar-bottom .latex-btn {
+    touch-action: pan-x;
+}
+
+.edit-toolbar.pen-pos-left .toolbar-scroll-container,
+.edit-toolbar.pen-pos-right .toolbar-scroll-container,
+.edit-toolbar.pen-pos-left .tool-btn,
+.edit-toolbar.pen-pos-right .tool-btn,
+.edit-toolbar.pen-pos-left .color-dot,
+.edit-toolbar.pen-pos-right .color-dot,
+.library-content,
+.settings-scroll-area,
+.menu-container,
+.markdown-textarea,
+.pdf-comment-textarea {
+    touch-action: pan-y;
 }
 body { 
     color: var(--text-primary); 
