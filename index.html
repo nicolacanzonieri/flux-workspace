@@ -722,7 +722,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Board</span>
-                            <span class="settings-cat-desc">Dot grid visibility</span>
+                            <span class="settings-cat-desc">Background grid style and spacing</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -846,7 +846,7 @@
 
                     <div class="setting-section hidden" data-settings-section="board">
                         <div class="setting-row" style="margin-bottom: 0;">
-                            <label for="grid-toggle">Show Dot Grid</label>
+                            <label for="grid-toggle">Show Background Grid</label>
                             <div class="toggle-wrapper">
                                 <input type="checkbox" id="grid-toggle" checked>
                                 <label for="grid-toggle" class="grid-toggle-label">
@@ -854,6 +854,31 @@
                                     <div class="grid-knob"></div>
                                 </label>
                             </div>
+                        </div>
+                        <div id="grid-settings-controls" style="margin-top: 15px;">
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Grid Type</span>
+                            </div>
+                            <div class="margin-mode-selector">
+                                <button type="button" class="margin-mode-btn grid-style-btn active" data-grid-style="dots">Dots</button>
+                                <button type="button" class="margin-mode-btn grid-style-btn" data-grid-style="squares">Squares</button>
+                                <button type="button" class="margin-mode-btn grid-style-btn" data-grid-style="lines">Lines</button>
+                            </div>
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <span id="grid-spacing-label" class="description" style="margin: 0;">Dot Spacing</span>
+                                <span id="grid-spacing-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">40px</span>
+                            </div>
+                            <div class="stroke-controls" style="gap: 12px;">
+                                <div class="numeric-input-group">
+                                    <button type="button" id="btn-grid-spacing-minus" class="step-btn">−</button>
+                                    <input type="number" id="input-grid-spacing-number" min="15" max="150" value="40">
+                                    <button type="button" id="btn-grid-spacing-plus" class="step-btn">+</button>
+                                </div>
+                                <div class="slider-group">
+                                    <input type="range" id="input-grid-spacing-slider" min="15" max="150" value="40" step="1">
+                                </div>
+                            </div>
+                            <p id="grid-spacing-desc" class="description" style="margin-top: 8px; margin-bottom: 0;">Adjust the distance between each dot on the board.</p>
                         </div>
                     </div>
 

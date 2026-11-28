@@ -33,7 +33,8 @@
     --btn-hover-bg: rgba(0, 210, 255, 0.08);
     --glass-bg: rgba(25, 25, 30, 0.65);
 
-    --grid-dot-color: rgba(255, 255, 255, 0.15);
+    --grid-dot-color: rgba(255, 255, 255, 0.30);
+    --grid-line-color: rgba(255, 255, 255, 0.14);
     
     /* Environment Safe Areas (Top status bar, bottom safe area for mobile home indicator) */
     --safe-top: env(safe-area-inset-top, 0px);
@@ -82,7 +83,8 @@ body.light-mode {
     --accent-glow: rgba(0, 122, 255, 0.2);
     --border-color: rgba(0, 0, 0, 0.1);
     --btn-hover-bg: rgba(0, 122, 255, 0.08);
-    --grid-dot-color: rgba(0, 0, 0, 0.1);
+    --grid-dot-color: rgba(0, 0, 0, 0.24);
+    --grid-line-color: rgba(0, 0, 0, 0.12);
     --glass-bg: rgba(255, 255, 255, 0.65);
 }
 
@@ -688,7 +690,11 @@ body {
 .numeric-input-group { display: flex; align-items: center; gap: 15px; }
 .step-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--glass-bg); color: var(--text-primary); font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
 .step-btn:active { background: var(--btn-hover-bg); transform: scale(0.9); }
-#input-stroke-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
+#input-stroke-number,
+#input-top-margin-number,
+#input-grid-spacing-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
+#top-margin-controls.hidden,
+#grid-settings-controls.hidden { display: none !important; }
 .slider-group { width: 100%; padding: 0 10px; }
 .slider-group input[type="range"] { width: 100%; height: 6px; }
 

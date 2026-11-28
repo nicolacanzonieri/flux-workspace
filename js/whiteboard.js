@@ -19,8 +19,14 @@ class FluxWhiteboard {
         /** @type {Object} Engine configuration parameters */
         this.config = {
             gridEnabled: true,
-            dotGap: 40,           // Distance between grid dots in world space
-            dotRadius: 1.2,
+            gridStyle: 'dots',    // 'dots' | 'squares' | 'lines'
+            gridSpacings: {
+                dots: 40,
+                squares: 40,
+                lines: 36
+            },
+            dotGap: 40,           // Distance between grid elements in world space
+            dotRadius: 1.6,
             minScale: 0.1,        // Max zoom out
             maxScale: 10,         // Max zoom in
             zoomSensitivity: 0.005,
@@ -116,10 +122,11 @@ class FluxWhiteboard {
             culledElements: 0
         };
 
-        // Cached CanvasPattern for dot grid rendering
+        // Cached CanvasPattern for background grid rendering
         this._gridPatternCache = {
             canvas: null,
             pattern: null,
+            gridStyle: null,
             scale: null,
             dpr: null,
             color: null,
@@ -163,7 +170,8 @@ class FluxWhiteboard {
         this.themeColors = {
             isLight: false,
             bg: '#0f0f11',
-            gridDot: 'rgba(255, 255, 255, 0.15)',
+            gridDot: 'rgba(255, 255, 255, 0.30)',
+            gridLine: 'rgba(255, 255, 255, 0.14)',
             accent: '#00d2ff',
             surface: '#1a1a1d'
         };
@@ -1829,7 +1837,8 @@ class FluxWhiteboard {
         this.themeColors = {
             isLight: document.body.classList.contains('light-mode'),
             bg: styles.getPropertyValue('--bg-color').trim() || '#0f0f11',
-            gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.15)',
+            gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.30)',
+            gridLine: styles.getPropertyValue('--grid-line-color').trim() || 'rgba(255, 255, 255, 0.14)',
             accent: styles.getPropertyValue('--accent-color').trim() || '#00d2ff',
             surface: styles.getPropertyValue('--surface-color').trim() || '#1a1a1d'
         };
@@ -3277,19 +3286,21 @@ class FluxWhiteboard {
         // Disappear if zoom optimization threshold is exceeded
         if (this.view.scale < this.config.lodThreshold) return;
 
-        const gap = this.config.dotGap;
+        const gridStyle = this.config.gridStyle || 'dots';
+        const gap = (this.config.gridSpacings && this.config.gridSpacings[gridStyle]) || this.config.dotGap || 40;
         const screenGap = gap * this.view.scale;
         if (screenGap < 8) return; // Prevent dense moire patterns
 
         const dpr = window.devicePixelRatio || 1;
-        const dotColor = this.themeColors.gridDot;
+        const activeColor = gridStyle === 'dots' ? this.themeColors.gridDot : this.themeColors.gridLine;
         const cache = this._gridPatternCache;
 
         if (
             !cache.pattern ||
+            cache.gridStyle !== gridStyle ||
             cache.scale !== this.view.scale ||
             cache.dpr !== dpr ||
-            cache.color !== dotColor ||
+            cache.color !== activeColor ||
             cache.dotGap !== gap ||
             cache.dotRadius !== this.config.dotRadius
         ) {
@@ -3301,8 +3312,6 @@ class FluxWhiteboard {
             const cellPx = Math.min(256, Math.max(4, Math.round(physicalGap)));
             const tilePx = cellPx * gridCount;
             const patternScale = screenGap / cellPx;
-            const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
-            const tileDotRadius = dotRadius / patternScale;
 
             if (!cache.canvas) {
                 cache.canvas = document.createElement('canvas');
@@ -3312,35 +3321,55 @@ class FluxWhiteboard {
 
             const tileCtx = cache.canvas.getContext('2d');
             tileCtx.clearRect(0, 0, tilePx, tilePx);
-            tileCtx.fillStyle = dotColor;
+            tileCtx.fillStyle = activeColor;
 
-            if (tileDotRadius <= 1.1) {
-                const size = Math.max(1, tileDotRadius * 2);
-                const half = size / 2;
-                for (let ix = 0; ix < gridCount; ix++) {
-                    const cx = (ix + 0.5) * cellPx;
-                    for (let iy = 0; iy < gridCount; iy++) {
-                        const cy = (iy + 0.5) * cellPx;
-                        tileCtx.fillRect(cx - half, cy - half, size, size);
+            if (gridStyle === 'dots') {
+                const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
+                const tileDotRadius = dotRadius / patternScale;
+
+                if (tileDotRadius <= 1.1) {
+                    const size = Math.max(1, tileDotRadius * 2);
+                    const half = size / 2;
+                    for (let ix = 0; ix < gridCount; ix++) {
+                        const cx = (ix + 0.5) * cellPx;
+                        for (let iy = 0; iy < gridCount; iy++) {
+                            const cy = (iy + 0.5) * cellPx;
+                            tileCtx.fillRect(cx - half, cy - half, size, size);
+                        }
                     }
+                } else {
+                    tileCtx.beginPath();
+                    for (let ix = 0; ix < gridCount; ix++) {
+                        const cx = (ix + 0.5) * cellPx;
+                        for (let iy = 0; iy < gridCount; iy++) {
+                            const cy = (iy + 0.5) * cellPx;
+                            tileCtx.moveTo(cx + tileDotRadius, cy);
+                            tileCtx.arc(cx, cy, tileDotRadius, 0, Math.PI * 2);
+                        }
+                    }
+                    tileCtx.fill();
                 }
             } else {
-                tileCtx.beginPath();
-                for (let ix = 0; ix < gridCount; ix++) {
-                    const cx = (ix + 0.5) * cellPx;
-                    for (let iy = 0; iy < gridCount; iy++) {
-                        const cy = (iy + 0.5) * cellPx;
-                        tileCtx.moveTo(cx + tileDotRadius, cy);
-                        tileCtx.arc(cx, cy, tileDotRadius, 0, Math.PI * 2);
+                const lineThickness = Math.max(1 / (patternScale * dpr), 0.9 / patternScale);
+                const half = lineThickness / 2;
+
+                if (gridStyle === 'squares') {
+                    for (let ix = 0; ix < gridCount; ix++) {
+                        const cx = (ix + 0.5) * cellPx;
+                        tileCtx.fillRect(cx - half, 0, lineThickness, tilePx);
                     }
                 }
-                tileCtx.fill();
+                for (let iy = 0; iy < gridCount; iy++) {
+                    const cy = (iy + 0.5) * cellPx;
+                    tileCtx.fillRect(0, cy - half, tilePx, lineThickness);
+                }
             }
 
             cache.pattern = this.ctx.createPattern(cache.canvas, 'repeat');
+            cache.gridStyle = gridStyle;
             cache.scale = this.view.scale;
             cache.dpr = dpr;
-            cache.color = dotColor;
+            cache.color = activeColor;
             cache.dotGap = gap;
             cache.dotRadius = this.config.dotRadius;
             cache.cellPx = cellPx;
@@ -5407,6 +5436,31 @@ class FluxWhiteboard {
 
     setGridEnabled(on) {
         this.config.gridEnabled = on;
+        this.invalidateStaticLayer();
+        this.render();
+    }
+
+    setGridStyle(style) {
+        const valid = (style === 'squares' || style === 'lines') ? style : 'dots';
+        this.config.gridStyle = valid;
+        if (!this.config.gridSpacings) {
+            this.config.gridSpacings = { dots: 40, squares: 40, lines: 36 };
+        }
+        this.config.dotGap = this.config.gridSpacings[valid] || 40;
+        this.invalidateStaticLayer();
+        this.render();
+    }
+
+    setGridSpacing(style, spacing) {
+        const valid = (style === 'squares' || style === 'lines') ? style : 'dots';
+        const num = Math.min(Math.max(parseInt(spacing, 10) || 40, 15), 150);
+        if (!this.config.gridSpacings) {
+            this.config.gridSpacings = { dots: 40, squares: 40, lines: 36 };
+        }
+        this.config.gridSpacings[valid] = num;
+        if (this.config.gridStyle === valid) {
+            this.config.dotGap = num;
+        }
         this.invalidateStaticLayer();
         this.render();
     }

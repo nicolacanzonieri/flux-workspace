@@ -388,6 +388,15 @@ class FluxApp {
             topMarginModeBtns: document.querySelectorAll('.margin-mode-btn'),
             geminiBtnToggle: document.getElementById('gemini-btn-toggle'),
             gridToggle: document.getElementById('grid-toggle'),
+            gridSettingsControls: document.getElementById('grid-settings-controls'),
+            gridStyleBtns: document.querySelectorAll('.grid-style-btn'),
+            gridSpacingLabel: document.getElementById('grid-spacing-label'),
+            gridSpacingValue: document.getElementById('grid-spacing-value'),
+            gridSpacingDesc: document.getElementById('grid-spacing-desc'),
+            gridSpacingSlider: document.getElementById('input-grid-spacing-slider'),
+            gridSpacingNumber: document.getElementById('input-grid-spacing-number'),
+            btnGridSpacingMinus: document.getElementById('btn-grid-spacing-minus'),
+            btnGridSpacingPlus: document.getElementById('btn-grid-spacing-plus'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
@@ -455,6 +464,12 @@ class FluxApp {
             penToolbarPosition: 'bottom',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
+            gridStyle: 'dots',
+            gridSpacings: {
+                dots: 40,
+                squares: 40,
+                lines: 36
+            },
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true
         };
@@ -1124,8 +1139,27 @@ class FluxApp {
         const savedGeminiBtn = localStorage.getItem('flux-gemini-button');
         this.setGeminiButtonEnabled(savedGeminiBtn !== 'false');
 
-        const g = localStorage.getItem('flux-grid'); 
-        if(g==='false'){ this.dom.gridToggle.checked=false; if(this.whiteboard) this.whiteboard.setGridEnabled(false); }
+        const parseGridGap = (key, fallback) => {
+            const raw = localStorage.getItem(key);
+            if (raw === null) return fallback;
+            const parsed = parseInt(raw, 10);
+            return Number.isFinite(parsed) ? Math.min(Math.max(parsed, 15), 150) : fallback;
+        };
+        this.state.gridSpacings = {
+            dots: parseGridGap('flux-grid-gap-dots', 40),
+            squares: parseGridGap('flux-grid-gap-squares', 40),
+            lines: parseGridGap('flux-grid-gap-lines', 36)
+        };
+        if (this.whiteboard) {
+            this.whiteboard.setGridSpacing('dots', this.state.gridSpacings.dots);
+            this.whiteboard.setGridSpacing('squares', this.state.gridSpacings.squares);
+            this.whiteboard.setGridSpacing('lines', this.state.gridSpacings.lines);
+        }
+        const savedGridStyle = localStorage.getItem('flux-grid-style') || 'dots';
+        this.setGridStyle(savedGridStyle);
+
+        const g = localStorage.getItem('flux-grid');
+        this.setGridEnabled(g !== 'false');
 
         const savedSyntaxHighlight = localStorage.getItem('flux-syntax-highlight');
         this.setSyntaxHighlightEnabled(savedSyntaxHighlight !== 'false');
@@ -1634,10 +1668,45 @@ class FluxApp {
             });
         }
 
-        this.dom.gridToggle.addEventListener('change', e => { 
-            localStorage.setItem('flux-grid', e.target.checked); 
-            if(this.whiteboard) this.whiteboard.setGridEnabled(e.target.checked); 
-        });
+        if (this.dom.gridToggle) {
+            this.dom.gridToggle.addEventListener('change', e => {
+                this.setGridEnabled(e.target.checked);
+            });
+        }
+
+        if (this.dom.gridStyleBtns) {
+            this.dom.gridStyleBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setGridStyle(btn.getAttribute('data-grid-style'));
+                });
+            });
+        }
+
+        if (this.dom.gridSpacingSlider) {
+            this.dom.gridSpacingSlider.addEventListener('input', e => {
+                this.setGridSpacing(e.target.value);
+            });
+        }
+
+        if (this.dom.gridSpacingNumber) {
+            this.dom.gridSpacingNumber.addEventListener('change', e => {
+                this.setGridSpacing(e.target.value);
+            });
+        }
+
+        if (this.dom.btnGridSpacingMinus) {
+            this.dom.btnGridSpacingMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.gridSpacingNumber.value, 10) || 40;
+                this.setGridSpacing(current - 5);
+            });
+        }
+
+        if (this.dom.btnGridSpacingPlus) {
+            this.dom.btnGridSpacingPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.gridSpacingNumber.value, 10) || 40;
+                this.setGridSpacing(current + 5);
+            });
+        }
 
         if (this.dom.syntaxHighlightToggle) {
             this.dom.syntaxHighlightToggle.addEventListener('change', e => {
@@ -4039,6 +4108,77 @@ class FluxApp {
         }
         localStorage.setItem('flux-top-margin-mode', validMode);
         this.refreshViewportAfterMarginChange();
+    }
+
+    setGridEnabled(enabled) {
+        const isEnabled = !!enabled;
+        if (this.dom.gridToggle) {
+            this.dom.gridToggle.checked = isEnabled;
+        }
+        if (this.dom.gridSettingsControls) {
+            this.dom.gridSettingsControls.classList.toggle('hidden', !isEnabled);
+        }
+        localStorage.setItem('flux-grid', isEnabled ? 'true' : 'false');
+        if (this.whiteboard) {
+            this.whiteboard.setGridEnabled(isEnabled);
+        }
+    }
+
+    setGridStyle(style) {
+        const validStyle = (style === 'squares' || style === 'lines') ? style : 'dots';
+        this.state.gridStyle = validStyle;
+        localStorage.setItem('flux-grid-style', validStyle);
+
+        if (this.dom.gridStyleBtns) {
+            this.dom.gridStyleBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-grid-style') === validStyle);
+            });
+        }
+
+        const meta = {
+            dots: {
+                label: 'Dot Spacing',
+                desc: 'Adjust the distance between each dot on the board.'
+            },
+            squares: {
+                label: 'Square Size',
+                desc: 'Adjust the width and height of each square cell.'
+            },
+            lines: {
+                label: 'Line Spacing',
+                desc: 'Adjust the vertical space between horizontal lines.'
+            }
+        }[validStyle];
+
+        if (this.dom.gridSpacingLabel) this.dom.gridSpacingLabel.textContent = meta.label;
+        if (this.dom.gridSpacingDesc) this.dom.gridSpacingDesc.textContent = meta.desc;
+
+        const spacing = this.state.gridSpacings[validStyle] || (validStyle === 'lines' ? 36 : 40);
+        if (this.dom.gridSpacingNumber) this.dom.gridSpacingNumber.value = spacing;
+        if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = spacing;
+        if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${spacing}px`;
+
+        if (this.whiteboard) {
+            this.whiteboard.setGridStyle(validStyle);
+        }
+    }
+
+    setGridSpacing(val) {
+        const style = this.state.gridStyle || 'dots';
+        const fallback = style === 'lines' ? 36 : 40;
+        const parsed = parseInt(val, 10);
+        const num = Math.min(Math.max(Number.isFinite(parsed) ? parsed : fallback, 15), 150);
+
+        this.state.gridSpacings[style] = num;
+        localStorage.setItem(`flux-grid-gap-${style}`, num);
+
+        if (this.dom.gridSpacingNumber) this.dom.gridSpacingNumber.value = num;
+        if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = num;
+        if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${num}px`;
+
+        if (this.whiteboard) {
+            this.whiteboard.setGridSpacing(style, num);
+        }
     }
 
     setTopMarginValue(val) {
