@@ -2790,15 +2790,15 @@ body.light-mode.is-drawing .top-left-nav {
     background: rgba(255, 255, 255, 0.94) !important;
 }
 
-/* === 11.6. BOARD STARTUP SEQUENCE ANIMATIONS (<= 2.5s TOTAL) === */
+/* === 11.6. BOARD STARTUP SEQUENCE ANIMATIONS (< 2.0s TOTAL) === */
 @keyframes fluxCanvasBlurIn {
     0% {
-        opacity: 0.1;
-        filter: blur(22px);
+        opacity: 0.15;
+        filter: blur(20px);
     }
     55% {
-        opacity: 0.9;
-        filter: blur(6px);
+        opacity: 0.92;
+        filter: blur(5px);
     }
     100% {
         opacity: 1;
@@ -2820,7 +2820,7 @@ body.light-mode.is-drawing .top-left-nav {
 @keyframes fluxToolbarDockEnter {
     0% {
         opacity: 0;
-        transform: translateX(-50%) translateY(20px) translateZ(0);
+        transform: translateX(-50%) translateY(18px) translateZ(0);
     }
     100% {
         opacity: 1;
@@ -2876,16 +2876,16 @@ body.light-mode.is-drawing .top-left-nav {
 
 #flux-canvas.board-entering {
     will-change: filter, opacity;
-    animation: fluxCanvasBlurIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: fluxCanvasBlurIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 #flux-canvas.board-switching {
     will-change: filter, opacity;
-    animation: fluxCanvasSwitchBlurIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: fluxCanvasSwitchBlurIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .bottom-toolbar.board-entering {
-    animation: fluxToolbarDockEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.72s both;
+    animation: fluxToolbarDockEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.54s both;
 }
 
 .bottom-toolbar.board-entering .toolbar-scroll-container {
@@ -2896,31 +2896,31 @@ body.light-mode.is-drawing .top-left-nav {
 }
 
 .bottom-toolbar.board-entering .tool-btn {
-    animation: fluxToolBtnOvershoot 0.44s cubic-bezier(0.22, 1, 0.36, 1) var(--tool-delay, 0.8s) both;
+    animation: fluxToolBtnOvershoot 0.32s cubic-bezier(0.22, 1, 0.36, 1) var(--tool-delay, 0.58s) both;
 }
 
 .top-left-nav.board-entering {
-    animation: fluxTopPillRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.78s both;
+    animation: fluxTopPillRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.26s both;
 }
 
 .top-left-nav.board-entering #btn-library-toggle {
-    animation: fluxTopBtnRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.85s both;
+    animation: fluxTopBtnRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.32s both;
 }
 
 .top-left-nav.board-entering .history-pill {
-    animation: fluxTopBtnRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.95s both;
+    animation: fluxTopBtnRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.4s both;
 }
 
 .top-left-nav.board-entering #btn-undo {
-    animation: fluxTopBtnRiseTransform 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.95s both;
+    animation: fluxTopBtnRiseTransform 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.4s both;
 }
 
 .top-left-nav.board-entering #btn-redo {
-    animation: fluxTopBtnRiseTransform 0.42s cubic-bezier(0.22, 1, 0.36, 1) 2.05s both;
+    animation: fluxTopBtnRiseTransform 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.48s both;
 }
 
 .top-nav.board-entering {
-    animation: fluxTopPillRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.78s both;
+    animation: fluxTopPillRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.26s both;
 }
 
 .top-nav.board-entering > .icon-btn:not(.hidden) {
@@ -2928,23 +2928,23 @@ body.light-mode.is-drawing .top-left-nav {
 }
 
 .top-nav.board-entering #btn-home .icon-wrapper {
-    animation: fluxTopBtnRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.85s both;
+    animation: fluxTopBtnRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.32s both;
 }
 
 .top-nav.board-entering #btn-gemini-toggle .icon-wrapper {
-    animation: fluxTopBtnRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.92s both;
+    animation: fluxTopBtnRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.39s both;
 }
 
 .top-nav.board-entering #btn-save-project .icon-wrapper {
-    animation: fluxTopBtnRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.99s both;
+    animation: fluxTopBtnRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.46s both;
 }
 
 .top-nav.board-entering #btn-settings-toggle .icon-wrapper {
-    animation: fluxTopBtnRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 2.06s both;
+    animation: fluxTopBtnRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.53s both;
 }
 
 .top-nav.board-entering #btn-top-nav-toggle .icon-wrapper {
-    animation: fluxTopBtnRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.88s both;
+    animation: fluxTopBtnRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) 1.35s both;
 }
 
 @media (prefers-reduced-motion: reduce) {

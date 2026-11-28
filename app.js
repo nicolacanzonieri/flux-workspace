@@ -4374,7 +4374,7 @@ class FluxApp {
 
         if (this.dom.toolBtns) {
             this.dom.toolBtns.forEach((btn, idx) => {
-                btn.style.setProperty('--tool-delay', `${800 + idx * 60}ms`);
+                btn.style.setProperty('--tool-delay', `${580 + idx * 36}ms`);
             });
         }
 
@@ -4397,7 +4397,7 @@ class FluxApp {
                 this.dom.toolBtns.forEach(btn => btn.style.removeProperty('--tool-delay'));
             }
             this._entranceTimer = null;
-        }, 2520);
+        }, 1920);
     }
 
     playBoardSwitchAnimation() {
