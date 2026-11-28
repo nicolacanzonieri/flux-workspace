@@ -25,6 +25,7 @@ const ASSETS = [
     './lib/pdfjs/pdf.min.js',
     './lib/pdfjs/pdf.worker.min.js',
     './lib/jszip/jszip.min.js',
+    './lib/pdf-lib/pdf-lib.min.js',
     
     // KaTeX Fonts (Essential for math rendering)
     './lib/katex/fonts/KaTeX_AMS-Regular.ttf',
