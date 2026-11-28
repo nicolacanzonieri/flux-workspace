@@ -90,6 +90,7 @@ class FluxWhiteboard {
             pendingModifyBefore: null,
             pendingModifyElements: null,
             pendingErasedItems: [],
+            preSelectionBackup: null,
 
             // Proportional scaling data snapshot
             initialWidth: 0, 
@@ -743,6 +744,7 @@ class FluxWhiteboard {
         this.interaction.pendingModifyBefore = null;
         this.interaction.pendingModifyElements = null;
         this.interaction.pendingErasedItems = [];
+        this.interaction.preSelectionBackup = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
         this.resetActiveStrokeBuffer();
@@ -1992,16 +1994,33 @@ class FluxWhiteboard {
                 if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
+                const shouldRestoreSelection = this.interaction.isSelecting ||
+                    ((this.interaction.isDraggingElements || this.interaction.isDraggingHandle) && !this.interaction.hasMovedDuringDrag);
                 if (this.interaction.isSelecting) {
                     this.interaction.isSelecting = false;
                     this.interaction.selectionBox = null;
                 }
-                if ((this.interaction.isDraggingElements || this.interaction.isDraggingHandle) && !this.interaction.hasMovedDuringDrag) {
+                if (this.interaction.isDraggingElements || this.interaction.isDraggingHandle) {
+                    if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+                        this.recordModify(
+                            this.interaction.pendingModifyBefore,
+                            this.interaction.pendingModifyElements.map(item => this.cloneCleanElement(item))
+                        );
+                    }
                     this.interaction.isDraggingElements = false;
                     this.interaction.isDraggingHandle = false;
                     this.interaction.draggedElement = null;
+                    this.interaction.draggedHandle = null;
                     this.interaction.pendingModifyBefore = null;
                     this.interaction.pendingModifyElements = null;
+                    this.interaction.hasMovedDuringDrag = false;
+                }
+                if (shouldRestoreSelection && this.interaction.preSelectionBackup) {
+                    this.interaction.selectedElements = this.interaction.preSelectionBackup;
+                    this.interaction.preSelectionBackup = null;
+                    if (window.flux) window.flux.updateEditBar();
+                } else {
+                    this.interaction.preSelectionBackup = null;
                 }
                 if (this.interaction.isPanning) {
                     this.interaction.isPanning = false;
@@ -2209,6 +2228,7 @@ class FluxWhiteboard {
 
         // 6. ELEMENT SELECTION & DRAGGING
         if (tool === 'select') {
+            this.interaction.preSelectionBackup = this.interaction.selectedElements.slice();
             let hitFound = false;
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
@@ -2227,7 +2247,8 @@ class FluxWhiteboard {
                 }
             }
             if (!hitFound) {
-                this.interaction.selectedElements = [];
+                // Defer clearing selectedElements until confirmed single-pointer marquee drag or tap-up
+                // so a 2-finger pan/zoom never cancels the active selection when finger 1 lands first.
                 this.interaction.isSelecting = true;
                 this.interaction.activePrimaryPointerId = e.pointerId;
                 this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y };
@@ -2449,6 +2470,12 @@ class FluxWhiteboard {
         if (this.interaction.isSelecting && e.pointerId === this.interaction.activePrimaryPointerId) {
             this.interaction.selectionBox.currentX = mouse.x;
             this.interaction.selectionBox.currentY = mouse.y;
+            const box = this.interaction.selectionBox;
+            const screenDist = Math.hypot((box.currentX - box.startX) * this.view.scale, (box.currentY - box.startY) * this.view.scale);
+            if (screenDist > 10 && this.interaction.selectedElements.length > 0) {
+                this.interaction.selectedElements = [];
+                if (window.flux) window.flux.updateEditBar();
+            }
             this.requestRender();
             return;
         }
@@ -2616,6 +2643,7 @@ class FluxWhiteboard {
         this.interaction.draggedHandle = null;
         this.interaction.pendingModifyBefore = null;
         this.interaction.pendingModifyElements = null;
+        this.interaction.preSelectionBackup = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
 
@@ -2681,6 +2709,10 @@ class FluxWhiteboard {
                     this.interaction.pendingModifyElements.map(el => this.cloneCleanElement(el))
                 );
             }
+            if (this.interaction.isSelecting && this.interaction.preSelectionBackup) {
+                this.interaction.selectedElements = this.interaction.preSelectionBackup;
+                if (window.flux) window.flux.updateEditBar();
+            }
             this.interaction.isSelecting = false;
             this.interaction.selectionBox = null;
             this.interaction.isPanning = false;
@@ -2691,6 +2723,7 @@ class FluxWhiteboard {
             this.interaction.draggedHandle = null;
             this.interaction.pendingModifyBefore = null;
             this.interaction.pendingModifyElements = null;
+            this.interaction.preSelectionBackup = null;
             this.interaction.hasMovedDuringDrag = false;
             this.interaction.snappedPoint = null;
             this.canvas.classList.remove('panning');
