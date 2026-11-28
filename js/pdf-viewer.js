@@ -153,6 +153,10 @@ class FluxPdfViewer {
         this._transformRafId = null;
         this._annotRafPending = false;
         this._annotRafId = null;
+        this._isTrackpadGesturing = false;
+        this._gestureLastScale = 1;
+        this._lastGestureEventTime = 0;
+        this._lastMouseClientPos = null;
         this.init();
     }
 
@@ -2479,6 +2483,8 @@ class FluxPdfViewer {
     }
 
     clearAllTouchState() {
+        this._isTrackpadGesturing = false;
+        this._gestureLastScale = 1;
         this.state.activePointers.clear();
         this.state.isPinching = false;
         this.state.prevPinchDist = 0;
@@ -2580,6 +2586,9 @@ class FluxPdfViewer {
     }
 
     handlePointerMove(e) {
+        if (e.pointerType === 'mouse' && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+            this._lastMouseClientPos = { x: e.clientX, y: e.clientY };
+        }
         if (!this.state.activePointers.has(e.pointerId)) return;
         this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -2800,7 +2809,11 @@ class FluxPdfViewer {
 
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
-            const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+            if (this._isTrackpadGesturing || (this._lastGestureEventTime && Date.now() - this._lastGestureEventTime < 120)) {
+                return;
+            }
+            const deltaY = e.deltaMode === 1 ? e.deltaY * 16 : (e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY);
+            const zoomFactor = Math.max(0.82, Math.min(1.22, Math.exp(-deltaY * 0.008)));
             this.zoomAtPoint(zoomFactor, e.clientX, e.clientY);
         } else if (e.shiftKey) {
             this.state.panX -= e.deltaY || e.deltaX;
@@ -2820,6 +2833,63 @@ class FluxPdfViewer {
         }
     }
 
+    isTouchScreenGestureActive() {
+        if (this.state.isPinching || this.state.activePointers.size > 0) return true;
+        return !!(window.__fluxLastTouchTime && (Date.now() - window.__fluxLastTouchTime) < 800);
+    }
+
+    getGestureClientPoint(e) {
+        if (typeof e.clientX === 'number' && typeof e.clientY === 'number' && (e.clientX !== 0 || e.clientY !== 0)) {
+            return { x: e.clientX, y: e.clientY };
+        }
+        if (this._lastMouseClientPos) {
+            return this._lastMouseClientPos;
+        }
+        const rect = this.dom.container.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+
+    handleGestureStart(e) {
+        if (!this.pdfDoc) return;
+        if (e.target && e.target.closest('.pdf-toolbar, .pdf-header, .modal-overlay')) return;
+        if (e.cancelable) e.preventDefault();
+        if (this.isTouchScreenGestureActive()) return;
+        this._isTrackpadGesturing = true;
+        this._gestureLastScale = (typeof e.scale === 'number' && Number.isFinite(e.scale) && e.scale > 0) ? e.scale : 1;
+        this._lastGestureEventTime = Date.now();
+    }
+
+    handleGestureChange(e) {
+        if (!this.pdfDoc) return;
+        if (e.cancelable) e.preventDefault();
+        if (this.isTouchScreenGestureActive()) return;
+        const scale = (typeof e.scale === 'number' && Number.isFinite(e.scale) && e.scale > 0) ? e.scale : 1;
+        if (!this._isTrackpadGesturing) {
+            this._isTrackpadGesturing = true;
+            this._gestureLastScale = scale;
+            this._lastGestureEventTime = Date.now();
+            return;
+        }
+        const prevScale = this._gestureLastScale || 1;
+        const factor = scale / prevScale;
+        this._gestureLastScale = scale;
+        this._lastGestureEventTime = Date.now();
+        if (!Number.isFinite(factor) || factor <= 0 || Math.abs(factor - 1) < 0.0001) return;
+
+        const pt = this.getGestureClientPoint(e);
+        this.zoomAtPoint(factor, pt.x, pt.y);
+    }
+
+    handleGestureEnd(e) {
+        if (!this.pdfDoc) return;
+        if (e.cancelable) e.preventDefault();
+        if (!this._isTrackpadGesturing) return;
+        this._isTrackpadGesturing = false;
+        this._gestureLastScale = 1;
+        this._lastGestureEventTime = Date.now();
+        this.scheduleReRender(150);
+    }
+
     setupPointerEvents() {
         this.dom.container.addEventListener('pointerdown', (e) => this.handlePointerDown(e));
         window.addEventListener('pointermove', (e) => this.handlePointerMove(e));
@@ -2827,6 +2897,9 @@ class FluxPdfViewer {
         window.addEventListener('pointercancel', (e) => this.handlePointerCancel(e));
 
         this.dom.container.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
+        this.dom.container.addEventListener('gesturestart', (e) => this.handleGestureStart(e), { passive: false });
+        this.dom.container.addEventListener('gesturechange', (e) => this.handleGestureChange(e), { passive: false });
+        this.dom.container.addEventListener('gestureend', (e) => this.handleGestureEnd(e), { passive: false });
 
         this.dom.container.addEventListener('touchend', (e) => {
             if (e.touches && e.touches.length === 0) this.clearAllTouchState();

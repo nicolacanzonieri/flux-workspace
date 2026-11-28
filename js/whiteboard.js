@@ -152,6 +152,11 @@ class FluxWhiteboard {
             totalBytes: 0
         };
 
+        this._isTrackpadGesturing = false;
+        this._gestureLastScale = 1;
+        this._lastGestureEventTime = 0;
+        this._lastMouseClientPos = null;
+
         // 2-Layer Architecture: off-screen Static Cache Layer + incremental Active Stroke buffer
         this.staticCanvas = document.createElement('canvas');
         this.staticCtx = this.staticCanvas.getContext('2d');
@@ -558,6 +563,9 @@ class FluxWhiteboard {
         window.addEventListener('pointerup', (e) => this.handlePointerUp(e));
         window.addEventListener('pointercancel', (e) => this.handlePointerCancel(e));
         this.canvas.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
+        this.canvas.addEventListener('gesturestart', (e) => this.handleGestureStart(e), { passive: false });
+        this.canvas.addEventListener('gesturechange', (e) => this.handleGestureChange(e), { passive: false });
+        this.canvas.addEventListener('gestureend', (e) => this.handleGestureEnd(e), { passive: false });
 
         // Prevent Safari/WebKit native text-selection highlight, loupe, and Scribble while preserving multitouch pointers
         this.canvas.addEventListener('touchstart', (e) => {
@@ -729,6 +737,8 @@ class FluxWhiteboard {
                 this.interaction.pendingModifyElements.map(item => this.cloneCleanElement(item))
             );
         }
+        this._isTrackpadGesturing = false;
+        this._gestureLastScale = 1;
         this.interaction.activePointers.clear();
         this.interaction.activePenId = null;
         this.interaction.activeDrawPointerId = null;
@@ -1975,10 +1985,15 @@ class FluxWhiteboard {
 
     handleWheel(e) {
         e.preventDefault();
-        // Control + Wheel = Zoom
+        // Control + Wheel = Zoom (also trackpad pinch in Chrome/Firefox/Edge)
         if (e.ctrlKey) {
+            if (this._isTrackpadGesturing || (this._lastGestureEventTime && Date.now() - this._lastGestureEventTime < 120)) {
+                return;
+            }
+            const deltaY = e.deltaMode === 1 ? e.deltaY * 16 : (e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY);
+            const factor = Math.max(0.5, Math.min(2.0, Math.exp(-deltaY * this.config.zoomSensitivity)));
             this.interaction.isZooming = true;
-            this.applyZoom(1 - e.deltaY * this.config.zoomSensitivity, e.clientX, e.clientY);
+            this.applyZoom(factor, e.clientX, e.clientY);
             this.scheduleZoomEndRefresh(150);
         } else {
             // Regular Wheel = Pan
@@ -1987,6 +2002,67 @@ class FluxWhiteboard {
         }
         this.invalidateStaticLayer();
         this.requestRender();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot();
+        }
+    }
+
+    isTouchScreenGestureActive() {
+        if (this.interaction.isPinching || this.interaction.activePointers.size > 0) return true;
+        return !!(window.__fluxLastTouchTime && (Date.now() - window.__fluxLastTouchTime) < 800);
+    }
+
+    getGestureClientPoint(e) {
+        if (typeof e.clientX === 'number' && typeof e.clientY === 'number' && (e.clientX !== 0 || e.clientY !== 0)) {
+            return { x: e.clientX, y: e.clientY };
+        }
+        if (this._lastMouseClientPos) {
+            return this._lastMouseClientPos;
+        }
+        const rect = this.canvas.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+
+    handleGestureStart(e) {
+        if (e.cancelable) e.preventDefault();
+        if (this.isTouchScreenGestureActive()) return;
+        this._isTrackpadGesturing = true;
+        this._gestureLastScale = (typeof e.scale === 'number' && Number.isFinite(e.scale) && e.scale > 0) ? e.scale : 1;
+        this._lastGestureEventTime = Date.now();
+        this.interaction.isZooming = true;
+    }
+
+    handleGestureChange(e) {
+        if (e.cancelable) e.preventDefault();
+        if (this.isTouchScreenGestureActive()) return;
+        const scale = (typeof e.scale === 'number' && Number.isFinite(e.scale) && e.scale > 0) ? e.scale : 1;
+        if (!this._isTrackpadGesturing) {
+            this._isTrackpadGesturing = true;
+            this._gestureLastScale = scale;
+            this._lastGestureEventTime = Date.now();
+            return;
+        }
+        const prevScale = this._gestureLastScale || 1;
+        const factor = scale / prevScale;
+        this._gestureLastScale = scale;
+        this._lastGestureEventTime = Date.now();
+        if (!Number.isFinite(factor) || factor <= 0 || Math.abs(factor - 1) < 0.0001) return;
+
+        const pt = this.getGestureClientPoint(e);
+        this.interaction.isZooming = true;
+        this.applyZoom(factor, pt.x, pt.y);
+        this.invalidateStaticLayer();
+        this.requestRender();
+        this.scheduleZoomEndRefresh(150);
+    }
+
+    handleGestureEnd(e) {
+        if (e.cancelable) e.preventDefault();
+        if (!this._isTrackpadGesturing) return;
+        this._isTrackpadGesturing = false;
+        this._gestureLastScale = 1;
+        this._lastGestureEventTime = Date.now();
+        this.scheduleZoomEndRefresh(150);
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot();
         }
@@ -2365,6 +2441,9 @@ class FluxWhiteboard {
 
     handlePointerMove(e) {
         const pType = e.pointerType || 'mouse';
+        if (pType === 'mouse' && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+            this._lastMouseClientPos = { x: e.clientX, y: e.clientY };
+        }
 
         // Always detect stylus hover / movement so palm rejection engages before tip touches screen
         if (pType === 'pen') {

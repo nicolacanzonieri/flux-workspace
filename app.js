@@ -1355,6 +1355,7 @@ class FluxApp {
         let lastTouchEndPos = null;
 
         document.addEventListener('touchstart', (e) => {
+            window.__fluxLastTouchTime = Date.now();
             if (e.touches && e.touches.length === 1) {
                 lastTouchStartPos = { x: e.touches[0].clientX, y: e.touches[0].clientY };
             } else {
@@ -1363,6 +1364,7 @@ class FluxApp {
         }, { passive: true, capture: true });
 
         document.addEventListener('touchend', (e) => {
+            window.__fluxLastTouchTime = Date.now();
             if (!e.changedTouches || e.changedTouches.length !== 1) return;
             if (e.touches && e.touches.length > 0) return;
 
