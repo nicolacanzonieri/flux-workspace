@@ -2790,6 +2790,294 @@ body.light-mode.is-drawing .top-left-nav {
     background: rgba(255, 255, 255, 0.94) !important;
 }
 
+/* === 11.6. BOARD STARTUP SEQUENCE ANIMATIONS === */
+.board-entrance-fx {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.board-entrance-fx.hidden {
+    display: none !important;
+}
+
+.entrance-glow {
+    position: absolute;
+    width: min(72vw, 520px);
+    height: min(72vw, 520px);
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    opacity: 0;
+    transform: scale(0.35) translateZ(0);
+}
+
+.entrance-ring {
+    position: absolute;
+    width: min(46vw, 320px);
+    height: min(46vw, 320px);
+    border-radius: 50%;
+    border: 1.5px solid var(--accent-color);
+    opacity: 0;
+    transform: scale(0.35) translateZ(0);
+}
+
+.board-entrance-fx.active .entrance-glow {
+    animation: fluxEntranceGlow 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.board-entrance-fx.active .entrance-ring {
+    animation: fluxEntranceRing 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards;
+}
+
+.board-launch-banner {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-14px) scale(0.94) translateZ(0);
+    height: 42px;
+    padding: 0 16px;
+    border-radius: 50px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    max-width: min(260px, calc(100vw - 320px));
+    z-index: 5900;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.36s var(--ease-out), transform 0.42s cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+
+.board-launch-banner.hidden {
+    display: none !important;
+}
+
+.board-launch-banner.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1) translateZ(0);
+}
+
+.board-launch-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-color);
+    box-shadow: 0 0 10px var(--accent-glow);
+    flex-shrink: 0;
+}
+
+.board-launch-name {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+    .board-launch-banner {
+        display: none !important;
+    }
+}
+
+@keyframes fluxEntranceGlow {
+    0% { opacity: 0; transform: scale(0.35) translateZ(0); }
+    35% { opacity: 0.65; }
+    100% { opacity: 0; transform: scale(1.85) translateZ(0); }
+}
+
+@keyframes fluxEntranceRing {
+    0% { opacity: 0; transform: scale(0.35) translateZ(0); }
+    25% { opacity: 0.55; }
+    100% { opacity: 0; transform: scale(2.2) translateZ(0); }
+}
+
+@keyframes fluxCanvasEnter {
+    0% {
+        opacity: 0;
+        transform: scale(0.962) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxCanvasSwitch {
+    0% {
+        opacity: 0.35;
+        transform: scale(0.985) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxTopLeftEnter {
+    0% {
+        opacity: 0;
+        transform: translateX(-28px) scale(0.9) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxPopItem {
+    0% {
+        opacity: 0;
+        transform: scale(0.65) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxPopScale {
+    0% {
+        transform: scale(0.65) translateZ(0);
+    }
+    100% {
+        transform: scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxTopRightGlow {
+    0% {
+        transform: scale(0.95) translateZ(0);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+    45% {
+        transform: scale(1.02) translateZ(0);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2), 0 0 22px var(--accent-glow);
+    }
+    100% {
+        transform: scale(1) translateZ(0);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+}
+
+@keyframes fluxToolbarEnter {
+    0% {
+        opacity: 0;
+        transform: translateX(-50%) translateY(84px) scale(0.9) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxToolBtnPop {
+    0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.74) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxActiveToolReady {
+    0% {
+        box-shadow: inset 0 0 10px var(--accent-glow), 0 0 0 0 var(--accent-glow);
+    }
+    50% {
+        box-shadow: inset 0 0 16px var(--accent-glow), 0 0 16px var(--accent-glow);
+    }
+    100% {
+        box-shadow: inset 0 0 10px var(--accent-glow), 0 0 0 0 transparent;
+    }
+}
+
+#flux-canvas.board-entering {
+    animation: fluxCanvasEnter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transform-origin: center center;
+}
+
+#flux-canvas.board-switching {
+    animation: fluxCanvasSwitch 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transform-origin: center center;
+}
+
+.top-left-nav.board-entering {
+    animation: fluxTopLeftEnter 0.44s cubic-bezier(0.22, 1.12, 0.36, 1) 0.1s both;
+}
+
+.top-left-nav.board-entering #btn-library-toggle {
+    animation: fluxPopItem 0.32s cubic-bezier(0.22, 1.15, 0.36, 1) 0.18s both;
+}
+
+.top-left-nav.board-entering #btn-undo {
+    animation: fluxPopScale 0.32s cubic-bezier(0.22, 1.15, 0.36, 1) 0.24s both;
+}
+
+.top-left-nav.board-entering #btn-redo {
+    animation: fluxPopScale 0.32s cubic-bezier(0.22, 1.15, 0.36, 1) 0.3s both;
+}
+
+.top-nav.board-entering {
+    animation: fluxTopRightGlow 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
+.top-nav.board-entering #btn-home .icon-wrapper {
+    animation: fluxPopItem 0.34s cubic-bezier(0.22, 1.18, 0.36, 1) 0.2s both;
+}
+
+.top-nav.board-entering #btn-gemini-toggle .icon-wrapper {
+    animation: fluxPopItem 0.34s cubic-bezier(0.22, 1.18, 0.36, 1) 0.26s both;
+}
+
+.top-nav.board-entering #btn-save-project .icon-wrapper {
+    animation: fluxPopItem 0.34s cubic-bezier(0.22, 1.18, 0.36, 1) 0.32s both;
+}
+
+.bottom-toolbar.board-entering {
+    animation: fluxToolbarEnter 0.52s cubic-bezier(0.22, 1.14, 0.36, 1) 0.2s both;
+}
+
+.bottom-toolbar.board-entering .tool-btn {
+    animation: fluxToolBtnPop 0.36s cubic-bezier(0.22, 1.18, 0.36, 1) var(--tool-delay, 0.28s) both;
+}
+
+.bottom-toolbar.board-entering .tool-btn.active {
+    animation:
+        fluxToolBtnPop 0.36s cubic-bezier(0.22, 1.18, 0.36, 1) var(--tool-delay, 0.28s) both,
+        fluxActiveToolReady 0.6s ease-out 0.62s 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #flux-canvas.board-entering,
+    #flux-canvas.board-switching,
+    .board-entrance-fx.active .entrance-glow,
+    .board-entrance-fx.active .entrance-ring,
+    .top-left-nav.board-entering,
+    .top-left-nav.board-entering #btn-library-toggle,
+    .top-left-nav.board-entering #btn-undo,
+    .top-left-nav.board-entering #btn-redo,
+    .top-nav.board-entering,
+    .top-nav.board-entering .icon-wrapper,
+    .bottom-toolbar.board-entering,
+    .bottom-toolbar.board-entering .tool-btn {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+    }
+}
+
 /* === 12. CANVAS & UTILITY CLASSES === */
 canvas { 
     display: block; 
