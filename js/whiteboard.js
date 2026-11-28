@@ -715,8 +715,9 @@ class FluxWhiteboard {
         } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
             const el = this.interaction.draggedElement;
             if (el.points && el.points.length > 2) {
-                const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
-                el.points = this.simplifyPenPoints(el.points, tolerance);
+                const tolerance = Math.min(0.35, 0.35 / Math.max(0.5, this.view.scale));
+                const maxSegDist = 6 / Math.max(0.2, this.view.scale);
+                el.points = this.simplifyPenPoints(el.points, tolerance, maxSegDist);
                 this.updateElementInBlocks(el);
             }
             this.recordAdd([el]);
@@ -1083,12 +1084,13 @@ class FluxWhiteboard {
         return copy;
     }
 
-    simplifyPenPoints(points, tolerance = 0.5) {
+    simplifyPenPoints(points, tolerance = 0.35, maxSegmentDist = Infinity) {
         if (!points || points.length <= 2) return points;
         const len = points.length;
         const sqTolerance = tolerance * tolerance;
         const keep = new Uint8Array(len);
         keep[0] = 1;
+        keep[len - 2] = 1;
         keep[len - 1] = 1;
 
         const stack = [[0, len - 1]];
@@ -1145,11 +1147,100 @@ class FluxWhiteboard {
             }
         }
 
+        // Preserve intermediate points whenever gaps exceed maxSegmentDist so midpoint
+        // quadratic Bezier smoothing never cuts corners or shortens stroke endings
+        if (Number.isFinite(maxSegmentDist) && maxSegmentDist > 0) {
+            const maxSq = maxSegmentDist * maxSegmentDist;
+            let lastKeptIdx = 0;
+            for (let i = 1; i < len - 1; i++) {
+                if (keep[i]) {
+                    lastKeptIdx = i;
+                    continue;
+                }
+                const prev = points[lastKeptIdx];
+                const curr = points[i];
+                const dx = curr.x - prev.x;
+                const dy = curr.y - prev.y;
+                if (dx * dx + dy * dy >= maxSq) {
+                    keep[i] = 1;
+                    lastKeptIdx = i;
+                }
+            }
+        }
+
         const result = [];
         for (let i = 0; i < len; i++) {
             if (keep[i]) result.push(points[i]);
         }
         return result;
+    }
+
+    appendSamplesToPenStroke(el, samples, minScreenDist = 1.5) {
+        if (!el || !el.points) return false;
+        const pts = el.points;
+        let added = false;
+
+        for (let i = 0; i < samples.length; i++) {
+            const ev = samples[i];
+            if (!ev || !Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
+            const pos = this.getPointerPos(ev);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            const lastPt = pts[pts.length - 1];
+            if (!lastPt) {
+                const newPt = { x: worldPt.x, y: worldPt.y };
+                pts.push(newPt);
+                this.expandPenBounds(el, newPt);
+                added = true;
+            } else {
+                const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
+                if (screenDist >= minScreenDist) {
+                    const newPt = { x: worldPt.x, y: worldPt.y };
+                    pts.push(newPt);
+                    this.expandPenBounds(el, newPt);
+                    added = true;
+                }
+            }
+        }
+
+        if (added) {
+            this.updateElementInBlocks(el, true);
+        }
+        return added;
+    }
+
+    finalizePenStroke(e) {
+        const drawnEl = this.interaction.draggedElement;
+        const pts = drawnEl ? drawnEl.points : [];
+        if (drawnEl && pts && pts.length > 0) {
+            if (e) {
+                const coalesced = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+                if (coalesced && coalesced.length > 0) {
+                    this.appendSamplesToPenStroke(drawnEl, coalesced, 0.5);
+                }
+                this.appendSamplesToPenStroke(drawnEl, [e], 0.25);
+            }
+            if (pts.length > 2) {
+                const tolerance = Math.min(0.35, 0.35 / Math.max(0.5, this.view.scale));
+                const maxSegDist = 6 / Math.max(0.2, this.view.scale);
+                drawnEl.points = this.simplifyPenPoints(pts, tolerance, maxSegDist);
+                this.updateElementInBlocks(drawnEl);
+            }
+            this.recordAdd([drawnEl]);
+        }
+
+        this.interaction.isDrawingPath = false;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
+        this.interaction.draggedElement = null;
+        this.resetActiveStrokeBuffer();
+        this.invalidateStaticLayer();
+        document.body.classList.remove('is-drawing');
+
+        this.render();
+        if (window.flux) {
+            window.flux.updateEditBar();
+        }
     }
 
     pushHistory(cmd) {
@@ -2391,37 +2482,27 @@ class FluxWhiteboard {
 
         // 1B. DRAWING (High-frequency coalesced events for crisp handwriting)
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
-            if (pType === 'pen' && e.buttons === 0) return;
+            if (pType === 'pen' && e.buttons === 0 && (!e.pressure || e.pressure <= 0)) {
+                return;
+            }
 
             const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
             const samples = (events && events.length > 0) ? events : [e];
-            const pts = this.interaction.draggedElement.points;
-            let added = false;
+            const added = this.appendSamplesToPenStroke(this.interaction.draggedElement, samples, 1.5);
 
-            for (let i = 0; i < samples.length; i++) {
-                const ev = samples[i];
-                if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) continue;
-                const pos = this.getPointerPos(ev);
-                const worldPt = this.screenToWorld(pos.x, pos.y);
-                const lastPt = pts[pts.length - 1];
-                if (!lastPt) {
-                    const newPt = { x: worldPt.x, y: worldPt.y };
-                    pts.push(newPt);
-                    this.expandPenBounds(this.interaction.draggedElement, newPt);
-                    added = true;
-                } else {
-                    const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
-                    if (screenDist >= 1.5) {
-                        const newPt = { x: worldPt.x, y: worldPt.y };
-                        pts.push(newPt);
-                        this.expandPenBounds(this.interaction.draggedElement, newPt);
-                        added = true;
+            if (pType === 'touch' && this.interaction.isTouchStrokeTentative) {
+                const pts = this.interaction.draggedElement ? this.interaction.draggedElement.points : null;
+                if (pts && pts.length >= 2) {
+                    const p0 = pts[0];
+                    const pLast = pts[pts.length - 1];
+                    const travelPx = Math.hypot((pLast.x - p0.x) * this.view.scale, (pLast.y - p0.y) * this.view.scale);
+                    if (travelPx > 24 || (Date.now() - this.interaction.touchStrokeStartTime) > this.interaction.touchStrokeGraceMs) {
+                        this.interaction.isTouchStrokeTentative = false;
                     }
                 }
             }
 
             if (added) {
-                this.updateElementInBlocks(this.interaction.draggedElement, true);
                 this.requestRender();
             }
             return;
@@ -2589,44 +2670,9 @@ class FluxWhiteboard {
             return;
         }
 
-        // Finalize active pen/touch drawing stroke with Ramer-Douglas-Peucker simplification
+        // Finalize active pen/touch drawing stroke cleanly without cutting corners or tails
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
-            const drawnEl = this.interaction.draggedElement;
-            const pts = drawnEl ? drawnEl.points : [];
-            if (pts && pts.length > 0) {
-                const pos = this.getPointerPos(e);
-                const worldPt = this.screenToWorld(pos.x, pos.y);
-                const lastPt = pts[pts.length - 1];
-                if (Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale) >= 1) {
-                    const newPt = { x: worldPt.x, y: worldPt.y };
-                    pts.push(newPt);
-                    this.expandPenBounds(drawnEl, newPt);
-                    this.updateElementInBlocks(drawnEl, true);
-                }
-                if (pts.length > 2) {
-                    const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
-                    drawnEl.points = this.simplifyPenPoints(pts, tolerance);
-                    this.updateElementInBlocks(drawnEl);
-                }
-            }
-
-            if (drawnEl) {
-                this.recordAdd([drawnEl]);
-            }
-
-            this.interaction.isDrawingPath = false;
-            this.interaction.isTouchStrokeTentative = false;
-            this.interaction.activeDrawPointerId = null;
-            this.interaction.activeDrawPointerType = null;
-            this.interaction.draggedElement = null;
-            this.resetActiveStrokeBuffer();
-            this.invalidateStaticLayer();
-            document.body.classList.remove('is-drawing');
-
-            this.render();
-            if (window.flux) {
-                window.flux.updateEditBar();
-            }
+            this.finalizePenStroke(e);
             return;
         }
 
@@ -2690,29 +2736,25 @@ class FluxWhiteboard {
                 this.abortTentativeTouchStroke();
             } else {
                 if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
-                    const drawnEl = this.interaction.draggedElement;
-                    if (drawnEl.points && drawnEl.points.length > 2) {
-                        const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
-                        drawnEl.points = this.simplifyPenPoints(drawnEl.points, tolerance);
-                        this.updateElementInBlocks(drawnEl);
+                    this.finalizePenStroke(e);
+                } else {
+                    if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
+                        this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
                     }
-                    this.recordAdd([drawnEl]);
-                } else if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
-                    this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
+                    this.interaction.isDrawingPath = false;
+                    this.interaction.isErasingPath = false;
+                    this.interaction.hasErasedDuringDrag = false;
+                    this.interaction.prevEraserWorld = null;
+                    this.interaction.eraserCursorWorld = null;
+                    this.interaction.activeDrawPointerId = null;
+                    this.interaction.activeDrawPointerType = null;
+                    this.interaction.draggedElement = null;
+                    this.interaction.pendingErasedItems = [];
+                    this.resetActiveStrokeBuffer();
+                    this.invalidateStaticLayer();
+                    document.body.classList.remove('is-drawing');
+                    this.render();
                 }
-                this.interaction.isDrawingPath = false;
-                this.interaction.isErasingPath = false;
-                this.interaction.hasErasedDuringDrag = false;
-                this.interaction.prevEraserWorld = null;
-                this.interaction.eraserCursorWorld = null;
-                this.interaction.activeDrawPointerId = null;
-                this.interaction.activeDrawPointerType = null;
-                this.interaction.draggedElement = null;
-                this.interaction.pendingErasedItems = [];
-                this.resetActiveStrokeBuffer();
-                this.invalidateStaticLayer();
-                document.body.classList.remove('is-drawing');
-                this.render();
             }
         }
 
