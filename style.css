@@ -3266,6 +3266,14 @@ body.light-mode.is-drawing .top-left-nav {
     }
 }
 
+body.board-entrance-pending #flux-canvas,
+body.board-entrance-pending #toolbar,
+body.board-entrance-pending #edit-bar,
+body.board-entrance-pending .top-left-nav,
+body.board-entrance-pending .top-nav {
+    opacity: 0 !important;
+}
+
 #flux-canvas.board-entering {
     will-change: filter, opacity;
     animation: fluxCanvasBlurIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -3293,6 +3301,54 @@ body.light-mode.is-drawing .top-left-nav {
 }
 
 .bottom-toolbar.board-entering .tool-btn {
+    animation: fluxToolBtnOvershoot 0.34s cubic-bezier(0.22, 1.48, 0.36, 1) var(--tool-delay, 0.54s) both;
+}
+
+@keyframes fluxEditBarEnterCenter {
+    0% {
+        opacity: 0;
+        transform: translateX(-50%) translateY(14px) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxEditBarEnterSide {
+    0% {
+        opacity: 0;
+        transform: translateY(calc(-50% + 14px)) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(-50%) scale(1) translateZ(0);
+    }
+}
+
+.edit-toolbar.board-entering:not(.hidden) {
+    will-change: transform, opacity;
+    animation: fluxEditBarEnterCenter 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.edit-toolbar.pen-pos-left.board-entering:not(.hidden),
+.edit-toolbar.pen-pos-right.board-entering:not(.hidden) {
+    animation: fluxEditBarEnterSide 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.edit-toolbar.board-entering:not(.hidden):not(.pen-pos-left):not(.pen-pos-right) .toolbar-scroll-container {
+    padding-top: 14px;
+    padding-bottom: 24px;
+    margin-top: -12px;
+    margin-bottom: -22px;
+}
+
+.edit-toolbar.board-entering:not(.hidden) .toolbar-divider {
+    animation: fluxDividerFade 0.26s ease-out 0.56s both;
+}
+
+.edit-toolbar.board-entering:not(.hidden) .tool-btn,
+.edit-toolbar.board-entering:not(.hidden) .color-dot {
     animation: fluxToolBtnOvershoot 0.34s cubic-bezier(0.22, 1.48, 0.36, 1) var(--tool-delay, 0.54s) both;
 }
 
@@ -3361,6 +3417,10 @@ body.light-mode.is-drawing .top-left-nav {
     .bottom-toolbar.board-entering,
     .bottom-toolbar.board-entering .toolbar-divider,
     .bottom-toolbar.board-entering .tool-btn,
+    .edit-toolbar.board-entering:not(.hidden),
+    .edit-toolbar.board-entering:not(.hidden) .toolbar-divider,
+    .edit-toolbar.board-entering:not(.hidden) .tool-btn,
+    .edit-toolbar.board-entering:not(.hidden) .color-dot,
     .top-left-nav.board-entering,
     .top-left-nav.board-entering .nav-separator,
     .top-left-nav.board-entering #btn-library-toggle,
