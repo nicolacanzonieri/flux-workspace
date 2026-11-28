@@ -294,9 +294,6 @@ class FluxApp {
             mainTitle: document.getElementById('main-title'),
             menuContent: document.getElementById('menu-content'),
             canvas: document.getElementById('flux-canvas'),
-            boardEntranceFx: document.getElementById('board-entrance-fx'),
-            boardLaunchBanner: document.getElementById('board-launch-banner'),
-            boardLaunchName: document.getElementById('board-launch-name'),
             toolbar: document.getElementById('toolbar'),
             editBar: document.getElementById('edit-bar'),
             
@@ -978,7 +975,7 @@ class FluxApp {
                 if (snapshot.penSettings.lineEndpointSnapActive !== undefined) this.state.lineEndpointSnapActive = snapshot.penSettings.lineEndpointSnapActive;
             }
 
-            this.loadProjectAndStart(false);
+            this.loadProjectAndStart(true);
 
             if (this.whiteboard) {
                 if (snapshot.boardView) {
@@ -2187,8 +2184,7 @@ class FluxApp {
         }
         if(this.whiteboard) this.whiteboard.resize();
         if (animate) {
-            const activeBoard = this.getActiveBoard();
-            this.playBoardEntranceSequence(activeBoard ? activeBoard.name : null);
+            this.playBoardEntranceSequence();
         }
     }
 
@@ -3942,7 +3938,7 @@ class FluxApp {
         if (this.state.libraryMode === 'scenes') this.renderScenesLibrary();
         else if (this.state.libraryMode === 'pdfs') this.renderPDFLibrary();
         if (animateSwitch && this.state.boardActive && board) {
-            this.playBoardSwitchAnimation(board.name);
+            this.playBoardSwitchAnimation();
         }
         this.scheduleRuntimeSnapshot(1000);
     }
@@ -4358,10 +4354,6 @@ class FluxApp {
             clearTimeout(this._entranceTimer);
             this._entranceTimer = null;
         }
-        if (this._bannerTimer) {
-            clearTimeout(this._bannerTimer);
-            this._bannerTimer = null;
-        }
         if (this._switchTimer) {
             clearTimeout(this._switchTimer);
             this._switchTimer = null;
@@ -4375,50 +4367,14 @@ class FluxApp {
                 btn.style.removeProperty('--tool-delay');
             });
         }
-        if (this.dom.boardEntranceFx) {
-            this.dom.boardEntranceFx.classList.remove('active');
-            this.dom.boardEntranceFx.classList.add('hidden');
-        }
-        if (this.dom.boardLaunchBanner) {
-            this.dom.boardLaunchBanner.classList.remove('show');
-            this.dom.boardLaunchBanner.classList.add('hidden');
-        }
     }
 
-    showBoardLaunchBanner(boardName, duration = 1900) {
-        if (!boardName || !this.dom.boardLaunchBanner || !this.dom.boardLaunchName) return;
-        const isPdfMinimized = this.pdfViewer && this.pdfViewer.dom.pill && !this.pdfViewer.dom.pill.classList.contains('hidden');
-        if (isPdfMinimized) return;
-
-        if (this._bannerTimer) {
-            clearTimeout(this._bannerTimer);
-            this._bannerTimer = null;
-        }
-
-        this.dom.boardLaunchName.textContent = boardName;
-        this.dom.boardLaunchBanner.classList.remove('hidden', 'show');
-        void this.dom.boardLaunchBanner.offsetWidth;
-        this.dom.boardLaunchBanner.classList.add('show');
-
-        this._bannerTimer = setTimeout(() => {
-            if (this.dom.boardLaunchBanner) {
-                this.dom.boardLaunchBanner.classList.remove('show');
-                setTimeout(() => {
-                    if (this.dom.boardLaunchBanner && !this.dom.boardLaunchBanner.classList.contains('show')) {
-                        this.dom.boardLaunchBanner.classList.add('hidden');
-                    }
-                }, 360);
-            }
-            this._bannerTimer = null;
-        }, duration);
-    }
-
-    playBoardEntranceSequence(boardName = null) {
+    playBoardEntranceSequence() {
         this.clearBoardEntranceAnimations();
 
         if (this.dom.toolBtns) {
             this.dom.toolBtns.forEach((btn, idx) => {
-                btn.style.setProperty('--tool-delay', `${270 + idx * 28}ms`);
+                btn.style.setProperty('--tool-delay', `${100 + idx * 30}ms`);
             });
         }
 
@@ -4428,38 +4384,23 @@ class FluxApp {
         if (this.dom.topNav) void this.dom.topNav.offsetWidth;
 
         if (this.dom.canvas) this.dom.canvas.classList.add('board-entering');
+        if (this.dom.toolbar) this.dom.toolbar.classList.add('board-entering');
         if (this.dom.libNav) this.dom.libNav.classList.add('board-entering');
         if (this.dom.topNav) this.dom.topNav.classList.add('board-entering');
-        if (this.dom.toolbar) this.dom.toolbar.classList.add('board-entering');
-
-        if (this.dom.boardEntranceFx) {
-            this.dom.boardEntranceFx.classList.remove('hidden');
-            void this.dom.boardEntranceFx.offsetWidth;
-            this.dom.boardEntranceFx.classList.add('active');
-        }
-
-        const activeBoard = boardName || (this.getActiveBoard() && this.getActiveBoard().name);
-        if (activeBoard) {
-            this.showBoardLaunchBanner(activeBoard, 1900);
-        }
 
         this._entranceTimer = setTimeout(() => {
             if (this.dom.canvas) this.dom.canvas.classList.remove('board-entering');
+            if (this.dom.toolbar) this.dom.toolbar.classList.remove('board-entering');
             if (this.dom.libNav) this.dom.libNav.classList.remove('board-entering');
             if (this.dom.topNav) this.dom.topNav.classList.remove('board-entering');
-            if (this.dom.toolbar) this.dom.toolbar.classList.remove('board-entering');
             if (this.dom.toolBtns) {
                 this.dom.toolBtns.forEach(btn => btn.style.removeProperty('--tool-delay'));
             }
-            if (this.dom.boardEntranceFx) {
-                this.dom.boardEntranceFx.classList.remove('active');
-                this.dom.boardEntranceFx.classList.add('hidden');
-            }
             this._entranceTimer = null;
-        }, 1050);
+        }, 950);
     }
 
-    playBoardSwitchAnimation(boardName = null) {
+    playBoardSwitchAnimation() {
         if (!this.dom.canvas || this.dom.canvas.classList.contains('board-entering')) return;
         if (this._switchTimer) {
             clearTimeout(this._switchTimer);
@@ -4469,14 +4410,10 @@ class FluxApp {
         void this.dom.canvas.offsetWidth;
         this.dom.canvas.classList.add('board-switching');
 
-        if (boardName) {
-            this.showBoardLaunchBanner(boardName, 1450);
-        }
-
         this._switchTimer = setTimeout(() => {
             if (this.dom.canvas) this.dom.canvas.classList.remove('board-switching');
             this._switchTimer = null;
-        }, 360);
+        }, 420);
     }
 
     startNewBoard() {
@@ -4498,7 +4435,7 @@ class FluxApp {
         this.closeTopNavMenu();
         this.renderLibrary();
         this.autoSaveProject(true);
-        this.playBoardEntranceSequence("Initial Board");
+        this.playBoardEntranceSequence();
     }
 
     addNewBoardToProject(name) {
@@ -4529,7 +4466,7 @@ class FluxApp {
         this.renderLibrary();
         this.autoSaveProject();
         if (this.state.boardActive) {
-            this.playBoardSwitchAnimation(boardName);
+            this.playBoardSwitchAnimation();
         }
     }
 
