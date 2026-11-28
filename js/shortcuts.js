@@ -176,6 +176,15 @@ document.addEventListener('keydown', (e) => {
 
     const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
 
+    // Find in PDF (Cmd/Ctrl + F)
+    if (isCmdOrCtrl && !e.shiftKey && (e.key === 'f' || e.key === 'F')) {
+        if (isPdfFocused && !isPdfModalOpen) {
+            e.preventDefault();
+            app.pdfViewer.openSearch();
+            return;
+        }
+    }
+
     if (isPdfFocused && !isPdfModalOpen && !isTyping) {
         if (e.key === 'ArrowRight') {
             e.preventDefault();
@@ -212,6 +221,11 @@ document.addEventListener('keydown', (e) => {
             if (app.pdfViewer.isZoomPopoverOpen && app.pdfViewer.isZoomPopoverOpen()) {
                 e.preventDefault();
                 app.pdfViewer.closeZoomPopover();
+                return;
+            }
+            if (app.pdfViewer.isSearchOpen && app.pdfViewer.isSearchOpen()) {
+                e.preventDefault();
+                app.pdfViewer.closeSearch();
                 return;
             }
             if (app.pdfViewer.state.activeTool) {
