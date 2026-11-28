@@ -48,6 +48,7 @@ class FluxWhiteboard {
         this.interaction = {
             isPanning: false, 
             isPinching: false,
+            isZooming: false,
             isDraggingHandle: false, 
             isDraggingElements: false, 
             isDrawingPath: false,
@@ -84,9 +85,12 @@ class FluxWhiteboard {
             // Double click detection
             lastClickTime: 0,
             
-            // Deferred drag history tracking
+            // Deferred delta history tracking
             hasMovedDuringDrag: false,
-            pendingHistorySnapshot: null,
+            pendingModifyBefore: null,
+            pendingModifyElements: null,
+            pendingErasedItems: [],
+            preSelectionBackup: null,
 
             // Proportional scaling data snapshot
             initialWidth: 0, 
@@ -112,10 +116,69 @@ class FluxWhiteboard {
             culledElements: 0
         };
 
+        // Cached CanvasPattern for dot grid rendering
+        this._gridPatternCache = {
+            canvas: null,
+            pattern: null,
+            scale: null,
+            dpr: null,
+            color: null,
+            dotGap: null,
+            dotRadius: null,
+            cellPx: 0,
+            gridCount: 0
+        };
+
+        // Bounded LRU cache for off-screen text/PDF canvases and image bitmaps
+        this._renderFrameId = 0;
+        this._staticRenderFrameId = 0;
+        this._rafPending = false;
+        this._rafId = null;
+        this._zoomEndTimer = null;
+        this.bitmapCache = {
+            entries: new Map(),
+            totalBytes: 0
+        };
+
+        // 2-Layer Architecture: off-screen Static Cache Layer + incremental Active Stroke buffer
+        this.staticCanvas = document.createElement('canvas');
+        this.staticCtx = this.staticCanvas.getContext('2d');
+        this.staticCacheValid = false;
+        this._lastExcludedSignature = '';
+        this._lastBlockState = null;
+
+        this.activeStrokeCanvas = document.createElement('canvas');
+        this.activeStrokeCtx = this.activeStrokeCanvas.getContext('2d');
+        this.activeStroke = {
+            element: null,
+            committedIndex: 0,
+            lastPoint: null,
+            scale: 1,
+            offsetX: 0,
+            offsetY: 0,
+            dpr: 1
+        };
+
+        // Cached CSS theme colors (refreshed on init and theme toggle)
+        this.themeColors = {
+            isLight: false,
+            bg: '#0f0f11',
+            gridDot: 'rgba(255, 255, 255, 0.15)',
+            accent: '#00d2ff',
+            surface: '#1a1a1d'
+        };
+        this.refreshThemeColors();
+
         // The core data model
+        this._idCounter = 0;
         this.elements = [];
         this.initBlockSystem();
         this.init();
+    }
+
+    generateElementId() {
+        this._idCounter = (this._idCounter || 0) + 1;
+        return `el_${Date.now().toString(36)}_${this._idCounter.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     }
 
     // --- SPATIAL BLOCK SYSTEM ---
@@ -167,15 +230,17 @@ class FluxWhiteboard {
 
     getElementBounds(el) {
         if (!el) return null;
+        if (el._bounds) return el._bounds;
+
+        let bounds = null;
         if (el.type === 'line') {
             const minX = Math.min(el.p1.x, el.p2.x);
             const maxX = Math.max(el.p1.x, el.p2.x);
             const minY = Math.min(el.p1.y, el.p2.y);
             const maxY = Math.max(el.p1.y, el.p2.y);
             const pad = ((el.strokeWidth || el.width || 3) / 2) + 20;
-            return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
-        }
-        if (el.type === 'pen') {
+            bounds = { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+        } else if (el.type === 'pen') {
             if (!el.points || el.points.length === 0) {
                 return null;
             }
@@ -188,26 +253,47 @@ class FluxWhiteboard {
                 if (pt.y > maxY) maxY = pt.y;
             }
             const pad = ((el.strokeWidth || el.width || 3) / 2) + 15;
-            return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
-        }
-        if (el.type === 'shape') {
+            bounds = { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+        } else if (el.type === 'shape') {
             const pad = ((el.strokeWidth || 3) / 2) + 5;
-            return {
+            bounds = {
                 minX: el.x - pad,
                 minY: el.y - pad,
                 maxX: el.x + (el.width || 0) + pad,
                 maxY: el.y + (el.height || 0) + pad
             };
-        }
-        if (el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
-            return {
+        } else if (el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+            bounds = {
                 minX: el.x,
                 minY: el.y,
                 maxX: el.x + (el.width || 0),
                 maxY: el.y + (el.height || 0)
             };
         }
-        return null;
+
+        if (bounds) {
+            el._bounds = bounds;
+        }
+        return bounds;
+    }
+
+    expandPenBounds(el, pt) {
+        if (!el || el.type !== 'pen' || !pt) return;
+        const pad = ((el.strokeWidth || el.width || 3) / 2) + 15;
+        if (!el._bounds) {
+            this.getElementBounds(el);
+            return;
+        }
+        if (pt.x - pad < el._bounds.minX) el._bounds.minX = pt.x - pad;
+        if (pt.x + pad > el._bounds.maxX) el._bounds.maxX = pt.x + pad;
+        if (pt.y - pad < el._bounds.minY) el._bounds.minY = pt.y - pad;
+        if (pt.y + pad > el._bounds.maxY) el._bounds.maxY = pt.y + pad;
+    }
+
+    updateZIndices() {
+        for (let i = 0; i < this.elements.length; i++) {
+            this.elements[i]._zIndex = i;
+        }
     }
 
     getElementBlockKeys(el) {
@@ -228,15 +314,18 @@ class FluxWhiteboard {
         return keys;
     }
 
-    updateElementInBlocks(el) {
-        if (!el || el.id === undefined) return;
+    updateElementInBlocks(el, keepBounds = false) {
+        if (!el) return;
+        if (!keepBounds) {
+            el._bounds = null;
+        }
         const currentKeys = this.getElementBlockKeys(el);
         const newKeySet = new Set(currentKeys);
-        let oldKeySet = this.elementBlockMap.get(el.id);
+        let oldKeySet = this.elementBlockMap.get(el);
 
         if (!oldKeySet) {
             oldKeySet = new Set();
-            this.elementBlockMap.set(el.id, oldKeySet);
+            this.elementBlockMap.set(el, oldKeySet);
         }
 
         // Remove element from blocks it no longer occupies
@@ -260,12 +349,12 @@ class FluxWhiteboard {
             }
         }
 
-        this.elementBlockMap.set(el.id, newKeySet);
+        this.elementBlockMap.set(el, newKeySet);
     }
 
     removeElementFromBlocks(el) {
-        if (!el || el.id === undefined) return;
-        const oldKeySet = this.elementBlockMap.get(el.id);
+        if (!el) return;
+        const oldKeySet = this.elementBlockMap.get(el);
         if (oldKeySet) {
             for (const key of oldKeySet) {
                 const block = this.blocks.get(key);
@@ -273,7 +362,7 @@ class FluxWhiteboard {
                     block.elements.delete(el);
                 }
             }
-            this.elementBlockMap.delete(el.id);
+            this.elementBlockMap.delete(el);
         }
     }
 
@@ -283,7 +372,9 @@ class FluxWhiteboard {
         this.elementBlockMap.clear();
 
         for (let i = 0; i < this.elements.length; i++) {
-            this.updateElementInBlocks(this.elements[i]);
+            const el = this.elements[i];
+            el._zIndex = i;
+            this.updateElementInBlocks(el);
         }
     }
 
@@ -313,6 +404,14 @@ class FluxWhiteboard {
             }
         }
 
+        // 1-block hysteresis buffer around the viewport to avoid thrashing on small pans
+        const keepWarmKeySet = new Set();
+        for (let bx = minBx - 1; bx <= maxBx + 1; bx++) {
+            for (let by = minBy - 1; by <= maxBy + 1; by++) {
+                keepWarmKeySet.add(this.getBlockKey(bx, by));
+            }
+        }
+
         const activeBlocks = [];
         let inactiveContentCount = 0;
 
@@ -324,16 +423,42 @@ class FluxWhiteboard {
                 if (visibleKeySet.has(key)) {
                     // Block has drawn content AND is visible -> ACTIVE [ON]
                     block.active = true;
+                    block._warm = true;
                     activeBlocks.push(block);
                 } else {
                     // Block has drawn content BUT is off-screen -> INACTIVE [OFF] (Sleeping)
                     block.active = false;
                     block.rendered = false;
                     inactiveContentCount++;
+
+                    if (!keepWarmKeySet.has(key) && block._warm) {
+                        for (const el of block.elements) {
+                            if (el === this.interaction.draggedElement) continue;
+                            const hasUnloadableImage = el.type === 'image' && (el.imgObj || el.imgObjectUrl) && (el.assetId || el.src);
+                            const hasUnloadableRender = (el.type === 'text' || el.type === 'pdf') && !!el.renderedImage;
+                            if (hasUnloadableImage || hasUnloadableRender) {
+                                const keys = this.elementBlockMap.get(el.id);
+                                let stillWarm = false;
+                                if (keys) {
+                                    for (const k of keys) {
+                                        if (keepWarmKeySet.has(k)) {
+                                            stillWarm = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!stillWarm) {
+                                    this.releaseElementBitmap(el);
+                                }
+                            }
+                        }
+                        block._warm = false;
+                    }
                 }
             } else {
                 // Empty block: NEVER counted as active!
                 block.active = false;
+                block._warm = false;
                 block.rendered = false;
             }
         }
@@ -530,10 +655,16 @@ class FluxWhiteboard {
 
     abortTentativeTouchStroke() {
         if (this.interaction.isErasingPath) {
-            if (this.interaction.hasErasedDuringDrag && this.interaction.pendingHistorySnapshot) {
-                const parsed = JSON.parse(this.interaction.pendingHistorySnapshot);
-                this.elements = parsed.map(item => this.cleanElementForHistory(item));
-                this.rebuildSpatialBlocks();
+            const erased = this.interaction.pendingErasedItems;
+            if (erased && erased.length > 0) {
+                for (let i = erased.length - 1; i >= 0; i--) {
+                    const entry = erased[i];
+                    const restored = this.cloneCleanElement(entry.el);
+                    const insertAt = Math.min(Math.max(0, entry.index), this.elements.length);
+                    this.elements.splice(insertAt, 0, restored);
+                    this.updateElementInBlocks(restored);
+                }
+                this.updateZIndices();
             }
             this.interaction.isErasingPath = false;
             this.interaction.hasErasedDuringDrag = false;
@@ -542,7 +673,8 @@ class FluxWhiteboard {
             this.interaction.isTouchStrokeTentative = false;
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
-            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.pendingErasedItems = [];
+            this.invalidateStaticLayer();
             this.render();
             return;
         }
@@ -552,21 +684,36 @@ class FluxWhiteboard {
             const idx = this.elements.indexOf(el);
             if (idx !== -1) this.elements.splice(idx, 1);
             this.removeElementFromBlocks(el);
+            this.updateZIndices();
         }
         this.interaction.isDrawingPath = false;
         this.interaction.isTouchStrokeTentative = false;
         this.interaction.draggedElement = null;
         this.interaction.activeDrawPointerId = null;
         this.interaction.activeDrawPointerType = null;
-        this.interaction.pendingHistorySnapshot = null;
+        this.resetActiveStrokeBuffer();
+        document.body.classList.remove('is-drawing');
         this.render();
     }
 
     resetActivePointers() {
         if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
             this.abortTentativeTouchStroke();
-        } else if (this.interaction.isDrawingPath || (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag)) {
-            this.commitPendingDragHistory();
+        } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+            const el = this.interaction.draggedElement;
+            if (el.points && el.points.length > 2) {
+                const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
+                el.points = this.simplifyPenPoints(el.points, tolerance);
+                this.updateElementInBlocks(el);
+            }
+            this.recordAdd([el]);
+        } else if (this.interaction.isErasingPath && this.interaction.pendingErasedItems && this.interaction.pendingErasedItems.length > 0) {
+            this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
+        } else if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+            this.recordModify(
+                this.interaction.pendingModifyBefore,
+                this.interaction.pendingModifyElements.map(item => this.cloneCleanElement(item))
+            );
         }
         this.interaction.activePointers.clear();
         this.interaction.activePenId = null;
@@ -575,8 +722,13 @@ class FluxWhiteboard {
         this.interaction.activePrimaryPointerId = null;
         this.interaction.pendingTouchPan = null;
         this.interaction.isTouchStrokeTentative = false;
+        if (this._zoomEndTimer) {
+            clearTimeout(this._zoomEndTimer);
+            this._zoomEndTimer = null;
+        }
         this.interaction.ignoreTouchesUntilAllUp = false;
         this.interaction.isPinching = false;
+        this.interaction.isZooming = false;
         this.interaction.isPanning = false;
         this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
@@ -589,10 +741,48 @@ class FluxWhiteboard {
         this.interaction.selectionBox = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
-        this.interaction.pendingHistorySnapshot = null;
+        this.interaction.pendingModifyBefore = null;
+        this.interaction.pendingModifyElements = null;
+        this.interaction.pendingErasedItems = [];
+        this.interaction.preSelectionBackup = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
+        this.resetActiveStrokeBuffer();
+        document.body.classList.remove('is-drawing');
         this.canvas.classList.remove('panning');
+    }
+
+    invalidateStaticLayer() {
+        this.staticCacheValid = false;
+    }
+
+    resetActiveStrokeBuffer() {
+        if (this.activeStrokeCanvas) {
+            this.activeStrokeCanvas.width = 0;
+            this.activeStrokeCanvas.height = 0;
+        }
+        this.activeStroke.element = null;
+        this.activeStroke.committedIndex = 0;
+        this.activeStroke.lastPoint = null;
+    }
+
+    initActiveStrokeBuffer(el) {
+        const dpr = window.devicePixelRatio || 1;
+        if (this.activeStrokeCanvas.width !== this.canvas.width || this.activeStrokeCanvas.height !== this.canvas.height) {
+            this.activeStrokeCanvas.width = this.canvas.width;
+            this.activeStrokeCanvas.height = this.canvas.height;
+        }
+        this.activeStrokeCtx.setTransform(1, 0, 0, 1, 0, 0);
+        this.activeStrokeCtx.clearRect(0, 0, this.activeStrokeCanvas.width, this.activeStrokeCanvas.height);
+        this.activeStrokeCtx.scale(dpr, dpr);
+
+        this.activeStroke.element = el;
+        this.activeStroke.committedIndex = 0;
+        this.activeStroke.lastPoint = null;
+        this.activeStroke.scale = this.view.scale;
+        this.activeStroke.offsetX = this.view.offsetX;
+        this.activeStroke.offsetY = this.view.offsetY;
+        this.activeStroke.dpr = dpr;
     }
 
     /**
@@ -611,7 +801,7 @@ class FluxWhiteboard {
         const currentCenterY = (canvasH / 2 - this.view.offsetY) / this.view.scale;
 
         return {
-            elements: JSON.parse(JSON.stringify(cleanElements)),
+            elements: cleanElements,
             view: {
                 centerX: currentCenterX,
                 centerY: currentCenterY,
@@ -631,12 +821,23 @@ class FluxWhiteboard {
      */
     loadState(state) {
         if (!state) return;
-        const isLight = document.body.classList.contains('light-mode');
+        if (this._zoomEndTimer) {
+            clearTimeout(this._zoomEndTimer);
+            this._zoomEndTimer = null;
+        }
+        this.interaction.isZooming = false;
+        this.releaseAllElementBitmaps();
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const seenIds = new Set();
 
         this.elements = (state.elements || []).map(el => {
             const item = this.cleanElementForHistory(el);
             if (item) {
+                if (item.id === undefined || item.id === null || seenIds.has(item.id)) {
+                    item.id = this.generateElementId();
+                }
+                seenIds.add(item.id);
                 if (item.isAutoColor) item.color = autoColor;
                 if (item.isAutoFill) item.fillColor = autoColor;
                 if (item.type === 'text' || item.type === 'pdf') {
@@ -644,6 +845,7 @@ class FluxWhiteboard {
                 }
                 if (item.type === 'image') {
                     item.imgObj = null;
+                    item.imgObjectUrl = null;
                     item.isLoadingImg = false;
                 }
                 if (item.type === 'line') {
@@ -683,6 +885,7 @@ class FluxWhiteboard {
 
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -708,6 +911,7 @@ class FluxWhiteboard {
 
         this._lastWindowWidth = canvasW;
         this._lastWindowHeight = canvasH;
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -728,6 +932,7 @@ class FluxWhiteboard {
         this.view.scale = targetScale;
         this.view.offsetX = vCenter.x - (scene.centerX || 0) * this.view.scale;
         this.view.offsetY = vCenter.y - (scene.centerY || 0) * this.view.scale;
+        this.invalidateStaticLayer();
         this.render();
     }
 
@@ -749,15 +954,23 @@ class FluxWhiteboard {
                 const midY = (minY + maxY) / 2;
                 this.view.offsetX = vCenter.x - midX * this.view.scale;
                 this.view.offsetY = vCenter.y - midY * this.view.scale;
+                this.invalidateStaticLayer();
                 return;
             }
         }
         this.view.offsetX = vCenter.x;
         this.view.offsetY = vCenter.y;
         this.view.scale = 1;
+        this.invalidateStaticLayer();
     }
 
     clearBoard() {
+        if (this._zoomEndTimer) {
+            clearTimeout(this._zoomEndTimer);
+            this._zoomEndTimer = null;
+        }
+        this.interaction.isZooming = false;
+        this.releaseAllElementBitmaps();
         this.elements = []; 
         this.interaction.selectedElements = []; 
         this.interaction.selectionBox = null;
@@ -765,6 +978,9 @@ class FluxWhiteboard {
         this.view.offsetY = this._lastWindowHeight / 2; 
         this.view.scale = 1;
         this.rebuildSpatialBlocks();
+        this.resetActiveStrokeBuffer();
+        this.invalidateStaticLayer();
+        document.body.classList.remove('is-drawing');
         this.render();
     }
 
@@ -820,48 +1036,245 @@ class FluxWhiteboard {
         delete copy.renderedImage;
         delete copy.renderedScale;
         delete copy.imgObj;
+        delete copy.imgObjectUrl;
+        delete copy.imgNaturalWidth;
+        delete copy.imgDecodedWidth;
         delete copy.isRendering;
         delete copy.isLoadingImg;
-        // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs
-        if (copy.type === 'pdf' && copy.assetId && copy.src) {
+        delete copy._bounds;
+        delete copy._zIndex;
+        delete copy._parsedBlocks;
+        delete copy._parsedContentKey;
+        // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs or images
+        if ((copy.type === 'pdf' || copy.type === 'image') && copy.assetId && copy.src) {
             delete copy.src;
         }
         return copy;
     }
 
-    serializeForHistory(elements) {
-        return JSON.stringify(elements.map(el => this.cleanElementForHistory(el)));
+    cloneCleanElement(el) {
+        if (!el) return null;
+        const copy = this.cleanElementForHistory(el);
+        if (copy.type === 'line') {
+            copy.p1 = { x: copy.p1.x, y: copy.p1.y };
+            copy.p2 = { x: copy.p2.x, y: copy.p2.y };
+        } else if (copy.type === 'pen' && Array.isArray(copy.points)) {
+            const pts = new Array(copy.points.length);
+            for (let i = 0; i < copy.points.length; i++) {
+                pts[i] = { x: copy.points[i].x, y: copy.points[i].y };
+            }
+            copy.points = pts;
+        } else if (copy.type === 'pdf' && Array.isArray(copy.annotations)) {
+            copy.annotations = JSON.parse(JSON.stringify(copy.annotations));
+        }
+        return copy;
     }
 
-    saveHistory() {
-        const snapshot = this.serializeForHistory(this.elements);
-        if (this.history.undoStack.length > 0 && this.history.undoStack[this.history.undoStack.length - 1] === snapshot) return;
-        
-        this.history.undoStack.push(snapshot);
-        this.history.redoStack = []; 
-        
-        if (this.history.undoStack.length > this.history.maxDepth) this.history.undoStack.shift();
-        
-        if(window.flux) {
+    simplifyPenPoints(points, tolerance = 0.5) {
+        if (!points || points.length <= 2) return points;
+        const len = points.length;
+        const sqTolerance = tolerance * tolerance;
+        const keep = new Uint8Array(len);
+        keep[0] = 1;
+        keep[len - 1] = 1;
+
+        const stack = [[0, len - 1]];
+        while (stack.length > 0) {
+            const pair = stack.pop();
+            const first = pair[0];
+            const last = pair[1];
+            if (last - first <= 1) continue;
+
+            const a = points[first];
+            const b = points[last];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const lenSq = dx * dx + dy * dy;
+
+            let maxDistSq = 0;
+            let index = -1;
+
+            for (let i = first + 1; i < last; i++) {
+                const p = points[i];
+                let distSq;
+                if (lenSq === 0) {
+                    const px = p.x - a.x;
+                    const py = p.y - a.y;
+                    distSq = px * px + py * py;
+                } else {
+                    const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+                    if (t <= 0) {
+                        const px = p.x - a.x;
+                        const py = p.y - a.y;
+                        distSq = px * px + py * py;
+                    } else if (t >= 1) {
+                        const px = p.x - b.x;
+                        const py = p.y - b.y;
+                        distSq = px * px + py * py;
+                    } else {
+                        const projX = a.x + t * dx;
+                        const projY = a.y + t * dy;
+                        const px = p.x - projX;
+                        const py = p.y - projY;
+                        distSq = px * px + py * py;
+                    }
+                }
+                if (distSq > maxDistSq) {
+                    maxDistSq = distSq;
+                    index = i;
+                }
+            }
+
+            if (maxDistSq > sqTolerance && index !== -1) {
+                keep[index] = 1;
+                stack.push([first, index]);
+                stack.push([index, last]);
+            }
+        }
+
+        const result = [];
+        for (let i = 0; i < len; i++) {
+            if (keep[i]) result.push(points[i]);
+        }
+        return result;
+    }
+
+    pushHistory(cmd) {
+        if (!cmd) return;
+        this.history.undoStack.push(cmd);
+        this.history.redoStack = [];
+        if (this.history.undoStack.length > this.history.maxDepth) {
+            this.history.undoStack.shift();
+        }
+        if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.scheduleAutoSave();
         }
     }
 
+    recordAdd(elements) {
+        if (!elements || elements.length === 0) return;
+        const items = [];
+        for (let i = 0; i < elements.length; i++) {
+            const el = elements[i];
+            const idx = this.elements.indexOf(el);
+            if (idx !== -1) {
+                items.push({ index: idx, el: this.cloneCleanElement(el) });
+            }
+        }
+        if (items.length > 0) {
+            this.pushHistory({ type: 'add', items });
+        }
+    }
+
+    recordModify(beforeList, afterList) {
+        if (!beforeList || !afterList || beforeList.length === 0) return;
+        const items = [];
+        const len = Math.min(beforeList.length, afterList.length);
+        for (let i = 0; i < len; i++) {
+            if (beforeList[i] && afterList[i]) {
+                items.push({ before: beforeList[i], after: afterList[i] });
+            }
+        }
+        if (items.length > 0) {
+            this.pushHistory({ type: 'modify', items });
+        }
+    }
+
+    recordReorder(fromIndex, toIndex) {
+        if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+        this.pushHistory({ type: 'reorder', fromIndex, toIndex });
+    }
+
+    applyHistoryCommand(cmd, isUndo) {
+        if (!cmd) return;
+
+        if (cmd.type === 'add') {
+            if (isUndo) {
+                for (let i = cmd.items.length - 1; i >= 0; i--) {
+                    const item = cmd.items[i];
+                    const idx = this.elements.findIndex(e => e.id === item.el.id);
+                    if (idx !== -1) {
+                        const liveEl = this.elements[idx];
+                        item.index = idx;
+                        item.el = this.cloneCleanElement(liveEl);
+                        this.removeElementFromBlocks(liveEl);
+                        this.releaseElementBitmap(liveEl);
+                        this.elements.splice(idx, 1);
+                    }
+                }
+                this.updateZIndices();
+            } else {
+                for (let i = 0; i < cmd.items.length; i++) {
+                    const item = cmd.items[i];
+                    const restored = this.cloneCleanElement(item.el);
+                    const insertAt = Math.min(Math.max(0, item.index), this.elements.length);
+                    this.elements.splice(insertAt, 0, restored);
+                    this.updateElementInBlocks(restored);
+                }
+                this.updateZIndices();
+            }
+        } else if (cmd.type === 'delete') {
+            if (isUndo) {
+                for (let i = cmd.items.length - 1; i >= 0; i--) {
+                    const item = cmd.items[i];
+                    const restored = this.cloneCleanElement(item.el);
+                    const insertAt = Math.min(Math.max(0, item.index), this.elements.length);
+                    this.elements.splice(insertAt, 0, restored);
+                    this.updateElementInBlocks(restored);
+                }
+                this.updateZIndices();
+            } else {
+                for (let i = 0; i < cmd.items.length; i++) {
+                    const item = cmd.items[i];
+                    const idx = this.elements.findIndex(e => e.id === item.el.id);
+                    if (idx !== -1) {
+                        const liveEl = this.elements[idx];
+                        item.index = idx;
+                        this.removeElementFromBlocks(liveEl);
+                        this.releaseElementBitmap(liveEl);
+                        this.elements.splice(idx, 1);
+                    }
+                }
+                this.updateZIndices();
+            }
+        } else if (cmd.type === 'modify') {
+            for (let i = 0; i < cmd.items.length; i++) {
+                const item = cmd.items[i];
+                const target = isUndo ? item.before : item.after;
+                const idx = this.elements.findIndex(e => e.id === target.id);
+                if (idx !== -1) {
+                    const oldEl = this.elements[idx];
+                    this.removeElementFromBlocks(oldEl);
+                    this.releaseElementBitmap(oldEl);
+                    const restored = this.cloneCleanElement(target);
+                    restored._zIndex = idx;
+                    this.elements[idx] = restored;
+                    this.updateElementInBlocks(restored);
+                }
+            }
+        } else if (cmd.type === 'reorder') {
+            const src = isUndo ? cmd.toIndex : cmd.fromIndex;
+            const dst = isUndo ? cmd.fromIndex : cmd.toIndex;
+            if (src >= 0 && src < this.elements.length && dst >= 0 && dst < this.elements.length) {
+                const moved = this.elements.splice(src, 1)[0];
+                this.elements.splice(dst, 0, moved);
+                this.updateZIndices();
+            }
+        }
+    }
+
     undo() {
         if (this.history.undoStack.length === 0) return;
-        const currentSnapshot = this.serializeForHistory(this.elements);
-        this.history.redoStack.push(currentSnapshot);
-        
-        const previousState = this.history.undoStack.pop();
-        const parsed = JSON.parse(previousState);
-        this.elements = parsed.map(el => this.cleanElementForHistory(el));
+        const cmd = this.history.undoStack.pop();
+        this.history.redoStack.push(cmd);
+
+        this.applyHistoryCommand(cmd, true);
         this.interaction.selectedElements = [];
-        this.rebuildSpatialBlocks();
+        this.invalidateStaticLayer();
         this.render();
-        
-        if(window.flux) {
-            window.flux.saveCurrentBoardState();
+
+        if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
             window.flux.scheduleAutoSave();
@@ -870,18 +1283,15 @@ class FluxWhiteboard {
 
     redo() {
         if (this.history.redoStack.length === 0) return;
-        const currentSnapshot = this.serializeForHistory(this.elements);
-        this.history.undoStack.push(currentSnapshot);
-        
-        const nextState = this.history.redoStack.pop();
-        const parsed = JSON.parse(nextState);
-        this.elements = parsed.map(el => this.cleanElementForHistory(el));
+        const cmd = this.history.redoStack.pop();
+        this.history.undoStack.push(cmd);
+
+        this.applyHistoryCommand(cmd, false);
         this.interaction.selectedElements = [];
-        this.rebuildSpatialBlocks();
+        this.invalidateStaticLayer();
         this.render();
-        
-        if(window.flux) {
-            window.flux.saveCurrentBoardState();
+
+        if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
             window.flux.scheduleAutoSave();
@@ -909,11 +1319,10 @@ class FluxWhiteboard {
     }
 
     addLine(color, snapAngle = false, snapEndpoints = false) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newLine = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'line', 
             p1: { x: center.x - 50, y: center.y }, 
             p2: { x: center.x + 50, y: center.y }, 
@@ -929,8 +1338,11 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newLine); 
+        newLine._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newLine);
+        this.recordAdd([newLine]);
         this.interaction.selectedElements = [newLine]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
@@ -1001,7 +1413,7 @@ class FluxWhiteboard {
 
     startPath(color, isAutoColor = true, width = 3, dashStyle = 'solid') {
         const newLine = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'pen', 
             points: [], 
             color, 
@@ -1012,17 +1424,18 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newLine); 
+        newLine._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newLine);
         this.interaction.draggedElement = newLine; 
         this.interaction.isDrawingPath = true;
+        document.body.classList.add('is-drawing');
     }
 
     addShape(shapeType, color) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newShape = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'shape', 
             shapeType, 
             x: center.x - 100, 
@@ -1038,19 +1451,21 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newShape); 
+        newShape._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newShape);
+        this.recordAdd([newShape]);
         this.interaction.selectedElements = [newShape]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
     }
 
     addText(color) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newText = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'text', 
             content: "", 
             placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
@@ -1066,15 +1481,17 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newText); 
+        newText._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newText);
+        this.recordAdd([newText]);
         this.interaction.selectedElements = [newText]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
     }
 
     addTextWithContent(content, color) {
-        this.saveHistory();
         const normalized = String(content || '').replace(/\r\n?/g, '\n');
         const trimmed = normalized.trim();
         const isPureMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
@@ -1093,7 +1510,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newText = {
-            id: Date.now(),
+            id: this.generateElementId(),
             type: 'text',
             content: normalized,
             placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
@@ -1109,19 +1526,21 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newText);
+        newText._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newText);
+        this.recordAdd([newText]);
         this.interaction.selectedElements = [newText];
+        this.invalidateStaticLayer();
         this.render();
 
         if (window.flux) window.flux.updateEditBar();
     }
 
     addFormula(color) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newFormula = { 
-            id: Date.now(), 
+            id: this.generateElementId(), 
             type: 'text', 
             content: "$$ x = 0 $$", 
             x: center.x - 100, 
@@ -1136,36 +1555,92 @@ class FluxWhiteboard {
         };
         
         this.elements.push(newFormula); 
+        newFormula._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newFormula);
+        this.recordAdd([newFormula]);
         this.interaction.selectedElements = [newFormula]; 
+        this.invalidateStaticLayer();
         this.render(); 
         
         if(window.flux) window.flux.updateEditBar();
     }
 
-    addImage(src) {
-        this.saveHistory();
+    addImage(src, assetId = null, blob = null) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
-        const newImg = { id: Date.now(), type: 'image', src, x: center.x - 150, y: center.y - 150, width: 300, height: 300, imgObj: null };
-        
-        // Preload image to calculate aspect ratio and keep centered
-        const temp = new Image();
-        temp.onload = () => {
-            const ratio = temp.width / temp.height;
-            if (ratio > 1) newImg.height = newImg.width / ratio;
-            else newImg.width = newImg.height * ratio;
-            newImg.x = center.x - newImg.width / 2;
-            newImg.y = center.y - newImg.height / 2;
-            newImg.imgObj = temp;
-            this.updateElementInBlocks(newImg);
-            this.render();
+        const newImg = {
+            id: this.generateElementId(),
+            type: 'image',
+            assetId: assetId || null,
+            x: center.x - 150,
+            y: center.y - 150,
+            width: 300,
+            height: 300,
+            imgObj: null,
+            imgObjectUrl: null
         };
-        temp.src = src;
+        if (!assetId && src) {
+            newImg.src = src;
+        }
+
+        let objectUrl = null;
+        let imgSource = src || null;
+        if (blob instanceof Blob) {
+            objectUrl = URL.createObjectURL(blob);
+            imgSource = objectUrl;
+        }
+
+        if (imgSource) {
+            newImg.isLoadingImg = true;
+            // Preload image to calculate aspect ratio, downscale for RAM efficiency, and keep centered
+            const temp = new Image();
+            temp.onload = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                if (!this.elements.includes(newImg)) {
+                    this.disposeBitmapRef(temp);
+                    newImg.isLoadingImg = false;
+                    return;
+                }
+                const ratio = (temp.naturalWidth || temp.width) / Math.max(1, temp.naturalHeight || temp.height);
+                if (ratio > 1) newImg.height = newImg.width / ratio;
+                else newImg.width = newImg.height * ratio;
+                newImg.x = center.x - newImg.width / 2;
+                newImg.y = center.y - newImg.height / 2;
+
+                const targetW = this.getImageTargetWidth(newImg);
+                const downscaled = this.createDownscaledBitmapFromImage(temp, targetW);
+                if (downscaled && downscaled.ref) {
+                    if (downscaled.ref !== temp) {
+                        this.disposeBitmapRef(temp);
+                    }
+                    newImg.imgObj = downscaled.ref;
+                    newImg.imgNaturalWidth = downscaled.natW;
+                    newImg.imgDecodedWidth = downscaled.decodedW;
+                    this.registerBitmapCache(newImg, downscaled.ref);
+                } else {
+                    newImg.imgObj = temp;
+                    this.registerBitmapCache(newImg, temp);
+                }
+                newImg.imgObjectUrl = null;
+                newImg.isLoadingImg = false;
+                this.updateElementInBlocks(newImg);
+                this.invalidateStaticLayer();
+                this.render();
+            };
+            temp.onerror = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                this.disposeBitmapRef(temp);
+                newImg.isLoadingImg = false;
+            };
+            temp.src = imgSource;
+        }
 
         this.elements.push(newImg);
+        newImg._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newImg);
+        this.recordAdd([newImg]);
         this.interaction.selectedElements = [newImg];
+        this.invalidateStaticLayer();
         this.render();
         if(window.flux) window.flux.updateEditBar();
     }
@@ -1177,12 +1652,11 @@ class FluxWhiteboard {
      * It renders a preview card, and opens the full reader on double click.
      */
     addPDF(fileName, fileUrl, assetId = null) {
-        this.saveHistory();
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         
         const newPDF = {
-            id: Date.now(),
+            id: this.generateElementId(),
             type: 'pdf',
             name: fileName,
             assetId: assetId || null,
@@ -1196,8 +1670,11 @@ class FluxWhiteboard {
         };
 
         this.elements.push(newPDF);
+        newPDF._zIndex = this.elements.length - 1;
         this.updateElementInBlocks(newPDF);
+        this.recordAdd([newPDF]);
         this.interaction.selectedElements = [newPDF];
+        this.invalidateStaticLayer();
         this.render();
         if(window.flux) window.flux.updateEditBar();
     }
@@ -1209,10 +1686,9 @@ class FluxWhiteboard {
      */
     pasteElements(rawElements, isSameBoard) {
         if (!rawElements || rawElements.length === 0) return;
-        this.saveHistory();
 
         const newSelected = [];
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
 
         // Calculate bounding box of source elements
@@ -1241,7 +1717,9 @@ class FluxWhiteboard {
 
         for (const raw of rawElements) {
             const clone = JSON.parse(JSON.stringify(raw));
-            clone.id = Date.now() + Math.random();
+            delete clone._bounds;
+            delete clone._zIndex;
+            clone.id = this.generateElementId();
             clone.locked = false;
 
             if (clone.isAutoColor) clone.color = autoColor;
@@ -1257,27 +1735,34 @@ class FluxWhiteboard {
             }
 
             if (clone.type === 'text' || clone.type === 'pdf') clone.renderedImage = null;
-            if (clone.type === 'image') { clone.imgObj = null; clone.isLoadingImg = false; }
+            if (clone.type === 'image') {
+                clone.imgObj = null;
+                clone.imgObjectUrl = null;
+                clone.isLoadingImg = false;
+                if (clone.assetId && clone.src) delete clone.src;
+            }
             if (clone.type === 'pdf' && !clone.annotations) clone.annotations = [];
 
             this.elements.push(clone);
+            clone._zIndex = this.elements.length - 1;
             this.updateElementInBlocks(clone);
             newSelected.push(clone);
         }
 
+        this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected;
+        this.invalidateStaticLayer();
         this.render();
         if (window.flux) window.flux.updateEditBar();
     }
 
     duplicateSelected() {
-        this.saveHistory();
+        if (this.interaction.selectedElements.length === 0) return;
         const newSelected = [];
         
         this.interaction.selectedElements.forEach(el => {
-            // Deep copy via JSON to break references
-            const clone = JSON.parse(JSON.stringify(el)); 
-            clone.id = Date.now() + Math.random();
+            const clone = this.cloneCleanElement(el);
+            clone.id = this.generateElementId();
             clone.locked = false;
             
             const offset = 20 / this.view.scale;
@@ -1300,50 +1785,103 @@ class FluxWhiteboard {
             }
 
             this.elements.push(clone); 
+            clone._zIndex = this.elements.length - 1;
             this.updateElementInBlocks(clone);
             newSelected.push(clone);
         });
 
+        this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected; 
+        this.invalidateStaticLayer();
         this.render();
+        if (window.flux) window.flux.updateEditBar();
     }
 
     deleteSelected() {
-        this.saveHistory();
-        this.interaction.selectedElements.forEach(el => this.removeElementFromBlocks(el));
-        this.elements = this.elements.filter(el => !this.interaction.selectedElements.includes(el));
+        if (this.interaction.selectedElements.length === 0) return;
+        const selectedSet = new Set(this.interaction.selectedElements);
+        const deletedItems = [];
+
+        // Remove in descending index order so undo re-insert in reverse restores exact indices
+        for (let i = this.elements.length - 1; i >= 0; i--) {
+            const el = this.elements[i];
+            if (selectedSet.has(el)) {
+                deletedItems.push({ index: i, el: this.cloneCleanElement(el) });
+                this.removeElementFromBlocks(el);
+                this.releaseElementBitmap(el);
+                this.elements.splice(i, 1);
+            }
+        }
+
+        if (deletedItems.length > 0) {
+            this.updateZIndices();
+            this.pushHistory({ type: 'delete', items: deletedItems });
+        }
+
         this.interaction.selectedElements = []; 
+        this.invalidateStaticLayer();
         this.render(); 
         if(window.flux) window.flux.updateEditBar();
     }
 
+    refreshThemeColors() {
+        const styles = getComputedStyle(document.body);
+        this.themeColors = {
+            isLight: document.body.classList.contains('light-mode'),
+            bg: styles.getPropertyValue('--bg-color').trim() || '#0f0f11',
+            gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.15)',
+            accent: styles.getPropertyValue('--accent-color').trim() || '#00d2ff',
+            surface: styles.getPropertyValue('--surface-color').trim() || '#1a1a1d'
+        };
+        if (this.staticCanvas) this.invalidateStaticLayer();
+        return this.themeColors;
+    }
+
     /**
      * @method updateThemeColors
-     * @description Switches auto-colored elements between light/dark values.
+     * @description Switches auto-colored elements between light/dark values and refreshes cached theme colors.
      */
     updateThemeColors(isLightMode) {
+        this.refreshThemeColors();
         const newColor = isLightMode ? '#1a1a1d' : '#ffffff';
         this.elements.forEach(el => { 
             if (el.isAutoColor) el.color = newColor; 
             if (el.isAutoFill) el.fillColor = newColor; 
-            if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
+            if (el.type === 'text' || el.type === 'pdf') this.releaseRenderedImage(el);
         });
+        this.invalidateStaticLayer();
         this.render();
     }
 
     // --- UNIFIED POINTER & WHEEL EVENT HANDLERS ---
 
+    scheduleZoomEndRefresh(delay = 150) {
+        if (this._zoomEndTimer) {
+            clearTimeout(this._zoomEndTimer);
+        }
+        this._zoomEndTimer = setTimeout(() => {
+            this._zoomEndTimer = null;
+            if (this.interaction.isPinching) return;
+            this.interaction.isZooming = false;
+            this.invalidateStaticLayer();
+            this.requestRender();
+        }, delay);
+    }
+
     handleWheel(e) {
         e.preventDefault();
         // Control + Wheel = Zoom
         if (e.ctrlKey) {
+            this.interaction.isZooming = true;
             this.applyZoom(1 - e.deltaY * this.config.zoomSensitivity, e.clientX, e.clientY);
+            this.scheduleZoomEndRefresh(150);
         } else {
             // Regular Wheel = Pan
             this.view.offsetX -= e.deltaX; 
             this.view.offsetY -= e.deltaY; 
         }
-        this.render();
+        this.invalidateStaticLayer();
+        this.requestRender();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot();
         }
@@ -1456,15 +1994,33 @@ class FluxWhiteboard {
                 if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
+                const shouldRestoreSelection = this.interaction.isSelecting ||
+                    ((this.interaction.isDraggingElements || this.interaction.isDraggingHandle) && !this.interaction.hasMovedDuringDrag);
                 if (this.interaction.isSelecting) {
                     this.interaction.isSelecting = false;
                     this.interaction.selectionBox = null;
                 }
-                if ((this.interaction.isDraggingElements || this.interaction.isDraggingHandle) && !this.interaction.hasMovedDuringDrag) {
+                if (this.interaction.isDraggingElements || this.interaction.isDraggingHandle) {
+                    if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+                        this.recordModify(
+                            this.interaction.pendingModifyBefore,
+                            this.interaction.pendingModifyElements.map(item => this.cloneCleanElement(item))
+                        );
+                    }
                     this.interaction.isDraggingElements = false;
                     this.interaction.isDraggingHandle = false;
                     this.interaction.draggedElement = null;
-                    this.interaction.pendingHistorySnapshot = null;
+                    this.interaction.draggedHandle = null;
+                    this.interaction.pendingModifyBefore = null;
+                    this.interaction.pendingModifyElements = null;
+                    this.interaction.hasMovedDuringDrag = false;
+                }
+                if (shouldRestoreSelection && this.interaction.preSelectionBackup) {
+                    this.interaction.selectedElements = this.interaction.preSelectionBackup;
+                    this.interaction.preSelectionBackup = null;
+                    if (window.flux) window.flux.updateEditBar();
+                } else {
+                    this.interaction.preSelectionBackup = null;
                 }
                 if (this.interaction.isPanning) {
                     this.interaction.isPanning = false;
@@ -1590,10 +2146,10 @@ class FluxWhiteboard {
         // 4. PEN TOOL
         if (tool === 'pen') {
             this.interaction.selectedElements = [];
-            this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
 
             // 4A. PEN STROKE ERASER MODE (Erase entire stroke on contact)
             if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                this.interaction.pendingErasedItems = [];
                 this.interaction.isErasingPath = true;
                 this.interaction.hasErasedDuringDrag = false;
                 this.interaction.activeDrawPointerId = e.pointerId;
@@ -1602,16 +2158,18 @@ class FluxWhiteboard {
                 this.interaction.touchStrokeStartTime = Date.now();
                 this.interaction.prevEraserWorld = { x: mouse.x, y: mouse.y };
                 this.interaction.eraserCursorWorld = { x: mouse.x, y: mouse.y };
+                document.body.classList.add('is-drawing');
 
                 if (this.erasePenStrokesAlongSegment(mouse, mouse)) {
                     this.interaction.hasErasedDuringDrag = true;
+                    this.invalidateStaticLayer();
                 }
                 this.render();
                 if (window.flux) window.flux.updateEditBar();
                 return;
             }
 
-            const isLight = document.body.classList.contains('light-mode');
+            const isLight = this.themeColors.isLight;
             let penColor = isLight ? '#1a1a1d' : '#ffffff';
             let isAuto = true;
             let strokeWidth = 3;
@@ -1634,8 +2192,11 @@ class FluxWhiteboard {
             this.interaction.activeDrawPointerType = pType;
             this.interaction.isTouchStrokeTentative = (pType === 'touch');
             this.interaction.touchStrokeStartTime = Date.now();
-            this.interaction.draggedElement.points.push({ x: mouse.x, y: mouse.y });
-            this.updateElementInBlocks(this.interaction.draggedElement);
+            const firstPt = { x: mouse.x, y: mouse.y };
+            this.interaction.draggedElement.points.push(firstPt);
+            this.expandPenBounds(this.interaction.draggedElement, firstPt);
+            this.updateElementInBlocks(this.interaction.draggedElement, true);
+            this.initActiveStrokeBuffer(this.interaction.draggedElement);
             this.render();
             if (window.flux) window.flux.updateEditBar();
             return;
@@ -1652,7 +2213,8 @@ class FluxWhiteboard {
                     this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.draggedElement = el;
                     this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
-                    this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+                    this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                    this.interaction.pendingModifyElements = [el];
                     this.interaction.hasMovedDuringDrag = false;
 
                     this.interaction.initialWidth = el.width || 0;
@@ -1666,6 +2228,7 @@ class FluxWhiteboard {
 
         // 6. ELEMENT SELECTION & DRAGGING
         if (tool === 'select') {
+            this.interaction.preSelectionBackup = this.interaction.selectedElements.slice();
             let hitFound = false;
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
@@ -1676,14 +2239,16 @@ class FluxWhiteboard {
                     this.interaction.isDraggingElements = true;
                     this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.dragLastWorldPos = mouse;
-                    this.interaction.pendingHistorySnapshot = this.serializeForHistory(this.elements);
+                    this.interaction.pendingModifyBefore = null;
+                    this.interaction.pendingModifyElements = null;
                     this.interaction.hasMovedDuringDrag = false;
                     hitFound = true;
                     break;
                 }
             }
             if (!hitFound) {
-                this.interaction.selectedElements = [];
+                // Defer clearing selectedElements until confirmed single-pointer marquee drag or tap-up
+                // so a 2-finger pan/zoom never cancels the active selection when finger 1 lands first.
                 this.interaction.isSelecting = true;
                 this.interaction.activePrimaryPointerId = e.pointerId;
                 this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y };
@@ -1740,7 +2305,8 @@ class FluxWhiteboard {
 
                     this.interaction.pinchPrevDist = dist;
                     this.interaction.pinchPrevMid = mid;
-                    this.render();
+                    this.invalidateStaticLayer();
+                    this.requestRender();
                 }
                 return;
             }
@@ -1772,7 +2338,8 @@ class FluxWhiteboard {
                 this.view.offsetY += (e.clientY - panState.lastY) * scaleY;
                 panState.lastX = e.clientX;
                 panState.lastY = e.clientY;
-                this.render();
+                this.invalidateStaticLayer();
+                this.requestRender();
                 return;
             }
 
@@ -1802,8 +2369,9 @@ class FluxWhiteboard {
 
             if (erasedAny) {
                 this.interaction.hasErasedDuringDrag = true;
+                this.invalidateStaticLayer();
             }
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -1823,20 +2391,24 @@ class FluxWhiteboard {
                 const worldPt = this.screenToWorld(pos.x, pos.y);
                 const lastPt = pts[pts.length - 1];
                 if (!lastPt) {
-                    pts.push({ x: worldPt.x, y: worldPt.y });
+                    const newPt = { x: worldPt.x, y: worldPt.y };
+                    pts.push(newPt);
+                    this.expandPenBounds(this.interaction.draggedElement, newPt);
                     added = true;
                 } else {
                     const screenDist = Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale);
                     if (screenDist >= 1.5) {
-                        pts.push({ x: worldPt.x, y: worldPt.y });
+                        const newPt = { x: worldPt.x, y: worldPt.y };
+                        pts.push(newPt);
+                        this.expandPenBounds(this.interaction.draggedElement, newPt);
                         added = true;
                     }
                 }
             }
 
             if (added) {
-                this.updateElementInBlocks(this.interaction.draggedElement);
-                this.render();
+                this.updateElementInBlocks(this.interaction.draggedElement, true);
+                this.requestRender();
             }
             return;
         }
@@ -1847,7 +2419,8 @@ class FluxWhiteboard {
             this.view.offsetY += e.clientY - this.interaction.lastMouseY;
             this.interaction.lastMouseX = e.clientX;
             this.interaction.lastMouseY = e.clientY;
-            this.render();
+            this.invalidateStaticLayer();
+            this.requestRender();
             return;
         }
 
@@ -1856,13 +2429,12 @@ class FluxWhiteboard {
 
         // 3. RESIZING
         if (this.interaction.isDraggingHandle && e.pointerId === this.interaction.activePrimaryPointerId) {
-            if (!this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
-                this.commitPendingDragHistory();
+            if (!this.interaction.hasMovedDuringDrag) {
                 this.interaction.hasMovedDuringDrag = true;
             }
             this.resizeElement(this.interaction.draggedElement, this.interaction.draggedHandle, mouse);
             this.updateElementInBlocks(this.interaction.draggedElement);
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -1877,8 +2449,9 @@ class FluxWhiteboard {
                 return;
             }
 
-            if ((Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) && !this.interaction.hasMovedDuringDrag && this.interaction.pendingHistorySnapshot) {
-                this.commitPendingDragHistory();
+            if ((Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) && !this.interaction.hasMovedDuringDrag) {
+                this.interaction.pendingModifyBefore = movable.map(el => this.cloneCleanElement(el));
+                this.interaction.pendingModifyElements = movable;
                 this.interaction.hasMovedDuringDrag = true;
             }
 
@@ -1889,7 +2462,7 @@ class FluxWhiteboard {
                 this.updateElementInBlocks(el);
             });
             this.interaction.dragLastWorldPos = mouse;
-            this.render();
+            this.requestRender();
             return;
         }
 
@@ -1897,7 +2470,13 @@ class FluxWhiteboard {
         if (this.interaction.isSelecting && e.pointerId === this.interaction.activePrimaryPointerId) {
             this.interaction.selectionBox.currentX = mouse.x;
             this.interaction.selectionBox.currentY = mouse.y;
-            this.render();
+            const box = this.interaction.selectionBox;
+            const screenDist = Math.hypot((box.currentX - box.startX) * this.view.scale, (box.currentY - box.startY) * this.view.scale);
+            if (screenDist > 10 && this.interaction.selectedElements.length > 0) {
+                this.interaction.selectedElements = [];
+                if (window.flux) window.flux.updateEditBar();
+            }
+            this.requestRender();
             return;
         }
 
@@ -1919,17 +2498,6 @@ class FluxWhiteboard {
                     this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
                 }
             }
-        }
-    }
-
-    commitPendingDragHistory() {
-        if (!this.interaction.pendingHistorySnapshot) return;
-        const snapshot = this.interaction.pendingHistorySnapshot;
-        if (this.history.undoStack.length === 0 || this.history.undoStack[this.history.undoStack.length - 1] !== snapshot) {
-            this.history.undoStack.push(snapshot);
-            this.history.redoStack = [];
-            if (this.history.undoStack.length > this.history.maxDepth) this.history.undoStack.shift();
-            if (window.flux) window.flux.syncHistoryUI();
         }
     }
 
@@ -1956,8 +2524,10 @@ class FluxWhiteboard {
             const remainingTouches = this.getTouchPointers();
             if (remainingTouches.length < 2) {
                 this.interaction.isPinching = false;
+                this.interaction.isZooming = true;
                 this.interaction.pinchPrevDist = 0;
                 this.interaction.ignoreTouchesUntilAllUp = remainingTouches.length > 0;
+                this.scheduleZoomEndRefresh(150);
                 this.render();
                 if (window.flux && window.flux.scheduleRuntimeSnapshot) {
                     window.flux.scheduleRuntimeSnapshot();
@@ -1980,11 +2550,12 @@ class FluxWhiteboard {
             const prevPt = this.interaction.prevEraserWorld || worldPt;
             if (this.erasePenStrokesAlongSegment(prevPt, worldPt)) {
                 this.interaction.hasErasedDuringDrag = true;
+                this.invalidateStaticLayer();
             }
 
-            const didErase = this.interaction.hasErasedDuringDrag;
+            const didErase = this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0;
             if (didErase) {
-                this.commitPendingDragHistory();
+                this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
             }
 
             this.interaction.isErasingPath = false;
@@ -1994,48 +2565,66 @@ class FluxWhiteboard {
             this.interaction.isTouchStrokeTentative = false;
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
-            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.pendingErasedItems = [];
+            document.body.classList.remove('is-drawing');
 
             this.render();
             if (didErase && window.flux) {
                 window.flux.updateEditBar();
-                window.flux.scheduleAutoSave();
             }
             return;
         }
 
-        // Finalize active pen/touch drawing stroke
+        // Finalize active pen/touch drawing stroke with Ramer-Douglas-Peucker simplification
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
-            const pts = this.interaction.draggedElement ? this.interaction.draggedElement.points : [];
+            const drawnEl = this.interaction.draggedElement;
+            const pts = drawnEl ? drawnEl.points : [];
             if (pts && pts.length > 0) {
                 const pos = this.getPointerPos(e);
                 const worldPt = this.screenToWorld(pos.x, pos.y);
                 const lastPt = pts[pts.length - 1];
                 if (Math.hypot((worldPt.x - lastPt.x) * this.view.scale, (worldPt.y - lastPt.y) * this.view.scale) >= 1) {
-                    pts.push({ x: worldPt.x, y: worldPt.y });
-                    this.updateElementInBlocks(this.interaction.draggedElement);
+                    const newPt = { x: worldPt.x, y: worldPt.y };
+                    pts.push(newPt);
+                    this.expandPenBounds(drawnEl, newPt);
+                    this.updateElementInBlocks(drawnEl, true);
+                }
+                if (pts.length > 2) {
+                    const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
+                    drawnEl.points = this.simplifyPenPoints(pts, tolerance);
+                    this.updateElementInBlocks(drawnEl);
                 }
             }
 
-            this.commitPendingDragHistory();
+            if (drawnEl) {
+                this.recordAdd([drawnEl]);
+            }
 
             this.interaction.isDrawingPath = false;
             this.interaction.isTouchStrokeTentative = false;
             this.interaction.activeDrawPointerId = null;
             this.interaction.activeDrawPointerType = null;
             this.interaction.draggedElement = null;
-            this.interaction.pendingHistorySnapshot = null;
+            this.resetActiveStrokeBuffer();
+            this.invalidateStaticLayer();
+            document.body.classList.remove('is-drawing');
 
             this.render();
             if (window.flux) {
                 window.flux.updateEditBar();
-                window.flux.scheduleAutoSave();
             }
             return;
         }
 
         if (e.pointerId !== this.interaction.activePrimaryPointerId) {
             return;
+        }
+
+        if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+            this.recordModify(
+                this.interaction.pendingModifyBefore,
+                this.interaction.pendingModifyElements.map(el => this.cloneCleanElement(el))
+            );
         }
 
         const wasInteracting = this.interaction.isSelecting ||
@@ -2052,7 +2641,9 @@ class FluxWhiteboard {
         this.interaction.activePrimaryPointerId = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
-        this.interaction.pendingHistorySnapshot = null;
+        this.interaction.pendingModifyBefore = null;
+        this.interaction.pendingModifyElements = null;
+        this.interaction.preSelectionBackup = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
 
@@ -2084,8 +2675,16 @@ class FluxWhiteboard {
             if (pType === 'touch') {
                 this.abortTentativeTouchStroke();
             } else {
-                if (this.interaction.isDrawingPath || this.interaction.hasErasedDuringDrag) {
-                    this.commitPendingDragHistory();
+                if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+                    const drawnEl = this.interaction.draggedElement;
+                    if (drawnEl.points && drawnEl.points.length > 2) {
+                        const tolerance = Math.min(0.5, 0.5 / Math.max(0.5, this.view.scale));
+                        drawnEl.points = this.simplifyPenPoints(drawnEl.points, tolerance);
+                        this.updateElementInBlocks(drawnEl);
+                    }
+                    this.recordAdd([drawnEl]);
+                } else if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
+                    this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
                 }
                 this.interaction.isDrawingPath = false;
                 this.interaction.isErasingPath = false;
@@ -2095,12 +2694,25 @@ class FluxWhiteboard {
                 this.interaction.activeDrawPointerId = null;
                 this.interaction.activeDrawPointerType = null;
                 this.interaction.draggedElement = null;
-                this.interaction.pendingHistorySnapshot = null;
+                this.interaction.pendingErasedItems = [];
+                this.resetActiveStrokeBuffer();
+                this.invalidateStaticLayer();
+                document.body.classList.remove('is-drawing');
                 this.render();
             }
         }
 
         if (e.pointerId === this.interaction.activePrimaryPointerId) {
+            if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+                this.recordModify(
+                    this.interaction.pendingModifyBefore,
+                    this.interaction.pendingModifyElements.map(el => this.cloneCleanElement(el))
+                );
+            }
+            if (this.interaction.isSelecting && this.interaction.preSelectionBackup) {
+                this.interaction.selectedElements = this.interaction.preSelectionBackup;
+                if (window.flux) window.flux.updateEditBar();
+            }
             this.interaction.isSelecting = false;
             this.interaction.selectionBox = null;
             this.interaction.isPanning = false;
@@ -2109,7 +2721,9 @@ class FluxWhiteboard {
             this.interaction.activePrimaryPointerId = null;
             this.interaction.draggedElement = null;
             this.interaction.draggedHandle = null;
-            this.interaction.pendingHistorySnapshot = null;
+            this.interaction.pendingModifyBefore = null;
+            this.interaction.pendingModifyElements = null;
+            this.interaction.preSelectionBackup = null;
             this.interaction.hasMovedDuringDrag = false;
             this.interaction.snappedPoint = null;
             this.canvas.classList.remove('panning');
@@ -2156,7 +2770,7 @@ class FluxWhiteboard {
 
     resizeElement(el, handleIdx, mouse) {
         if (!el || el.locked) return;
-        if (el.renderedImage) el.renderedImage = null; // Invalidate cache
+        if (el.renderedImage) this.releaseRenderedImage(el); // Invalidate & free cache
         
         if (el.type === 'line') { 
             const key = handleIdx === 0 ? 'p1' : 'p2'; 
@@ -2375,38 +2989,161 @@ class FluxWhiteboard {
         this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale
         this.ctx.scale(dpr, dpr); 
         this.ctx.imageSmoothingEnabled = true; 
+
+        if (this.staticCanvas && this.staticCtx) {
+            this.staticCanvas.width = this.canvas.width;
+            this.staticCanvas.height = this.canvas.height;
+            this.staticCtx.setTransform(1, 0, 0, 1, 0, 0);
+            this.staticCtx.scale(dpr, dpr);
+            this.staticCtx.imageSmoothingEnabled = true;
+        }
+
+        this.resetActiveStrokeBuffer();
+        this.invalidateStaticLayer();
         this.render(); 
     }
 
+    getStaticExcludedSet() {
+        const selected = this.interaction.selectedElements;
+        if (!selected || selected.length === 0) return null;
+        return new Set(selected);
+    }
+
+    getExcludedSignature(excludedSet) {
+        if (!excludedSet || excludedSet.size === 0) return '';
+        const ids = [];
+        for (const el of excludedSet) {
+            ids.push(el.id);
+        }
+        if (ids.length > 1) ids.sort();
+        return ids.join(',');
+    }
+
+    requestRender() {
+        if (this._rafPending) return;
+        this._rafPending = true;
+        this._rafId = requestAnimationFrame(() => {
+            this._rafPending = false;
+            this._rafId = null;
+            this.render();
+        });
+    }
+
+    cancelPendingRender() {
+        if (this._rafId !== null) {
+            cancelAnimationFrame(this._rafId);
+            this._rafId = null;
+        }
+        this._rafPending = false;
+    }
+
     render() {
+        this.cancelPendingRender();
+        this._renderFrameId++;
         const dpr = window.devicePixelRatio || 1;
-        // Clear background
-        this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg-color').trim();
-        // Overfill canvas heavily to prevent black areas showing during orientation change lag
-        this.ctx.fillRect(-1000, -1000, (this.canvas.width / dpr) + 2000, (this.canvas.height / dpr) + 2000);
+        const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth;
+        const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight;
+        if (!logicalW || !logicalH || this.canvas.width === 0 || this.canvas.height === 0) return;
 
-        // 1. Frequently calculate active blocks (ON) vs inactive blocks (OFF)
-        const blockState = this.updateActiveBlocks();
-        const activeBlocks = blockState.activeBlocks;
+        // Elements excluded from the static cache (selected/dragged/resized elements)
+        const excludedSet = this.getStaticExcludedSet();
+        const excludedSignature = this.getExcludedSignature(excludedSet);
+        if (excludedSignature !== this._lastExcludedSignature) {
+            this.staticCacheValid = false;
+            this._lastExcludedSignature = excludedSignature;
+        }
 
-        // 2. Render dot grid across the visible viewport (hidden when zoom optimization threshold is exceeded)
+        // 1. Rebuild Static Cache Layer ONLY when invalidated (pan, zoom, element add/edit/delete, theme, resize)
+        if (
+            !this.staticCacheValid ||
+            this.staticCanvas.width !== this.canvas.width ||
+            this.staticCanvas.height !== this.canvas.height
+        ) {
+            this.renderStaticLayer(excludedSet);
+            this.staticCacheValid = true;
+        }
+
+        // 2. Blit Static Cache Layer onto the primary canvas (1:1 pixel copy, zero resampling)
+        this.ctx.save();
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.ctx.drawImage(this.staticCanvas, 0, 0);
+        this.ctx.restore();
+
+        // 3. Active Interaction Layer: live stroke, selected/moving elements, marquee, indicators, HUD
+        this.renderActiveLayer(excludedSet);
+    }
+
+    renderStaticLayer(excludedSet) {
+        const dpr = window.devicePixelRatio || 1;
+        if (this.staticCanvas.width !== this.canvas.width || this.staticCanvas.height !== this.canvas.height) {
+            this.staticCanvas.width = this.canvas.width;
+            this.staticCanvas.height = this.canvas.height;
+        }
+        this.staticCtx.setTransform(1, 0, 0, 1, 0, 0);
+        this.staticCtx.scale(dpr, dpr);
+        this.staticCtx.imageSmoothingEnabled = true;
+
+        const logicalW = (this.staticCanvas.width / dpr) || this._lastWindowWidth;
+        const logicalH = (this.staticCanvas.height / dpr) || this._lastWindowHeight;
+
+        const prevCtx = this.ctx;
+        this.ctx = this.staticCtx;
+        try {
+            // Clear exact viewport using cached theme background color
+            this.ctx.fillStyle = this.themeColors.bg;
+            this.ctx.fillRect(0, 0, logicalW, logicalH);
+
+            // 1. Calculate active blocks (ON) vs inactive blocks (OFF)
+            const blockState = this.updateActiveBlocks();
+            this._lastBlockState = blockState;
+            const activeBlocks = blockState.activeBlocks;
+            this._staticRenderFrameId = this._renderFrameId;
+
+            // 2. Render dot grid across visible viewport
+            const isLowDetail = this.view.scale < this.config.lodThreshold;
+            if (this.config.gridEnabled && !isLowDetail) {
+                this.drawBlockGrid(blockState.visibleBounds);
+            }
+
+            // 3. Render block borders if enabled
+            if (this.config.showBlockBorders) {
+                this.drawBlockBorders(activeBlocks, blockState.visibleBounds);
+            }
+
+            // 4. Render all non-active/non-excluded elements belonging to active blocks
+            this.drawElements(activeBlocks, excludedSet);
+        } finally {
+            this.ctx = prevCtx;
+        }
+    }
+
+    renderActiveLayer(excludedSet) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
-        if (this.config.gridEnabled && !isLowDetail) {
-            this.drawBlockGrid(blockState.visibleBounds);
+
+        // 1. Render selected / dragged / resized elements on top of the static cache
+        if (excludedSet && excludedSet.size > 0) {
+            const activeSelected = Array.from(excludedSet);
+            if (activeSelected.length > 1) {
+                activeSelected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+            }
+            for (let i = 0; i < activeSelected.length; i++) {
+                const el = activeSelected[i];
+                if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
+                if (this.isElementInView(el)) {
+                    this.renderSingleElement(el, isLowDetail, true);
+                }
+            }
         }
 
-        // 3. Render block boundaries, distinguishing Active content blocks vs Empty sectors
-        if (this.config.showBlockBorders) {
-            this.drawBlockBorders(activeBlocks, blockState.visibleBounds);
+        // 2. Render active pen stroke incrementally
+        if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+            this.drawIncrementalPenStroke(this.interaction.draggedElement);
         }
 
-        // 4. Render elements belonging to active blocks (elements in inactive blocks are CULLED)
-        this.drawElements(activeBlocks);
-
-        // 5. Render marquee selection
+        // 3. Render marquee selection box
         this.drawSelectionMarquee();
 
-        // 6. Render magnetic snap indicator
+        // 4. Render magnetic snap indicator
         if (this.interaction.snappedPoint) {
             const sp = this.worldToScreen(this.interaction.snappedPoint.x, this.interaction.snappedPoint.y);
             this.ctx.save();
@@ -2420,7 +3157,7 @@ class FluxWhiteboard {
             this.ctx.restore();
         }
 
-        // 7. Stroke eraser contact indicator
+        // 5. Stroke eraser contact indicator
         if (this.interaction.isErasingPath && this.interaction.eraserCursorWorld) {
             const ep = this.worldToScreen(this.interaction.eraserCursorWorld.x, this.interaction.eraserCursorWorld.y);
             this.ctx.save();
@@ -2434,10 +3171,106 @@ class FluxWhiteboard {
             this.ctx.restore();
         }
 
-        // 8. Real-time spatial monitor HUD (visible when block borders are enabled)
-        if (this.config.showBlockBorders) {
-            this.drawBlockHUD(activeBlocks.length, blockState.inactiveCount, blockState.emptyVisibleCount);
+        // 6. Real-time spatial monitor HUD
+        if (this.config.showBlockBorders && this._lastBlockState) {
+            const bs = this._lastBlockState;
+            this.drawBlockHUD(bs.activeBlocks.length, bs.inactiveCount, bs.emptyVisibleCount);
         }
+    }
+
+    drawIncrementalPenStroke(el) {
+        if (!el || !el.points || el.points.length === 0) return;
+        const pts = el.points;
+        const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+        const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
+        const lineW = (el.strokeWidth || el.width || 3) * this.view.scale;
+
+        // Dashed/dotted strokes depend on global path dash offset, so render just this single stroke cleanly
+        if (el.dashStyle === 'dashed' || el.dashStyle === 'dotted') {
+            this.renderSingleElement(el, false, false);
+            return;
+        }
+
+        // Single dot before stroke moves
+        if (pts.length === 1) {
+            const s0 = this.worldToScreen(pts[0].x, pts[0].y);
+            const r = Math.max(0.5, lineW / 2);
+            this.ctx.save();
+            this.ctx.beginPath();
+            this.ctx.arc(s0.x, s0.y, r, 0, Math.PI * 2);
+            this.ctx.fillStyle = strokeColor;
+            this.ctx.fill();
+            this.ctx.restore();
+            return;
+        }
+
+        // If viewport or DPR changed mid-stroke, reset incremental buffer so it catches up cleanly
+        const dpr = window.devicePixelRatio || 1;
+        if (
+            this.activeStroke.element !== el ||
+            this.activeStroke.scale !== this.view.scale ||
+            this.activeStroke.offsetX !== this.view.offsetX ||
+            this.activeStroke.offsetY !== this.view.offsetY ||
+            this.activeStroke.dpr !== dpr ||
+            this.activeStrokeCanvas.width !== this.canvas.width ||
+            this.activeStrokeCanvas.height !== this.canvas.height
+        ) {
+            this.initActiveStrokeBuffer(el);
+        }
+
+        // Commit only newly finalized quadratic Bezier segments (1..pts.length-2) onto activeStrokeCanvas
+        if (pts.length >= 3 && this.activeStroke.committedIndex < pts.length - 2) {
+            const aCtx = this.activeStrokeCtx;
+            aCtx.save();
+            aCtx.strokeStyle = strokeColor;
+            aCtx.lineWidth = lineW;
+            aCtx.lineCap = 'round';
+            aCtx.lineJoin = 'round';
+            aCtx.beginPath();
+
+            let startIdx = Math.max(1, this.activeStroke.committedIndex + 1);
+            let prevEnd = (startIdx === 1)
+                ? this.worldToScreen(pts[0].x, pts[0].y)
+                : this.activeStroke.lastPoint;
+
+            aCtx.moveTo(prevEnd.x, prevEnd.y);
+            for (let i = startIdx; i < pts.length - 1; i++) {
+                const pCurr = this.worldToScreen(pts[i].x, pts[i].y);
+                const pNext = this.worldToScreen(pts[i + 1].x, pts[i + 1].y);
+                const midX = (pCurr.x + pNext.x) / 2;
+                const midY = (pCurr.y + pNext.y) / 2;
+                aCtx.quadraticCurveTo(pCurr.x, pCurr.y, midX, midY);
+                this.activeStroke.lastPoint = { x: midX, y: midY };
+                this.activeStroke.committedIndex = i;
+            }
+            aCtx.stroke();
+            aCtx.restore();
+        }
+
+        // Blit committed stroke buffer 1:1 onto main canvas
+        if (this.activeStroke.committedIndex >= 1) {
+            this.ctx.save();
+            this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+            this.ctx.drawImage(this.activeStrokeCanvas, 0, 0);
+            this.ctx.restore();
+        }
+
+        // Draw only the transient tail from last committed midpoint (or p0) to the newest point
+        const tailStart = (this.activeStroke.committedIndex >= 1 && this.activeStroke.lastPoint)
+            ? this.activeStroke.lastPoint
+            : this.worldToScreen(pts[0].x, pts[0].y);
+        const sLast = this.worldToScreen(pts[pts.length - 1].x, pts[pts.length - 1].y);
+
+        this.ctx.save();
+        this.ctx.strokeStyle = strokeColor;
+        this.ctx.lineWidth = lineW;
+        this.ctx.lineCap = 'round';
+        this.ctx.lineJoin = 'round';
+        this.ctx.beginPath();
+        this.ctx.moveTo(tailStart.x, tailStart.y);
+        this.ctx.lineTo(sLast.x, sLast.y);
+        this.ctx.stroke();
+        this.ctx.restore();
     }
 
     drawBlockGrid(visibleBounds) {
@@ -2448,39 +3281,102 @@ class FluxWhiteboard {
         const screenGap = gap * this.view.scale;
         if (screenGap < 8) return; // Prevent dense moire patterns
 
-        this.ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--grid-dot-color').trim();
-        this.ctx.beginPath();
+        const dpr = window.devicePixelRatio || 1;
+        const dotColor = this.themeColors.gridDot;
+        const cache = this._gridPatternCache;
 
-        const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
-        const bs = this.config.blockSize;
-        const { minBx, maxBx, minBy, maxBy } = visibleBounds;
+        if (
+            !cache.pattern ||
+            cache.scale !== this.view.scale ||
+            cache.dpr !== dpr ||
+            cache.color !== dotColor ||
+            cache.dotGap !== gap ||
+            cache.dotRadius !== this.config.dotRadius
+        ) {
+            const physicalGap = screenGap * dpr;
+            let gridCount = 1;
+            if (physicalGap < 24) gridCount = 4;
+            else if (physicalGap < 56) gridCount = 2;
 
-        for (let bx = minBx; bx <= maxBx; bx++) {
-            const startX = bx * bs;
-            const endX = startX + bs;
-            const firstX = Math.ceil(startX / gap) * gap;
+            const cellPx = Math.min(256, Math.max(4, Math.round(physicalGap)));
+            const tilePx = cellPx * gridCount;
+            const patternScale = screenGap / cellPx;
+            const dotRadius = this.config.dotRadius * Math.sqrt(this.view.scale);
+            const tileDotRadius = dotRadius / patternScale;
 
-            for (let by = minBy; by <= maxBy; by++) {
-                const startY = by * bs;
-                const endY = startY + bs;
-                const firstY = Math.ceil(startY / gap) * gap;
+            if (!cache.canvas) {
+                cache.canvas = document.createElement('canvas');
+            }
+            cache.canvas.width = tilePx;
+            cache.canvas.height = tilePx;
 
-                for (let wx = firstX; wx < endX; wx += gap) {
-                    for (let wy = firstY; wy < endY; wy += gap) {
-                        const s = this.worldToScreen(wx, wy);
-                        this.ctx.moveTo(s.x, s.y);
-                        this.ctx.arc(s.x, s.y, dotRadius, 0, Math.PI * 2);
+            const tileCtx = cache.canvas.getContext('2d');
+            tileCtx.clearRect(0, 0, tilePx, tilePx);
+            tileCtx.fillStyle = dotColor;
+
+            if (tileDotRadius <= 1.1) {
+                const size = Math.max(1, tileDotRadius * 2);
+                const half = size / 2;
+                for (let ix = 0; ix < gridCount; ix++) {
+                    const cx = (ix + 0.5) * cellPx;
+                    for (let iy = 0; iy < gridCount; iy++) {
+                        const cy = (iy + 0.5) * cellPx;
+                        tileCtx.fillRect(cx - half, cy - half, size, size);
                     }
                 }
+            } else {
+                tileCtx.beginPath();
+                for (let ix = 0; ix < gridCount; ix++) {
+                    const cx = (ix + 0.5) * cellPx;
+                    for (let iy = 0; iy < gridCount; iy++) {
+                        const cy = (iy + 0.5) * cellPx;
+                        tileCtx.moveTo(cx + tileDotRadius, cy);
+                        tileCtx.arc(cx, cy, tileDotRadius, 0, Math.PI * 2);
+                    }
+                }
+                tileCtx.fill();
             }
+
+            cache.pattern = this.ctx.createPattern(cache.canvas, 'repeat');
+            cache.scale = this.view.scale;
+            cache.dpr = dpr;
+            cache.color = dotColor;
+            cache.dotGap = gap;
+            cache.dotRadius = this.config.dotRadius;
+            cache.cellPx = cellPx;
+            cache.gridCount = gridCount;
         }
-        this.ctx.fill();
+
+        if (!cache.pattern) return;
+
+        const patternScale = screenGap / cache.cellPx;
+        const tileScreenSize = cache.gridCount * screenGap;
+        const rawX = this.view.offsetX - 0.5 * screenGap;
+        const rawY = this.view.offsetY - 0.5 * screenGap;
+        const originX = ((rawX % tileScreenSize) + tileScreenSize) % tileScreenSize - tileScreenSize;
+        const originY = ((rawY % tileScreenSize) + tileScreenSize) % tileScreenSize - tileScreenSize;
+
+        const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth;
+        const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight;
+        const pad = 2 / patternScale;
+
+        this.ctx.save();
+        this.ctx.translate(originX, originY);
+        this.ctx.scale(patternScale, patternScale);
+        this.ctx.fillStyle = cache.pattern;
+        this.ctx.fillRect(
+            -originX / patternScale - pad,
+            -originY / patternScale - pad,
+            logicalW / patternScale + pad * 2,
+            logicalH / patternScale + pad * 2
+        );
+        this.ctx.restore();
     }
 
     drawBlockBorders(activeBlocks, visibleBounds) {
         if (!this.config.showBlockBorders) return;
 
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const bs = this.config.blockSize;
         const activeMap = new Map();
         for (let i = 0; i < activeBlocks.length; i++) {
@@ -2526,7 +3422,7 @@ class FluxWhiteboard {
     }
 
     drawBlockHUD(activeCount, inactiveCount, emptyCount) {
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const bg = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(22, 22, 26, 0.88)';
         const border = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.1)';
         const textMain = isLight ? '#1f2328' : '#f0f3f6';
@@ -2593,61 +3489,60 @@ class FluxWhiteboard {
         this.ctx.restore();
     }
 
-    isElementInView(el) {
-        const margin = 50; 
-        const topLeft = this.screenToWorld(-margin, -margin);
-        const bottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
+    isElementInView(el, viewTopLeft = null, viewBottomRight = null) {
+        if (!viewTopLeft || !viewBottomRight) {
+            const margin = 50;
+            viewTopLeft = this.screenToWorld(-margin, -margin);
+            viewBottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
+        }
 
         const bounds = this.getElementBounds(el);
         if (!bounds) return true;
 
-        return !(bounds.maxX < topLeft.x || bounds.minX > bottomRight.x || 
-                 bounds.maxY < topLeft.y || bounds.minY > bottomRight.y);
+        return !(bounds.maxX < viewTopLeft.x || bounds.minX > viewBottomRight.x || 
+                 bounds.maxY < viewTopLeft.y || bounds.minY > viewBottomRight.y);
     }
 
-    drawElements(activeBlocks) {
+    drawElements(activeBlocks, excludedSet = null) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
+        const margin = 50;
+        const viewTopLeft = this.screenToWorld(-margin, -margin);
+        const viewBottomRight = this.screenToWorld(this._lastWindowWidth + margin, this._lastWindowHeight + margin);
+        const activeDrawEl = this.interaction.isDrawingPath ? this.interaction.draggedElement : null;
 
-        // Collect elements belonging exclusively to active blocks
-        const activeElementSet = new Set();
+        // Collect only unique, in-view static elements from active blocks (O(visible) instead of O(total))
+        const seen = new Set();
+        const visibleElements = [];
         for (let i = 0; i < activeBlocks.length; i++) {
             for (const el of activeBlocks[i].elements) {
-                activeElementSet.add(el);
+                if (seen.has(el)) continue;
+                seen.add(el);
+                if (el === activeDrawEl) continue;
+                if (excludedSet && excludedSet.has(el)) continue;
+                if (this.isElementInView(el, viewTopLeft, viewBottomRight)) {
+                    visibleElements.push(el);
+                }
             }
         }
 
-        let renderedCount = 0;
-        let culledCount = 0;
-
-        // Render visible elements in their original z-index order
-        for (let i = 0; i < this.elements.length; i++) {
-            const el = this.elements[i];
-
-            // Inactive blocks: elements are strictly CULLED and never rendered
-            if (!activeElementSet.has(el)) {
-                culledCount++;
-                continue;
-            }
-
-            // Frustum check for boundary elements
-            if (!this.isElementInView(el)) {
-                culledCount++;
-                continue;
-            }
-
-            renderedCount++;
-            const isSelected = this.interaction.selectedElements.includes(el);
-            this.renderSingleElement(el, isLowDetail, isSelected);
+        if (visibleElements.length > 1) {
+            visibleElements.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
         }
 
-        this.metrics.renderedElements = renderedCount;
-        this.metrics.culledElements = culledCount;
+        for (let i = 0; i < visibleElements.length; i++) {
+            this.renderSingleElement(visibleElements[i], isLowDetail, false);
+        }
+
+        this.evictBitmapCache();
+        const extraActiveCount = (excludedSet ? excludedSet.size : 0) + (activeDrawEl ? 1 : 0);
+        this.metrics.renderedElements = visibleElements.length + extraActiveCount;
+        this.metrics.culledElements = Math.max(0, this.elements.length - this.metrics.renderedElements);
     }
 
     renderSingleElement(el, isLowDetail, isSelected) {
         this.ctx.save();
         
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
 
         // Lines and pen lines
@@ -2770,7 +3665,7 @@ class FluxWhiteboard {
             const sH = el.height * this.view.scale;
 
             if (isLowDetail && (el.type === 'text' || el.type === 'pdf' || el.type === 'image')) {
-                const placeholderColor = el.color || (document.body.classList.contains('light-mode') ? '#999999' : '#555555');
+                const placeholderColor = el.color || (isLight ? '#999999' : '#555555');
                 this.ctx.fillStyle = placeholderColor;
                 this.ctx.globalAlpha = 0.15;
                 this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
@@ -2811,7 +3706,301 @@ class FluxWhiteboard {
 
     setBlockBordersEnabled(on) {
         this.config.showBlockBorders = on;
+        this.invalidateStaticLayer();
         this.render();
+    }
+
+    isMobileOrLowMem() {
+        const isTouchDevice = (navigator.maxTouchPoints && navigator.maxTouchPoints > 1) ||
+            /iPad|iPhone|iPod|Android/i.test(navigator.userAgent || '');
+        return isTouchDevice || window.innerWidth < 1024 ||
+            (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4);
+    }
+
+    getBitmapCacheLimits() {
+        const isMobile = this.isMobileOrLowMem();
+        return {
+            maxBytes: isMobile ? (32 * 1024 * 1024) : (56 * 1024 * 1024),
+            maxItems: isMobile ? 45 : 90
+        };
+    }
+
+    disposeBitmapRef(ref) {
+        if (!ref) return;
+        if (ref instanceof HTMLCanvasElement) {
+            ref.width = 0;
+            ref.height = 0;
+        } else if (typeof ImageBitmap !== 'undefined' && ref instanceof ImageBitmap) {
+            try { ref.close(); } catch (_) {}
+        } else if (ref instanceof HTMLImageElement) {
+            ref.onload = null;
+            ref.onerror = null;
+            ref.src = '';
+        }
+    }
+
+    estimateBitmapBytes(el, ref) {
+        if (!ref) return 0;
+        if (ref instanceof HTMLCanvasElement) {
+            return Math.max(0, (ref.width || 0) * (ref.height || 0) * 4);
+        }
+        if (typeof ImageBitmap !== 'undefined' && ref instanceof ImageBitmap) {
+            return Math.max(0, (ref.width || 0) * (ref.height || 0) * 4);
+        }
+        if (ref instanceof HTMLImageElement) {
+            const w = ref.naturalWidth || ref.width || Math.round(el ? (el.width || 0) : 0);
+            const h = ref.naturalHeight || ref.height || Math.round(el ? (el.height || 0) : 0);
+            return Math.max(0, w * h * 4);
+        }
+        return 0;
+    }
+
+    touchBitmapCache(el, ref) {
+        if (!el || !ref) return;
+        const existing = this.bitmapCache.entries.get(el);
+        if (!existing || existing.ref !== ref) {
+            this.registerBitmapCache(el, ref);
+            return;
+        }
+        existing.lastUsedFrame = this._renderFrameId;
+        this.bitmapCache.entries.delete(el);
+        this.bitmapCache.entries.set(el, existing);
+    }
+
+    registerBitmapCache(el, ref) {
+        if (!el || !ref) return;
+        const existing = this.bitmapCache.entries.get(el);
+        if (existing) {
+            this.bitmapCache.totalBytes = Math.max(0, this.bitmapCache.totalBytes - existing.bytes);
+            if (existing.ref && existing.ref !== ref) {
+                this.disposeBitmapRef(existing.ref);
+            }
+            this.bitmapCache.entries.delete(el);
+        }
+
+        const bytes = this.estimateBitmapBytes(el, ref);
+        const entry = {
+            el,
+            ref,
+            bytes,
+            lastUsedFrame: this._renderFrameId
+        };
+        this.bitmapCache.entries.set(el, entry);
+        this.bitmapCache.totalBytes += bytes;
+        this.evictBitmapCache();
+    }
+
+    unregisterBitmapCache(el) {
+        if (!el) return;
+        const existing = this.bitmapCache.entries.get(el);
+        if (existing) {
+            this.bitmapCache.totalBytes = Math.max(0, this.bitmapCache.totalBytes - existing.bytes);
+            if (existing.ref && existing.ref !== el.renderedImage && existing.ref !== el.imgObj) {
+                this.disposeBitmapRef(existing.ref);
+            }
+            this.bitmapCache.entries.delete(el);
+        }
+    }
+
+    evictBitmapCache() {
+        const { maxBytes, maxItems } = this.getBitmapCacheLimits();
+        const cache = this.bitmapCache;
+        if (cache.totalBytes <= maxBytes && cache.entries.size <= maxItems) return;
+
+        let projectedBytes = cache.totalBytes;
+        let projectedCount = cache.entries.size;
+        const toEvict = [];
+
+        for (const [el, entry] of cache.entries) {
+            if (projectedBytes <= maxBytes && projectedCount <= maxItems) {
+                break;
+            }
+            // Do not evict bitmaps currently visible in the cached static layer or active frame
+            const minActiveFrame = this._staticRenderFrameId || this._renderFrameId;
+            if (entry.lastUsedFrame >= minActiveFrame) {
+                continue;
+            }
+            toEvict.push(el);
+            projectedBytes -= entry.bytes;
+            projectedCount--;
+        }
+
+        for (let i = 0; i < toEvict.length; i++) {
+            this.releaseElementBitmap(toEvict[i]);
+        }
+    }
+
+    releaseRenderedImage(el) {
+        if (!el) return;
+        if (el.renderedImage) {
+            this.disposeBitmapRef(el.renderedImage);
+            el.renderedImage = null;
+            el.renderedScale = null;
+        }
+        el.isRendering = false;
+        this.unregisterBitmapCache(el);
+    }
+
+    releaseImageBitmap(el) {
+        if (!el || el.type !== 'image') return;
+        if (el.imgObjectUrl) {
+            URL.revokeObjectURL(el.imgObjectUrl);
+            el.imgObjectUrl = null;
+        }
+        if (el.imgObj) {
+            this.disposeBitmapRef(el.imgObj);
+            el.imgObj = null;
+        }
+        el.imgNaturalWidth = null;
+        el.imgDecodedWidth = null;
+        el.isLoadingImg = false;
+        this.unregisterBitmapCache(el);
+    }
+
+    releaseElementBitmap(el) {
+        if (!el) return;
+        if (el.type === 'image') {
+            this.releaseImageBitmap(el);
+        } else if (el.type === 'text' || el.type === 'pdf') {
+            this.releaseRenderedImage(el);
+        }
+    }
+
+    releaseAllElementBitmaps() {
+        if (Array.isArray(this.elements)) {
+            for (let i = 0; i < this.elements.length; i++) {
+                this.releaseElementBitmap(this.elements[i]);
+            }
+        }
+        for (const el of Array.from(this.bitmapCache.entries.keys())) {
+            this.releaseElementBitmap(el);
+        }
+        this.bitmapCache.entries.clear();
+        this.bitmapCache.totalBytes = 0;
+    }
+
+    releaseAllImageBitmaps() {
+        this.releaseAllElementBitmaps();
+    }
+
+    getImageTargetWidth(el) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const isMobile = this.isMobileOrLowMem();
+        const maxEdge = isMobile ? 1024 : 1536;
+        return Math.min(maxEdge, Math.max(128, Math.round((el.width || 300) * Math.max(1, this.view.scale) * dpr)));
+    }
+
+    createDownscaledBitmapFromImage(img, targetW) {
+        const natW = img.naturalWidth || img.width || 0;
+        const natH = img.naturalHeight || img.height || 0;
+        if (!natW || !natH) return null;
+
+        const isMobile = this.isMobileOrLowMem();
+        const maxEdge = isMobile ? 1024 : 1536;
+        const ratio = natW / natH;
+        let outW = natW;
+        let outH = natH;
+
+        if (outW > targetW) {
+            outW = targetW;
+            outH = Math.max(1, Math.round(outW / ratio));
+        }
+        if (outH > maxEdge) {
+            outH = maxEdge;
+            outW = Math.max(1, Math.round(outH * ratio));
+        }
+
+        if (outW >= natW && outH >= natH) {
+            return { ref: img, natW, natH, decodedW: natW };
+        }
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = outW;
+        offCanvas.height = outH;
+        const ctx = offCanvas.getContext('2d');
+        if (ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, outW, outH);
+        }
+        return { ref: offCanvas, natW, natH, decodedW: outW };
+    }
+
+    async loadImageElementBitmap(el) {
+        if (!el || el.isLoadingImg) return;
+        el.isLoadingImg = true;
+
+        try {
+            let imgSource = null;
+            let objectUrl = null;
+
+            if (el.assetId && window.FluxDB) {
+                const asset = await window.FluxDB.getAsset(el.assetId);
+                if (!this.elements.includes(el)) {
+                    el.isLoadingImg = false;
+                    return;
+                }
+                if (asset instanceof Blob) {
+                    objectUrl = URL.createObjectURL(asset);
+                    imgSource = objectUrl;
+                } else if (asset instanceof ArrayBuffer || ArrayBuffer.isView(asset)) {
+                    const blob = new Blob([asset]);
+                    objectUrl = URL.createObjectURL(blob);
+                    imgSource = objectUrl;
+                } else if (typeof asset === 'string') {
+                    imgSource = asset;
+                }
+            }
+
+            if (!imgSource && el.src) {
+                imgSource = el.src;
+            }
+
+            if (!imgSource) {
+                el.isLoadingImg = false;
+                return;
+            }
+
+            const img = new Image();
+            img.onload = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                if (!this.elements.includes(el)) {
+                    this.disposeBitmapRef(img);
+                    el.isLoadingImg = false;
+                    return;
+                }
+
+                const targetW = this.getImageTargetWidth(el);
+                const downscaled = this.createDownscaledBitmapFromImage(img, targetW);
+                if (downscaled && downscaled.ref) {
+                    if (downscaled.ref !== img) {
+                        this.disposeBitmapRef(img);
+                    }
+                    el.imgObj = downscaled.ref;
+                    el.imgNaturalWidth = downscaled.natW;
+                    el.imgDecodedWidth = downscaled.decodedW;
+                    this.registerBitmapCache(el, downscaled.ref);
+                } else {
+                    el.imgObj = img;
+                    this.registerBitmapCache(el, img);
+                }
+
+                el.imgObjectUrl = null;
+                el.isLoadingImg = false;
+                this.invalidateStaticLayer();
+                this.render();
+            };
+            img.onerror = () => {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                this.disposeBitmapRef(img);
+                el.isLoadingImg = false;
+                console.warn("Could not load image element:", el.id);
+            };
+            img.src = imgSource;
+        } catch (err) {
+            el.isLoadingImg = false;
+            console.warn("Error loading image asset:", err);
+        }
     }
 
     drawImageElement(el, isSelected) {
@@ -2819,22 +4008,22 @@ class FluxWhiteboard {
         const sW = el.width * this.view.scale;
         const sH = el.height * this.view.scale;
 
-        if (el.imgObj instanceof HTMLImageElement && el.imgObj.complete && el.imgObj.naturalWidth > 0) {
+        const isValidCanvas = el.imgObj instanceof HTMLCanvasElement && el.imgObj.width > 0 && el.imgObj.height > 0;
+        const isValidImage = el.imgObj instanceof HTMLImageElement && el.imgObj.complete && el.imgObj.naturalWidth > 0;
+        const isValidBitmap = typeof ImageBitmap !== 'undefined' && el.imgObj instanceof ImageBitmap && el.imgObj.width > 0;
+
+        if (isValidCanvas || isValidImage || isValidBitmap) {
+            const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
+            if (!isActivelyZooming && !el.isLoadingImg && el.imgNaturalWidth && el.imgDecodedWidth && (el.assetId || el.src)) {
+                const desiredW = this.getImageTargetWidth(el);
+                if (desiredW > el.imgDecodedWidth * 1.5 && el.imgDecodedWidth < el.imgNaturalWidth) {
+                    this.loadImageElementBitmap(el);
+                }
+            }
+            this.touchBitmapCache(el, el.imgObj);
             this.ctx.drawImage(el.imgObj, sPos.x, sPos.y, sW, sH);
-        } else if (!el.isLoadingImg && el.src) {
-            el.imgObj = null;
-            el.isLoadingImg = true;
-            const img = new Image();
-            img.onload = () => {
-                el.imgObj = img;
-                el.isLoadingImg = false;
-                this.render();
-            };
-            img.onerror = () => {
-                el.isLoadingImg = false;
-                console.warn("Could not load image element:", el.id);
-            };
-            img.src = el.src;
+        } else if (!el.isLoadingImg && (el.assetId || el.src)) {
+            this.loadImageElementBitmap(el);
         }
 
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
@@ -2845,23 +4034,28 @@ class FluxWhiteboard {
         const sW = el.width * this.view.scale;
         const sH = el.height * this.view.scale;
 
-        if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
+        const isValidCanvas = el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0 && el.renderedImage.height > 0;
+        const isValidImage = el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0;
+
+        if (isValidCanvas || isValidImage) {
+            this.touchBitmapCache(el, el.renderedImage);
             this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
-        } else {
-            el.renderedImage = null;
+        } else if (!el.isRendering) {
+            if (el.renderedImage) this.releaseRenderedImage(el);
             this.renderPDFToImage(el);
         }
 
         if (isSelected) {
+            const accent = this.themeColors.accent;
             this.ctx.lineWidth = 1;
-            this.ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent-color');
+            this.ctx.strokeStyle = accent;
             this.ctx.setLineDash(el.locked ? [2, 4] : [5, 5]);
             this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
             this.ctx.setLineDash([]);
             if (!el.locked) {
                 this.getElementHandles(el).forEach(h => {
                     const sh = this.worldToScreen(h.x, h.y);
-                    this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
+                    this.drawHandle(sh.x, sh.y, accent);
                 });
             }
         }
@@ -2869,15 +4063,15 @@ class FluxWhiteboard {
 
     /**
      * @method renderPDFToImage
-     * @description Generates an SVG representation of the PDF Preview Card.
-     * Uses foreignObject to embed HTML styled via inline CSS.
+     * @description Generates an SVG representation of the PDF Preview Card and rasterizes it to Canvas.
+     * Uses foreignObject to embed HTML styled via inline CSS, then releases the SVG DOM immediately.
      */
     renderPDFToImage(el) {
         if (el.isRendering) return;
         el.isRendering = true;
 
         const fontFamily = "Arial, Helvetica, sans-serif";
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         
         // Colors derived from main CSS logic but inline for SVG
         const bgColor = isLight ? "rgba(255, 255, 255, 0.6)" : "rgba(255, 255, 255, 0.03)";
@@ -2991,10 +4185,34 @@ class FluxWhiteboard {
         const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
-            el.renderedImage = img;
-            el.isRendering = false;
             URL.revokeObjectURL(url);
+            if (!this.elements.includes(el)) {
+                this.disposeBitmapRef(img);
+                el.isRendering = false;
+                return;
+            }
+            const renderScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = Math.max(1, Math.round(w * renderScale));
+            offCanvas.height = Math.max(1, Math.round(h * renderScale));
+            const oCtx = offCanvas.getContext('2d');
+            if (oCtx) {
+                oCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+                oCtx.drawImage(img, 0, 0, w, h);
+            }
+            this.disposeBitmapRef(img);
+
+            el.renderedImage = offCanvas;
+            el.renderedScale = renderScale;
+            el.isRendering = false;
+            this.registerBitmapCache(el, offCanvas);
+            this.invalidateStaticLayer();
             this.render();
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            this.disposeBitmapRef(img);
+            el.isRendering = false;
         };
         img.src = url;
     }
@@ -3002,10 +4220,16 @@ class FluxWhiteboard {
     getTextRenderScale(el) {
         const w = Math.max(1, Math.round(el.width || 1));
         const h = Math.max(1, Math.round(el.height || 1));
-        const dpr = window.devicePixelRatio || 1;
-        const desired = Math.min(4, Math.max(2, dpr * Math.max(1, this.view.scale)));
-        const maxDimScale = 2048 / Math.max(w, h);
-        return Math.max(1, Math.min(desired, maxDimScale));
+        const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+        const isMobile = this.isMobileOrLowMem();
+        const maxScale = isMobile ? 2.25 : 3;
+        const maxDim = isMobile ? 2400 : 3200;
+        const maxArea = isMobile ? (1.5 * 1024 * 1024) : (2.5 * 1024 * 1024);
+
+        const desired = Math.min(maxScale, Math.max(0.75, dpr * Math.max(0.5, this.view.scale)));
+        const maxDimScale = maxDim / Math.max(w, h);
+        const maxAreaScale = Math.sqrt(maxArea / (w * h));
+        return Math.max(0.5, Math.min(desired, maxDimScale, maxAreaScale));
     }
 
     drawTextElement(el, isSelected) {
@@ -3015,24 +4239,29 @@ class FluxWhiteboard {
         
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
 
-        if (el.renderedImage instanceof HTMLCanvasElement) {
-            const desiredScale = this.getTextRenderScale(el);
-            if (el.renderedScale && Math.abs(desiredScale - el.renderedScale) > 0.75) {
-                el.renderedImage = null;
-                this.renderMarkdownToImage(el);
+        if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0 && el.renderedImage.height > 0) {
+            const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
+            if (!isActivelyZooming && !el.isRendering) {
+                const desiredScale = this.getTextRenderScale(el);
+                if (el.renderedScale && Math.abs(desiredScale - el.renderedScale) > 0.75) {
+                    this.renderMarkdownToImage(el);
+                }
             }
-            if (el.renderedImage instanceof HTMLCanvasElement) {
+            if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0) {
+                this.touchBitmapCache(el, el.renderedImage);
                 this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
                 return;
             }
         }
 
         if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
+            this.touchBitmapCache(el, el.renderedImage);
             this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
         } else if (!el.isRendering) {
-            el.renderedImage = null;
+            if (el.renderedImage) this.releaseRenderedImage(el);
             this.renderMarkdownToImage(el);
-            if (el.renderedImage instanceof HTMLCanvasElement) {
+            if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0) {
+                this.touchBitmapCache(el, el.renderedImage);
                 this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
             }
         }
@@ -3219,6 +4448,125 @@ class FluxWhiteboard {
         }
     }
 
+    parseMarkdownBlocks(content) {
+        if (window.marked && typeof window.marked.setOptions === 'function') {
+            window.marked.setOptions({ breaks: true, gfm: true });
+        }
+        const html = window.marked ? window.marked.parse(content) : `<p>${this.escapeXml(content)}</p>`;
+        const doc = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html');
+
+        const collectInlineRuns = (node, style, outRuns) => {
+            if (!node) return;
+            if (node.nodeType === Node.TEXT_NODE) {
+                const raw = node.nodeValue || '';
+                if (raw.length > 0) {
+                    const normalized = raw.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' ');
+                    outRuns.push({ type: 'text', text: normalized, style: { ...style } });
+                }
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+            const tag = node.tagName.toLowerCase();
+            if (tag === 'br') {
+                outRuns.push({ type: 'br' });
+                return;
+            }
+            if (tag === 'input' && node.type === 'checkbox') {
+                return;
+            }
+
+            const nextStyle = { ...style };
+            if (tag === 'strong' || tag === 'b') nextStyle.bold = true;
+            else if (tag === 'em' || tag === 'i') nextStyle.italic = true;
+            else if (tag === 'u' || tag === 'ins') nextStyle.underline = true;
+            else if (tag === 'del' || tag === 's') nextStyle.strike = true;
+            else if (tag === 'code') nextStyle.code = true;
+            else if (tag === 'a') { nextStyle.link = true; nextStyle.underline = true; }
+
+            for (let i = 0; i < node.childNodes.length; i++) {
+                collectInlineRuns(node.childNodes[i], nextStyle, outRuns);
+            }
+        };
+
+        const extractListBlock = (listEl) => {
+            const ordered = listEl.tagName.toLowerCase() === 'ol';
+            const start = parseInt(listEl.getAttribute('start') || '1', 10) || 1;
+            const items = [];
+            const children = Array.from(listEl.children).filter(c => c.tagName && c.tagName.toLowerCase() === 'li');
+            for (let i = 0; i < children.length; i++) {
+                const li = children[i];
+                const checkbox = li.querySelector(':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]');
+                const isTask = !!checkbox;
+                const isChecked = isTask && checkbox.checked;
+
+                const runs = [];
+                const nestedLists = [];
+                for (let c = 0; c < li.childNodes.length; c++) {
+                    const child = li.childNodes[c];
+                    if (child.nodeType === Node.ELEMENT_NODE) {
+                        const cTag = child.tagName.toLowerCase();
+                        if (cTag === 'ul' || cTag === 'ol') {
+                            nestedLists.push(extractListBlock(child));
+                            continue;
+                        }
+                    }
+                    collectInlineRuns(child, {}, runs);
+                }
+                items.push({ isTask, isChecked, runs, nestedLists });
+            }
+            return { type: 'list', ordered, start, items };
+        };
+
+        const extractBlocks = (container) => {
+            const blocks = [];
+            const children = Array.from(container.childNodes);
+            for (let idx = 0; idx < children.length; idx++) {
+                const node = children[idx];
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const txt = (node.nodeValue || '').trim();
+                    if (!txt) continue;
+                    blocks.push({
+                        type: 'paragraph',
+                        runs: [{ type: 'text', text: txt.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' '), style: {} }]
+                    });
+                    continue;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) continue;
+
+                const tag = node.tagName.toLowerCase();
+                if (tag === 'p') {
+                    const runs = [];
+                    collectInlineRuns(node, {}, runs);
+                    blocks.push({ type: 'paragraph', runs });
+                } else if (/^h[1-6]$/.test(tag)) {
+                    const level = parseInt(tag[1], 10);
+                    const runs = [];
+                    collectInlineRuns(node, { bold: true }, runs);
+                    blocks.push({ type: 'heading', level, runs });
+                } else if (tag === 'ul' || tag === 'ol') {
+                    blocks.push(extractListBlock(node));
+                } else if (tag === 'blockquote') {
+                    blocks.push({ type: 'blockquote', blocks: extractBlocks(node) });
+                } else if (tag === 'pre') {
+                    const codeText = (node.textContent || '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
+                    blocks.push({ type: 'codeblock', rawLines: codeText.split('\n') });
+                } else if (tag === 'hr') {
+                    blocks.push({ type: 'hr' });
+                } else {
+                    const runs = [];
+                    collectInlineRuns(node, {}, runs);
+                    if (runs.length > 0) {
+                        blocks.push({ type: 'paragraph', runs });
+                    }
+                }
+            }
+            return blocks;
+        };
+
+        return extractBlocks(doc.body);
+    }
+
     /**
      * @method renderMarkdownToCanvas
      * @description Deterministic Canvas 2D Markdown renderer.
@@ -3254,11 +4602,12 @@ class FluxWhiteboard {
 
         const mCtx = this.getMeasureCtx();
 
-        if (window.marked && typeof window.marked.setOptions === 'function') {
-            window.marked.setOptions({ breaks: true, gfm: true });
+        // Reuse cached parsed Markdown AST blocks if content hasn't changed (avoids DOMParser on zoom/resize)
+        if (!el._parsedBlocks || el._parsedContentKey !== content) {
+            el._parsedBlocks = this.parseMarkdownBlocks(content);
+            el._parsedContentKey = content;
         }
-        const html = window.marked ? window.marked.parse(content) : `<p>${this.escapeXml(content)}</p>`;
-        const doc = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html');
+        const parsedBlocks = el._parsedBlocks;
 
         const padX = 8;
         const padY = 4;
@@ -3279,40 +4628,6 @@ class FluxWhiteboard {
         const measureTextWidth = (text, font) => {
             mCtx.font = font;
             return mCtx.measureText(text).width;
-        };
-
-        const collectInlineRuns = (node, style, outRuns) => {
-            if (!node) return;
-            if (node.nodeType === Node.TEXT_NODE) {
-                const raw = node.nodeValue || '';
-                if (raw.length > 0) {
-                    const normalized = raw.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' ');
-                    outRuns.push({ type: 'text', text: normalized, style: { ...style } });
-                }
-                return;
-            }
-            if (node.nodeType !== Node.ELEMENT_NODE) return;
-
-            const tag = node.tagName.toLowerCase();
-            if (tag === 'br') {
-                outRuns.push({ type: 'br' });
-                return;
-            }
-            if (tag === 'input' && node.type === 'checkbox') {
-                return;
-            }
-
-            const nextStyle = { ...style };
-            if (tag === 'strong' || tag === 'b') nextStyle.bold = true;
-            else if (tag === 'em' || tag === 'i') nextStyle.italic = true;
-            else if (tag === 'u' || tag === 'ins') nextStyle.underline = true;
-            else if (tag === 'del' || tag === 's') nextStyle.strike = true;
-            else if (tag === 'code') nextStyle.code = true;
-            else if (tag === 'a') { nextStyle.link = true; nextStyle.underline = true; }
-
-            for (let i = 0; i < node.childNodes.length; i++) {
-                collectInlineRuns(node.childNodes[i], nextStyle, outRuns);
-            }
         };
 
         const wrapRuns = (runs, maxWidth, fontSize) => {
@@ -3362,7 +4677,6 @@ class FluxWhiteboard {
                         currentLine.push({ text: piece, width: pw, style: run.style, font, fontSize, isSpace: false, codePad });
                         currentW += pw;
                     } else {
-                        // Break single ultra-long word across lines safely
                         const chars = Array.from(piece);
                         let chunk = '';
                         for (let c = 0; c < chars.length; c++) {
@@ -3459,48 +4773,115 @@ class FluxWhiteboard {
             return y;
         };
 
-        const renderBlockNodes = (container, leftX, maxWidth, startY, baseAlpha) => {
+        const renderListBlock = (listBlock, depth, leftX, maxWidth, startY, baseAlpha) => {
             let y = startY;
-            const children = Array.from(container.childNodes);
+            const indent = depth === 0 ? baseFontSize * 1.6 : baseFontSize * 1.25;
+            const listLeft = textAlign === 'left' ? leftX + indent : leftX;
+            const listW = textAlign === 'left' ? Math.max(10, maxWidth - indent) : maxWidth;
+            let counter = listBlock.start || 1;
 
-            for (let idx = 0; idx < children.length; idx++) {
-                const node = children[idx];
-                if (node.nodeType === Node.TEXT_NODE) {
-                    const txt = (node.nodeValue || '').trim();
-                    if (!txt) continue;
-                    const runs = [{ type: 'text', text: txt.replace(/\r\n?/g, '\n').replace(/[ \t\n]+/g, ' '), style: {} }];
-                    const lines = wrapRuns(runs, maxWidth, baseFontSize);
-                    y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
-                    y += paraGap;
-                    continue;
+            for (let i = 0; i < listBlock.items.length; i++) {
+                const item = listBlock.items[i];
+                let runsToWrap = item.runs;
+
+                if (textAlign !== 'left') {
+                    let prefix = listBlock.ordered ? `${counter}. ` : '• ';
+                    if (item.isTask) prefix = item.isChecked ? '☑ ' : '☐ ';
+                    runsToWrap = [{ type: 'text', text: prefix, style: {} }, ...item.runs];
+                } else {
+                    const markerCenterY = y + baseLh / 2;
+                    if (item.isTask) {
+                        const cbSize = baseFontSize * 0.82;
+                        const cbX = listLeft - cbSize - baseFontSize * 0.45;
+                        const cbY = markerCenterY - cbSize / 2;
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = Math.max(1.2, baseFontSize * 0.08);
+                        ctx.beginPath();
+                        if (typeof ctx.roundRect === 'function') {
+                            ctx.roundRect(cbX, cbY, cbSize, cbSize, Math.max(2, cbSize * 0.2));
+                        } else {
+                            ctx.rect(cbX, cbY, cbSize, cbSize);
+                        }
+                        if (item.isChecked) {
+                            const prevAlpha = ctx.globalAlpha;
+                            ctx.globalAlpha = baseAlpha * 0.25;
+                            ctx.fillStyle = color;
+                            ctx.fill();
+                            ctx.globalAlpha = prevAlpha;
+                        }
+                        ctx.stroke();
+
+                        if (item.isChecked) {
+                            ctx.beginPath();
+                            ctx.moveTo(cbX + cbSize * 0.22, cbY + cbSize * 0.52);
+                            ctx.lineTo(cbX + cbSize * 0.43, cbY + cbSize * 0.74);
+                            ctx.lineTo(cbX + cbSize * 0.80, cbY + cbSize * 0.28);
+                            ctx.stroke();
+                        }
+                    } else if (listBlock.ordered) {
+                        const numStr = `${counter}.`;
+                        const numFont = buildCanvasFont({}, baseFontSize);
+                        const numW = measureTextWidth(numStr, numFont);
+                        ctx.font = numFont;
+                        ctx.fillStyle = color;
+                        ctx.textBaseline = 'alphabetic';
+                        ctx.fillText(numStr, listLeft - numW - baseFontSize * 0.4, markerCenterY + baseFontSize * 0.33);
+                    } else {
+                        const r = Math.max(1.8, baseFontSize * 0.16);
+                        const bx = listLeft - baseFontSize * 0.6;
+                        ctx.beginPath();
+                        ctx.arc(bx, markerCenterY, r, 0, Math.PI * 2);
+                        if (depth % 2 === 0) {
+                            ctx.fillStyle = color;
+                            ctx.fill();
+                        } else {
+                            ctx.strokeStyle = color;
+                            ctx.lineWidth = Math.max(1, baseFontSize * 0.08);
+                            ctx.stroke();
+                        }
+                    }
                 }
-                if (node.nodeType !== Node.ELEMENT_NODE) continue;
 
-                const tag = node.tagName.toLowerCase();
+                if (runsToWrap.length > 0) {
+                    const lines = wrapRuns(runsToWrap, listW, baseFontSize);
+                    y = drawWrappedLines(lines, listLeft, listW, y, baseLh, baseFontSize, baseAlpha);
+                }
 
-                if (tag === 'p') {
-                    const runs = [];
-                    collectInlineRuns(node, {}, runs);
-                    const lines = wrapRuns(runs, maxWidth, baseFontSize);
+                for (let n = 0; n < item.nestedLists.length; n++) {
+                    y += nestedListGap;
+                    y = renderListBlock(item.nestedLists[n], depth + 1, listLeft, listW, y, baseAlpha);
+                    y += nestedListGap;
+                }
+
+                y += listItemGap;
+                counter++;
+            }
+            return y;
+        };
+
+        const renderBlocks = (blocks, leftX, maxWidth, startY, baseAlpha) => {
+            let y = startY;
+            for (let idx = 0; idx < blocks.length; idx++) {
+                const blk = blocks[idx];
+
+                if (blk.type === 'paragraph') {
+                    const lines = wrapRuns(blk.runs, maxWidth, baseFontSize);
                     y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
                     y += paraGap;
-                } else if (/^h[1-6]$/.test(tag)) {
-                    const level = parseInt(tag[1], 10);
+                } else if (blk.type === 'heading') {
                     let hSize = baseFontSize;
-                    if (level === 1) hSize = baseFontSize * 1.5;
-                    else if (level === 2) hSize = baseFontSize * 1.3;
-                    else if (level === 3) hSize = baseFontSize * 1.1;
+                    if (blk.level === 1) hSize = baseFontSize * 1.5;
+                    else if (blk.level === 2) hSize = baseFontSize * 1.3;
+                    else if (blk.level === 3) hSize = baseFontSize * 1.1;
                     const hLh = Math.max(baseFontSize * 1.25, hSize * 1.25);
 
-                    const runs = [];
-                    collectInlineRuns(node, { bold: true }, runs);
-                    const lines = wrapRuns(runs, maxWidth, hSize);
+                    const lines = wrapRuns(blk.runs, maxWidth, hSize);
                     y = drawWrappedLines(lines, leftX, maxWidth, y, hLh, hSize, baseAlpha);
                     y += headingGap;
-                } else if (tag === 'ul' || tag === 'ol') {
-                    y = renderList(node, tag === 'ol', 0, leftX, maxWidth, y, baseAlpha);
+                } else if (blk.type === 'list') {
+                    y = renderListBlock(blk, 0, leftX, maxWidth, y, baseAlpha);
                     y += paraGap;
-                } else if (tag === 'blockquote') {
+                } else if (blk.type === 'blockquote') {
                     const bPad = 10;
                     const bLeft = textAlign === 'right' ? leftX : leftX + bPad + 3;
                     const bWidth = textAlign === 'center'
@@ -3511,7 +4892,7 @@ class FluxWhiteboard {
                     const prevAlpha = ctx.globalAlpha;
                     const qAlpha = baseAlpha * 0.8;
                     ctx.globalAlpha = qAlpha;
-                    const endY = renderBlockNodes(node, bLeft, bWidth, y, qAlpha);
+                    const endY = renderBlocks(blk.blocks, bLeft, bWidth, y, qAlpha);
                     const barBottom = Math.max(blockStartY + baseLh, endY - paraGap);
 
                     ctx.strokeStyle = color;
@@ -3537,18 +4918,16 @@ class FluxWhiteboard {
                     ctx.globalAlpha = prevAlpha;
 
                     y = barBottom + paraGap;
-                } else if (tag === 'pre') {
-                    const codeText = (node.textContent || '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
+                } else if (blk.type === 'codeblock') {
                     const codeSize = Math.max(8, baseFontSize * 0.9);
                     const codeLh = codeSize * 1.45;
                     const codeFont = buildCanvasFont({ code: true }, baseFontSize);
                     const boxPad = 8;
                     const innerW = Math.max(10, maxWidth - boxPad * 2);
 
-                    const rawLines = codeText.split('\n');
                     const wrappedLines = [];
-                    for (let rl = 0; rl < rawLines.length; rl++) {
-                        const lineStr = rawLines[rl];
+                    for (let rl = 0; rl < blk.rawLines.length; rl++) {
+                        const lineStr = blk.rawLines[rl];
                         if (lineStr.length === 0) {
                             wrappedLines.push({ segments: [], totalWidth: 0 });
                             continue;
@@ -3592,7 +4971,7 @@ class FluxWhiteboard {
 
                     drawWrappedLines(wrappedLines, leftX + boxPad, innerW, y + boxPad, codeLh, codeSize, baseAlpha);
                     y += boxH + paraGap;
-                } else if (tag === 'hr') {
+                } else if (blk.type === 'hr') {
                     const prevAlpha = ctx.globalAlpha;
                     ctx.globalAlpha = baseAlpha * 0.3;
                     ctx.strokeStyle = color;
@@ -3604,142 +4983,29 @@ class FluxWhiteboard {
                     ctx.stroke();
                     ctx.globalAlpha = prevAlpha;
                     y += baseFontSize * 0.7 + paraGap;
-                } else {
-                    const runs = [];
-                    collectInlineRuns(node, {}, runs);
-                    if (runs.length > 0) {
-                        const lines = wrapRuns(runs, maxWidth, baseFontSize);
-                        y = drawWrappedLines(lines, leftX, maxWidth, y, baseLh, baseFontSize, baseAlpha);
-                        y += paraGap;
-                    }
                 }
-            }
-
-            return y;
-        };
-
-        const renderList = (listEl, isOrdered, depth, leftX, maxWidth, startY, baseAlpha) => {
-            let y = startY;
-            const indent = depth === 0 ? baseFontSize * 1.6 : baseFontSize * 1.25;
-            const listLeft = textAlign === 'left' ? leftX + indent : leftX;
-            const listW = textAlign === 'left' ? Math.max(10, maxWidth - indent) : maxWidth;
-            let counter = parseInt(listEl.getAttribute('start') || '1', 10) || 1;
-
-            const items = Array.from(listEl.children).filter(c => c.tagName && c.tagName.toLowerCase() === 'li');
-            for (let i = 0; i < items.length; i++) {
-                const li = items[i];
-                const checkbox = li.querySelector(':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]');
-                const isTask = !!checkbox;
-                const isChecked = isTask && checkbox.checked;
-
-                const inlineRuns = [];
-                const nestedLists = [];
-                for (let c = 0; c < li.childNodes.length; c++) {
-                    const child = li.childNodes[c];
-                    if (child.nodeType === Node.ELEMENT_NODE) {
-                        const cTag = child.tagName.toLowerCase();
-                        if (cTag === 'ul' || cTag === 'ol') {
-                            nestedLists.push(child);
-                            continue;
-                        }
-                    }
-                    collectInlineRuns(child, {}, inlineRuns);
-                }
-
-                if (textAlign !== 'left') {
-                    let prefix = isOrdered ? `${counter}. ` : '• ';
-                    if (isTask) prefix = isChecked ? '☑ ' : '☐ ';
-                    inlineRuns.unshift({ type: 'text', text: prefix, style: {} });
-                } else {
-                    const markerCenterY = y + baseLh / 2;
-                    if (isTask) {
-                        const cbSize = baseFontSize * 0.82;
-                        const cbX = listLeft - cbSize - baseFontSize * 0.45;
-                        const cbY = markerCenterY - cbSize / 2;
-                        ctx.strokeStyle = color;
-                        ctx.lineWidth = Math.max(1.2, baseFontSize * 0.08);
-                        ctx.beginPath();
-                        if (typeof ctx.roundRect === 'function') {
-                            ctx.roundRect(cbX, cbY, cbSize, cbSize, Math.max(2, cbSize * 0.2));
-                        } else {
-                            ctx.rect(cbX, cbY, cbSize, cbSize);
-                        }
-                        if (isChecked) {
-                            const prevAlpha = ctx.globalAlpha;
-                            ctx.globalAlpha = baseAlpha * 0.25;
-                            ctx.fillStyle = color;
-                            ctx.fill();
-                            ctx.globalAlpha = prevAlpha;
-                        }
-                        ctx.stroke();
-
-                        if (isChecked) {
-                            ctx.beginPath();
-                            ctx.moveTo(cbX + cbSize * 0.22, cbY + cbSize * 0.52);
-                            ctx.lineTo(cbX + cbSize * 0.43, cbY + cbSize * 0.74);
-                            ctx.lineTo(cbX + cbSize * 0.80, cbY + cbSize * 0.28);
-                            ctx.stroke();
-                        }
-                    } else if (isOrdered) {
-                        const numStr = `${counter}.`;
-                        const numFont = buildCanvasFont({}, baseFontSize);
-                        const numW = measureTextWidth(numStr, numFont);
-                        ctx.font = numFont;
-                        ctx.fillStyle = color;
-                        ctx.textBaseline = 'alphabetic';
-                        ctx.fillText(numStr, listLeft - numW - baseFontSize * 0.4, markerCenterY + baseFontSize * 0.33);
-                    } else {
-                        const r = Math.max(1.8, baseFontSize * 0.16);
-                        const bx = listLeft - baseFontSize * 0.6;
-                        ctx.beginPath();
-                        ctx.arc(bx, markerCenterY, r, 0, Math.PI * 2);
-                        if (depth % 2 === 0) {
-                            ctx.fillStyle = color;
-                            ctx.fill();
-                        } else {
-                            ctx.strokeStyle = color;
-                            ctx.lineWidth = Math.max(1, baseFontSize * 0.08);
-                            ctx.stroke();
-                        }
-                    }
-                }
-
-                if (inlineRuns.length > 0) {
-                    const lines = wrapRuns(inlineRuns, listW, baseFontSize);
-                    y = drawWrappedLines(lines, listLeft, listW, y, baseLh, baseFontSize, baseAlpha);
-                }
-
-                for (let n = 0; n < nestedLists.length; n++) {
-                    const nl = nestedLists[n];
-                    y += nestedListGap;
-                    y = renderList(nl, nl.tagName.toLowerCase() === 'ol', depth + 1, listLeft, listW, y, baseAlpha);
-                    y += nestedListGap;
-                }
-
-                y += listItemGap;
-                counter++;
             }
             return y;
         };
 
-        renderBlockNodes(doc.body, padX, Math.max(1, w - padX * 2), padY, isPlaceholder ? 0.6 : 1);
+        renderBlocks(parsedBlocks, padX, Math.max(1, w - padX * 2), padY, isPlaceholder ? 0.6 : 1);
 
         el.renderedImage = offCanvas;
         el.renderedScale = renderScale;
         el.isRendering = false;
+        this.registerBitmapCache(el, offCanvas);
     }
 
-    renderMarkdownToSvgImage(el, content, isPlaceholder) {
+    async renderMarkdownToSvgImage(el, content, isPlaceholder) {
         if (el.isRendering) return;
         el.isRendering = true;
 
         const textAlign = el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
-        const isLight = document.body.classList.contains('light-mode');
+        const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
         const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-        const katexCSS = (window.flux && window.flux.katexStyles) ? window.flux.katexStyles : "";
 
         let htmlContent = "";
 
@@ -3756,6 +5022,20 @@ class FluxWhiteboard {
         }
 
         htmlContent = this.sanitizeHtmlToXhtml(htmlContent);
+
+        let katexCSS = "";
+        if (window.flux) {
+            if (typeof window.flux.getKatexStylesForHtml === 'function') {
+                katexCSS = await window.flux.getKatexStylesForHtml(htmlContent);
+            } else {
+                katexCSS = window.flux.katexStyles || "";
+            }
+        }
+
+        if (!this.elements.includes(el)) {
+            el.isRendering = false;
+            return;
+        }
 
         const justifyVal = textAlign === 'center' ? 'center' : (textAlign === 'right' ? 'flex-end' : 'flex-start');
 
@@ -3916,12 +5196,37 @@ class FluxWhiteboard {
         const url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
-            el.renderedImage = img;
-            el.isRendering = false;
             URL.revokeObjectURL(url);
+            if (!this.elements.includes(el)) {
+                this.disposeBitmapRef(img);
+                el.isRendering = false;
+                return;
+            }
+
+            // Rasterize SVG into a bounded Canvas and immediately destroy the heavy SVG document + embedded fonts
+            const renderScale = this.getTextRenderScale(el);
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = Math.max(1, Math.round(w * renderScale));
+            offCanvas.height = Math.max(1, Math.round(h * renderScale));
+            const oCtx = offCanvas.getContext('2d');
+            if (oCtx) {
+                oCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+                oCtx.drawImage(img, 0, 0, w, h);
+            }
+            this.disposeBitmapRef(img);
+
+            el.renderedImage = offCanvas;
+            el.renderedScale = renderScale;
+            el.isRendering = false;
+            this.registerBitmapCache(el, offCanvas);
+            this.invalidateStaticLayer();
             this.render();
         };
-        img.onerror = () => { el.isRendering = false; };
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            this.disposeBitmapRef(img);
+            el.isRendering = false;
+        };
         img.src = url;
     }
 
@@ -3951,15 +5256,16 @@ class FluxWhiteboard {
     }
 
     drawSelectionBox(sPos, sW, sH, el) {
+        const accent = this.themeColors.accent;
         this.ctx.lineWidth = 1;
-        this.ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent-color');
+        this.ctx.strokeStyle = accent;
         this.ctx.setLineDash(el && el.locked ? [2, 4] : [5, 5]);
         this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
         this.ctx.setLineDash([]);
         if (!el || !el.locked) {
             this.getElementHandles(el).forEach(h => {
                 const sh = this.worldToScreen(h.x, h.y);
-                this.drawHandle(sh.x, sh.y, getComputedStyle(document.body).getPropertyValue('--accent-color'));
+                this.drawHandle(sh.x, sh.y, accent);
             });
         }
     }
@@ -3970,7 +5276,7 @@ class FluxWhiteboard {
         const p1=this.worldToScreen(b.startX,b.startY),p2=this.worldToScreen(b.currentX,b.currentY);
         this.ctx.save(); 
         this.ctx.setLineDash([5,5]); 
-        this.ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue('--accent-color');
+        this.ctx.strokeStyle = this.themeColors.accent;
         this.ctx.lineWidth=1; 
         this.ctx.strokeRect(p1.x,p1.y,p2.x-p1.x,p2.y-p1.y);
         this.ctx.globalAlpha=0.1; 
@@ -3982,7 +5288,7 @@ class FluxWhiteboard {
     drawHandle(x,y,c) { 
         this.ctx.beginPath(); 
         this.ctx.arc(x,y,this.config.handleRadius,0,Math.PI*2); 
-        this.ctx.fillStyle=getComputedStyle(document.body).getPropertyValue('--surface-color'); 
+        this.ctx.fillStyle = this.themeColors.surface; 
         this.ctx.fill(); 
         this.ctx.strokeStyle=c; 
         this.ctx.lineWidth=2; 
@@ -4080,18 +5386,30 @@ class FluxWhiteboard {
         }
 
         if (toRemove.length > 0) {
-            for (let i = 0; i < toRemove.length; i++) {
-                this.removeElementFromBlocks(toRemove[i]);
-            }
             const removeSet = new Set(toRemove);
-            this.elements = this.elements.filter(el => !removeSet.has(el));
+            if (!this.interaction.pendingErasedItems) {
+                this.interaction.pendingErasedItems = [];
+            }
+            for (let i = this.elements.length - 1; i >= 0; i--) {
+                const el = this.elements[i];
+                if (removeSet.has(el)) {
+                    this.interaction.pendingErasedItems.push({ index: i, el: this.cloneCleanElement(el) });
+                    this.removeElementFromBlocks(el);
+                    this.elements.splice(i, 1);
+                }
+            }
+            this.updateZIndices();
             this.interaction.selectedElements = this.interaction.selectedElements.filter(el => !removeSet.has(el));
             return true;
         }
         return false;
     }
 
-    setGridEnabled(on) { this.config.gridEnabled = on; this.render(); }
+    setGridEnabled(on) {
+        this.config.gridEnabled = on;
+        this.invalidateStaticLayer();
+        this.render();
+    }
 }
 
 /**

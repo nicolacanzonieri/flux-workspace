@@ -7,10 +7,14 @@ const FluxDB = {
     storeName: 'workspace',
     assetsStoreName: 'assets',
     version: 2,
+    _dbPromise: null,
+    _knownStoredBoardIds: new Set(),
 
     open() {
-        return new Promise((resolve, reject) => {
+        if (this._dbPromise) return this._dbPromise;
+        this._dbPromise = new Promise((resolve, reject) => {
             if (!window.indexedDB) {
+                this._dbPromise = null;
                 reject(new Error("IndexedDB not supported"));
                 return;
             }
@@ -24,22 +28,63 @@ const FluxDB = {
                     db.createObjectStore(this.assetsStoreName);
                 }
             };
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
+            req.onsuccess = () => {
+                const db = req.result;
+                db.onversionchange = () => {
+                    db.close();
+                    this._dbPromise = null;
+                };
+                db.onclose = () => {
+                    this._dbPromise = null;
+                };
+                resolve(db);
+            };
+            req.onerror = () => {
+                this._dbPromise = null;
+                reject(req.error);
+            };
+            req.onblocked = () => {
+                this._dbPromise = null;
+                reject(new Error("IndexedDB open blocked"));
+            };
+        });
+        return this._dbPromise;
+    },
+
+    async _openTransaction(storeName, mode) {
+        let db = await this.open();
+        try {
+            return db.transaction(storeName, mode);
+        } catch (err) {
+            // Reconnect once if browser closed the idle IDB connection
+            this._dbPromise = null;
+            db = await this.open();
+            return db.transaction(storeName, mode);
+        }
+    },
+
+    async _runTx(storeName, mode, operation) {
+        const tx = await this._openTransaction(storeName, mode);
+        return new Promise((resolve, reject) => {
+            const store = tx.objectStore(storeName);
+            let req;
+            try {
+                req = operation(store, tx);
+            } catch (opErr) {
+                reject(opErr);
+                return;
+            }
+            tx.oncomplete = () => resolve(req ? req.result : undefined);
+            tx.onerror = () => reject(tx.error || (req && req.error));
+            tx.onabort = () => reject(tx.error || new Error("IndexedDB transaction aborted"));
         });
     },
 
     async saveAsset(id, data) {
         if (!id || !data) return null;
         try {
-            const db = await this.open();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(this.assetsStoreName, 'readwrite');
-                const store = tx.objectStore(this.assetsStoreName);
-                const req = store.put(data, id);
-                req.onsuccess = () => { db.close(); resolve(id); };
-                req.onerror = () => { db.close(); reject(req.error); };
-            });
+            await this._runTx(this.assetsStoreName, 'readwrite', store => store.put(data, id));
+            return id;
         } catch (e) {
             console.warn("FluxDB saveAsset failed:", e);
             return null;
@@ -49,14 +94,8 @@ const FluxDB = {
     async getAsset(id) {
         if (!id) return null;
         try {
-            const db = await this.open();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(this.assetsStoreName, 'readonly');
-                const store = tx.objectStore(this.assetsStoreName);
-                const req = store.get(id);
-                req.onsuccess = () => { db.close(); resolve(req.result || null); };
-                req.onerror = () => { db.close(); reject(req.error); };
-            });
+            const res = await this._runTx(this.assetsStoreName, 'readonly', store => store.get(id));
+            return res || null;
         } catch (e) {
             console.warn("FluxDB getAsset failed:", e);
             return null;
@@ -66,52 +105,66 @@ const FluxDB = {
     async deleteAsset(id) {
         if (!id) return;
         try {
-            const db = await this.open();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(this.assetsStoreName, 'readwrite');
-                const store = tx.objectStore(this.assetsStoreName);
-                const req = store.delete(id);
-                req.onsuccess = () => { db.close(); resolve(); };
-                req.onerror = () => { db.close(); reject(req.error); };
-            });
+            await this._runTx(this.assetsStoreName, 'readwrite', store => store.delete(id));
         } catch (e) {}
+    },
+
+    async getAllAssetKeys() {
+        try {
+            const res = await this._runTx(this.assetsStoreName, 'readonly', store => store.getAllKeys());
+            return Array.isArray(res) ? res : [];
+        } catch (e) {
+            return [];
+        }
     },
 
     async clearAllAssets() {
         try {
-            const db = await this.open();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(this.assetsStoreName, 'readwrite');
-                const store = tx.objectStore(this.assetsStoreName);
-                const req = store.clear();
-                req.onsuccess = () => { db.close(); resolve(); };
-                req.onerror = () => { db.close(); reject(req.error); };
-            });
+            await this._runTx(this.assetsStoreName, 'readwrite', store => store.clear());
         } catch (e) {}
     },
 
-    async saveProject(project) {
+    _stripRedundantAssetSrc(board) {
+        if (!board || !Array.isArray(board.elements)) return;
+        for (const el of board.elements) {
+            if ((el.type === 'pdf' || el.type === 'image') && el.assetId && el.src) {
+                delete el.src;
+            }
+        }
+    },
+
+    async saveProject(project, dirtyBoardIds = null, deletedBoardIds = null) {
         try {
-            const cleanProject = JSON.parse(JSON.stringify(project));
-            // Only strip redundant src from PDF elements that are already backed by an assetId
-            if (cleanProject && Array.isArray(cleanProject.boards)) {
-                for (const board of cleanProject.boards) {
-                    if (!Array.isArray(board.elements)) continue;
-                    for (const el of board.elements) {
-                        if (el.type === 'pdf' && el.assetId && el.src) {
-                            delete el.src;
-                        }
-                    }
+            const boards = Array.isArray(project.boards) ? project.boards : [];
+            const isFullSave = !dirtyBoardIds;
+            const meta = {
+                _splitBoards: true,
+                name: project.name || "Untitled Project",
+                activeBoardId: project.activeBoardId || null,
+                boardIds: boards.map(b => b.id)
+            };
+
+            const boardsToWrite = [];
+            for (const board of boards) {
+                if (isFullSave || dirtyBoardIds.has(board.id) || !this._knownStoredBoardIds.has(board.id)) {
+                    this._stripRedundantAssetSrc(board);
+                    boardsToWrite.push(board);
                 }
             }
-            const db = await this.open();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(this.storeName, 'readwrite');
-                const store = tx.objectStore(this.storeName);
-                const req = store.put(cleanProject, 'current_workspace');
-                req.onsuccess = () => { db.close(); resolve(); };
-                req.onerror = () => { db.close(); reject(req.error); };
+
+            await this._runTx(this.storeName, 'readwrite', (store) => {
+                store.put(meta, 'current_workspace');
+                for (const board of boardsToWrite) {
+                    store.put(board, `board_${board.id}`);
+                }
+                if (deletedBoardIds) {
+                    for (const delId of deletedBoardIds) {
+                        store.delete(`board_${delId}`);
+                    }
+                }
             });
+
+            this._knownStoredBoardIds = new Set(meta.boardIds);
         } catch (err) {
             try {
                 localStorage.setItem('flux_saved_workspace', JSON.stringify(project));
@@ -123,13 +176,55 @@ const FluxDB = {
 
     async loadProject() {
         try {
-            const db = await this.open();
+            const tx = await this._openTransaction(this.storeName, 'readonly');
             const project = await new Promise((resolve, reject) => {
-                const tx = db.transaction(this.storeName, 'readonly');
                 const store = tx.objectStore(this.storeName);
-                const req = store.get('current_workspace');
-                req.onsuccess = () => { db.close(); resolve(req.result || null); };
-                req.onerror = () => { db.close(); reject(req.error); };
+                let resultProject = null;
+                const metaReq = store.get('current_workspace');
+
+                metaReq.onsuccess = () => {
+                    const meta = metaReq.result;
+                    if (!meta) return;
+
+                    if (meta._splitBoards && Array.isArray(meta.boardIds)) {
+                        const total = meta.boardIds.length;
+                        if (total === 0) {
+                            resultProject = {
+                                name: meta.name,
+                                activeBoardId: meta.activeBoardId,
+                                boards: []
+                            };
+                            this._knownStoredBoardIds.clear();
+                            return;
+                        }
+                        const boards = new Array(total);
+                        let remaining = total;
+                        meta.boardIds.forEach((bId, idx) => {
+                            const bReq = store.get(`board_${bId}`);
+                            bReq.onsuccess = () => {
+                                boards[idx] = bReq.result || null;
+                                remaining--;
+                                if (remaining === 0) {
+                                    const validBoards = boards.filter(Boolean);
+                                    this._knownStoredBoardIds = new Set(validBoards.map(b => b.id));
+                                    resultProject = {
+                                        name: meta.name,
+                                        activeBoardId: meta.activeBoardId,
+                                        boards: validBoards
+                                    };
+                                }
+                            };
+                        });
+                    } else {
+                        // Legacy single-record format fallback
+                        this._knownStoredBoardIds.clear();
+                        resultProject = meta;
+                    }
+                };
+
+                tx.oncomplete = () => resolve(resultProject);
+                tx.onerror = () => reject(tx.error || metaReq.error);
+                tx.onabort = () => reject(tx.error || new Error("IndexedDB load aborted"));
             });
             if (project) return project;
         } catch (err) {
@@ -145,15 +240,9 @@ const FluxDB = {
     },
 
     async clearProject() {
+        this._knownStoredBoardIds.clear();
         try {
-            const db = await this.open();
-            await new Promise((resolve, reject) => {
-                const tx = db.transaction(this.storeName, 'readwrite');
-                const store = tx.objectStore(this.storeName);
-                const req = store.delete('current_workspace');
-                req.onsuccess = () => { db.close(); resolve(); };
-                req.onerror = () => { db.close(); reject(req.error); };
-            });
+            await this._runTx(this.storeName, 'readwrite', store => store.clear());
         } catch (err) {}
 
         try {
@@ -164,6 +253,13 @@ const FluxDB = {
     async deleteDatabase() {
         await this.clearProject();
         await this.clearAllAssets();
+        if (this._dbPromise) {
+            try {
+                const db = await this._dbPromise;
+                db.close();
+            } catch (_) {}
+            this._dbPromise = null;
+        }
         return new Promise((resolve) => {
             if (!window.indexedDB) {
                 resolve();
@@ -379,8 +475,10 @@ class FluxApp {
         this.savedProject = null;
         this.autoSaveTimeout = null;
         this.runtimeSnapshotTimeout = null;
-        this.runtimePersistInterval = null;
         this._projectDirty = false;
+        this._projectMetaDirty = false;
+        this._dirtyBoardIds = new Set();
+        this._deletedBoardIds = new Set();
         this._isRestoringSnapshot = false;
         this._sawBeforeUnload = false;
         this._beforeUnloadResetTimer = null;
@@ -388,6 +486,9 @@ class FluxApp {
         this._activeSettingsSection = null;
         this.isResetting = false;
         this.katexStyles = "";
+        this.katexBaseCSS = "";
+        this.katexFontFaces = [];
+        this.katexClassRules = [];
         this.whiteboard = null;
         this.pdfViewer = null; 
         this.clipboardCache = null;
@@ -430,7 +531,6 @@ class FluxApp {
             this.revealApplication(false);
         }
 
-        this.startRuntimePersistenceLoop();
         this.checkForStartupUpdate();
     }
 
@@ -441,45 +541,180 @@ class FluxApp {
     async loadExternalStyles() {
         try {
             const response = await fetch('lib/katex/katex.min.css');
-            if (response.ok) {
-                let css = await response.text();
-                // Inline KaTeX .woff2 fonts as data URIs so blob: SVG images can render math fonts offline
-                const woff2Urls = new Set();
-                const regex = /url\((fonts\/[^)]+\.woff2)\)/g;
-                let match;
-                while ((match = regex.exec(css)) !== null) {
-                    woff2Urls.add(match[1]);
-                }
-                if (woff2Urls.size > 0) {
-                    const dataMap = new Map();
-                    await Promise.all(Array.from(woff2Urls).map(async (relPath) => {
-                        try {
-                            const fontRes = await fetch(`lib/katex/${relPath}`);
-                            if (!fontRes.ok) return;
-                            const buf = await fontRes.arrayBuffer();
-                            const bytes = new Uint8Array(buf);
-                            let binary = '';
-                            const chunkSize = 0x8000;
-                            for (let i = 0; i < bytes.length; i += chunkSize) {
-                                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-                            }
-                            dataMap.set(relPath, `data:font/woff2;base64,${btoa(binary)}`);
-                        } catch (_) {}
-                    }));
+            if (!response.ok) return;
+            const css = await response.text();
 
-                    css = css.replace(/src:([^;}]+);/g, (full, srcVal) => {
-                        const w2Match = srcVal.match(/url\((fonts\/[^)]+\.woff2)\)/);
-                        if (w2Match && dataMap.has(w2Match[1])) {
-                            return `src:url("${dataMap.get(w2Match[1])}") format("woff2");`;
-                        }
-                        return full;
-                    });
-                }
-                this.katexStyles = css;
+            // Extract @font-face metadata for lazy, per-formula font injection
+            const fontFaces = [];
+            const fontFaceRegex = /@font-face\s*\{[^}]*\}/g;
+            let ffMatch;
+            while ((ffMatch = fontFaceRegex.exec(css)) !== null) {
+                const block = ffMatch[0];
+                const famMatch = block.match(/font-family\s*:\s*([^;}]+)/i);
+                const weightMatch = block.match(/font-weight\s*:\s*([^;}]+)/i);
+                const styleMatch = block.match(/font-style\s*:\s*([^;}]+)/i);
+                const w2Match = block.match(/url\((["']?)(fonts\/[^)"']+\.woff2)\1\)/);
+                if (!famMatch || !w2Match) continue;
+
+                const family = famMatch[1].replace(/['"]/g, '').trim();
+                const rawWeight = weightMatch ? weightMatch[1].trim().toLowerCase() : 'normal';
+                const weight = (rawWeight === 'bold' || rawWeight === '700' || parseInt(rawWeight, 10) >= 600) ? 'bold' : 'normal';
+                const rawStyle = styleMatch ? styleMatch[1].trim().toLowerCase() : 'normal';
+                const style = rawStyle === 'italic' ? 'italic' : 'normal';
+
+                fontFaces.push({
+                    family,
+                    weight,
+                    style,
+                    woff2Path: w2Match[2],
+                    rawBlock: block,
+                    ruleCss: null,
+                    pendingPromise: null
+                });
             }
+
+            // Strip @font-face rules from base layout CSS (~22 KB instead of ~450 KB)
+            const baseCSS = css.replace(/@font-face\s*\{[^}]*\}/g, '');
+
+            // Map KaTeX CSS selectors that specify KaTeX_* font-family
+            const classRules = [];
+            const ruleRegex = /([^{}]+)\{([^}]*)\}/g;
+            let rMatch;
+            while ((rMatch = ruleRegex.exec(baseCSS)) !== null) {
+                const selectorText = rMatch[1];
+                const bodyText = rMatch[2];
+                const famMatch = bodyText.match(/font(?:-family)?\s*:[^;]*?(KaTeX_[A-Za-z0-9_]+)/i);
+                if (!famMatch) continue;
+
+                const family = famMatch[1];
+                const branches = selectorText.split(',');
+                for (const branch of branches) {
+                    const cleaned = branch
+                        .replace(/:not\([^)]*\)/g, '')
+                        .replace(/::?[a-zA-Z0-9_-]+(?:\([^)]*\))?/g, '');
+                    const classes = [];
+                    const clsRegex = /\.([a-zA-Z0-9_-]+)/g;
+                    let cMatch;
+                    while ((cMatch = clsRegex.exec(cleaned)) !== null) {
+                        if (cMatch[1] !== 'katex') {
+                            classes.push(cMatch[1]);
+                        }
+                    }
+                    classRules.push({ classes, family });
+                }
+            }
+
+            this.katexFontFaces = fontFaces;
+            this.katexClassRules = classRules;
+            this.katexBaseCSS = baseCSS;
+            this.katexStyles = baseCSS;
         } catch (e) {
             console.warn("Flux: Failed to load KaTeX styles.", e);
         }
+    }
+
+    async _loadKatexFontFace(face) {
+        if (face.ruleCss) return face.ruleCss;
+        if (face.pendingPromise) return face.pendingPromise;
+
+        face.pendingPromise = (async () => {
+            try {
+                const fontRes = await fetch(`lib/katex/${face.woff2Path}`);
+                if (!fontRes.ok) return '';
+                const buf = await fontRes.arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                let binary = '';
+                const chunkSize = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunkSize) {
+                    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+                }
+                const dataUri = `data:font/woff2;base64,${btoa(binary)}`;
+                face.ruleCss = face.rawBlock.replace(/src:[^;}]+(;|\})/, `src:url("${dataUri}") format("woff2")$1`);
+                return face.ruleCss;
+            } catch (_) {
+                return '';
+            } finally {
+                face.pendingPromise = null;
+            }
+        })();
+
+        return face.pendingPromise;
+    }
+
+    async getKatexStylesForHtml(html) {
+        if (!this.katexBaseCSS) {
+            await this.loadExternalStyles();
+        }
+        if (!this.katexBaseCSS) return '';
+        if (!html || !html.includes('katex')) {
+            return '';
+        }
+
+        // Collect all CSS classes present in the rendered HTML
+        const classSet = new Set();
+        const clsAttrRegex = /class\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+        let m;
+        while ((m = clsAttrRegex.exec(html)) !== null) {
+            const val = m[1] !== undefined ? m[1] : m[2];
+            const parts = val.split(/\s+/);
+            for (let i = 0; i < parts.length; i++) {
+                if (parts[i]) classSet.add(parts[i]);
+            }
+        }
+
+        // Match only font families actually referenced by classes/styles in this formula
+        const usedFamilies = new Set(['KaTeX_Main']);
+        for (let i = 0; i < this.katexClassRules.length; i++) {
+            const rule = this.katexClassRules[i];
+            if (rule.classes.length === 0) {
+                usedFamilies.add(rule.family);
+                continue;
+            }
+            let allMatch = true;
+            for (let j = 0; j < rule.classes.length; j++) {
+                if (!classSet.has(rule.classes[j])) {
+                    allMatch = false;
+                    break;
+                }
+            }
+            if (allMatch) {
+                usedFamilies.add(rule.family);
+            }
+        }
+
+        const inlineFamRegex = /KaTeX_[A-Za-z0-9_]+/g;
+        while ((m = inlineFamRegex.exec(html)) !== null) {
+            usedFamilies.add(m[0]);
+        }
+
+        const hasBoldSymbol = classSet.has('boldsymbol') || classSet.has('bm');
+        const needsBold = hasBoldSymbol || classSet.has('mathbf') || classSet.has('textbf') ||
+            /<(?:b|strong|h[1-6])\b/i.test(html) || /font-weight\s*:\s*(?:bold|[6-9]00)/i.test(html);
+        const needsItalic = hasBoldSymbol || classSet.has('mathit') || classSet.has('textit') ||
+            /<(?:i|em)\b/i.test(html) || /font-style\s*:\s*italic/i.test(html);
+
+        const neededFaces = this.katexFontFaces.filter(face => {
+            if (!usedFamilies.has(face.family)) return false;
+
+            if (face.family === 'KaTeX_Math') {
+                if (face.weight === 'bold') return hasBoldSymbol || (needsBold && classSet.has('mathnormal'));
+                return true;
+            }
+
+            if (face.weight === 'bold' && face.style === 'italic') {
+                return needsBold && needsItalic;
+            }
+            if (face.weight === 'bold') {
+                return needsBold;
+            }
+            if (face.style === 'italic') {
+                return needsItalic;
+            }
+            return true;
+        });
+
+        const fontRules = await Promise.all(neededFaces.map(face => this._loadKatexFontFace(face)));
+        return `${this.katexBaseCSS}\n${fontRules.filter(Boolean).join('\n')}`;
     }
 
     /**
@@ -533,18 +768,31 @@ class FluxApp {
         }
     }
 
-    scheduleAutoSave() {
+    hasPendingProjectChanges() {
+        return !!(
+            this._projectDirty ||
+            this._projectMetaDirty ||
+            this._dirtyBoardIds.size > 0 ||
+            this._deletedBoardIds.size > 0
+        );
+    }
+
+    scheduleAutoSave(boardId = null) {
         this._projectDirty = true;
+        const targetId = boardId || this.state.activeBoardId;
+        if (targetId) {
+            this._dirtyBoardIds.add(targetId);
+        }
         if (this.autoSaveTimeout) {
             clearTimeout(this.autoSaveTimeout);
         }
         this.autoSaveTimeout = setTimeout(() => {
             this.autoSaveProject();
-        }, 500);
-        this.scheduleRuntimeSnapshot();
+        }, 1300);
+        this.scheduleRuntimeSnapshot(1000);
     }
 
-    autoSaveProject() {
+    autoSaveProject(forceAll = false) {
         if (this.autoSaveTimeout) {
             clearTimeout(this.autoSaveTimeout);
             this.autoSaveTimeout = null;
@@ -553,9 +801,24 @@ class FluxApp {
         if (!this.state.boardActive || !this.project || !this.project.boards || this.project.boards.length === 0) {
             return;
         }
+        if (!forceAll && !this.hasPendingProjectChanges()) {
+            return;
+        }
+
+        if (this.state.activeBoardId && (this._projectDirty || this._dirtyBoardIds.has(this.state.activeBoardId))) {
+            this._dirtyBoardIds.add(this.state.activeBoardId);
+        }
         this.saveCurrentBoardState();
+
+        const dirtyIds = forceAll ? null : new Set(this._dirtyBoardIds);
+        const deletedIds = this._deletedBoardIds.size > 0 ? new Set(this._deletedBoardIds) : null;
+
         this._projectDirty = false;
-        FluxDB.saveProject(this.project);
+        this._projectMetaDirty = false;
+        this._dirtyBoardIds.clear();
+        this._deletedBoardIds.clear();
+
+        FluxDB.saveProject(this.project, dirtyIds, deletedIds);
     }
 
     captureRuntimeSnapshot() {
@@ -633,7 +896,7 @@ class FluxApp {
         }
     }
 
-    scheduleRuntimeSnapshot(delay = 250) {
+    scheduleRuntimeSnapshot(delay = 1000) {
         if (this._isRestoringSnapshot || this.isResetting || !this.state.boardActive) return;
         if (this.runtimeSnapshotTimeout) {
             clearTimeout(this.runtimeSnapshotTimeout);
@@ -662,19 +925,6 @@ class FluxApp {
         } catch (e) {}
     }
 
-    startRuntimePersistenceLoop() {
-        if (this.runtimePersistInterval) {
-            clearInterval(this.runtimePersistInterval);
-        }
-        this.runtimePersistInterval = setInterval(() => {
-            if (!this.state.boardActive || this.isResetting || this._isRestoringSnapshot) return;
-            this.saveRuntimeSnapshot();
-            if (this._projectDirty) {
-                this.autoSaveProject();
-            }
-        }, 2000);
-    }
-
     async restoreFromRuntimeSnapshot(snapshot) {
         if (!snapshot || !this.savedProject || !Array.isArray(this.savedProject.boards)) return;
         this._isRestoringSnapshot = true;
@@ -682,7 +932,7 @@ class FluxApp {
         try {
             this.state.activeBoardId = null;
             this.project = this.savedProject;
-            await this.migrateLegacyEmbeddedPdfs(this.project);
+            await this.migrateLegacyEmbeddedAssets(this.project);
             this.syncProjectThemeColors(this.project);
 
             const targetBoardId = (snapshot.activeBoardId && this.project.boards.some(b => b.id === snapshot.activeBoardId))
@@ -806,6 +1056,7 @@ class FluxApp {
         } catch (err) {
             console.warn('Error restoring RAM snapshot:', err);
         } finally {
+            this.savedProject = null;
             this._isRestoringSnapshot = false;
         }
     }
@@ -833,7 +1084,8 @@ class FluxApp {
         if (this.savedProject && this.savedProject.boards && this.savedProject.boards.length > 0) {
             this.state.activeBoardId = null;
             this.project = this.savedProject;
-            await this.migrateLegacyEmbeddedPdfs(this.project);
+            this.savedProject = null;
+            await this.migrateLegacyEmbeddedAssets(this.project);
             this.syncProjectThemeColors(this.project);
             this.loadProjectAndStart();
         } else {
@@ -849,6 +1101,9 @@ class FluxApp {
             if (this.dom.themeToggle) this.dom.themeToggle.checked = true; 
             const metaTheme = document.querySelector('meta[name="theme-color"]');
             if (metaTheme) metaTheme.setAttribute('content', '#f0f2f5');
+            if (this.whiteboard && this.whiteboard.refreshThemeColors) {
+                this.whiteboard.refreshThemeColors();
+            }
         }
 
         const savedTopMargin = localStorage.getItem('flux-top-margin-enabled') ?? localStorage.getItem('flux-portrait-margin-enabled');
@@ -973,7 +1228,7 @@ class FluxApp {
         window.addEventListener('pagehide', (e) => {
             if (this._preserveSnapshotOnUnload) {
                 this.saveRuntimeSnapshot();
-                this.autoSaveProject();
+                if (this.hasPendingProjectChanges()) this.autoSaveProject();
                 return;
             }
             if (!e.persisted && this._sawBeforeUnload) {
@@ -982,7 +1237,7 @@ class FluxApp {
             } else {
                 // Suspended / backgrounded (e.g., iOS/Android OS memory eviction risk) -> persist RAM state
                 this.saveRuntimeSnapshot();
-                this.autoSaveProject();
+                if (this.hasPendingProjectChanges()) this.autoSaveProject();
             }
         });
 
@@ -997,7 +1252,9 @@ class FluxApp {
                 if (!this._sawBeforeUnload || this._preserveSnapshotOnUnload) {
                     this.saveRuntimeSnapshot();
                 }
-                this.autoSaveProject();
+                if (this.hasPendingProjectChanges()) {
+                    this.autoSaveProject();
+                }
             } else if (document.visibilityState === 'visible') {
                 this._sawBeforeUnload = false;
                 if (this._beforeUnloadResetTimer) {
@@ -1171,11 +1428,13 @@ class FluxApp {
         this.dom.btnColorPicker.addEventListener('click', () => { 
             this.state.pickingMode = 'stroke'; 
             document.getElementById('color-modal-title').textContent = 'Color'; 
+            this.syncColorModalSelection('stroke');
             this.dom.colorModal.classList.remove('hidden'); 
         });
         this.dom.btnFillPicker.addEventListener('click', () => { 
             this.state.pickingMode = 'fill'; 
             document.getElementById('color-modal-title').textContent = 'Fill Color'; 
+            this.syncColorModalSelection('fill');
             this.dom.colorModal.classList.remove('hidden'); 
         });
         this.dom.btnStrokePicker.addEventListener('click', () => this.dom.strokeModal.classList.remove('hidden'));
@@ -1214,6 +1473,7 @@ class FluxApp {
             this.dom.lodValueDisplay.textContent = val.toFixed(2);
             if (this.whiteboard) {
                 this.whiteboard.config.lodThreshold = val;
+                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                 this.whiteboard.render(); // Aggiorna subito la vista
             }
             localStorage.setItem('flux-lod-threshold', val);
@@ -1251,7 +1511,7 @@ class FluxApp {
         if (this.dom.mdInput) {
             this.dom.mdInput.addEventListener('input', () => {
                 this.updateMarkdownHighlight();
-                this.scheduleRuntimeSnapshot(300);
+                this.scheduleRuntimeSnapshot(1000);
             });
             this.dom.mdInput.addEventListener('scroll', () => this.syncMarkdownBackdropScroll());
             ['keyup', 'mouseup', 'touchend', 'focus'].forEach(evt => {
@@ -1259,10 +1519,10 @@ class FluxApp {
             });
         }
         if (this.dom.formulaInput) {
-            this.dom.formulaInput.addEventListener('input', () => this.scheduleRuntimeSnapshot(300));
+            this.dom.formulaInput.addEventListener('input', () => this.scheduleRuntimeSnapshot(1000));
         }
         if (this.pdfViewer && this.pdfViewer.dom && this.pdfViewer.dom.commentTextarea) {
-            this.pdfViewer.dom.commentTextarea.addEventListener('input', () => this.scheduleRuntimeSnapshot(300));
+            this.pdfViewer.dom.commentTextarea.addEventListener('input', () => this.scheduleRuntimeSnapshot(1000));
         }
         window.addEventListener('resize', () => {
             if (this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden')) {
@@ -1427,7 +1687,10 @@ class FluxApp {
                         if(color === 'auto') { el.fillColor = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoFill = true; }
                         else { el.fillColor = color; el.isAutoFill = false; }
                     }
-                    if (el.type === 'text' || el.type === 'pdf') el.renderedImage = null;
+                    if (el.type === 'text' || el.type === 'pdf') {
+                        if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
+                        else el.renderedImage = null;
+                    }
                 });
             } else if (this.state.activeTool === 'pen') {
                 this.state.penColor = color;
@@ -1643,17 +1906,36 @@ class FluxApp {
                     const contents = await zip.loadAsync(file);
 
                     // Import any binary assets bundled in the assets/ folder
+                    const assetMimeMap = {
+                        pdf: 'application/pdf',
+                        png: 'image/png',
+                        jpg: 'image/jpeg',
+                        jpeg: 'image/jpeg',
+                        webp: 'image/webp',
+                        gif: 'image/gif',
+                        svg: 'image/svg+xml',
+                        bmp: 'image/bmp',
+                        avif: 'image/avif'
+                    };
                     const assetEntries = Object.keys(contents.files).filter(name => name.startsWith('assets/') && !contents.files[name].dir);
                     for (const assetPath of assetEntries) {
-                        const assetBlob = await contents.file(assetPath).async("blob");
+                        let assetBlob = await contents.file(assetPath).async("blob");
                         const filename = assetPath.replace('assets/', '');
-                        const assetId = filename.substring(0, filename.lastIndexOf('.')) || filename;
+                        const lastDotIdx = filename.lastIndexOf('.');
+                        const assetId = lastDotIdx > 0 ? filename.substring(0, lastDotIdx) : filename;
+                        const ext = lastDotIdx > 0 ? filename.substring(lastDotIdx + 1).toLowerCase() : '';
+                        if ((!assetBlob.type || assetBlob.type === 'application/octet-stream') && assetMimeMap[ext]) {
+                            assetBlob = new Blob([assetBlob], { type: assetMimeMap[ext] });
+                        }
                         await FluxDB.saveAsset(assetId, assetBlob);
+                        contents.remove(assetPath);
+                        assetBlob = null;
                     }
 
                     const jsonFileName = Object.keys(contents.files).find(name => name.endsWith('.json'));
                     if (jsonFileName) {
                         const jsonContent = await zip.file(jsonFileName).async("string");
+                        contents.remove(jsonFileName);
                         await this.loadProjectFromJSON(jsonContent, baseFileName);
                     } else {
                         throw new Error("No JSON project file found in the ZIP archive.");
@@ -1674,27 +1956,33 @@ class FluxApp {
     }
 
     async migrateLegacyEmbeddedPdfs(project) {
+        return this.migrateLegacyEmbeddedAssets(project);
+    }
+
+    async migrateLegacyEmbeddedAssets(project) {
         if (!project || !project.boards) return;
         for (const board of project.boards) {
             if (!board.elements) continue;
             for (const el of board.elements) {
-                if (el.type === 'pdf' && el.src && !el.assetId) {
+                if ((el.type === 'pdf' || el.type === 'image') && el.src && !el.assetId) {
                     try {
                         const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
                         let blob = null;
-                        if (el.src.startsWith('data:')) {
+                        if (typeof el.src === 'string' && el.src.startsWith('data:')) {
                             const res = await fetch(el.src);
                             blob = await res.blob();
-                        } else {
+                        } else if (el.type === 'pdf') {
                             blob = new Blob([el.src], { type: 'application/pdf' });
                         }
                         if (blob) {
-                            await FluxDB.saveAsset(assetId, blob);
-                            el.assetId = assetId;
-                            delete el.src;
+                            const savedId = await FluxDB.saveAsset(assetId, blob);
+                            if (savedId) {
+                                el.assetId = assetId;
+                                delete el.src;
+                            }
                         }
                     } catch (err) {
-                        console.warn("Migration of embedded PDF failed:", err);
+                        console.warn(`Migration of embedded ${el.type} failed:`, err);
                     }
                 }
             }
@@ -1716,12 +2004,15 @@ class FluxApp {
                     this.project.name = "Untitled Project";
                 }
 
-                await this.migrateLegacyEmbeddedPdfs(this.project);
+                await this.migrateLegacyEmbeddedAssets(this.project);
 
                 if (this.project.boards.length > 0) {
                     this.syncProjectThemeColors(this.project);
+                    this._dirtyBoardIds.clear();
+                    this._deletedBoardIds.clear();
                     this.loadProjectAndStart();
-                    this.autoSaveProject();
+                    this.autoSaveProject(true);
+                    this.cleanupUnusedAssets();
                 }
             } else {
                 alert("Invalid project file format.");
@@ -1789,7 +2080,37 @@ class FluxApp {
 
             // Stream assets directly into the ZIP using fast STORE mode (no redundant re-compression)
             const assetsFolder = zip.folder("assets");
-            const cleanProject = JSON.parse(JSON.stringify(this.project));
+            const cleanProject = {
+                ...this.project,
+                boards: this.project.boards.map(b => ({
+                    ...b,
+                    elements: Array.isArray(b.elements)
+                        ? b.elements.map(el => ({ ...el }))
+                        : []
+                }))
+            };
+            const exportedAssetIds = new Set();
+
+            const getImageExtension = (data) => {
+                let mime = '';
+                if (data instanceof Blob) {
+                    mime = data.type || '';
+                } else if (typeof data === 'string' && data.startsWith('data:')) {
+                    const m = data.match(/^data:([^;]+);/);
+                    if (m) mime = m[1];
+                }
+                const extMap = {
+                    'image/png': 'png',
+                    'image/jpeg': 'jpg',
+                    'image/jpg': 'jpg',
+                    'image/webp': 'webp',
+                    'image/gif': 'gif',
+                    'image/svg+xml': 'svg',
+                    'image/bmp': 'bmp',
+                    'image/avif': 'avif'
+                };
+                return extMap[mime.toLowerCase()] || 'png';
+            };
 
             for (const board of cleanProject.boards) {
                 if (!board.elements) continue;
@@ -1821,13 +2142,46 @@ class FluxApp {
                                 }
                             }
 
-                            if (assetData instanceof Blob) {
-                                assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
-                            } else if (typeof assetData === 'string' && assetData.startsWith('data:')) {
-                                const base64 = assetData.split(',')[1] || '';
-                                assetsFolder.file(`${assetId}.pdf`, base64, { base64: true, compression: "STORE" });
-                            } else {
-                                assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                            if (!exportedAssetIds.has(assetId)) {
+                                exportedAssetIds.add(assetId);
+                                if (assetData instanceof Blob) {
+                                    assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                                } else if (typeof assetData === 'string' && assetData.startsWith('data:')) {
+                                    const base64 = assetData.split(',')[1] || '';
+                                    assetsFolder.file(`${assetId}.pdf`, base64, { base64: true, compression: "STORE" });
+                                } else {
+                                    assetsFolder.file(`${assetId}.pdf`, assetData, { binary: true, compression: "STORE" });
+                                }
+                            }
+                        }
+                    } else if (el.type === 'image') {
+                        let assetData = null;
+                        if (el.assetId) {
+                            if (exportedAssetIds.has(el.assetId)) {
+                                delete el.src;
+                                continue;
+                            }
+                            assetData = await FluxDB.getAsset(el.assetId);
+                        } else if (el.src && typeof el.src === 'string' && el.src.startsWith('data:')) {
+                            assetData = el.src;
+                        }
+
+                        if (assetData) {
+                            const assetId = el.assetId || ('asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6));
+                            el.assetId = assetId;
+                            delete el.src;
+
+                            if (!exportedAssetIds.has(assetId)) {
+                                exportedAssetIds.add(assetId);
+                                const ext = getImageExtension(assetData);
+                                if (assetData instanceof Blob) {
+                                    assetsFolder.file(`${assetId}.${ext}`, assetData, { binary: true, compression: "STORE" });
+                                } else if (typeof assetData === 'string' && assetData.startsWith('data:')) {
+                                    const base64 = assetData.split(',')[1] || '';
+                                    assetsFolder.file(`${assetId}.${ext}`, base64, { base64: true, compression: "STORE" });
+                                } else {
+                                    assetsFolder.file(`${assetId}.${ext}`, assetData, { binary: true, compression: "STORE" });
+                                }
                             }
                         }
                     }
@@ -1864,7 +2218,21 @@ class FluxApp {
     }
     createAttachmentAction() { this.dom.pdfInput.click(); }
 
-    readBlobAndAddImage(blob) {
+    async readBlobAndAddImage(blob) {
+        if (!blob || !this.whiteboard) return;
+        try {
+            const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+            const savedId = await FluxDB.saveAsset(assetId, blob);
+            if (savedId) {
+                this.whiteboard.addImage(null, assetId, blob);
+                this.selectTool('select');
+                this.scheduleAutoSave();
+                return;
+            }
+        } catch (err) {
+            console.warn("Error storing image asset, falling back to data URL:", err);
+        }
+
         const reader = new FileReader();
         reader.onload = (event) => {
             if (this.whiteboard) {
@@ -2505,19 +2873,26 @@ class FluxApp {
             this.dom.mdInput.focus();
             this.syncMarkdownBackdropScroll();
         }, 100);
+        this.scheduleRuntimeSnapshot(1000);
     }
 
     saveAndCloseMarkdownEditor() {
         const text = this.dom.mdInput.value;
         const elId = this.state.editingElementId;
         const align = this.state.editingTextAlignment || 'left';
-        this.whiteboard.saveHistory();
         if (elId && this.whiteboard) {
             const el = this.whiteboard.elements.find(e => e.id === elId);
             if (el) { 
+                const before = this.whiteboard.cloneCleanElement(el);
                 el.content = text; 
                 el.textAlign = align;
-                el.renderedImage = null; 
+                if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
+                else el.renderedImage = null;
+                const after = this.whiteboard.cloneCleanElement(el);
+                if (before.content !== after.content || before.textAlign !== after.textAlign) {
+                    this.whiteboard.recordModify([before], [after]);
+                }
+                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                 this.whiteboard.render(); 
             }
         }
@@ -2578,18 +2953,25 @@ class FluxApp {
         this.dom.toolbar.classList.add('hidden');
         
         setTimeout(() => this.dom.formulaInput.focus(), 100);
+        this.scheduleRuntimeSnapshot(1000);
     }
 
     saveAndCloseFormulaEditor() {
         const rawLatex = this.dom.formulaInput.value;
         const elId = this.state.editingElementId;
-        this.whiteboard.saveHistory();
         if (elId && this.whiteboard) {
             const el = this.whiteboard.elements.find(e => e.id === elId);
             if (el) { 
+                const before = this.whiteboard.cloneCleanElement(el);
                 el.content = `$$ ${rawLatex} $$`; 
                 if (!el.textAlign) el.textAlign = 'center';
-                el.renderedImage = null; 
+                if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
+                else el.renderedImage = null;
+                const after = this.whiteboard.cloneCleanElement(el);
+                if (before.content !== after.content || before.textAlign !== after.textAlign) {
+                    this.whiteboard.recordModify([before], [after]);
+                }
+                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                 this.whiteboard.render(); 
             }
         }
@@ -2663,15 +3045,82 @@ class FluxApp {
         this.dom.strokeSlider.value = v;
         this.dom.strokeNumber.value = v;
     }
-    syncPickerButtonAppearance(btn, c, isA) { if(isA){ btn.className='color-dot auto'; btn.style.background=''; } else if(c==='transparent'){ btn.className='color-dot transparent'; btn.style.background=''; } else { btn.className='color-dot'; btn.style.background=c; } }
+    syncPickerButtonAppearance(btn, c, isA) {
+        if (!btn) return;
+        if (c === 'transparent') {
+            btn.className = 'color-dot transparent';
+            btn.style.background = '';
+        } else if (isA || c === 'auto' || !c) {
+            btn.className = 'color-dot auto';
+            btn.style.background = '';
+        } else {
+            btn.className = 'color-dot';
+            btn.style.background = c;
+        }
+    }
+
+    syncColorModalSelection(mode = 'stroke') {
+        let targetAuto = false;
+        let targetColor = null;
+        let isMixed = false;
+
+        if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+            const sel = this.whiteboard.interaction.selectedElements;
+            if (mode === 'fill') {
+                const shapes = sel.filter(el => el.type === 'shape');
+                if (shapes.length > 0) {
+                    const first = shapes[0];
+                    if (shapes.every(el => !!el.isAutoFill)) {
+                        targetAuto = true;
+                    } else if (!first.isAutoFill && shapes.every(el => !el.isAutoFill && (el.fillColor || 'transparent').toLowerCase() === (first.fillColor || 'transparent').toLowerCase())) {
+                        targetColor = (first.fillColor || 'transparent').toLowerCase();
+                    } else {
+                        isMixed = true;
+                    }
+                }
+            } else {
+                const colorable = sel.filter(el => el.type !== 'image' && el.type !== 'pdf');
+                if (colorable.length > 0) {
+                    const first = colorable[0];
+                    if (colorable.every(el => !!el.isAutoColor)) {
+                        targetAuto = true;
+                    } else if (!first.isAutoColor && colorable.every(el => !el.isAutoColor && (el.color || '').toLowerCase() === (first.color || '').toLowerCase())) {
+                        targetColor = (first.color || '').toLowerCase();
+                    } else {
+                        isMixed = true;
+                    }
+                }
+            }
+        } else if (this.state.activeTool === 'pen' && mode === 'stroke') {
+            if (this.state.penIsAuto || this.state.penColor === 'auto') {
+                targetAuto = true;
+            } else {
+                targetColor = (this.state.penColor || '').toLowerCase();
+            }
+        }
+
+        this.dom.colorDots.forEach(dot => {
+            const dotColor = (dot.getAttribute('data-color') || '').toLowerCase();
+            const isActive = !isMixed && (
+                (targetAuto && dotColor === 'auto') ||
+                (!targetAuto && targetColor && dotColor === targetColor)
+            );
+            dot.classList.toggle('active', !!isActive);
+        });
+    }
     
     updateSelectedProperty(cb) { 
-        if(this.whiteboard) { 
-            this.whiteboard.saveHistory(); 
-            this.whiteboard.interaction.selectedElements.forEach(el => {
+        if (this.whiteboard) { 
+            const selected = this.whiteboard.interaction.selectedElements;
+            if (selected.length === 0) return;
+            const beforeList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+            selected.forEach(el => {
                 cb(el);
                 this.whiteboard.updateElementInBlocks(el);
-            }); 
+            });
+            const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+            this.whiteboard.recordModify(beforeList, afterList);
+            if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
             this.whiteboard.render(); 
             this.updateEditBar(); 
             this.syncHistoryUI(); 
@@ -2707,75 +3156,121 @@ class FluxApp {
                     ? `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-icon lucide-lock"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
                     : `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole-open-icon lucide-lock-open"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`;
             }
-            if(sel.length === 1) {
-                const el = sel[0];
-                const isL = el.type === 'line', isS = el.type === 'shape', isT = el.type === 'text', isI = el.type === 'image', isP = el.type === 'pdf';
-                
-                // Show/Hide groups based on element type
-                this.dom.dividerTextActions.style.display = isT ? 'block' : 'none';
-                this.dom.groupTextActions.style.display = isT ? 'flex' : 'none';
+            const isSingle = sel.length === 1;
+            const allText = sel.every(el => el.type === 'text');
+            const allLines = sel.every(el => el.type === 'line');
+            const shapes = sel.filter(el => el.type === 'shape');
+            const hasShapes = shapes.length > 0;
+            const strokeElements = sel.filter(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
+            const hasStroke = strokeElements.length > 0;
+            const colorable = sel.filter(el => el.type !== 'image' && el.type !== 'pdf');
 
-                if (isT) {
-                    const currentAlign = el.textAlign || 'left';
-                    if (this.dom.btnAlignLeft) this.dom.btnAlignLeft.classList.toggle('active', currentAlign === 'left');
-                    if (this.dom.btnAlignCenter) this.dom.btnAlignCenter.classList.toggle('active', currentAlign === 'center');
-                    if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', currentAlign === 'right');
-                }
+            // Show/Hide groups based on selected element types
+            this.dom.dividerTextActions.style.display = allText ? 'block' : 'none';
+            this.dom.groupTextActions.style.display = allText ? 'flex' : 'none';
+            if (this.dom.btnEditText) {
+                this.dom.btnEditText.style.display = (isSingle && allText) ? 'flex' : 'none';
+            }
 
-                document.getElementById('divider-stroke').style.display = (isT || isI || isP) ? 'none' : 'block';
-                document.getElementById('group-stroke').style.display = (isT || isI || isP) ? 'none' : 'flex';
-                document.getElementById('divider-style').style.display = (isT || isI || isP) ? 'none' : 'block';
-                document.getElementById('group-style').style.display = (isT || isI || isP) ? 'none' : 'flex';
-                document.getElementById('divider-arrows').style.display = isL ? 'block' : 'none';
-                document.getElementById('group-arrows').style.display = isL ? 'flex' : 'none';
+            if (allText) {
+                const firstAlign = sel[0].textAlign || 'left';
+                const sameAlign = sel.every(el => (el.textAlign || 'left') === firstAlign);
+                if (this.dom.btnAlignLeft) this.dom.btnAlignLeft.classList.toggle('active', sameAlign && firstAlign === 'left');
+                if (this.dom.btnAlignCenter) this.dom.btnAlignCenter.classList.toggle('active', sameAlign && firstAlign === 'center');
+                if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', sameAlign && firstAlign === 'right');
+            }
 
-                if (isL) {
-                    this.dom.arrowBtns.forEach(b => {
-                        const t = b.getAttribute('data-arrow');
-                        if (t === 'start') b.classList.toggle('active', !!el.arrowStart);
-                        if (t === 'end') b.classList.toggle('active', !!el.arrowEnd);
-                    });
+            document.getElementById('divider-stroke').style.display = hasStroke ? 'block' : 'none';
+            document.getElementById('group-stroke').style.display = hasStroke ? 'flex' : 'none';
+            document.getElementById('divider-style').style.display = hasStroke ? 'block' : 'none';
+            document.getElementById('group-style').style.display = hasStroke ? 'flex' : 'none';
+            document.getElementById('divider-arrows').style.display = allLines ? 'block' : 'none';
+            document.getElementById('group-arrows').style.display = allLines ? 'flex' : 'none';
+
+            if (allLines) {
+                const allArrowStart = sel.every(el => !!el.arrowStart);
+                const allArrowEnd = sel.every(el => !!el.arrowEnd);
+                this.dom.arrowBtns.forEach(b => {
+                    const t = b.getAttribute('data-arrow');
+                    if (t === 'start') b.classList.toggle('active', allArrowStart);
+                    if (t === 'end') b.classList.toggle('active', allArrowEnd);
+                });
+            } else {
+                this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
+            }
+
+            const dividerPenEraser = document.getElementById('divider-pen-eraser');
+            const groupPenEraser = document.getElementById('group-pen-eraser');
+            if (dividerPenEraser) dividerPenEraser.style.display = 'none';
+            if (groupPenEraser) groupPenEraser.style.display = 'none';
+
+            const dividerPenPos = document.getElementById('divider-pen-pos');
+            const groupPenPos = document.getElementById('group-pen-pos');
+            if (dividerPenPos) dividerPenPos.style.display = 'none';
+            if (groupPenPos) groupPenPos.style.display = 'none';
+
+            const dividerLineSnap = document.getElementById('divider-line-snap');
+            const groupLineSnap = document.getElementById('group-line-snap');
+            if (dividerLineSnap) dividerLineSnap.style.display = allLines ? 'block' : 'none';
+            if (groupLineSnap) groupLineSnap.style.display = allLines ? 'flex' : 'none';
+            if (allLines && this.dom.btnLineSnap) {
+                this.dom.btnLineSnap.classList.toggle('active', sel.every(el => !!el.snapAngle));
+            }
+            if (allLines && this.dom.btnLineEndpointSnap) {
+                this.dom.btnLineEndpointSnap.classList.toggle('active', sel.every(el => !!el.snapEndpoints));
+            }
+
+            this.dom.btnFillPicker.style.display = hasShapes ? 'flex' : 'none';
+            this.dom.colorOptEmpty.style.display = hasShapes ? 'flex' : 'none';
+
+            if (hasStroke) {
+                const getStrokeWidth = el => el.type === 'shape' ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
+                const firstSw = getStrokeWidth(strokeElements[0]);
+                const sameSw = strokeElements.every(el => getStrokeWidth(el) === firstSw);
+                if (sameSw) {
+                    this.syncStrokeUI(firstSw);
                 } else {
-                    this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
-                }
-                
-                const dividerPenEraser = document.getElementById('divider-pen-eraser');
-                const groupPenEraser = document.getElementById('group-pen-eraser');
-                if (dividerPenEraser) dividerPenEraser.style.display = 'none';
-                if (groupPenEraser) groupPenEraser.style.display = 'none';
-
-                const dividerPenPos = document.getElementById('divider-pen-pos');
-                const groupPenPos = document.getElementById('group-pen-pos');
-                if (dividerPenPos) dividerPenPos.style.display = 'none';
-                if (groupPenPos) groupPenPos.style.display = 'none';
-
-                const dividerLineSnap = document.getElementById('divider-line-snap');
-                const groupLineSnap = document.getElementById('group-line-snap');
-                if (dividerLineSnap) dividerLineSnap.style.display = isL ? 'block' : 'none';
-                if (groupLineSnap) groupLineSnap.style.display = isL ? 'flex' : 'none';
-                if (isL && this.dom.btnLineSnap) {
-                    this.dom.btnLineSnap.classList.toggle('active', !!el.snapAngle);
-                }
-                if (isL && this.dom.btnLineEndpointSnap) {
-                    this.dom.btnLineEndpointSnap.classList.toggle('active', !!el.snapEndpoints);
+                    if (this.dom.btnStrokePicker.textContent.trim() !== '—') {
+                        this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">—</span>`;
+                    }
+                    this.dom.strokeSlider.value = firstSw;
+                    this.dom.strokeNumber.value = firstSw;
                 }
 
-                this.dom.btnFillPicker.style.display = isS ? 'flex' : 'none';
-                this.dom.colorOptEmpty.style.display = isS ? 'flex' : 'none';
-                
-                if(!isT && !isI && !isP) {
-                    const sw = isS ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
-                    this.syncStrokeUI(sw);
-                }
-                const currentStyle = el.dashStyle || 'solid';
-                this.dom.styleBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-style') === currentStyle));
-                if(isS) this.syncPickerButtonAppearance(this.dom.btnFillPicker, el.fillColor, el.isAutoFill);
-                if (!isI && !isP) {
-                    this.dom.btnColorPicker.style.display = 'flex'; 
-                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, el.color, el.isAutoColor);
+                const firstStyle = strokeElements[0].dashStyle || 'solid';
+                const sameStyle = strokeElements.every(el => (el.dashStyle || 'solid') === firstStyle);
+                this.dom.styleBtns.forEach(b => b.classList.toggle('active', sameStyle && b.getAttribute('data-style') === firstStyle));
+            }
+
+            if (hasShapes) {
+                const firstShape = shapes[0];
+                const allSameAutoFill = shapes.every(el => !!el.isAutoFill);
+                const allSameFill = !firstShape.isAutoFill && shapes.every(el => !el.isAutoFill && (el.fillColor || 'transparent').toLowerCase() === (firstShape.fillColor || 'transparent').toLowerCase());
+                if (allSameAutoFill) {
+                    this.syncPickerButtonAppearance(this.dom.btnFillPicker, firstShape.fillColor, true);
+                } else if (allSameFill) {
+                    this.syncPickerButtonAppearance(this.dom.btnFillPicker, firstShape.fillColor || 'transparent', false);
                 } else {
-                    this.dom.btnColorPicker.style.display = 'none'; 
+                    this.dom.btnFillPicker.className = 'color-dot mixed';
+                    this.dom.btnFillPicker.style.background = '';
                 }
+            }
+
+            if (colorable.length > 0) {
+                this.dom.btnColorPicker.style.display = 'flex';
+                const firstColorEl = colorable[0];
+                const allSameAutoColor = colorable.every(el => !!el.isAutoColor);
+                const allSameColor = !firstColorEl.isAutoColor && colorable.every(el => !el.isAutoColor && (el.color || '').toLowerCase() === (firstColorEl.color || '').toLowerCase());
+                if (allSameAutoColor) {
+                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, true);
+                } else if (allSameColor) {
+                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, false);
+                } else {
+                    this.dom.btnColorPicker.className = 'color-dot mixed';
+                    this.dom.btnColorPicker.style.background = '';
+                }
+            } else {
+                this.dom.btnColorPicker.style.display = 'none';
             }
         } else if (this.state.activeTool === 'pen') {
             const pos = this.state.penToolbarPosition || 'bottom';
@@ -2827,6 +3322,7 @@ class FluxApp {
             this.dom.btnColorPicker.style.display = 'flex';
             this.syncPickerButtonAppearance(this.dom.btnColorPicker, this.state.penColor, this.state.penIsAuto);
 
+            if (this.dom.btnEditText) this.dom.btnEditText.style.display = 'flex';
             const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
             if (actionsParent) {
                 actionsParent.style.display = 'none';
@@ -3030,6 +3526,8 @@ class FluxApp {
                 const newName = prompt("Rename Board", board.name);
                 if(newName && newName.trim() !== "") { 
                     board.name = newName.trim(); 
+                    this._dirtyBoardIds.add(board.id);
+                    this._projectMetaDirty = true;
                     this.renderLibrary();
                     this.autoSaveProject();
                 }
@@ -3039,15 +3537,21 @@ class FluxApp {
                 e.stopPropagation();
                 if(confirm(`Are you sure you want to delete "${board.name}"?`)) {
                     this.project.boards = this.project.boards.filter(b => b.id !== board.id);
+                    this._deletedBoardIds.add(board.id);
+                    this._dirtyBoardIds.delete(board.id);
+                    this._projectMetaDirty = true;
                     if (this.project.boards.length === 0) {
                         FluxDB.clearProject();
+                        FluxDB.clearAllAssets();
                         this.returnToHome();
                     } else if(this.state.activeBoardId === board.id) {
                         this.switchToBoard(this.project.boards[0].id);
                         this.autoSaveProject();
+                        this.cleanupUnusedAssets();
                     } else {
                         this.renderLibrary();
                         this.autoSaveProject();
+                        this.cleanupUnusedAssets();
                     }
                 }
             });
@@ -3120,6 +3624,7 @@ class FluxApp {
         };
 
         board.scenes.push(newScene);
+        this._dirtyBoardIds.add(board.id);
         this.renderScenesLibrary();
         this.autoSaveProject();
         this.showToast(`Scene "${newScene.name}" saved`);
@@ -3189,6 +3694,7 @@ class FluxApp {
                 scene.centerX = viewPos.centerX;
                 scene.centerY = viewPos.centerY;
                 scene.scale = viewPos.scale;
+                this._dirtyBoardIds.add(board.id);
                 this.renderScenesLibrary();
                 this.autoSaveProject();
                 this.showToast(`Scene "${scene.name}" updated`);
@@ -3199,6 +3705,7 @@ class FluxApp {
                 const newName = prompt("Rename Scene", scene.name);
                 if (newName && newName.trim() !== "") {
                     scene.name = newName.trim();
+                    this._dirtyBoardIds.add(board.id);
                     this.renderScenesLibrary();
                     this.autoSaveProject();
                 }
@@ -3208,6 +3715,7 @@ class FluxApp {
                 e.stopPropagation();
                 if (confirm(`Are you sure you want to delete scene "${scene.name}"?`)) {
                     board.scenes = board.scenes.filter(s => s.id !== scene.id);
+                    this._dirtyBoardIds.add(board.id);
                     this.renderScenesLibrary();
                     this.autoSaveProject();
                 }
@@ -3261,9 +3769,11 @@ class FluxApp {
                     const srcIndex = allElements.findIndex(el => el.id == srcId);
                     const targetIndex = allElements.findIndex(el => el.id == targetId);
                     if (srcIndex > -1 && targetIndex > -1) {
-                        this.whiteboard.saveHistory();
                         const [movedPDF] = allElements.splice(srcIndex, 1);
                         allElements.splice(targetIndex, 0, movedPDF);
+                        if (this.whiteboard.updateZIndices) this.whiteboard.updateZIndices();
+                        if (this.whiteboard.recordReorder) this.whiteboard.recordReorder(srcIndex, targetIndex);
+                        if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                         this.renderPDFLibrary();
                         this.whiteboard.render();
                     }
@@ -3285,8 +3795,12 @@ class FluxApp {
     }
 
     switchToBoard(id) {
+        if (this.state.activeBoardId && this.state.activeBoardId !== id) {
+            this._dirtyBoardIds.add(this.state.activeBoardId);
+        }
         this.saveCurrentBoardState();
         this.state.activeBoardId = id;
+        this._projectMetaDirty = true;
         const board = this.project.boards.find(b => b.id === id);
         if (this.whiteboard && board) {
             this.whiteboard.loadState({ elements: board.elements, view: board.view });
@@ -3296,6 +3810,7 @@ class FluxApp {
         this.renderLibrary();
         if (this.state.libraryMode === 'scenes') this.renderScenesLibrary();
         else if (this.state.libraryMode === 'pdfs') this.renderPDFLibrary();
+        this.scheduleRuntimeSnapshot(1000);
     }
 
     selectTool(t) {
@@ -3324,6 +3839,7 @@ class FluxApp {
                 this.updateEditBar();
             }
         }
+        this.scheduleRuntimeSnapshot(1000);
     }
 
     deselectTool() {
@@ -3332,15 +3848,18 @@ class FluxApp {
 
     toggleLockSelected() {
         if (!this.whiteboard || this.whiteboard.interaction.selectedElements.length === 0) return;
-        this.whiteboard.saveHistory();
-        const allLocked = this.whiteboard.interaction.selectedElements.every(el => !!el.locked);
+        const selected = this.whiteboard.interaction.selectedElements;
+        const beforeList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+        const allLocked = selected.every(el => !!el.locked);
         const nextLocked = !allLocked;
-        this.whiteboard.interaction.selectedElements.forEach(el => {
+        selected.forEach(el => {
             el.locked = nextLocked;
         });
+        const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
+        this.whiteboard.recordModify(beforeList, afterList);
+        if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
         this.whiteboard.render();
         this.updateEditBar();
-        this.scheduleAutoSave();
     }
 
     // --- AUTOMATIC STARTUP UPDATE SYSTEM ---
@@ -3596,12 +4115,14 @@ class FluxApp {
         }
 
         if (this.state.boardActive) {
-            this.scheduleAutoSave();
+            this.autoSaveProject(true);
         }
     }
 
     startNewBoard() {
         this.state.activeBoardId = null;
+        this._dirtyBoardIds.clear();
+        this._deletedBoardIds.clear();
         this.project = { name: "Untitled Project", boards: [] };
         this.addNewBoardToProject("Initial Board");
         this.dom.menu.classList.add('hidden'); 
@@ -3616,10 +4137,13 @@ class FluxApp {
         document.body.classList.add('board-active');
         this.closeTopNavMenu();
         this.renderLibrary();
-        this.autoSaveProject();
+        this.autoSaveProject(true);
     }
 
     addNewBoardToProject(name) {
+        if (this.state.activeBoardId) {
+            this._dirtyBoardIds.add(this.state.activeBoardId);
+        }
         this.saveCurrentBoardState();
         const id = Date.now();
         const boardName = name || `Board ${this.project.boards.length + 1}`;
@@ -3638,14 +4162,22 @@ class FluxApp {
         };
         this.project.boards.push(newBoard);
         this.state.activeBoardId = id;
+        this._dirtyBoardIds.add(id);
+        this._projectMetaDirty = true;
         if(this.whiteboard) this.whiteboard.clearBoard();
         this.renderLibrary();
         this.autoSaveProject();
     }
 
     returnToHome() {
-        this.autoSaveProject();
+        if (this.hasPendingProjectChanges()) {
+            this.autoSaveProject();
+        }
         this.clearRuntimeSnapshot();
+        this._dirtyBoardIds.clear();
+        this._deletedBoardIds.clear();
+        this._projectDirty = false;
+        this._projectMetaDirty = false;
         this.project = { name: "Untitled Project", boards: [] };
         this.state.activeBoardId = null;
         this.state.boardActive = false; 
@@ -3655,8 +4187,11 @@ class FluxApp {
         if (this.pdfViewer) {
             this.pdfViewer.close();
         }
+        if (this.whiteboard) {
+            this.whiteboard.clearBoard();
+        }
 
-        this.dom.canvas.classList.add('hidden'); 
+        this.dom.canvas.classList.add('hidden');
         this.dom.toolbar.classList.add('hidden'); 
         this.dom.editBar.classList.add('hidden'); 
         this.dom.btnHome.classList.add('hidden');
@@ -3669,6 +4204,59 @@ class FluxApp {
         this.checkSavedProject();
     }
 
+    async cleanupUnusedAssets() {
+        try {
+            const allKeys = await FluxDB.getAllAssetKeys();
+            if (!allKeys || allKeys.length === 0) return;
+
+            const referencedIds = new Set();
+            const collectFromElements = (els) => {
+                if (!Array.isArray(els)) return;
+                for (let i = 0; i < els.length; i++) {
+                    if (els[i] && els[i].assetId) {
+                        referencedIds.add(els[i].assetId);
+                    }
+                }
+            };
+
+            if (this.project && Array.isArray(this.project.boards)) {
+                for (let i = 0; i < this.project.boards.length; i++) {
+                    collectFromElements(this.project.boards[i].elements);
+                }
+            }
+
+            if (this.whiteboard) {
+                collectFromElements(this.whiteboard.elements);
+                const collectFromStack = (stack) => {
+                    if (!Array.isArray(stack)) return;
+                    for (let i = 0; i < stack.length; i++) {
+                        const cmd = stack[i];
+                        if (!cmd || !Array.isArray(cmd.items)) continue;
+                        for (let j = 0; j < cmd.items.length; j++) {
+                            const item = cmd.items[j];
+                            if (item.el && item.el.assetId) referencedIds.add(item.el.assetId);
+                            if (item.before && item.before.assetId) referencedIds.add(item.before.assetId);
+                            if (item.after && item.after.assetId) referencedIds.add(item.after.assetId);
+                        }
+                    }
+                };
+                if (this.whiteboard.history) {
+                    collectFromStack(this.whiteboard.history.undoStack);
+                    collectFromStack(this.whiteboard.history.redoStack);
+                }
+            }
+
+            for (let i = 0; i < allKeys.length; i++) {
+                const key = allKeys[i];
+                if (!referencedIds.has(key)) {
+                    await FluxDB.deleteAsset(key);
+                }
+            }
+        } catch (err) {
+            console.warn("Asset cleanup skipped:", err);
+        }
+    }
+
     async hardResetApp() { 
         if(!confirm("Reset app? This will clear all data.")) return; 
         try { 
@@ -3678,6 +4266,10 @@ class FluxApp {
                 clearTimeout(this.autoSaveTimeout);
                 this.autoSaveTimeout = null;
             }
+            this._dirtyBoardIds.clear();
+            this._deletedBoardIds.clear();
+            this._projectDirty = false;
+            this._projectMetaDirty = false;
             this.state.boardActive = false;
             this.project = { name: "Untitled Project", boards: [] };
             this.savedProject = null;
