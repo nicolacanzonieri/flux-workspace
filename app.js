@@ -1731,11 +1731,20 @@ class FluxApp {
         if (this.dom.mdInput) {
             this.dom.mdInput.addEventListener('input', () => {
                 this.updateMarkdownHighlight();
+                this.updateMarkdownToolbarState();
                 this.scheduleRuntimeSnapshot(1000);
             });
             this.dom.mdInput.addEventListener('scroll', () => this.syncMarkdownBackdropScroll());
-            ['keyup', 'mouseup', 'touchend', 'focus'].forEach(evt => {
-                this.dom.mdInput.addEventListener(evt, () => this.syncMarkdownBackdropScroll());
+            ['keyup', 'mouseup', 'touchend', 'focus', 'select'].forEach(evt => {
+                this.dom.mdInput.addEventListener(evt, () => {
+                    this.syncMarkdownBackdropScroll();
+                    this.updateMarkdownToolbarState();
+                });
+            });
+            document.addEventListener('selectionchange', () => {
+                if (document.activeElement === this.dom.mdInput) {
+                    this.updateMarkdownToolbarState();
+                }
             });
             this.dom.mdInput.addEventListener('focus', () => {
                 this.scheduleEditorKeyboardSync();
@@ -1744,6 +1753,14 @@ class FluxApp {
                 this.scheduleEditorKeyboardSync();
             });
         }
+        document.querySelectorAll('.editor-toolbar-bottom').forEach(bar => {
+            bar.addEventListener('wheel', (e) => {
+                if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    bar.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+        });
         if (this.dom.formulaInput) {
             this.dom.formulaInput.addEventListener('input', () => this.scheduleRuntimeSnapshot(1000));
             this.dom.formulaInput.addEventListener('focus', () => {
@@ -2931,12 +2948,26 @@ class FluxApp {
                 }
             }
 
-            // 4. Headings (# ... up to ###### ...)
+            // 4. Headings (# ... up to ###### ...) & Blockquotes & Horizontal Rules
             if (allowBlock && (i === 0 || normalized[i - 1] === '\n')) {
                 const headingMatch = normalized.slice(i).match(/^[ \t]{0,3}#{1,6}(?=[ \t]|$)[^\n]*/);
                 if (headingMatch) {
                     const line = headingMatch[0];
                     out += `<span class="md-hl-heading">${this.highlightMarkdown(line, false)}</span>`;
+                    i += line.length;
+                    continue;
+                }
+                const hrMatch = normalized.slice(i).match(/^[ \t]{0,3}(?:---+|===+|\*\*\*+|___+)[ \t]*(?=\n|$)/);
+                if (hrMatch) {
+                    const line = hrMatch[0];
+                    out += `<span class="md-hl-hr">${this.escapeHtml(line)}</span>`;
+                    i += line.length;
+                    continue;
+                }
+                const quoteMatch = normalized.slice(i).match(/^[ \t]{0,3}>[^\n]*/);
+                if (quoteMatch) {
+                    const line = quoteMatch[0];
+                    out += `<span class="md-hl-quote">${this.highlightMarkdown(line, false)}</span>`;
                     i += line.length;
                     continue;
                 }
@@ -2964,16 +2995,40 @@ class FluxApp {
                 }
             }
 
-            // 7. HTML formatting tags (<u>, <ins>, <b>, <strong>, <i>, <em>)
+            // 7. HTML formatting tags (<u>, <ins>, <b>, <strong>, <i>, <em>, <del>, <s>)
             if (ch === '<') {
-                const tagMatch = normalized.slice(i).match(/^(<(u|ins|b|strong|i|em)\b[^>]*>)([\s\S]*?)(<\/\2>)/i);
+                const tagMatch = normalized.slice(i).match(/^(<(u|ins|b|strong|i|em|del|s)\b[^>]*>)([\s\S]*?)(<\/\2>)/i);
                 if (tagMatch) {
                     const tagName = tagMatch[2].toLowerCase();
                     let cls = 'md-hl-underline';
                     if (tagName === 'b' || tagName === 'strong') cls = 'md-hl-bold';
                     else if (tagName === 'i' || tagName === 'em') cls = 'md-hl-italic';
+                    else if (tagName === 'del' || tagName === 's') cls = 'md-hl-strike';
                     out += `<span class="${cls}">${this.escapeHtml(tagMatch[1])}${this.highlightMarkdown(tagMatch[3], false)}${this.escapeHtml(tagMatch[4])}</span>`;
                     i += tagMatch[0].length;
+                    continue;
+                }
+            }
+
+            // 7b. Strikethrough ~~...~~
+            if (normalized.startsWith('~~', i) && i + 2 < len && !/\s/.test(normalized[i + 2])) {
+                const lineEnd = normalized.indexOf('\n', i + 2);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this.findClosingMarker(normalized, '~~', i + 2, limit);
+                if (closeIdx !== -1) {
+                    const inner = normalized.slice(i + 2, closeIdx);
+                    out += `<span class="md-hl-strike">~~${this.highlightMarkdown(inner, false)}~~</span>`;
+                    i = closeIdx + 2;
+                    continue;
+                }
+            }
+
+            // 7c. Markdown Links [label](url)
+            if (ch === '[') {
+                const linkMatch = normalized.slice(i).match(/^\[([^\]\n]+)\]\(([^)\n]+)\)/);
+                if (linkMatch) {
+                    out += `<span class="md-hl-link">${this.escapeHtml(linkMatch[0])}</span>`;
+                    i += linkMatch[0].length;
                     continue;
                 }
             }
@@ -3408,11 +3463,13 @@ class FluxApp {
             this.dom.toolbar.classList.add('hidden');
         }
         this.updateMarkdownHighlight();
+        this.updateMarkdownToolbarState();
         
         setTimeout(() => {
             this.dom.mdInput.focus();
             this.scheduleEditorKeyboardSync();
             this.syncMarkdownBackdropScroll();
+            this.updateMarkdownToolbarState();
         }, 100);
         this.scheduleRuntimeSnapshot(1000);
     }
@@ -3451,26 +3508,615 @@ class FluxApp {
         this.scheduleAutoSave();
     }
 
+    countLeadingSameChar(str, ch, beforeIdx) {
+        let count = 0;
+        let idx = beforeIdx - 1;
+        while (idx >= 0 && str[idx] === ch) {
+            count++;
+            idx--;
+        }
+        return count;
+    }
+
+    countTrailingSameChar(str, ch, afterIdx) {
+        let count = 0;
+        let idx = afterIdx;
+        while (idx < str.length && str[idx] === ch) {
+            count++;
+            idx++;
+        }
+        return count;
+    }
+
+    isInlineStyleActive(text, start, end, styleKey) {
+        const selected = text.slice(start, end);
+        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        const lineEndRaw = text.indexOf('\n', end);
+        const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+
+        if (styleKey === 'bold' || styleKey === 'italic') {
+            const ch = '*';
+            if (start !== end) {
+                let innerLead = 0;
+                while (innerLead < selected.length && selected[innerLead] === ch) innerLead++;
+                let innerTrail = 0;
+                while (innerTrail < selected.length && selected[selected.length - 1 - innerTrail] === ch) innerTrail++;
+                if (styleKey === 'bold' && innerLead >= 2 && innerTrail >= 2 && selected.length >= 4) return true;
+                if (styleKey === 'italic' && innerLead % 2 === 1 && innerTrail % 2 === 1 && selected.length >= 2) return true;
+            }
+            const outLeft = this.countLeadingSameChar(text, ch, start);
+            const outRight = this.countTrailingSameChar(text, ch, end);
+            if (styleKey === 'bold' && outLeft >= 2 && outRight >= 2) return true;
+            if (styleKey === 'italic' && outLeft % 2 === 1 && outRight % 2 === 1) return true;
+            return false;
+        }
+
+        if (styleKey === 'math-inline' || styleKey === 'math-block') {
+            const ch = '$';
+            if (start !== end) {
+                let innerLead = 0;
+                while (innerLead < selected.length && selected[innerLead] === ch) innerLead++;
+                let innerTrail = 0;
+                while (innerTrail < selected.length && selected[selected.length - 1 - innerTrail] === ch) innerTrail++;
+                if (styleKey === 'math-block' && innerLead >= 2 && innerTrail >= 2 && selected.length >= 4) return true;
+                if (styleKey === 'math-inline' && innerLead % 2 === 1 && innerTrail % 2 === 1 && selected.length >= 2) return true;
+            }
+            const outLeft = this.countLeadingSameChar(text, ch, start);
+            const outRight = this.countTrailingSameChar(text, ch, end);
+            if (styleKey === 'math-block' && outLeft >= 2 && outRight >= 2) return true;
+            if (styleKey === 'math-inline' && outLeft % 2 === 1 && outRight % 2 === 1) return true;
+            return false;
+        }
+
+        const pairMap = {
+            underline: ['<u>', '</u>'],
+            strike: ['~~', '~~'],
+            'inline-code': ['`', '`']
+        };
+        const pair = pairMap[styleKey];
+        if (!pair) return false;
+        const [prefix, suffix] = pair;
+
+        if (start !== end && selected.startsWith(prefix) && selected.endsWith(suffix) && selected.length >= prefix.length + suffix.length) {
+            return true;
+        }
+        if (start >= prefix.length && end + suffix.length <= text.length) {
+            if (text.slice(start - prefix.length, start) === prefix && text.slice(end, end + suffix.length) === suffix) {
+                return true;
+            }
+        }
+        if (start === end) {
+            const beforeOnLine = text.slice(lineStart, start);
+            const afterOnLine = text.slice(start, lineEnd);
+            const openIdx = beforeOnLine.lastIndexOf(prefix);
+            const closeIdx = afterOnLine.indexOf(suffix);
+            if (openIdx !== -1 && closeIdx !== -1 && !beforeOnLine.slice(openIdx + prefix.length).includes(suffix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    toggleInlineFormatting(input, prefix, suffix, styleKey) {
+        const text = input.value;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const selected = text.slice(start, end);
+        const isStarOrDollar = (prefix === '*' || prefix === '**' || prefix === '$' || prefix === '$$');
+        const markerChar = isStarOrDollar ? prefix[0] : null;
+        const markerLen = prefix.length;
+
+        // 1. Collapsed cursor (no selection): start a formatted block, toggle off empty pair, or exit current block
+        if (start === end) {
+            // 1a. Right inside an empty pair (e.g. **|**, <u>|</u>, $|$) -> remove pair
+            if (start >= prefix.length && start + suffix.length <= text.length &&
+                text.slice(start - prefix.length, start) === prefix &&
+                text.slice(start, start + suffix.length) === suffix) {
+                let allowUnwrapEmpty = true;
+                if (isStarOrDollar) {
+                    const leftCount = this.countLeadingSameChar(text, markerChar, start);
+                    const rightCount = this.countTrailingSameChar(text, markerChar, start);
+                    if (markerLen === 1) allowUnwrapEmpty = (leftCount % 2 === 1 && rightCount % 2 === 1);
+                    else allowUnwrapEmpty = (leftCount >= 2 && rightCount >= 2);
+                }
+                if (allowUnwrapEmpty) {
+                    input.setRangeText('', start - prefix.length, start + suffix.length, 'end');
+                    input.setSelectionRange(start - prefix.length, start - prefix.length);
+                    return;
+                }
+            }
+
+            // 1b. Cursor is inside an open inline block on the same line right before closing suffix (e.g. **hello|**) -> jump past suffix
+            const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+            const lineEndRaw = text.indexOf('\n', start);
+            const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+            const beforeLine = text.slice(lineStart, start);
+            const afterLine = text.slice(start, lineEnd);
+
+            if (afterLine.startsWith(suffix)) {
+                let matchesExit = true;
+                if (isStarOrDollar) {
+                    const rightCount = this.countTrailingSameChar(text, markerChar, start);
+                    matchesExit = markerLen === 1 ? (rightCount % 2 === 1) : (rightCount >= 2);
+                }
+                if (matchesExit) {
+                    input.setSelectionRange(start + suffix.length, start + suffix.length);
+                    return;
+                }
+            }
+
+            // Or cursor is somewhere inside an open block on the same line -> insert closing suffix or exit if no text?
+            // If there is text between opening prefix and cursor, and closing suffix is later on the line, jump past closing suffix
+            const openPos = beforeLine.lastIndexOf(prefix);
+            const closePos = afterLine.indexOf(suffix);
+            if (openPos !== -1 && closePos !== -1 && !beforeLine.slice(openPos + prefix.length).includes(suffix)) {
+                let isInside = true;
+                if (isStarOrDollar && markerLen === 1) {
+                    const beforeMarkerCount = this.countLeadingSameChar(text, markerChar, lineStart + openPos + 1);
+                    if (beforeMarkerCount >= 2 && (beforeMarkerCount % 2 === 0)) isInside = false;
+                }
+                if (isInside) {
+                    const exitPos = start + closePos + suffix.length;
+                    input.setSelectionRange(exitPos, exitPos);
+                    return;
+                }
+            }
+
+            // 1c. Start a new formatted block with cursor centered inside
+            const spacer = (styleKey === 'math-block') ? '  ' : '';
+            const insertion = prefix + spacer + suffix;
+            input.setRangeText(insertion, start, end, 'end');
+            const caretPos = start + prefix.length + (spacer ? 1 : 0);
+            input.setSelectionRange(caretPos, caretPos);
+            return;
+        }
+
+        // 2. Non-empty selection: check if selected text itself is wrapped
+        if (selected.startsWith(prefix) && selected.endsWith(suffix) && selected.length >= prefix.length + suffix.length) {
+            let canUnwrapInner = true;
+            if (isStarOrDollar) {
+                let innerLead = 0;
+                while (innerLead < selected.length && selected[innerLead] === markerChar) innerLead++;
+                let innerTrail = 0;
+                while (innerTrail < selected.length && selected[selected.length - 1 - innerTrail] === markerChar) innerTrail++;
+                canUnwrapInner = markerLen === 1
+                    ? (innerLead % 2 === 1 && innerTrail % 2 === 1)
+                    : (innerLead >= 2 && innerTrail >= 2);
+            }
+            if (canUnwrapInner) {
+                const unwrapped = selected.slice(prefix.length, selected.length - suffix.length);
+                input.setRangeText(unwrapped, start, end, 'select');
+                input.setSelectionRange(start, start + unwrapped.length);
+                return;
+            }
+        }
+
+        // 3. Check if selection is immediately surrounded by prefix/suffix outside [start, end]
+        if (start >= prefix.length && end + suffix.length <= text.length &&
+            text.slice(start - prefix.length, start) === prefix &&
+            text.slice(end, end + suffix.length) === suffix) {
+            let canUnwrapOuter = true;
+            if (isStarOrDollar) {
+                const outLeft = this.countLeadingSameChar(text, markerChar, start);
+                const outRight = this.countTrailingSameChar(text, markerChar, end);
+                canUnwrapOuter = markerLen === 1
+                    ? (outLeft % 2 === 1 && outRight % 2 === 1)
+                    : (outLeft >= 2 && outRight >= 2);
+            }
+            if (canUnwrapOuter) {
+                input.setRangeText(selected, start - prefix.length, end + suffix.length, 'select');
+                input.setSelectionRange(start - prefix.length, start - prefix.length + selected.length);
+                return;
+            }
+        }
+
+        // 4. Multi-line inline formatting (wrap/unwrap each non-empty line cleanly while preserving list/quote/heading prefixes)
+        if (selected.includes('\n') && styleKey !== 'math-block') {
+            const lines = selected.split('\n');
+            const contentLines = lines.filter(l => l.trim().length > 0);
+            const prefixRegex = /^([ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+\[[ xX]\][ \t]+|[-*+][ \t]+|\d+\.[ \t]+|>[ \t]+)?)(.*)$/;
+            const allWrapped = contentLines.length > 0 && contentLines.every(l => {
+                const m = l.match(prefixRegex);
+                const body = (m ? m[2] : l).trim();
+                return body.startsWith(prefix) && body.endsWith(suffix) && body.length >= prefix.length + suffix.length;
+            });
+
+            const transformed = lines.map(l => {
+                if (!l.trim()) return l;
+                const m = l.match(prefixRegex);
+                const lead = m ? m[1] : '';
+                const body = m ? m[2] : l;
+                if (allWrapped) {
+                    const trimmed = body.trim();
+                    if (trimmed.startsWith(prefix) && trimmed.endsWith(suffix)) {
+                        return lead + trimmed.slice(prefix.length, trimmed.length - suffix.length);
+                    }
+                    return l;
+                }
+                return lead + prefix + body + suffix;
+            }).join('\n');
+
+            input.setRangeText(transformed, start, end, 'select');
+            input.setSelectionRange(start, start + transformed.length);
+            return;
+        }
+
+        // 5. Block math on multi-line selection
+        if (styleKey === 'math-block' && selected.includes('\n')) {
+            const trimmed = selected.trim();
+            if (trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4) {
+                const inner = trimmed.slice(2, -2).replace(/^\n|\n$/g, '');
+                input.setRangeText(inner, start, end, 'select');
+                input.setSelectionRange(start, start + inner.length);
+                return;
+            }
+            const wrapped = `$$\n${selected}\n$$`;
+            input.setRangeText(wrapped, start, end, 'select');
+            input.setSelectionRange(start + 3, start + 3 + selected.length);
+            return;
+        }
+
+        // 6. Standard single-line wrap, keeping inner text selected so formatting can be stacked or toggled
+        const wrapped = prefix + selected + suffix;
+        input.setRangeText(wrapped, start, end, 'select');
+        input.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+    }
+
+    getSelectedLineRange(text, selStart, selEnd) {
+        const lineStart = text.lastIndexOf('\n', selStart - 1) + 1;
+        const effectiveEnd = (selEnd > selStart && text[selEnd - 1] === '\n') ? selEnd - 1 : selEnd;
+        const nextNl = text.indexOf('\n', effectiveEnd);
+        const lineEnd = nextNl === -1 ? text.length : nextNl;
+        return { lineStart, lineEnd, block: text.slice(lineStart, lineEnd) };
+    }
+
+    toggleLineHeading(input, level) {
+        const text = input.value;
+        const selStart = input.selectionStart;
+        const selEnd = input.selectionEnd;
+        const { lineStart, lineEnd, block } = this.getSelectedLineRange(text, selStart, selEnd);
+        const lines = block.split('\n');
+        const targetPrefix = '#'.repeat(level) + ' ';
+        const headingRx = /^([ \t]{0,3})(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/;
+
+        const targetLines = lines.length === 1 ? lines : lines.filter(l => l.trim().length > 0);
+        const allSameLevel = targetLines.length > 0 && targetLines.every(l => {
+            const m = l.match(headingRx);
+            return m && m[2].length === level;
+        });
+
+        let firstLineDelta = 0;
+        const newLines = lines.map((line, idx) => {
+            if (lines.length > 1 && line.trim().length === 0) return line;
+            const m = line.match(headingRx);
+            let nextLine;
+            if (allSameLevel) {
+                nextLine = m ? (m[1] + (m[3] || '')) : line;
+            } else if (m) {
+                nextLine = m[1] + targetPrefix + (m[3] || '');
+            } else {
+                const indentMatch = line.match(/^([ \t]*)(.*)$/);
+                nextLine = (indentMatch ? indentMatch[1] : '') + targetPrefix + (indentMatch ? indentMatch[2] : line);
+            }
+            if (idx === 0) firstLineDelta = nextLine.length - line.length;
+            return nextLine;
+        });
+
+        const newBlock = newLines.join('\n');
+        input.setRangeText(newBlock, lineStart, lineEnd, 'select');
+        if (selStart === selEnd) {
+            const nextCaret = Math.max(lineStart, selStart + firstLineDelta);
+            input.setSelectionRange(nextCaret, nextCaret);
+        } else {
+            input.setSelectionRange(lineStart, lineStart + newBlock.length);
+        }
+    }
+
+    toggleLineBlockPrefix(input, mode) {
+        const text = input.value;
+        const selStart = input.selectionStart;
+        const selEnd = input.selectionEnd;
+        const { lineStart, lineEnd, block } = this.getSelectedLineRange(text, selStart, selEnd);
+        const lines = block.split('\n');
+
+        const taskRx = /^([ \t]*)[-*+][ \t]+\[[ xX]\][ \t]?(.*)$/;
+        const bulletRx = /^([ \t]*)[-*+][ \t]+(.*)$/;
+        const orderedRx = /^([ \t]*)\d+\.[ \t]+(.*)$/;
+        const quoteRx = /^([ \t]*)>[ \t]?(.*)$/;
+
+        const targetLines = lines.length === 1 ? lines : lines.filter(l => l.trim().length > 0);
+        const allMatch = targetLines.length > 0 && targetLines.every(l => {
+            if (mode === 'task') return taskRx.test(l);
+            if (mode === 'list') return bulletRx.test(l) && !taskRx.test(l);
+            if (mode === 'ordered-list') return orderedRx.test(l);
+            if (mode === 'quote') return quoteRx.test(l);
+            return false;
+        });
+
+        let firstLineDelta = 0;
+        let orderCounter = 1;
+        const newLines = lines.map((line, idx) => {
+            if (lines.length > 1 && line.trim().length === 0) return line;
+            let nextLine = line;
+
+            if (mode === 'quote') {
+                const qm = line.match(quoteRx);
+                if (allMatch) {
+                    nextLine = qm ? (qm[1] + qm[2]) : line;
+                } else if (!qm) {
+                    const im = line.match(/^([ \t]*)(.*)$/);
+                    nextLine = (im ? im[1] : '') + '> ' + (im ? im[2] : line);
+                }
+            } else {
+                const tm = line.match(taskRx);
+                const bm = !tm ? line.match(bulletRx) : null;
+                const om = (!tm && !bm) ? line.match(orderedRx) : null;
+                const matched = tm || bm || om;
+                const indent = matched ? matched[1] : (line.match(/^([ \t]*)/)[1] || '');
+                const content = matched ? matched[2] : line.slice(indent.length);
+
+                if (allMatch) {
+                    nextLine = indent + content;
+                } else if (mode === 'list') {
+                    nextLine = `${indent}- ${content}`;
+                } else if (mode === 'ordered-list') {
+                    nextLine = `${indent}${orderCounter++}. ${content}`;
+                } else if (mode === 'task') {
+                    nextLine = `${indent}- [ ] ${content}`;
+                }
+            }
+
+            if (idx === 0) firstLineDelta = nextLine.length - line.length;
+            return nextLine;
+        });
+
+        const newBlock = newLines.join('\n');
+        input.setRangeText(newBlock, lineStart, lineEnd, 'select');
+        if (selStart === selEnd) {
+            const nextCaret = Math.max(lineStart, selStart + firstLineDelta);
+            input.setSelectionRange(nextCaret, nextCaret);
+        } else {
+            input.setSelectionRange(lineStart, lineStart + newBlock.length);
+        }
+    }
+
+    applyLineIndent(input, direction) {
+        const text = input.value;
+        const selStart = input.selectionStart;
+        const selEnd = input.selectionEnd;
+        const { lineStart, lineEnd, block } = this.getSelectedLineRange(text, selStart, selEnd);
+        const lines = block.split('\n');
+
+        let firstLineDelta = 0;
+        const newLines = lines.map((line, idx) => {
+            let nextLine = line;
+            if (direction > 0) {
+                nextLine = '    ' + line;
+            } else {
+                if (line.startsWith('\t')) nextLine = line.slice(1);
+                else {
+                    const m = line.match(/^ {1,4}/);
+                    if (m) nextLine = line.slice(m[0].length);
+                }
+            }
+            if (idx === 0) firstLineDelta = nextLine.length - line.length;
+            return nextLine;
+        });
+
+        const newBlock = newLines.join('\n');
+        input.setRangeText(newBlock, lineStart, lineEnd, 'select');
+        if (selStart === selEnd) {
+            const nextCaret = Math.max(lineStart, selStart + firstLineDelta);
+            input.setSelectionRange(nextCaret, nextCaret);
+        } else {
+            input.setSelectionRange(lineStart, lineStart + newBlock.length);
+        }
+    }
+
+    toggleCodeBlock(input) {
+        const text = input.value;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const selected = text.slice(start, end);
+
+        if (start !== end) {
+            const trimmed = selected.trim();
+            if (trimmed.startsWith('```') && trimmed.endsWith('```') && trimmed.length >= 6) {
+                const inner = trimmed.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '');
+                input.setRangeText(inner, start, end, 'select');
+                input.setSelectionRange(start, start + inner.length);
+                return;
+            }
+            const needLeadNl = start > 0 && text[start - 1] !== '\n' ? '\n' : '';
+            const needTrailNl = end < text.length && text[end] !== '\n' ? '\n' : '';
+            const prefix = `${needLeadNl}\`\`\`\n`;
+            const suffix = `\n\`\`\`${needTrailNl}`;
+            const replacement = prefix + selected + suffix;
+            input.setRangeText(replacement, start, end, 'select');
+            input.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+            return;
+        }
+
+        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        const isAtLineStart = start === lineStart || text.slice(lineStart, start).trim() === '';
+        const prefix = isAtLineStart ? '```\n' : '\n```\n';
+        const suffix = '\n```';
+        input.setRangeText(prefix + suffix, start, end, 'end');
+        const caret = start + prefix.length;
+        input.setSelectionRange(caret, caret);
+    }
+
+    insertLinkMarkdown(input) {
+        const text = input.value;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const selected = text.slice(start, end);
+
+        if (start === end) {
+            const snippet = '[text](https://)';
+            input.setRangeText(snippet, start, end, 'select');
+            input.setSelectionRange(start + 1, start + 5);
+            return;
+        }
+
+        const trimmed = selected.trim();
+        const linkMatch = trimmed.match(/^\[([^\]\n]*)\]\(([^)\n]*)\)$/);
+        if (linkMatch) {
+            const label = linkMatch[1];
+            input.setRangeText(label, start, end, 'select');
+            input.setSelectionRange(start, start + label.length);
+            return;
+        }
+
+        if (/^(https?:\/\/|www\.)/i.test(trimmed)) {
+            const replacement = `[link](${trimmed})`;
+            input.setRangeText(replacement, start, end, 'select');
+            input.setSelectionRange(start + 1, start + 5);
+        } else {
+            const replacement = `[${selected}](https://)`;
+            input.setRangeText(replacement, start, end, 'select');
+            const urlStart = start + selected.length + 3;
+            input.setSelectionRange(urlStart, urlStart + 8);
+        }
+    }
+
+    insertDividerMarkdown(input) {
+        const text = input.value;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const before = text.slice(0, start);
+        const after = text.slice(end);
+
+        let prefix = '';
+        if (before.length > 0) {
+            if (!before.endsWith('\n')) prefix = '\n\n';
+            else if (!before.endsWith('\n\n')) prefix = '\n';
+        }
+        let suffix = '\n';
+        if (after.length > 0 && !after.startsWith('\n')) {
+            suffix = '\n\n';
+        }
+
+        const replacement = `${prefix}---${suffix}`;
+        input.setRangeText(replacement, start, end, 'end');
+        const caret = start + replacement.length;
+        input.setSelectionRange(caret, caret);
+    }
+
+    updateMarkdownToolbarState() {
+        const input = this.dom.mdInput;
+        if (!input || !this.dom.mdBtns) return;
+
+        const text = input.value;
+        const start = input.selectionStart || 0;
+        const end = input.selectionEnd || 0;
+        const { block } = this.getSelectedLineRange(text, start, end);
+        const lines = block.split('\n');
+        const targetLines = lines.length === 1 ? lines : lines.filter(l => l.trim().length > 0);
+
+        const headingRx = /^[ \t]{0,3}(#{1,6})(?:[ \t]|$)/;
+        const taskRx = /^[ \t]*[-*+][ \t]+\[[ xX]\](?:[ \t]|$)/;
+        const bulletRx = /^[ \t]*[-*+][ \t]+/;
+        const orderedRx = /^[ \t]*\d+\.[ \t]+/;
+        const quoteRx = /^[ \t]*>(?:[ \t]|$)/;
+
+        const activeMap = {
+            bold: this.isInlineStyleActive(text, start, end, 'bold'),
+            italic: this.isInlineStyleActive(text, start, end, 'italic'),
+            underline: this.isInlineStyleActive(text, start, end, 'underline'),
+            strike: this.isInlineStyleActive(text, start, end, 'strike'),
+            'inline-code': this.isInlineStyleActive(text, start, end, 'inline-code'),
+            'math-inline': this.isInlineStyleActive(text, start, end, 'math-inline'),
+            'math-block': this.isInlineStyleActive(text, start, end, 'math-block'),
+            h1: targetLines.length > 0 && targetLines.every(l => { const m = l.match(headingRx); return m && m[1].length === 1; }),
+            h2: targetLines.length > 0 && targetLines.every(l => { const m = l.match(headingRx); return m && m[1].length === 2; }),
+            h3: targetLines.length > 0 && targetLines.every(l => { const m = l.match(headingRx); return m && m[1].length === 3; }),
+            task: targetLines.length > 0 && targetLines.every(l => taskRx.test(l)),
+            list: targetLines.length > 0 && targetLines.every(l => bulletRx.test(l) && !taskRx.test(l)),
+            'ordered-list': targetLines.length > 0 && targetLines.every(l => orderedRx.test(l)),
+            quote: targetLines.length > 0 && targetLines.every(l => quoteRx.test(l))
+        };
+
+        this.dom.mdBtns.forEach(btn => {
+            if (btn.classList.contains('md-align-btn')) return;
+            const key = btn.getAttribute('data-md');
+            btn.classList.toggle('active', !!activeMap[key]);
+        });
+    }
+
     handleMarkdownButton(type) {
         const input = this.dom.mdInput;
-        const start = input.selectionStart, end = input.selectionEnd, text = input.value, selected = text.substring(start, end);
-        let prefix = '', suffix = '';
-        switch(type) {
-            case 'asterisk': prefix = '*'; break;
-            case 'backslash': prefix = '\\'; break;
-            case 'hash': prefix = '#'; break;
-            case 'list': prefix = '- '; break;
-            case 'task': prefix = '- [ ] '; break;
-            case 'code': prefix = '```\n'; suffix = '\n```'; break;
-            case 'math-inline': prefix = '$'; suffix = '$'; break;
-            case 'math-block': prefix = '$$'; suffix = '$$'; break;
+        if (!input) return;
+
+        switch (type) {
+            case 'bold':
+            case 'asterisk':
+                this.toggleInlineFormatting(input, '**', '**', 'bold');
+                break;
+            case 'italic':
+                this.toggleInlineFormatting(input, '*', '*', 'italic');
+                break;
+            case 'underline':
+                this.toggleInlineFormatting(input, '<u>', '</u>', 'underline');
+                break;
+            case 'strike':
+                this.toggleInlineFormatting(input, '~~', '~~', 'strike');
+                break;
+            case 'inline-code':
+                this.toggleInlineFormatting(input, '`', '`', 'inline-code');
+                break;
+            case 'math-inline':
+                this.toggleInlineFormatting(input, '$', '$', 'math-inline');
+                break;
+            case 'math-block':
+                this.toggleInlineFormatting(input, '$$', '$$', 'math-block');
+                break;
+            case 'h1':
+            case 'hash':
+                this.toggleLineHeading(input, 1);
+                break;
+            case 'h2':
+                this.toggleLineHeading(input, 2);
+                break;
+            case 'h3':
+                this.toggleLineHeading(input, 3);
+                break;
+            case 'list':
+            case 'ordered-list':
+            case 'task':
+            case 'quote':
+                this.toggleLineBlockPrefix(input, type);
+                break;
+            case 'indent':
+                this.applyLineIndent(input, 1);
+                break;
+            case 'outdent':
+                this.applyLineIndent(input, -1);
+                break;
+            case 'code':
+                this.toggleCodeBlock(input);
+                break;
+            case 'link':
+                this.insertLinkMarkdown(input);
+                break;
+            case 'hr':
+                this.insertDividerMarkdown(input);
+                break;
+            case 'backslash': {
+                const start = input.selectionStart;
+                const end = input.selectionEnd;
+                const selected = input.value.substring(start, end);
+                input.setRangeText('\\' + selected, start, end, 'end');
+                const pos = start + 1 + selected.length;
+                input.setSelectionRange(pos, pos);
+                break;
+            }
         }
-        const replacement = prefix + selected + suffix;
-        input.setRangeText(replacement);
+
         input.focus();
-        if (selected.length === 0) input.setSelectionRange(start + prefix.length, start + prefix.length);
-        else input.setSelectionRange(start, start + replacement.length);
         this.updateMarkdownHighlight();
+        this.updateMarkdownToolbarState();
+        this.scheduleRuntimeSnapshot(1000);
     }
 
     createFormulaAction() {
@@ -3571,16 +4217,20 @@ class FluxApp {
                 const start = textarea.selectionStart;
                 const end = textarea.selectionEnd;
 
+                if (textarea === this.dom.mdInput && (e.shiftKey || start !== end)) {
+                    this.applyLineIndent(textarea, e.shiftKey ? -1 : 1);
+                    this.updateMarkdownHighlight();
+                    this.updateMarkdownToolbarState();
+                    return;
+                }
+
                 // Inserisce 4 spazi (standard per Markdown/LaTeX)
                 const tabSpaces = "    ";
-                textarea.value = textarea.value.substring(0, start) +
-                                tabSpaces +
-                                textarea.value.substring(end);
-
-                // Riposiziona il cursore dopo gli spazi inseriti
+                textarea.setRangeText(tabSpaces, start, end, 'end');
                 textarea.selectionStart = textarea.selectionEnd = start + tabSpaces.length;
                 if (textarea === this.dom.mdInput) {
                     this.updateMarkdownHighlight();
+                    this.updateMarkdownToolbarState();
                 }
             }
         });

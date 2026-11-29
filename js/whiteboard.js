@@ -5371,6 +5371,32 @@ class FluxWhiteboard {
                             font-family: 'Courier New', Courier, monospace;
                             font-size: ${fontSize * 0.9}px !important;
                         }
+                        pre {
+                            background: rgba(127,127,127,0.14);
+                            padding: 8px;
+                            border-radius: 6px;
+                            margin: 0 0 ${em05}px 0 !important;
+                            white-space: pre-wrap;
+                            word-break: break-word;
+                            text-align: left;
+                        }
+                        pre code {
+                            background: transparent;
+                            padding: 0;
+                        }
+                        hr {
+                            border: none;
+                            border-top: 1px solid ${color};
+                            opacity: 0.3;
+                            margin: ${em045}px 0 !important;
+                        }
+                        del, s {
+                            text-decoration: line-through;
+                        }
+                        a {
+                            color: ${color};
+                            text-decoration: underline;
+                        }
                         .pure-formula-container, .katex-block-wrapper {
                             display: flex;
                             justify-content: ${justifyVal};
