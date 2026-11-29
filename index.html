@@ -263,109 +263,6 @@
             <input type="file" id="file-input" accept=".json,.flux,.zip" style="display: none;" />
         </div>
 
-        <!-- === MARKDOWN EDITOR OVERLAY === -->
-        <div id="markdown-editor-overlay" class="editor-overlay hidden">
-            <div class="editor-header">
-                <span class="editor-title">Markdown Editor</span>
-                <button id="btn-close-editor" class="icon-btn pdf-control-btn danger-hover editor-close-btn" title="Save & Close" aria-label="Save and Close">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                </button>
-            </div>
-            <div class="md-editor-body">
-                <div id="md-highlight-backdrop" class="md-highlight-backdrop" aria-hidden="true"></div>
-                <textarea id="md-input" class="markdown-textarea md-textarea-overlay" placeholder="# New Text&#10;Type **Markdown** or $LaTeX$ here..." spellcheck="false"></textarea>
-            </div>
-            <div class="editor-toolbar-bottom">
-                <button class="md-btn" data-md="asterisk" title="Bold / Asterisk">*</button>
-                <button class="md-btn" data-md="backslash" title="Backslash">\</button>
-                <div class="md-separator"></div>
-                <button class="md-btn" data-md="hash" title="Header">#</button>
-                <button class="md-btn" data-md="list" title="List"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg></button>
-                <button class="md-btn" data-md="task" title="Task"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></button>
-                <button class="md-btn" data-md="code" title="Code Block"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg></button>
-                <div class="md-separator"></div>
-                <button class="md-btn" data-md="math-inline" title="Inline Math">$</button>
-                <button class="md-btn" data-md="math-block" title="Block Math">$$</button>
-                <div class="md-separator"></div>
-                <button class="md-btn md-align-btn" data-align="left" title="Align Left">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="15" x2="3" y1="12" y2="12"/><line x1="19" x2="3" y1="18" y2="18"/></svg>
-                </button>
-                <button class="md-btn md-align-btn" data-align="center" title="Align Center">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="17" x2="7" y1="12" y2="12"/><line x1="19" x2="5" y1="18" y2="18"/></svg>
-                </button>
-                <button class="md-btn md-align-btn" data-align="right" title="Align Right">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="21" x2="9" y1="12" y2="12"/><line x1="21" x2="5" y1="18" y2="18"/></svg>
-                </button>
-            </div>
-        </div>
-
-        <!-- === FORMULA EDITOR OVERLAY (LaTeX) === -->
-        <div id="formula-editor-overlay" class="editor-overlay hidden">
-            <div class="editor-header">
-                <span class="editor-title">LaTeX Equation Editor</span>
-                <button id="btn-close-formula" class="icon-btn pdf-control-btn danger-hover editor-close-btn" title="Save & Close" aria-label="Save and Close">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                </button>
-            </div>
-            <textarea id="formula-input" class="markdown-textarea" placeholder="Type LaTeX equation..." spellcheck="false"></textarea>
-            <div class="editor-toolbar-bottom">
-                 <button class="latex-btn" data-latex="{" title="Open Brace">{</button>
-                 <button class="latex-btn" data-latex="}" title="Close Brace">}</button>
-                 <button class="latex-btn" data-latex="\left(  \right)" title="Parentheses">( · )</button>
-                 <button class="latex-btn" data-latex="\left[  \right]" title="Brackets">[ · ]</button>
-                 <button class="latex-btn" data-latex="\abs{}" title="Absolute Value">|x|</button>
-                 <button class="latex-btn" data-latex="\norm{}" title="Norm">‖x‖</button>
-                 <div class="md-separator"></div>
-                 <button class="latex-btn" data-latex="\frac{}{}" title="Fraction"><span style="font-family:serif; font-style:italic">a/b</span></button>
-                 <button class="latex-btn" data-latex="\sqrt{}" title="Square Root">√x</button>
-                 <button class="latex-btn" data-latex="\sqrt[]{}" title="N-th Root">ⁿ√x</button>
-                 <button class="latex-btn" data-latex="^{}" title="Power">xⁿ</button>
-                 <button class="latex-btn" data-latex="_{}" title="Subscript">xₙ</button>
-                 <div class="md-separator"></div>
-                 <button class="latex-btn" data-latex="\begin{pmatrix} a & b \\ c & d \end{pmatrix}" title="Matrix 2x2">[M]</button>
-                 <button class="latex-btn" data-latex="\begin{cases} x & \text{if } a \\ y & \text{if } b \end{cases}" title="Cases / Piecewise">{cases}</button>
-                 <button class="latex-btn" data-latex="\begin{aligned} a &= b \\ c &= d \end{aligned}" title="Aligned System">aligned</button>
-                 <div class="md-separator"></div>
-                 <button class="latex-btn" data-latex="\int_{}^{}" title="Definite Integral">∫ₐᵇ</button>
-                 <button class="latex-btn" data-latex="\sum_{}^{}" title="Summation">∑</button>
-                 <button class="latex-btn" data-latex="\prod_{}^{}" title="Product">∏</button>
-                 <button class="latex-btn" data-latex="\lim_{x \to 0}" title="Limit">lim</button>
-                 <button class="latex-btn" data-latex="\pdv{}{}" title="Partial Derivative">∂y/∂x</button>
-                 <button class="latex-btn" data-latex="\partial" title="Partial">∂</button>
-                 <button class="latex-btn" data-latex="\nabla" title="Nabla / Gradient">∇</button>
-                 <div class="md-separator"></div>
-                 <button class="latex-btn" data-latex="\mathbb{R}" title="Real Numbers">ℝ</button>
-                 <button class="latex-btn" data-latex="\mathbb{N}" title="Natural Numbers">ℕ</button>
-                 <button class="latex-btn" data-latex="\mathbb{Z}" title="Integers">ℤ</button>
-                 <button class="latex-btn" data-latex="\mathbb{C}" title="Complex Numbers">ℂ</button>
-                 <button class="latex-btn" data-latex="\vec{}" title="Vector">v⃗</button>
-                 <button class="latex-btn" data-latex="\mathbf{}" title="Bold Math">\mathbf</button>
-                 <button class="latex-btn" data-latex="\text{}" title="Text Mode">\text</button>
-                 <div class="md-separator"></div>
-                 <button class="latex-btn" data-latex="\infty" title="Infinity">∞</button>
-                 <button class="latex-btn" data-latex="\pm" title="Plus-Minus">±</button>
-                 <button class="latex-btn" data-latex="\times" title="Times">×</button>
-                 <button class="latex-btn" data-latex="\cdot" title="Dot Product">·</button>
-                 <button class="latex-btn" data-latex="=" title="Equals">=</button>
-                 <button class="latex-btn" data-latex="\neq" title="Not Equal">≠</button>
-                 <button class="latex-btn" data-latex="\approx" title="Approximately Equal">≈</button>
-                 <button class="latex-btn" data-latex="\le" title="Less or Equal">≤</button>
-                 <button class="latex-btn" data-latex="\ge" title="Greater or Equal">≥</button>
-                 <button class="latex-btn" data-latex="\in" title="Element Of">∈</button>
-                 <button class="latex-btn" data-latex="\to" title="Arrow Right">→</button>
-                 <button class="latex-btn" data-latex="\implies" title="Implies">⟹</button>
-                 <div class="md-separator"></div>
-                 <button class="latex-btn" data-latex="\pi" title="Pi">π</button>
-                 <button class="latex-btn" data-latex="\alpha" title="Alpha">α</button>
-                 <button class="latex-btn" data-latex="\beta" title="Beta">β</button>
-                 <button class="latex-btn" data-latex="\gamma" title="Gamma">γ</button>
-                 <button class="latex-btn" data-latex="\theta" title="Theta">θ</button>
-                 <button class="latex-btn" data-latex="\lambda" title="Lambda">λ</button>
-                 <button class="latex-btn" data-latex="\sigma" title="Sigma">σ</button>
-                 <button class="latex-btn" data-latex="\Delta" title="Delta">Δ</button>
-            </div>
-        </div>
-
         <!-- === CONTEXTUAL EDIT BAR (Properties) === -->
         <div id="edit-bar" class="edit-toolbar hidden">
             <div class="toolbar-scroll-container">
@@ -538,6 +435,170 @@
         <input type="file" id="image-input" accept="image/*" style="display: none;" />
         <input type="file" id="pdf-input" accept=".pdf" style="display: none;" />
     </main>
+
+    <!-- === MARKDOWN EDITOR OVERLAY === -->
+    <div id="markdown-editor-overlay" class="editor-overlay hidden">
+        <div class="editor-header">
+            <span class="editor-title">Markdown Editor</span>
+            <button id="btn-cover-topbar-editor" class="icon-btn pdf-control-btn cover-topbar-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
+                </svg>
+            </button>
+            <div class="editor-header-actions">
+                <button id="btn-split-editor" class="icon-btn pdf-control-btn" title="Split Screen" aria-label="Split Screen">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="3" rx="2"/>
+                        <path d="M12 3v18"/>
+                    </svg>
+                </button>
+                <button id="btn-fullscreen-editor" class="icon-btn pdf-control-btn hidden" title="Full Screen" aria-label="Full Screen">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize">
+                        <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
+                        <path d="M21 8V5a2 2 0 0 0-2-2h-3"/>
+                        <path d="M3 16v3a2 2 0 0 0 2 2h3"/>
+                        <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+                    </svg>
+                </button>
+                <button id="btn-close-editor" class="icon-btn pdf-control-btn danger-hover editor-close-btn" title="Save & Close" aria-label="Save and Close">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+        </div>
+        <div class="md-editor-body">
+            <div id="md-highlight-backdrop" class="md-highlight-backdrop" aria-hidden="true"></div>
+            <textarea id="md-input" class="markdown-textarea md-textarea-overlay" placeholder="# New Text&#10;Type **Markdown** or $LaTeX$ here..." spellcheck="false"></textarea>
+        </div>
+        <div class="editor-toolbar-bottom">
+            <!-- 1. Inline Text Styles -->
+            <button class="md-btn" data-md="bold" title="Bold (Ctrl/Cmd + B)"><span style="font-weight: 800;">B</span></button>
+            <button class="md-btn" data-md="italic" title="Italic (Ctrl/Cmd + I)"><span style="font-style: italic; font-family: Georgia, serif;">I</span></button>
+            <button class="md-btn" data-md="underline" title="Underline (Ctrl/Cmd + U)"><span style="text-decoration: underline; text-underline-offset: 2px;">U</span></button>
+            <button class="md-btn" data-md="strike" title="Strikethrough"><span style="text-decoration: line-through;">S</span></button>
+            <div class="md-separator"></div>
+            <!-- 2. Headings -->
+            <button class="md-btn" data-md="h1" title="Heading 1">H1</button>
+            <button class="md-btn" data-md="h2" title="Heading 2">H2</button>
+            <button class="md-btn" data-md="h3" title="Heading 3">H3</button>
+            <div class="md-separator"></div>
+            <!-- 3. Lists & Nesting -->
+            <button class="md-btn" data-md="list" title="Bullet List">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+            </button>
+            <button class="md-btn" data-md="ordered-list" title="Numbered List">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>
+            </button>
+            <button class="md-btn" data-md="task" title="Task List">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+            </button>
+            <button class="md-btn" data-md="outdent" title="Outdent">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 8 3 12 7 16"/><line x1="21" x2="11" y1="12" y2="12"/><line x1="21" x2="11" y1="6" y2="6"/><line x1="21" x2="11" y1="18" y2="18"/></svg>
+            </button>
+            <button class="md-btn" data-md="indent" title="Indent">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8 7 12 3 16"/><line x1="21" x2="11" y1="12" y2="12"/><line x1="21" x2="11" y1="6" y2="6"/><line x1="21" x2="11" y1="18" y2="18"/></svg>
+            </button>
+            <div class="md-separator"></div>
+            <!-- 4. Math (LaTeX) -->
+            <button class="md-btn" data-md="math-inline" title="Inline Math ($...$)">$</button>
+            <button class="md-btn" data-md="math-block" title="Block Math ($$...$$)">$$</button>
+            <button class="md-btn" data-md="backslash" title="Backslash (\)">\</button>
+            <div class="md-separator"></div>
+            <!-- 5. Blocks, Code & Inserts -->
+            <button class="md-btn" data-md="quote" title="Blockquote">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>
+            </button>
+            <button class="md-btn" data-md="inline-code" title="Inline Code">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+            </button>
+            <button class="md-btn" data-md="code" title="Code Block">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="m10 9-3 3 3 3"/><path d="m14 15 3-3-3-3"/></svg>
+            </button>
+            <button class="md-btn" data-md="link" title="Link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </button>
+            <button class="md-btn" data-md="hr" title="Horizontal Divider">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" x2="21" y1="12" y2="12"/></svg>
+            </button>
+            <div class="md-separator"></div>
+            <!-- 6. Note Alignment -->
+            <button class="md-btn md-align-btn" data-align="left" title="Align Left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="15" x2="3" y1="12" y2="12"/><line x1="19" x2="3" y1="18" y2="18"/></svg>
+            </button>
+            <button class="md-btn md-align-btn" data-align="center" title="Align Center">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="17" x2="7" y1="12" y2="12"/><line x1="19" x2="5" y1="18" y2="18"/></svg>
+            </button>
+            <button class="md-btn md-align-btn" data-align="right" title="Align Right">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="21" x2="9" y1="12" y2="12"/><line x1="21" x2="5" y1="18" y2="18"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- === FORMULA EDITOR OVERLAY (LaTeX) === -->
+    <div id="formula-editor-overlay" class="editor-overlay hidden">
+        <div class="editor-header">
+            <span class="editor-title">LaTeX Equation Editor</span>
+            <button id="btn-close-formula" class="icon-btn pdf-control-btn danger-hover editor-close-btn" title="Save & Close" aria-label="Save and Close">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <textarea id="formula-input" class="markdown-textarea" placeholder="Type LaTeX equation..." spellcheck="false"></textarea>
+        <div class="editor-toolbar-bottom">
+             <button class="latex-btn" data-latex="{" title="Open Brace">{</button>
+             <button class="latex-btn" data-latex="}" title="Close Brace">}</button>
+             <button class="latex-btn" data-latex="\left(  \right)" title="Parentheses">( · )</button>
+             <button class="latex-btn" data-latex="\left[  \right]" title="Brackets">[ · ]</button>
+             <button class="latex-btn" data-latex="\abs{}" title="Absolute Value">|x|</button>
+             <button class="latex-btn" data-latex="\norm{}" title="Norm">‖x‖</button>
+             <div class="md-separator"></div>
+             <button class="latex-btn" data-latex="\frac{}{}" title="Fraction"><span style="font-family:serif; font-style:italic">a/b</span></button>
+             <button class="latex-btn" data-latex="\sqrt{}" title="Square Root">√x</button>
+             <button class="latex-btn" data-latex="\sqrt[]{}" title="N-th Root">ⁿ√x</button>
+             <button class="latex-btn" data-latex="^{}" title="Power">xⁿ</button>
+             <button class="latex-btn" data-latex="_{}" title="Subscript">xₙ</button>
+             <div class="md-separator"></div>
+             <button class="latex-btn" data-latex="\begin{pmatrix} a & b \\ c & d \end{pmatrix}" title="Matrix 2x2">[M]</button>
+             <button class="latex-btn" data-latex="\begin{cases} x & \text{if } a \\ y & \text{if } b \end{cases}" title="Cases / Piecewise">{cases}</button>
+             <button class="latex-btn" data-latex="\begin{aligned} a &= b \\ c &= d \end{aligned}" title="Aligned System">aligned</button>
+             <div class="md-separator"></div>
+             <button class="latex-btn" data-latex="\int_{}^{}" title="Definite Integral">∫ₐᵇ</button>
+             <button class="latex-btn" data-latex="\sum_{}^{}" title="Summation">∑</button>
+             <button class="latex-btn" data-latex="\prod_{}^{}" title="Product">∏</button>
+             <button class="latex-btn" data-latex="\lim_{x \to 0}" title="Limit">lim</button>
+             <button class="latex-btn" data-latex="\pdv{}{}" title="Partial Derivative">∂y/∂x</button>
+             <button class="latex-btn" data-latex="\partial" title="Partial">∂</button>
+             <button class="latex-btn" data-latex="\nabla" title="Nabla / Gradient">∇</button>
+             <div class="md-separator"></div>
+             <button class="latex-btn" data-latex="\mathbb{R}" title="Real Numbers">ℝ</button>
+             <button class="latex-btn" data-latex="\mathbb{N}" title="Natural Numbers">ℕ</button>
+             <button class="latex-btn" data-latex="\mathbb{Z}" title="Integers">ℤ</button>
+             <button class="latex-btn" data-latex="\mathbb{C}" title="Complex Numbers">ℂ</button>
+             <button class="latex-btn" data-latex="\vec{}" title="Vector">v⃗</button>
+             <button class="latex-btn" data-latex="\mathbf{}" title="Bold Math">\mathbf</button>
+             <button class="latex-btn" data-latex="\text{}" title="Text Mode">\text</button>
+             <div class="md-separator"></div>
+             <button class="latex-btn" data-latex="\infty" title="Infinity">∞</button>
+             <button class="latex-btn" data-latex="\pm" title="Plus-Minus">±</button>
+             <button class="latex-btn" data-latex="\times" title="Times">×</button>
+             <button class="latex-btn" data-latex="\cdot" title="Dot Product">·</button>
+             <button class="latex-btn" data-latex="=" title="Equals">=</button>
+             <button class="latex-btn" data-latex="\neq" title="Not Equal">≠</button>
+             <button class="latex-btn" data-latex="\approx" title="Approximately Equal">≈</button>
+             <button class="latex-btn" data-latex="\le" title="Less or Equal">≤</button>
+             <button class="latex-btn" data-latex="\ge" title="Greater or Equal">≥</button>
+             <button class="latex-btn" data-latex="\in" title="Element Of">∈</button>
+             <button class="latex-btn" data-latex="\to" title="Arrow Right">→</button>
+             <button class="latex-btn" data-latex="\implies" title="Implies">⟹</button>
+             <div class="md-separator"></div>
+             <button class="latex-btn" data-latex="\pi" title="Pi">π</button>
+             <button class="latex-btn" data-latex="\alpha" title="Alpha">α</button>
+             <button class="latex-btn" data-latex="\beta" title="Beta">β</button>
+             <button class="latex-btn" data-latex="\gamma" title="Gamma">γ</button>
+             <button class="latex-btn" data-latex="\theta" title="Theta">θ</button>
+             <button class="latex-btn" data-latex="\lambda" title="Lambda">λ</button>
+             <button class="latex-btn" data-latex="\sigma" title="Sigma">σ</button>
+             <button class="latex-btn" data-latex="\Delta" title="Delta">Δ</button>
+        </div>
+    </div>
 
     <!-- === COLOR SELECTOR MODAL === -->
     <div id="color-modal" class="modal-overlay hidden">
@@ -1172,11 +1233,18 @@
     <!-- === PDF VIEWER OVERLAY === -->
     <div id="pdf-viewer-overlay" class="pdf-overlay hidden" tabindex="-1">
         <div class="pdf-header">
-            <div class="pdf-header-scroll">
+            <div class="pdf-header-left">
                 <span id="pdf-viewer-title" class="pdf-title">Document.pdf</span>
                 <div class="pdf-pagination-container">
                     <span id="pdf-page-indicator">1 / 1</span>
                 </div>
+            </div>
+            <button id="btn-cover-topbar-pdf" class="icon-btn pdf-control-btn cover-topbar-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
+                </svg>
+            </button>
+            <div class="pdf-header-right">
                 <div class="pdf-window-controls">
                     <button id="btn-search-pdf" class="icon-btn pdf-control-btn" title="Search in PDF">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1224,14 +1292,14 @@
                         </svg>
                     </button>
                 </div>
-            </div>
-            <div class="pdf-header-pinned">
-                <button id="btn-minimize-pdf" class="icon-btn pdf-control-btn" title="Minimize">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minus-icon lucide-minus"><path d="M5 12h14"/></svg>
-                </button>
-                <button id="btn-close-pdf" class="icon-btn pdf-control-btn danger-hover" title="Close">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                </button>
+                <div class="pdf-header-pinned">
+                    <button id="btn-minimize-pdf" class="icon-btn pdf-control-btn" title="Minimize">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minus-icon lucide-minus"><path d="M5 12h14"/></svg>
+                    </button>
+                    <button id="btn-close-pdf" class="icon-btn pdf-control-btn danger-hover" title="Close">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
             </div>
         </div>
 
