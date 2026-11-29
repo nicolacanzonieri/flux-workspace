@@ -389,6 +389,7 @@ class FluxPdfViewer {
             });
         }
 
+        this._lastPdfViewportWidth = window.innerWidth;
         const syncPdfOrientationLayout = () => {
             // Guard against background App Switcher transitions where iOS reports distorted card sizes
             if (document.hidden || document.visibilityState === 'hidden') return;
@@ -398,16 +399,27 @@ class FluxPdfViewer {
                 const h = window.innerHeight;
                 if (w === 0 || h === 0) return;
 
+                const isTouch = (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+                    /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+                const isTypingInEditor = document.activeElement && document.activeElement.closest('.editor-overlay');
+                const skipKeyboardFlip = isTouch &&
+                    (document.body.classList.contains('editor-keyboard-open') || isTypingInEditor) &&
+                    this._lastPdfViewportWidth &&
+                    Math.abs(w - this._lastPdfViewportWidth) < 20;
+
                 const isLandscape = w >= h;
-                if (this.state.splitMode) {
+                if (this.state.splitMode && !skipKeyboardFlip) {
                     if (isLandscape && (this.state.splitMode === 'top' || this.state.splitMode === 'bottom')) {
+                        this._lastPdfViewportWidth = w;
                         this.setSplitMode(this.state.splitMode === 'top' ? 'left' : 'right');
                         return;
                     } else if (!isLandscape && (this.state.splitMode === 'left' || this.state.splitMode === 'right')) {
+                        this._lastPdfViewportWidth = w;
                         this.setSplitMode(this.state.splitMode === 'left' ? 'top' : 'bottom');
                         return;
                     }
                 }
+                this._lastPdfViewportWidth = w;
                 this.clampPan();
                 this.updateTransform();
                 this.updateResizeBox();

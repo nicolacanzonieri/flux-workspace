@@ -1069,8 +1069,8 @@ class FluxApp {
                         if (snapshot.editor.splitMode) {
                             this.setEditorSplitMode(snapshot.editor.splitMode, true);
                         }
-                        if (snapshot.editor.coverTopbar) {
-                            this.setEditorCoverTopbar(true);
+                        if (typeof snapshot.editor.coverTopbar === 'boolean') {
+                            this.setEditorCoverTopbar(snapshot.editor.coverTopbar, false);
                         }
                         this.openMarkdownEditor();
                         if (this.dom.mdInput) {
@@ -1219,6 +1219,9 @@ class FluxApp {
 
         const savedSyntaxHighlight = localStorage.getItem('flux-syntax-highlight');
         this.setSyntaxHighlightEnabled(savedSyntaxHighlight !== 'false');
+
+        const savedEditorCoverTopbar = localStorage.getItem('flux-editor-cover-topbar') === 'true';
+        this.setEditorCoverTopbar(savedEditorCoverTopbar, false);
 
         const savedBlockGrid = localStorage.getItem('flux-block-grid');
         if (savedBlockGrid !== null) {
@@ -1777,22 +1780,34 @@ class FluxApp {
             window.visualViewport.addEventListener('resize', () => this.updateEditorKeyboardViewport());
             window.visualViewport.addEventListener('scroll', () => this.updateEditorKeyboardViewport());
         }
+        this._lastEditorViewportWidth = window.innerWidth;
         const syncEditorOrientationLayout = () => {
             if (document.hidden || document.visibilityState === 'hidden') return;
             this.updateEditorKeyboardViewport();
             if (this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden')) {
                 const w = window.innerWidth;
                 const h = window.innerHeight;
-                if (w > 0 && h > 0 && this.state.editorSplitMode) {
+                const isTouch = (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+                    /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+                const isTypingInEditor = document.activeElement && document.activeElement.closest('.editor-overlay');
+                const skipKeyboardFlip = isTouch &&
+                    (document.body.classList.contains('editor-keyboard-open') || isTypingInEditor) &&
+                    this._lastEditorViewportWidth &&
+                    Math.abs(w - this._lastEditorViewportWidth) < 20;
+
+                if (w > 0 && h > 0 && this.state.editorSplitMode && !skipKeyboardFlip) {
                     const isLandscape = w >= h;
                     if (isLandscape && (this.state.editorSplitMode === 'top' || this.state.editorSplitMode === 'bottom')) {
+                        this._lastEditorViewportWidth = w;
                         this.setEditorSplitMode(this.state.editorSplitMode === 'top' ? 'left' : 'right');
                         return;
                     } else if (!isLandscape && (this.state.editorSplitMode === 'left' || this.state.editorSplitMode === 'right')) {
+                        this._lastEditorViewportWidth = w;
                         this.setEditorSplitMode(this.state.editorSplitMode === 'left' ? 'top' : 'bottom');
                         return;
                     }
                 }
+                if (w > 0) this._lastEditorViewportWidth = w;
                 this.updateEditorSplitIcon();
                 this.syncMarkdownBackdropScroll();
             }
@@ -3389,14 +3404,22 @@ class FluxApp {
             ? fixedRect.bottom
             : (document.documentElement.clientHeight || window.innerHeight || vv.height);
         const layoutTop = fixedRect ? fixedRect.top : 0;
+        const layoutHeight = (fixedRect && fixedRect.height > 0)
+            ? fixedRect.height
+            : (document.documentElement.clientHeight || window.innerHeight || vv.height);
 
         const rawInset = Math.max(0, Math.round(layoutBottom - (vv.offsetTop + vv.height)));
-        const kbInset = rawInset > 20 ? rawInset : 0;
-        const kbTopOffset = kbInset > 0 ? Math.max(0, Math.round(vv.offsetTop - layoutTop)) : 0;
+        const rawTopOffset = Math.max(0, Math.round(vv.offsetTop - layoutTop));
+        const vvHeightDiff = Math.max(0, Math.round(layoutHeight - vv.height));
+        const isUnzoomed = !vv.scale || Math.abs(vv.scale - 1) < 0.05;
+
+        const isKeyboardOpen = rawInset > 20 || (isUnzoomed && vvHeightDiff > 80);
+        const kbInset = isKeyboardOpen ? (rawInset > 1 ? rawInset : 0) : 0;
+        const kbTopOffset = isKeyboardOpen ? rawTopOffset : 0;
 
         document.documentElement.style.setProperty('--kb-inset', `${kbInset}px`);
         document.documentElement.style.setProperty('--kb-top-offset', `${kbTopOffset}px`);
-        document.body.classList.toggle('editor-keyboard-open', kbInset > 0);
+        document.body.classList.toggle('editor-keyboard-open', isKeyboardOpen);
 
         if (isMdOpen) {
             requestAnimationFrame(() => this.syncMarkdownBackdropScroll());
@@ -3404,12 +3427,15 @@ class FluxApp {
     }
 
     toggleEditorCoverTopbar() {
-        this.setEditorCoverTopbar(!this.state.editorCoverTopbar);
+        this.setEditorCoverTopbar(!this.state.editorCoverTopbar, true);
     }
 
-    setEditorCoverTopbar(enabled) {
+    setEditorCoverTopbar(enabled, persist = true) {
         const active = !!enabled;
         this.state.editorCoverTopbar = active;
+        if (persist) {
+            localStorage.setItem('flux-editor-cover-topbar', active ? 'true' : 'false');
+        }
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.toggle('cover-topbar', active);
         }
@@ -3476,6 +3502,7 @@ class FluxApp {
             this.setEditorSplitMode(oppositeMode, true);
         }
 
+        this.setEditorCoverTopbar(this.state.editorCoverTopbar, false);
         this.dom.editorOverlay.classList.remove('hidden');
         this.focusEditorOverlay(this.dom.editorOverlay);
         this.updateEditorSplitIcon();
@@ -3521,7 +3548,6 @@ class FluxApp {
         this.state.editingElementId = null;
         this.dom.editorOverlay.classList.remove('split-focused');
         this.dom.editorOverlay.classList.add('hidden');
-        this.setEditorCoverTopbar(false);
         this.setEditorSplitMode(null, true);
         this.updateEditorKeyboardViewport();
         const isPdfFullOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden') && !this.pdfViewer.isSplit();
@@ -5616,7 +5642,6 @@ class FluxApp {
         if (this.hasPendingProjectChanges()) {
             this.autoSaveProject();
         }
-        this.setEditorCoverTopbar(false);
         this.setEditorSplitMode(null, true);
         if (this.dom.editorOverlay) this.dom.editorOverlay.classList.add('hidden');
         if (this.dom.formulaOverlay) this.dom.formulaOverlay.classList.add('hidden');
