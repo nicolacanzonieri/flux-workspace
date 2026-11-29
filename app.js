@@ -3394,6 +3394,9 @@ class FluxApp {
         this.dom.mdInput.placeholder = placeholderText;
         this.dom.mdInput.scrollTop = 0;
         
+        if (this.dom.editorOverlay.parentElement !== document.body) {
+            document.body.appendChild(this.dom.editorOverlay);
+        }
         this.dom.editorOverlay.classList.remove('hidden');
         this.focusEditorOverlay(this.dom.editorOverlay);
         this.updateEditorSplitIcon();
@@ -3488,6 +3491,9 @@ class FluxApp {
         }
         this.dom.formulaInput.value = content;
         
+        if (this.dom.formulaOverlay.parentElement !== document.body) {
+            document.body.appendChild(this.dom.formulaOverlay);
+        }
         this.dom.formulaOverlay.classList.remove('hidden');
         this.focusEditorOverlay(this.dom.formulaOverlay);
         this.dom.editBar.classList.add('hidden');

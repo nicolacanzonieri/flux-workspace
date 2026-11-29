@@ -1653,7 +1653,7 @@ body[class*="editor-split-"] .small-modal {
     display: flex; 
     flex-direction: column;
     padding-top: 80px; 
-    transition: opacity 0.3s ease, visibility 0.3s ease;
+    transition: opacity 0.3s ease, visibility 0.3s ease, padding-top 0.3s var(--ease-out), z-index 0s linear 0.28s;
 }
 .editor-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
 
@@ -1728,7 +1728,7 @@ body.pdf-split-bottom .editor-overlay {
     box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
     padding-top: 0 !important;
     z-index: 1500;
-    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out);
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out), max-height 0.3s var(--ease-out), padding-top 0.3s var(--ease-out), z-index 0s linear 0.28s;
 }
 
 .editor-overlay.split-mode.split-focused,
@@ -1809,11 +1809,15 @@ body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom,
 .editor-overlay.cover-topbar {
     padding-top: 0 !important;
     z-index: 6500 !important;
+    transform: translateZ(0);
+    transition: opacity 0.3s ease, visibility 0.3s ease, padding-top 0.3s var(--ease-out), z-index 0s linear 0s;
 }
 
 .editor-overlay.split-mode.cover-topbar,
 body[class*="pdf-split-"] .editor-overlay.cover-topbar {
     z-index: 6500 !important;
+    transform: translateZ(0);
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out), max-height 0.3s var(--ease-out), padding-top 0.3s var(--ease-out), z-index 0s linear 0s;
 }
 
 .editor-overlay.split-left.cover-topbar,
@@ -2080,7 +2084,7 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
     z-index: 2000;
     display: flex; 
     flex-direction: column;
-    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out);
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out), z-index 0s linear 0.28s;
 }
 
 .pdf-overlay.hidden { 
@@ -2092,10 +2096,13 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
 .pdf-overlay.cover-topbar {
     top: calc(var(--safe-top) + var(--effective-top-offset, 0px)) !important;
     z-index: 6500 !important;
+    transform: translateZ(0);
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out), z-index 0s linear 0s;
 }
 
 .pdf-overlay.split-mode.cover-topbar {
     z-index: 6500 !important;
+    transform: translateZ(0);
 }
 
 .pdf-overlay.split-left.cover-topbar,
