@@ -33,8 +33,27 @@ document.addEventListener('keydown', (e) => {
     // Detect platform-agnostic modifier key (Command on Mac, Control on Win/Linux)
     const isCmdOrCtrl = e.metaKey || e.ctrlKey;
 
-    // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter) ---
+    // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U) ---
     // These specific shortcuts must work EVEN IF the user is typing in a textarea.
+    if (isCmdOrCtrl && !e.shiftKey && !app.dom.editorOverlay.classList.contains('hidden') && document.activeElement === app.dom.mdInput) {
+        const k = e.key.toLowerCase();
+        if (k === 'b') {
+            e.preventDefault();
+            app.handleMarkdownButton('bold');
+            return;
+        }
+        if (k === 'i') {
+            e.preventDefault();
+            app.handleMarkdownButton('italic');
+            return;
+        }
+        if (k === 'u') {
+            e.preventDefault();
+            app.handleMarkdownButton('underline');
+            return;
+        }
+    }
+
     if (isCmdOrCtrl && e.key === 'Enter') {
         // Case A: Markdown Editor is open
         if (!app.dom.editorOverlay.classList.contains('hidden')) {

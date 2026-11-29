@@ -12,7 +12,9 @@ class FluxPdfViewer {
         this.dom = {
             overlay: document.getElementById('pdf-viewer-overlay'),
             header: document.querySelector('.pdf-header'),
-            headerScroll: document.querySelector('.pdf-header-scroll'),
+            headerLeft: document.querySelector('.pdf-header-left'),
+            windowControls: document.querySelector('.pdf-window-controls'),
+            btnCoverTopbar: document.getElementById('btn-cover-topbar-pdf'),
             container: document.querySelector('.pdf-container'),
             wrapper: document.querySelector('.pdf-canvas-wrapper'),
 
@@ -106,6 +108,7 @@ class FluxPdfViewer {
             activeTool: 'select',
             splitMode: null, // null | 'left' | 'right' | 'top' | 'bottom'
             lastSplitMode: null,
+            coverTopbar: false,
             lastInteracted: 'pdf',
 
             zoom: 1,
@@ -258,6 +261,14 @@ class FluxPdfViewer {
             this.dom.btnFitHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnFitHeight.addEventListener('mousedown', (e) => e.stopPropagation());
         }
+        if (this.dom.btnCoverTopbar) {
+            this.dom.btnCoverTopbar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleCoverTopbar();
+            });
+            this.dom.btnCoverTopbar.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnCoverTopbar.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
         if (this.dom.btnSplit) this.dom.btnSplit.addEventListener('click', () => this.toggleSplit());
 
         window.addEventListener('pointerdown', (e) => {
@@ -316,15 +327,16 @@ class FluxPdfViewer {
             pdfToolbar.addEventListener('mousedown', (e) => e.stopPropagation());
         }
 
-        const scrollHeaderTarget = this.dom.headerScroll || this.dom.header;
-        if (scrollHeaderTarget) {
-            scrollHeaderTarget.addEventListener('wheel', (e) => {
-                if (scrollHeaderTarget.scrollWidth > scrollHeaderTarget.clientWidth) {
-                    e.preventDefault();
-                    scrollHeaderTarget.scrollLeft += (e.deltaX || e.deltaY);
-                }
-            }, { passive: false });
-        }
+        [this.dom.headerLeft, this.dom.windowControls].forEach((scrollTarget) => {
+            if (scrollTarget) {
+                scrollTarget.addEventListener('wheel', (e) => {
+                    if (scrollTarget.scrollWidth > scrollTarget.clientWidth) {
+                        e.preventDefault();
+                        scrollTarget.scrollLeft += (e.deltaX || e.deltaY);
+                    }
+                }, { passive: false });
+            }
+        });
         if (this.dom.btnPrev) {
             this.dom.btnPrev.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnPrev.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -649,6 +661,7 @@ class FluxPdfViewer {
             panY: this.state.panY || 0,
             splitMode: this.state.splitMode || null,
             lastSplitMode: this.state.lastSplitMode || null,
+            coverTopbar: !!this.state.coverTopbar,
             lastInteracted: this.state.lastInteracted || 'pdf',
             activeTool: this.state.activeTool || null,
             selectedAnnotId: this.state.selectedAnnotId || null,
@@ -723,6 +736,7 @@ class FluxPdfViewer {
         if (restoreState && restoreState.status === 'open' && restoreState.splitMode) {
             this.setSplitMode(restoreState.splitMode, true);
         }
+        this.setCoverTopbar(!!(restoreState && restoreState.coverTopbar), true);
 
         try {
             if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
@@ -870,6 +884,39 @@ class FluxPdfViewer {
         return this.state.splitMode !== null;
     }
 
+    toggleCoverTopbar() {
+        this.setCoverTopbar(!this.state.coverTopbar);
+    }
+
+    setCoverTopbar(enabled, skipLayoutRefresh = false) {
+        const active = !!enabled;
+        this.state.coverTopbar = active;
+        if (this.dom.overlay) {
+            this.dom.overlay.classList.toggle('cover-topbar', active);
+        }
+        if (this.dom.btnCoverTopbar) {
+            this.dom.btnCoverTopbar.classList.toggle('active', active);
+        }
+        if (!skipLayoutRefresh && this.pdfDoc) {
+            requestAnimationFrame(() => {
+                this.clampPan();
+                this.updateTransform();
+                this.updateResizeBox();
+                if (this.isZoomPopoverOpen()) this.positionZoomPopover();
+            });
+            setTimeout(() => {
+                this.clampPan();
+                this.updateTransform();
+                this.updateResizeBox();
+                if (this.isZoomPopoverOpen()) this.positionZoomPopover();
+                this.scheduleReRender(120);
+            }, 320);
+        }
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
+    }
+
     toggleSplit() {
         const isLandscape = window.innerWidth >= window.innerHeight;
         if (!this.state.splitMode) {
@@ -953,6 +1000,9 @@ class FluxPdfViewer {
         this.showNavArrows();
 
         if (mode) {
+            if (window.flux && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+                window.flux.setEditorSplitMode(null, true);
+            }
             document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
             this.dom.overlay.classList.add('split-mode', `split-${mode}`, 'split-focused');
             document.body.classList.add(`pdf-split-${mode}`);
@@ -1074,6 +1124,7 @@ class FluxPdfViewer {
         this.closeSearch();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
+        this.setCoverTopbar(false, true);
         this.setSplitMode(null);
         this.dom.overlay.classList.add('hidden');
         this.dom.overlay.style.display = 'none';
@@ -1169,6 +1220,7 @@ class FluxPdfViewer {
             activeTool: this.state.activeTool || null,
             selectedAnnotId: this.state.selectedAnnotId || null,
             highlightColor: this.state.highlightColor || 'yellow',
+            coverTopbar: !!this.state.coverTopbar,
             undoStack: this.state.undoStack.slice(),
             redoStack: this.state.redoStack.slice()
         };
@@ -1269,6 +1321,7 @@ class FluxPdfViewer {
                     panX: minState.panX || 0,
                     panY: minState.panY || 0,
                     splitMode: targetSplitMode,
+                    coverTopbar: !!minState.coverTopbar,
                     activeTool: minState.activeTool || null,
                     selectedAnnotId: minState.selectedAnnotId || null,
                     highlightColor: minState.highlightColor || this.state.highlightColor || 'yellow'

@@ -69,6 +69,7 @@ class FluxWhiteboard {
             eraserCursorWorld: null,
             isSelecting: false, 
             selectionBox: null, 
+            pendingTapElement: null,
             selectedElements: [],
             draggedElement: null, 
             draggedHandle: null, 
@@ -763,6 +764,7 @@ class FluxWhiteboard {
         this.interaction.eraserCursorWorld = null;
         this.interaction.isSelecting = false;
         this.interaction.selectionBox = null;
+        this.interaction.pendingTapElement = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
         this.interaction.pendingModifyBefore = null;
@@ -1426,6 +1428,12 @@ class FluxWhiteboard {
 
         if (window.flux && window.flux.pdfViewer && window.flux.pdfViewer.isSplit()) {
             const sm = window.flux.pdfViewer.state.splitMode;
+            if (sm === 'left') sx = w * 0.75;
+            else if (sm === 'right') sx = w * 0.25;
+            else if (sm === 'top') sy = h * 0.75;
+            else if (sm === 'bottom') sy = h * 0.25;
+        } else if (window.flux && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+            const sm = window.flux.state.editorSplitMode;
             if (sm === 'left') sx = w * 0.75;
             else if (sm === 'right') sx = w * 0.25;
             else if (sm === 'top') sy = h * 0.75;
@@ -2186,6 +2194,7 @@ class FluxWhiteboard {
                 if (this.interaction.isSelecting) {
                     this.interaction.isSelecting = false;
                     this.interaction.selectionBox = null;
+                    this.interaction.pendingTapElement = null;
                 }
                 if (this.interaction.isDraggingElements || this.interaction.isDraggingHandle) {
                     if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
@@ -2283,6 +2292,9 @@ class FluxWhiteboard {
         const tool = window.flux ? window.flux.state.activeTool : 'select';
         const pType = e.pointerType || 'mouse';
 
+        if (window.flux && window.flux.blurEditorSplitFocus) {
+            window.flux.blurEditorSplitFocus();
+        }
         if (window.flux && window.flux.pdfViewer) {
             if (window.flux.pdfViewer.blurSplitFocus) {
                 window.flux.pdfViewer.blurSplitFocus();
@@ -2416,28 +2428,38 @@ class FluxWhiteboard {
         // 6. ELEMENT SELECTION & DRAGGING
         if (tool === 'select') {
             this.interaction.preSelectionBackup = this.interaction.selectedElements.slice();
-            let hitFound = false;
+            let hitEl = null;
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
                 if (this.isPointInElement(mouse, el)) {
-                    if (!this.interaction.selectedElements.includes(el)) {
-                        this.interaction.selectedElements = [el];
-                    }
-                    this.interaction.isDraggingElements = true;
-                    this.interaction.activePrimaryPointerId = e.pointerId;
-                    this.interaction.dragLastWorldPos = mouse;
-                    this.interaction.pendingModifyBefore = null;
-                    this.interaction.pendingModifyElements = null;
-                    this.interaction.hasMovedDuringDrag = false;
-                    hitFound = true;
+                    hitEl = el;
                     break;
                 }
             }
-            if (!hitFound) {
+
+            const isAlreadySelected = hitEl && this.interaction.selectedElements.includes(hitEl);
+            const allowMarqueeInside = hitEl && (
+                hitEl.locked ||
+                ((hitEl.type === 'text' || hitEl.type === 'image') && !isAlreadySelected)
+            );
+
+            if (hitEl && !allowMarqueeInside) {
+                if (!isAlreadySelected) {
+                    this.interaction.selectedElements = [hitEl];
+                }
+                this.interaction.isDraggingElements = true;
+                this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.dragLastWorldPos = mouse;
+                this.interaction.pendingModifyBefore = null;
+                this.interaction.pendingModifyElements = null;
+                this.interaction.hasMovedDuringDrag = false;
+                this.interaction.pendingTapElement = null;
+            } else {
                 // Defer clearing selectedElements until confirmed single-pointer marquee drag or tap-up
                 // so a 2-finger pan/zoom never cancels the active selection when finger 1 lands first.
                 this.interaction.isSelecting = true;
                 this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.pendingTapElement = hitEl || null;
                 this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y };
             }
         }
@@ -2652,9 +2674,12 @@ class FluxWhiteboard {
             this.interaction.selectionBox.currentY = mouse.y;
             const box = this.interaction.selectionBox;
             const screenDist = Math.hypot((box.currentX - box.startX) * this.view.scale, (box.currentY - box.startY) * this.view.scale);
-            if (screenDist > 10 && this.interaction.selectedElements.length > 0) {
-                this.interaction.selectedElements = [];
-                if (window.flux) window.flux.updateEditBar();
+            if (screenDist > 8) {
+                this.interaction.pendingTapElement = null;
+                if (this.interaction.selectedElements.length > 0) {
+                    this.interaction.selectedElements = [];
+                    if (window.flux) window.flux.updateEditBar();
+                }
             }
             this.requestRender();
             return;
@@ -2777,13 +2802,20 @@ class FluxWhiteboard {
                                this.interaction.isDraggingHandle ||
                                this.interaction.isDraggingElements;
 
-        if (this.interaction.isSelecting) this.finalizeSelection();
+        if (this.interaction.isSelecting) {
+            if (this.interaction.pendingTapElement) {
+                this.interaction.selectedElements = [this.interaction.pendingTapElement];
+            } else {
+                this.finalizeSelection();
+            }
+        }
 
         this.interaction.isSelecting = false;
         this.interaction.isPanning = false;
         this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
         this.interaction.activePrimaryPointerId = null;
+        this.interaction.pendingTapElement = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
         this.interaction.pendingModifyBefore = null;
@@ -2856,6 +2888,7 @@ class FluxWhiteboard {
             }
             this.interaction.isSelecting = false;
             this.interaction.selectionBox = null;
+            this.interaction.pendingTapElement = null;
             this.interaction.isPanning = false;
             this.interaction.isDraggingHandle = false;
             this.interaction.isDraggingElements = false;
@@ -5338,6 +5371,32 @@ class FluxWhiteboard {
                             font-family: 'Courier New', Courier, monospace;
                             font-size: ${fontSize * 0.9}px !important;
                         }
+                        pre {
+                            background: rgba(127,127,127,0.14);
+                            padding: 8px;
+                            border-radius: 6px;
+                            margin: 0 0 ${em05}px 0 !important;
+                            white-space: pre-wrap;
+                            word-break: break-word;
+                            text-align: left;
+                        }
+                        pre code {
+                            background: transparent;
+                            padding: 0;
+                        }
+                        hr {
+                            border: none;
+                            border-top: 1px solid ${color};
+                            opacity: 0.3;
+                            margin: ${em045}px 0 !important;
+                        }
+                        del, s {
+                            text-decoration: line-through;
+                        }
+                        a {
+                            color: ${color};
+                            text-decoration: underline;
+                        }
                         .pure-formula-container, .katex-block-wrapper {
                             display: flex;
                             justify-content: ${justifyVal};
@@ -5456,6 +5515,10 @@ class FluxWhiteboard {
     drawSelectionMarquee() {
         if (!this.interaction.isSelecting || !this.interaction.selectionBox) return;
         const b = this.interaction.selectionBox; 
+        if (this.interaction.pendingTapElement) {
+            const screenDist = Math.hypot((b.currentX - b.startX) * this.view.scale, (b.currentY - b.startY) * this.view.scale);
+            if (screenDist <= 8) return;
+        }
         const p1=this.worldToScreen(b.startX,b.startY),p2=this.worldToScreen(b.currentX,b.currentY);
         this.ctx.save(); 
         this.ctx.setLineDash([5,5]); 
