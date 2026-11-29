@@ -735,6 +735,16 @@ class FluxPdfViewer {
 
         if (restoreState && restoreState.status === 'open' && restoreState.splitMode) {
             this.setSplitMode(restoreState.splitMode, true);
+        } else if (!restoreState) {
+            const isMdSplitOpen = window.flux &&
+                window.flux.isEditorSplit && window.flux.isEditorSplit() &&
+                window.flux.dom.editorOverlay && !window.flux.dom.editorOverlay.classList.contains('hidden');
+            if (isMdSplitOpen) {
+                const oppositeMode = this.getOppositeSplitMode(window.flux.state.editorSplitMode);
+                if (oppositeMode) {
+                    this.setSplitMode(oppositeMode, true);
+                }
+            }
         }
         this.setCoverTopbar(!!(restoreState && restoreState.coverTopbar), true);
 
@@ -884,6 +894,14 @@ class FluxPdfViewer {
         return this.state.splitMode !== null;
     }
 
+    getOppositeSplitMode(mode) {
+        if (mode === 'left') return 'right';
+        if (mode === 'right') return 'left';
+        if (mode === 'top') return 'bottom';
+        if (mode === 'bottom') return 'top';
+        return null;
+    }
+
     toggleCoverTopbar() {
         this.setCoverTopbar(!this.state.coverTopbar);
     }
@@ -999,9 +1017,17 @@ class FluxPdfViewer {
 
         this.showNavArrows();
 
+        const isMdOpen = window.flux && window.flux.dom && window.flux.dom.editorOverlay &&
+            !window.flux.dom.editorOverlay.classList.contains('hidden');
+        const isFormulaOpen = window.flux && window.flux.dom && window.flux.dom.formulaOverlay &&
+            !window.flux.dom.formulaOverlay.classList.contains('hidden');
+
         if (mode) {
-            if (window.flux && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
-                window.flux.setEditorSplitMode(null, true);
+            if (isMdOpen && window.flux.setEditorSplitMode) {
+                const oppositeMode = this.getOppositeSplitMode(mode);
+                if (oppositeMode && window.flux.state.editorSplitMode !== oppositeMode) {
+                    window.flux.setEditorSplitMode(oppositeMode, false);
+                }
             }
             document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
             this.dom.overlay.classList.add('split-mode', `split-${mode}`, 'split-focused');
@@ -1022,8 +1048,13 @@ class FluxPdfViewer {
             }
 
             if (window.flux && window.flux.state.boardActive) {
-                this.dom.bottomToolbar.classList.remove('hidden');
-                window.flux.updateEditBar();
+                if (isMdOpen || isFormulaOpen) {
+                    this.dom.bottomToolbar.classList.add('hidden');
+                    if (window.flux.dom.editBar) window.flux.dom.editBar.classList.add('hidden');
+                } else {
+                    this.dom.bottomToolbar.classList.remove('hidden');
+                    window.flux.updateEditBar();
+                }
             }
         } else {
             if (this.dom.btnFullscreen) {
@@ -1131,10 +1162,18 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'hidden';
         this.dom.overlay.style.opacity = '0';
         this.dom.pill.classList.add('hidden');
-        if (window.flux && window.flux.state.boardActive) {
+        const isMdFullOpen = window.flux && window.flux.dom.editorOverlay && !window.flux.dom.editorOverlay.classList.contains('hidden') && !window.flux.isEditorSplit();
+        const isFormulaOpen = window.flux && window.flux.dom.formulaOverlay && !window.flux.dom.formulaOverlay.classList.contains('hidden');
+        if (window.flux && window.flux.state.boardActive && !isMdFullOpen && !isFormulaOpen) {
             this.dom.bottomToolbar.classList.remove('hidden');
         } else {
             this.dom.bottomToolbar.classList.add('hidden');
+        }
+        if (window.flux && window.flux.updateEditBar) {
+            window.flux.updateEditBar();
+        }
+        if (window.flux && window.flux.whiteboard && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+            requestAnimationFrame(() => window.flux.whiteboard.render());
         }
 
         if (this.currentBlobUrl) {
@@ -1230,10 +1269,18 @@ class FluxPdfViewer {
         this.dom.overlay.style.visibility = 'hidden';
         this.dom.overlay.style.opacity = '0';
         this.dom.pill.classList.remove('hidden');
-        if (window.flux && window.flux.state.boardActive) {
+        const isMdFullOpen = window.flux && window.flux.dom.editorOverlay && !window.flux.dom.editorOverlay.classList.contains('hidden') && !window.flux.isEditorSplit();
+        const isFormulaOpen = window.flux && window.flux.dom.formulaOverlay && !window.flux.dom.formulaOverlay.classList.contains('hidden');
+        if (window.flux && window.flux.state.boardActive && !isMdFullOpen && !isFormulaOpen) {
             this.dom.bottomToolbar.classList.remove('hidden');
         } else {
             this.dom.bottomToolbar.classList.add('hidden');
+        }
+        if (window.flux && window.flux.updateEditBar) {
+            window.flux.updateEditBar();
+        }
+        if (window.flux && window.flux.whiteboard && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+            requestAnimationFrame(() => window.flux.whiteboard.render());
         }
 
         if (this.offscreenCanvas) {
@@ -1290,7 +1337,14 @@ class FluxPdfViewer {
         this.showNavArrows();
 
         let targetSplitMode = null;
-        if (this.state.lastSplitMode) {
+        const isMdSplitOpen = window.flux &&
+            window.flux.isEditorSplit && window.flux.isEditorSplit() &&
+            window.flux.dom.editorOverlay && !window.flux.dom.editorOverlay.classList.contains('hidden');
+
+        if (isMdSplitOpen) {
+            targetSplitMode = this.getOppositeSplitMode(window.flux.state.editorSplitMode);
+            this.state.lastSplitMode = null;
+        } else if (this.state.lastSplitMode) {
             targetSplitMode = this.state.lastSplitMode;
             this.state.lastSplitMode = null;
             const isLandscape = window.innerWidth >= window.innerHeight;

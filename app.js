@@ -1066,7 +1066,7 @@ class FluxApp {
                         if (snapshot.editor.textAlign) {
                             editEl.textAlign = snapshot.editor.textAlign;
                         }
-                        if (snapshot.editor.splitMode && !(this.pdfViewer && this.pdfViewer.isSplit())) {
+                        if (snapshot.editor.splitMode) {
                             this.setEditorSplitMode(snapshot.editor.splitMode, true);
                         }
                         if (snapshot.editor.coverTopbar) {
@@ -3222,10 +3222,22 @@ class FluxApp {
         return this.state.editorSplitMode !== null;
     }
 
+    getOppositeSplitMode(mode) {
+        if (mode === 'left') return 'right';
+        if (mode === 'right') return 'left';
+        if (mode === 'top') return 'bottom';
+        if (mode === 'bottom') return 'top';
+        return null;
+    }
+
     toggleEditorSplit() {
         if (this.pdfViewer && this.pdfViewer.isSplit()) {
-            this.pdfViewer.toggleSplit();
-            this.updateEditorSplitIcon();
+            if (!this.isEditorSplit()) {
+                this.setEditorSplitMode(this.getOppositeSplitMode(this.pdfViewer.state.splitMode));
+            } else {
+                this.pdfViewer.toggleSplit();
+                this.updateEditorSplitIcon();
+            }
             return;
         }
         const isLandscape = window.innerWidth >= window.innerHeight;
@@ -3275,6 +3287,8 @@ class FluxApp {
             this.dom.editorOverlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode', 'split-focused');
         }
 
+        const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
+
         if (mode && this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.add('split-mode', `split-${mode}`, 'split-focused');
             document.body.classList.add(`editor-split-${mode}`);
@@ -3293,8 +3307,13 @@ class FluxApp {
             }
 
             if (this.state.boardActive && this.dom.toolbar) {
-                this.dom.toolbar.classList.remove('hidden');
-                this.updateEditBar();
+                if (isPdfOpen) {
+                    this.dom.toolbar.classList.add('hidden');
+                    if (this.dom.editBar) this.dom.editBar.classList.add('hidden');
+                } else {
+                    this.dom.toolbar.classList.remove('hidden');
+                    this.updateEditBar();
+                }
             }
         } else {
             if (this.dom.btnFullscreenEditor) {
@@ -3306,8 +3325,7 @@ class FluxApp {
             }
 
             const isMdOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
-            const isPdfSplit = this.pdfViewer && this.pdfViewer.isSplit();
-            if (isMdOpen && !isPdfSplit) {
+            if (isMdOpen) {
                 if (this.dom.toolbar) this.dom.toolbar.classList.add('hidden');
                 if (this.dom.editBar) this.dom.editBar.classList.add('hidden');
             }
@@ -3452,10 +3470,16 @@ class FluxApp {
         if (this.dom.editorOverlay.parentElement !== document.body) {
             document.body.appendChild(this.dom.editorOverlay);
         }
+        const isPdfSplitOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden') && this.pdfViewer.isSplit();
+        if (isPdfSplitOpen) {
+            const oppositeMode = this.getOppositeSplitMode(this.pdfViewer.state.splitMode);
+            this.setEditorSplitMode(oppositeMode, true);
+        }
+
         this.dom.editorOverlay.classList.remove('hidden');
         this.focusEditorOverlay(this.dom.editorOverlay);
         this.updateEditorSplitIcon();
-        if (this.isEditorSplit()) {
+        if (this.isEditorSplit() && !isPdfSplitOpen) {
             if (this.state.boardActive) this.dom.toolbar.classList.remove('hidden');
             this.updateEditBar();
         } else {
@@ -4330,11 +4354,11 @@ class FluxApp {
     }
 
     updateEditBar() {
-        // If an editor is open (and not in standalone split mode) or PDF is open (and not in split mode), hide the bar
+        // If an editor is open (and not in standalone split mode) or PDF is open (and not in split mode), or both are open, hide the bar
         const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
         const isMdOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
         const isFormulaOpen = this.dom.formulaOverlay && !this.dom.formulaOverlay.classList.contains('hidden');
-        if (isFormulaOpen || (isMdOpen && !this.isEditorSplit()) || (isPdfOpen && !this.pdfViewer.isSplit())) { 
+        if (isFormulaOpen || (isMdOpen && !this.isEditorSplit()) || (isPdfOpen && !this.pdfViewer.isSplit()) || (isMdOpen && isPdfOpen)) { 
             this.dom.editBar.classList.add('hidden'); 
             return; 
         }

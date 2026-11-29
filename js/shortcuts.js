@@ -55,22 +55,22 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (isCmdOrCtrl && e.key === 'Enter') {
-        // Case A: Markdown Editor is open
+        // Case A: PDF Comment Modal is open (highest modal layer)
+        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.pdfViewer.saveCommentModal();
+            return;
+        }
+        // Case B: Markdown Editor is open
         if (!app.dom.editorOverlay.classList.contains('hidden')) {
             e.preventDefault();
             app.saveAndCloseMarkdownEditor();
             return;
         }
-        // Case B: Formula/LaTeX Editor is open
+        // Case C: Formula/LaTeX Editor is open
         if (!app.dom.formulaOverlay.classList.contains('hidden')) {
             e.preventDefault();
             app.saveAndCloseFormulaEditor();
-            return;
-        }
-        // Case C: PDF Comment Modal is open
-        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
-            e.preventDefault();
-            app.pdfViewer.saveCommentModal();
             return;
         }
     }
@@ -231,17 +231,17 @@ document.addEventListener('keydown', (e) => {
             window.fluxTimers.closeCreateModal();
             return;
         }
+        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.pdfViewer.closeCommentModal();
+            return;
+        }
+        if (app.pdfViewer && app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.pdfViewer.dom.gotoModal.classList.add('hidden');
+            return;
+        }
         if (isPdfFocused) {
-            if (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
-                e.preventDefault();
-                app.pdfViewer.closeCommentModal();
-                return;
-            }
-            if (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
-                e.preventDefault();
-                app.pdfViewer.dom.gotoModal.classList.add('hidden');
-                return;
-            }
             if (app.pdfViewer.isZoomPopoverOpen && app.pdfViewer.isZoomPopoverOpen()) {
                 e.preventDefault();
                 app.pdfViewer.closeZoomPopover();

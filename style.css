@@ -1265,6 +1265,16 @@ body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mo
     height: 50% !important;
 }
 
+/* When both PDF viewer and text editor occupy split halves, center generic modals over the full viewport */
+body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+    left: 0 !important;
+    right: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
 /* Constrain PDF-specific modals (comments, page jumps) to the PDF viewer half */
 body.pdf-split-left #pdf-comment-modal,
 body.pdf-split-left #pdf-goto-modal {
@@ -1657,8 +1667,8 @@ body[class*="editor-split-"] .small-modal {
 }
 .editor-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
 
-/* Split Mode for Text Editors (occupies the opposite half when PDF viewer is split) */
-body.pdf-split-left .editor-overlay {
+/* Split Mode for Formula Editor (occupies the opposite half when PDF viewer is split) */
+body.pdf-split-left #formula-editor-overlay {
     left: calc(50% + 7px) !important;
     right: 14px !important;
     width: calc(50% - 21px) !important;
@@ -1673,7 +1683,7 @@ body.pdf-split-left .editor-overlay {
     z-index: 2500;
 }
 
-body.pdf-split-right .editor-overlay {
+body.pdf-split-right #formula-editor-overlay {
     left: 14px !important;
     right: auto !important;
     width: calc(50% - 21px) !important;
@@ -1688,7 +1698,7 @@ body.pdf-split-right .editor-overlay {
     z-index: 2500;
 }
 
-body.pdf-split-top .editor-overlay {
+body.pdf-split-top #formula-editor-overlay {
     left: 14px !important;
     right: 14px !important;
     width: calc(100% - 28px) !important;
@@ -1704,7 +1714,7 @@ body.pdf-split-top .editor-overlay {
     z-index: 2500;
 }
 
-body.pdf-split-bottom .editor-overlay {
+body.pdf-split-bottom #formula-editor-overlay {
     left: 14px !important;
     right: 14px !important;
     width: calc(100% - 28px) !important;
@@ -1717,6 +1727,11 @@ body.pdf-split-bottom .editor-overlay {
     border: 1px solid var(--border-color) !important;
     overflow: hidden;
     box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+    z-index: 2500;
+}
+
+/* Keep fullscreen Markdown Editor above split PDF viewer if expanded */
+body[class*="pdf-split-"] #markdown-editor-overlay:not(.split-mode) {
     z-index: 2500;
 }
 
@@ -1775,33 +1790,33 @@ body[class*="pdf-split-"] .editor-overlay.split-focused {
     max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-header,
+body[class*="pdf-split-"] #formula-editor-overlay .editor-header,
 .editor-overlay.split-mode .editor-header {
     border-top-left-radius: 20px;
     border-top-right-radius: 20px;
     padding: 8px 12px;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-header .pdf-control-btn,
+body[class*="pdf-split-"] #formula-editor-overlay .editor-header .pdf-control-btn,
 .editor-overlay.split-mode .editor-header .pdf-control-btn {
     width: 32px;
     height: 32px;
     border-radius: 8px;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-header .pdf-control-btn svg,
+body[class*="pdf-split-"] #formula-editor-overlay .editor-header .pdf-control-btn svg,
 .editor-overlay.split-mode .editor-header .pdf-control-btn svg {
     width: 16px;
     height: 16px;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom,
+body[class*="pdf-split-"] #formula-editor-overlay .editor-toolbar-bottom,
 .editor-overlay.split-mode .editor-toolbar-bottom {
     border-bottom-left-radius: 20px;
     border-bottom-right-radius: 20px;
 }
 
-body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom,
+body.pdf-split-bottom #formula-editor-overlay .editor-toolbar-bottom,
 .editor-overlay.split-top .editor-toolbar-bottom {
     padding-bottom: 10px;
 }
@@ -1813,22 +1828,18 @@ body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom,
     transition: opacity 0.3s ease, visibility 0.3s ease, padding-top 0.3s var(--ease-out), z-index 0s linear 0s;
 }
 
-.editor-overlay.split-mode.cover-topbar,
-body[class*="pdf-split-"] .editor-overlay.cover-topbar {
+.editor-overlay.split-mode.cover-topbar {
     z-index: 6500 !important;
     transform: translateZ(0);
     transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out), max-height 0.3s var(--ease-out), padding-top 0.3s var(--ease-out), z-index 0s linear 0s;
 }
 
 .editor-overlay.split-left.cover-topbar,
-.editor-overlay.split-right.cover-topbar,
-body.pdf-split-left .editor-overlay.cover-topbar,
-body.pdf-split-right .editor-overlay.cover-topbar {
+.editor-overlay.split-right.cover-topbar {
     top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 14px + var(--kb-top-offset, 0px)) !important;
 }
 
-.editor-overlay.split-top.cover-topbar,
-body.pdf-split-bottom .editor-overlay.cover-topbar {
+.editor-overlay.split-top.cover-topbar {
     top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 14px + var(--kb-top-offset, 0px)) !important;
     height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 14px) - 28px) * 0.5) !important;
     max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 14px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
