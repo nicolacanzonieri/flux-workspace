@@ -46,6 +46,10 @@
     --custom-top-offset: 30px;
     --effective-top-offset: 0px;
 
+    /* Mobile Virtual Keyboard Viewport Offsets */
+    --kb-inset: 0px;
+    --kb-top-offset: 0px;
+
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -1637,8 +1641,8 @@ body[class*="editor-split-"] .small-modal {
 /* === 9. EDITORS (MARKDOWN & LATEX) === */
 .editor-overlay {
     position: fixed; 
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px)); 
-    bottom: 0;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + var(--kb-top-offset, 0px)); 
+    bottom: var(--kb-inset, 0px);
     left: 0; 
     right: 0;
     width: 100%; 
@@ -1657,8 +1661,8 @@ body.pdf-split-left .editor-overlay {
     left: calc(50% + 7px) !important;
     right: 14px !important;
     width: calc(50% - 21px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
-    bottom: 14px !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
+    bottom: calc(14px + var(--kb-inset, 0px)) !important;
     height: auto !important;
     padding-top: 0 !important;
     border-radius: 20px;
@@ -1672,8 +1676,8 @@ body.pdf-split-right .editor-overlay {
     left: 14px !important;
     right: auto !important;
     width: calc(50% - 21px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
-    bottom: 14px !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
+    bottom: calc(14px + var(--kb-inset, 0px)) !important;
     height: auto !important;
     padding-top: 0 !important;
     border-radius: 20px;
@@ -1688,8 +1692,9 @@ body.pdf-split-top .editor-overlay {
     right: 14px !important;
     width: calc(100% - 28px) !important;
     top: auto !important;
-    bottom: 14px !important;
+    bottom: calc(14px + var(--kb-inset, 0px)) !important;
     height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+    max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
     padding-top: 0 !important;
     border-radius: 20px;
     border: 1px solid var(--border-color) !important;
@@ -1702,9 +1707,10 @@ body.pdf-split-bottom .editor-overlay {
     left: 14px !important;
     right: 14px !important;
     width: calc(100% - 28px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
     bottom: auto !important;
     height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+    max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
     padding-top: 0 !important;
     border-radius: 20px;
     border: 1px solid var(--border-color) !important;
@@ -1734,8 +1740,8 @@ body[class*="pdf-split-"] .editor-overlay.split-focused {
     left: 14px !important;
     right: auto !important;
     width: calc(50% - 21px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
-    bottom: 14px !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
+    bottom: calc(14px + var(--kb-inset, 0px)) !important;
     height: auto !important;
 }
 
@@ -1743,8 +1749,8 @@ body[class*="pdf-split-"] .editor-overlay.split-focused {
     left: calc(50% + 7px) !important;
     right: 14px !important;
     width: calc(50% - 21px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
-    bottom: 14px !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
+    bottom: calc(14px + var(--kb-inset, 0px)) !important;
     height: auto !important;
 }
 
@@ -1752,9 +1758,10 @@ body[class*="pdf-split-"] .editor-overlay.split-focused {
     left: 14px !important;
     right: 14px !important;
     width: calc(100% - 28px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
     bottom: auto !important;
     height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+    max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
 }
 
 .editor-overlay.split-bottom {
@@ -1762,8 +1769,9 @@ body[class*="pdf-split-"] .editor-overlay.split-focused {
     right: 14px !important;
     width: calc(100% - 28px) !important;
     top: auto !important;
-    bottom: 14px !important;
+    bottom: calc(14px + var(--kb-inset, 0px)) !important;
     height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+    max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
 }
 
 body[class*="pdf-split-"] .editor-overlay .editor-header,
@@ -1802,6 +1810,7 @@ body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom,
     padding: 10px 20px; border-bottom: 1px solid var(--border-color);
     background: var(--surface-color);
     gap: 10px;
+    flex-shrink: 0;
 }
 .editor-title { font-size: 0.9rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
 .editor-header-actions {
@@ -1819,6 +1828,10 @@ body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom,
     overflow-x: auto; -webkit-overflow-scrolling: touch;
     flex-shrink: 0; 
     padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+}
+
+body.editor-keyboard-open .editor-toolbar-bottom {
+    padding-bottom: 10px !important;
 }
 
 .md-btn, .latex-btn {
