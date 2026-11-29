@@ -953,6 +953,9 @@ class FluxPdfViewer {
         this.showNavArrows();
 
         if (mode) {
+            if (window.flux && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+                window.flux.setEditorSplitMode(null, true);
+            }
             document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
             this.dom.overlay.classList.add('split-mode', `split-${mode}`, 'split-focused');
             document.body.classList.add(`pdf-split-${mode}`);

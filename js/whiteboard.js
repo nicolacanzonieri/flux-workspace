@@ -1432,6 +1432,12 @@ class FluxWhiteboard {
             else if (sm === 'right') sx = w * 0.25;
             else if (sm === 'top') sy = h * 0.75;
             else if (sm === 'bottom') sy = h * 0.25;
+        } else if (window.flux && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+            const sm = window.flux.state.editorSplitMode;
+            if (sm === 'left') sx = w * 0.75;
+            else if (sm === 'right') sx = w * 0.25;
+            else if (sm === 'top') sy = h * 0.75;
+            else if (sm === 'bottom') sy = h * 0.25;
         }
 
         return { x: sx, y: sy };
@@ -2286,6 +2292,9 @@ class FluxWhiteboard {
         const tool = window.flux ? window.flux.state.activeTool : 'select';
         const pType = e.pointerType || 'mouse';
 
+        if (window.flux && window.flux.blurEditorSplitFocus) {
+            window.flux.blurEditorSplitFocus();
+        }
         if (window.flux && window.flux.pdfViewer) {
             if (window.flux.pdfViewer.blurSplitFocus) {
                 window.flux.pdfViewer.blurSplitFocus();

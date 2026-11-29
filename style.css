@@ -1219,8 +1219,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
 
-/* Constrain modals to the active whiteboard area when PDF is split */
-body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+/* Constrain modals to the active whiteboard area when PDF or Text Editor is split */
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
+body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 50% !important;
     right: 0 !important;
     width: 50% !important;
@@ -1229,7 +1230,8 @@ body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) 
     height: 100% !important;
 }
 
-body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
+body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 0 !important;
     right: 50% !important;
     width: 50% !important;
@@ -1238,7 +1240,8 @@ body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal)
     height: 100% !important;
 }
 
-body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
+body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1247,7 +1250,8 @@ body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     height: 50% !important;
 }
 
-body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
+body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1313,12 +1317,14 @@ body.pdf-split-bottom #pdf-goto-modal {
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
 
-body[class*="pdf-split-"] .modal-content {
+body[class*="pdf-split-"] .modal-content,
+body[class*="editor-split-"] .modal-content {
     max-width: min(92%, 360px);
     max-height: 85vh;
     padding: 22px;
 }
-body[class*="pdf-split-"] .small-modal {
+body[class*="pdf-split-"] .small-modal,
+body[class*="editor-split-"] .small-modal {
     max-width: min(90%, 310px);
     padding: 18px;
 }
@@ -1707,43 +1713,103 @@ body.pdf-split-bottom .editor-overlay {
     z-index: 2500;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-header {
+/* Standalone Split-Screen Mode for Text Editor (with Whiteboard on the other half) */
+.editor-overlay.split-mode {
+    border-radius: 20px;
+    border: 1px solid var(--border-color) !important;
+    overflow: hidden;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+    padding-top: 0 !important;
+    z-index: 1500;
+    transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out);
+}
+
+.editor-overlay.split-mode.split-focused,
+body[class*="pdf-split-"] .editor-overlay.split-focused {
+    border-color: var(--accent-color) !important;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--accent-glow);
+}
+
+.editor-overlay.split-left {
+    left: 14px !important;
+    right: auto !important;
+    width: calc(50% - 21px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: 14px !important;
+    height: auto !important;
+}
+
+.editor-overlay.split-right {
+    left: calc(50% + 7px) !important;
+    right: 14px !important;
+    width: calc(50% - 21px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: 14px !important;
+    height: auto !important;
+}
+
+.editor-overlay.split-top {
+    left: 14px !important;
+    right: 14px !important;
+    width: calc(100% - 28px) !important;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px) !important;
+    bottom: auto !important;
+    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+}
+
+.editor-overlay.split-bottom {
+    left: 14px !important;
+    right: 14px !important;
+    width: calc(100% - 28px) !important;
+    top: auto !important;
+    bottom: 14px !important;
+    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
+}
+
+body[class*="pdf-split-"] .editor-overlay .editor-header,
+.editor-overlay.split-mode .editor-header {
     border-top-left-radius: 20px;
     border-top-right-radius: 20px;
     padding: 8px 12px;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-close-btn {
+body[class*="pdf-split-"] .editor-overlay .editor-header .pdf-control-btn,
+.editor-overlay.split-mode .editor-header .pdf-control-btn {
     width: 32px;
     height: 32px;
     border-radius: 8px;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-close-btn svg {
+body[class*="pdf-split-"] .editor-overlay .editor-header .pdf-control-btn svg,
+.editor-overlay.split-mode .editor-header .pdf-control-btn svg {
     width: 16px;
     height: 16px;
 }
 
-body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom {
+body[class*="pdf-split-"] .editor-overlay .editor-toolbar-bottom,
+.editor-overlay.split-mode .editor-toolbar-bottom {
     border-bottom-left-radius: 20px;
     border-bottom-right-radius: 20px;
 }
 
-body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom {
+body.pdf-split-bottom .editor-overlay .editor-toolbar-bottom,
+.editor-overlay.split-top .editor-toolbar-bottom {
     padding-bottom: 10px;
-}
-
-body[class*="pdf-split-"] .editor-overlay.split-focused {
-    border-color: var(--accent-color) !important;
-    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--accent-glow);
 }
 
 .editor-header {
     display: flex; justify-content: space-between; align-items: center;
     padding: 10px 20px; border-bottom: 1px solid var(--border-color);
     background: var(--surface-color);
+    gap: 10px;
 }
 .editor-title { font-size: 0.9rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
+.editor-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
 
 /* Markdown Toolbar Bottom */
 .editor-toolbar-bottom {
@@ -2095,86 +2161,104 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
 .pdf-overlay.split-mode .pdf-nav-btn.left { left: 8px; }
 .pdf-overlay.split-mode .pdf-nav-btn.right { right: 8px; }
 
-/* Whiteboard Toolbars repositioning in split mode (PDF) */
-body.pdf-split-left .bottom-toolbar {
+/* Whiteboard Toolbars repositioning in split mode (PDF & Text Editor) */
+body.pdf-split-left .bottom-toolbar,
+body.editor-split-left .bottom-toolbar {
     left: 75% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
+body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
     left: 75% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-left .edit-toolbar.pen-pos-left {
+body.pdf-split-left .edit-toolbar.pen-pos-left,
+body.editor-split-left .edit-toolbar.pen-pos-left {
     left: calc(50% + 16px) !important;
     right: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
 }
-body.pdf-split-left .edit-toolbar.pen-pos-right {
+body.pdf-split-left .edit-toolbar.pen-pos-right,
+body.editor-split-left .edit-toolbar.pen-pos-right {
     right: calc(16px + env(safe-right, 0px)) !important;
     left: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
 }
 
-body.pdf-split-right .bottom-toolbar {
+body.pdf-split-right .bottom-toolbar,
+body.editor-split-right .bottom-toolbar {
     left: 25% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
+body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
     left: 25% !important;
     transform: translateX(-50%) translateZ(0) !important;
     max-width: 48% !important;
 }
-body.pdf-split-right .edit-toolbar.pen-pos-left {
+body.pdf-split-right .edit-toolbar.pen-pos-left,
+body.editor-split-right .edit-toolbar.pen-pos-left {
     left: calc(16px + env(safe-left, 0px)) !important;
     right: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
 }
-body.pdf-split-right .edit-toolbar.pen-pos-right {
+body.pdf-split-right .edit-toolbar.pen-pos-right,
+body.editor-split-right .edit-toolbar.pen-pos-right {
     right: calc(50% + 16px) !important;
     left: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
 }
 
-body.pdf-split-top .bottom-toolbar {
+body.pdf-split-top .bottom-toolbar,
+body.editor-split-top .bottom-toolbar {
     bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
+body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
     bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-top .edit-toolbar.pen-pos-top {
-    top: calc((100% - 75px - 28px) * 0.5 + 89px) !important;
+body.pdf-split-top .edit-toolbar.pen-pos-top,
+body.editor-split-top .edit-toolbar.pen-pos-top {
+    top: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 89px) !important;
     bottom: auto !important;
 }
 body.pdf-split-top .edit-toolbar.pen-pos-left,
-body.pdf-split-top .edit-toolbar.pen-pos-right {
+body.pdf-split-top .edit-toolbar.pen-pos-right,
+body.editor-split-top .edit-toolbar.pen-pos-left,
+body.editor-split-top .edit-toolbar.pen-pos-right {
     top: 75% !important;
     bottom: auto !important;
     max-height: 40% !important;
 }
 
-body.pdf-split-bottom .bottom-toolbar {
+body.pdf-split-bottom .bottom-toolbar,
+body.editor-split-bottom .bottom-toolbar {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 28px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 112px) !important;
     left: 50% !important;
     transform: translateX(-50%) translateZ(0) !important;
 }
-body.pdf-split-bottom .edit-toolbar.pen-pos-top {
+body.pdf-split-bottom .edit-toolbar.pen-pos-top,
+body.editor-split-bottom .edit-toolbar.pen-pos-top {
     top: 68px !important;
     bottom: auto !important;
 }
 body.pdf-split-bottom .edit-toolbar.pen-pos-left,
-body.pdf-split-bottom .edit-toolbar.pen-pos-right {
+body.pdf-split-bottom .edit-toolbar.pen-pos-right,
+body.editor-split-bottom .edit-toolbar.pen-pos-left,
+body.editor-split-bottom .edit-toolbar.pen-pos-right {
     top: 28% !important;
     bottom: auto !important;
     max-height: 40% !important;
