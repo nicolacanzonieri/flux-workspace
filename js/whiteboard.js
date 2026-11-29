@@ -69,6 +69,7 @@ class FluxWhiteboard {
             eraserCursorWorld: null,
             isSelecting: false, 
             selectionBox: null, 
+            pendingTapElement: null,
             selectedElements: [],
             draggedElement: null, 
             draggedHandle: null, 
@@ -763,6 +764,7 @@ class FluxWhiteboard {
         this.interaction.eraserCursorWorld = null;
         this.interaction.isSelecting = false;
         this.interaction.selectionBox = null;
+        this.interaction.pendingTapElement = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
         this.interaction.pendingModifyBefore = null;
@@ -2186,6 +2188,7 @@ class FluxWhiteboard {
                 if (this.interaction.isSelecting) {
                     this.interaction.isSelecting = false;
                     this.interaction.selectionBox = null;
+                    this.interaction.pendingTapElement = null;
                 }
                 if (this.interaction.isDraggingElements || this.interaction.isDraggingHandle) {
                     if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
@@ -2416,28 +2419,38 @@ class FluxWhiteboard {
         // 6. ELEMENT SELECTION & DRAGGING
         if (tool === 'select') {
             this.interaction.preSelectionBackup = this.interaction.selectedElements.slice();
-            let hitFound = false;
+            let hitEl = null;
             for (let i = this.elements.length - 1; i >= 0; i--) {
                 const el = this.elements[i];
                 if (this.isPointInElement(mouse, el)) {
-                    if (!this.interaction.selectedElements.includes(el)) {
-                        this.interaction.selectedElements = [el];
-                    }
-                    this.interaction.isDraggingElements = true;
-                    this.interaction.activePrimaryPointerId = e.pointerId;
-                    this.interaction.dragLastWorldPos = mouse;
-                    this.interaction.pendingModifyBefore = null;
-                    this.interaction.pendingModifyElements = null;
-                    this.interaction.hasMovedDuringDrag = false;
-                    hitFound = true;
+                    hitEl = el;
                     break;
                 }
             }
-            if (!hitFound) {
+
+            const isAlreadySelected = hitEl && this.interaction.selectedElements.includes(hitEl);
+            const allowMarqueeInside = hitEl && (
+                hitEl.locked ||
+                ((hitEl.type === 'text' || hitEl.type === 'image') && !isAlreadySelected)
+            );
+
+            if (hitEl && !allowMarqueeInside) {
+                if (!isAlreadySelected) {
+                    this.interaction.selectedElements = [hitEl];
+                }
+                this.interaction.isDraggingElements = true;
+                this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.dragLastWorldPos = mouse;
+                this.interaction.pendingModifyBefore = null;
+                this.interaction.pendingModifyElements = null;
+                this.interaction.hasMovedDuringDrag = false;
+                this.interaction.pendingTapElement = null;
+            } else {
                 // Defer clearing selectedElements until confirmed single-pointer marquee drag or tap-up
                 // so a 2-finger pan/zoom never cancels the active selection when finger 1 lands first.
                 this.interaction.isSelecting = true;
                 this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.pendingTapElement = hitEl || null;
                 this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y };
             }
         }
@@ -2652,9 +2665,12 @@ class FluxWhiteboard {
             this.interaction.selectionBox.currentY = mouse.y;
             const box = this.interaction.selectionBox;
             const screenDist = Math.hypot((box.currentX - box.startX) * this.view.scale, (box.currentY - box.startY) * this.view.scale);
-            if (screenDist > 10 && this.interaction.selectedElements.length > 0) {
-                this.interaction.selectedElements = [];
-                if (window.flux) window.flux.updateEditBar();
+            if (screenDist > 8) {
+                this.interaction.pendingTapElement = null;
+                if (this.interaction.selectedElements.length > 0) {
+                    this.interaction.selectedElements = [];
+                    if (window.flux) window.flux.updateEditBar();
+                }
             }
             this.requestRender();
             return;
@@ -2777,13 +2793,20 @@ class FluxWhiteboard {
                                this.interaction.isDraggingHandle ||
                                this.interaction.isDraggingElements;
 
-        if (this.interaction.isSelecting) this.finalizeSelection();
+        if (this.interaction.isSelecting) {
+            if (this.interaction.pendingTapElement) {
+                this.interaction.selectedElements = [this.interaction.pendingTapElement];
+            } else {
+                this.finalizeSelection();
+            }
+        }
 
         this.interaction.isSelecting = false;
         this.interaction.isPanning = false;
         this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
         this.interaction.activePrimaryPointerId = null;
+        this.interaction.pendingTapElement = null;
         this.interaction.draggedElement = null;
         this.interaction.draggedHandle = null;
         this.interaction.pendingModifyBefore = null;
@@ -2856,6 +2879,7 @@ class FluxWhiteboard {
             }
             this.interaction.isSelecting = false;
             this.interaction.selectionBox = null;
+            this.interaction.pendingTapElement = null;
             this.interaction.isPanning = false;
             this.interaction.isDraggingHandle = false;
             this.interaction.isDraggingElements = false;
@@ -5456,6 +5480,10 @@ class FluxWhiteboard {
     drawSelectionMarquee() {
         if (!this.interaction.isSelecting || !this.interaction.selectionBox) return;
         const b = this.interaction.selectionBox; 
+        if (this.interaction.pendingTapElement) {
+            const screenDist = Math.hypot((b.currentX - b.startX) * this.view.scale, (b.currentY - b.startY) * this.view.scale);
+            if (screenDist <= 8) return;
+        }
         const p1=this.worldToScreen(b.startX,b.startY),p2=this.worldToScreen(b.currentX,b.currentY);
         this.ctx.save(); 
         this.ctx.setLineDash([5,5]); 
