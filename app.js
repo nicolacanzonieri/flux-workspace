@@ -425,6 +425,13 @@ class FluxApp {
             btnStrokePicker: document.getElementById('btn-stroke-picker'),
             colorDots: document.querySelectorAll('#color-modal .color-dot'),
             colorOptEmpty: document.getElementById('color-opt-empty'),
+            colorSpectrumPad: document.getElementById('color-spectrum-pad'),
+            colorSpectrumThumb: document.getElementById('color-spectrum-thumb'),
+            colorHueBar: document.getElementById('color-hue-bar'),
+            colorHueThumb: document.getElementById('color-hue-thumb'),
+            colorCustomPreview: document.getElementById('color-custom-preview'),
+            inputCustomHex: document.getElementById('input-custom-hex'),
+            btnApplyCustomColor: document.getElementById('btn-apply-custom-color'),
             shapeOptBtns: document.querySelectorAll('.shape-opt-btn'),
             
             strokeSlider: document.getElementById('input-stroke-slider'),
@@ -497,7 +504,10 @@ class FluxApp {
             measurementUnit: 'px',
             markdownEditorEnabled: false,
             syntaxHighlightEnabled: true,
-            geminiButtonEnabled: true
+            geminiButtonEnabled: true,
+            spectrumH: 191,
+            spectrumS: 1,
+            spectrumV: 1
         };
 
         // Project Data Model
@@ -2052,36 +2062,10 @@ class FluxApp {
         // --- ATTRIBUTE HANDLERS ---
         this.dom.colorDots.forEach(dot => dot.addEventListener('click', () => {
             const color = dot.getAttribute('data-color');
-            const isAuto = (color === 'auto');
-            if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
-                this.updateSelectedProperty(el => {
-                    if(this.state.pickingMode === 'stroke') {
-                        if(isAuto) { el.color = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoColor = true; }
-                        else { el.color = color; el.isAutoColor = false; }
-                        if (el.type === 'pen') {
-                            this.state.penColor = color;
-                            this.state.penIsAuto = isAuto;
-                            localStorage.setItem('flux-pen-color', color);
-                            localStorage.setItem('flux-pen-is-auto', isAuto);
-                        }
-                    } else {
-                        if(color === 'auto') { el.fillColor = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff'; el.isAutoFill = true; }
-                        else { el.fillColor = color; el.isAutoFill = false; }
-                    }
-                    if (el.type === 'text' || el.type === 'pdf') {
-                        if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
-                        else el.renderedImage = null;
-                    }
-                });
-            } else if (this.state.activeTool === 'pen') {
-                this.state.penColor = color;
-                this.state.penIsAuto = isAuto;
-                localStorage.setItem('flux-pen-color', color);
-                localStorage.setItem('flux-pen-is-auto', isAuto);
-                this.updateEditBar();
-            }
-            this.dom.colorModal.classList.add('hidden');
+            this.applySelectedColor(color);
         }));
+
+        this.bindColorSpectrumEvents();
 
         const handleWidth = v => { 
             const n = Math.min(Math.max(parseInt(v)||1, 1), 50); 
@@ -4398,6 +4382,219 @@ class FluxApp {
         }
     }
 
+    applySelectedColor(color) {
+        if (!color) return;
+        const isAuto = (color === 'auto');
+        if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+            this.updateSelectedProperty(el => {
+                if (this.state.pickingMode === 'stroke') {
+                    if (isAuto) {
+                        el.color = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff';
+                        el.isAutoColor = true;
+                    } else {
+                        el.color = color;
+                        el.isAutoColor = false;
+                    }
+                    if (el.type === 'pen') {
+                        this.state.penColor = color;
+                        this.state.penIsAuto = isAuto;
+                        localStorage.setItem('flux-pen-color', color);
+                        localStorage.setItem('flux-pen-is-auto', isAuto);
+                    }
+                } else {
+                    if (color === 'auto') {
+                        el.fillColor = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff';
+                        el.isAutoFill = true;
+                    } else {
+                        el.fillColor = color;
+                        el.isAutoFill = false;
+                    }
+                }
+                if (el.type === 'text' || el.type === 'pdf') {
+                    if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
+                    else el.renderedImage = null;
+                }
+            });
+        } else if (this.state.activeTool === 'pen') {
+            this.state.penColor = color;
+            this.state.penIsAuto = isAuto;
+            localStorage.setItem('flux-pen-color', color);
+            localStorage.setItem('flux-pen-is-auto', isAuto);
+            this.updateEditBar();
+        }
+        this.dom.colorModal.classList.add('hidden');
+    }
+
+    hsvToHex(h, s, v) {
+        const c = v * s;
+        const hh = (((h % 360) + 360) % 360) / 60;
+        const x = c * (1 - Math.abs((hh % 2) - 1));
+        const m = v - c;
+        let r = 0, g = 0, b = 0;
+        if (hh >= 0 && hh < 1) { r = c; g = x; b = 0; }
+        else if (hh >= 1 && hh < 2) { r = x; g = c; b = 0; }
+        else if (hh >= 2 && hh < 3) { r = 0; g = c; b = x; }
+        else if (hh >= 3 && hh < 4) { r = 0; g = x; b = c; }
+        else if (hh >= 4 && hh < 5) { r = x; g = 0; b = c; }
+        else { r = c; g = 0; b = x; }
+        const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+    }
+
+    hexToHsv(hex) {
+        if (!hex || typeof hex !== 'string') return null;
+        let clean = hex.trim().replace(/^#/, '');
+        if (clean.length === 3) {
+            clean = clean.split('').map(ch => ch + ch).join('');
+        }
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+        const r = parseInt(clean.slice(0, 2), 16) / 255;
+        const g = parseInt(clean.slice(2, 4), 16) / 255;
+        const b = parseInt(clean.slice(4, 6), 16) / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const d = max - min;
+        let h = 0;
+        if (d !== 0) {
+            if (max === r) h = 60 * (((g - b) / d) % 6);
+            else if (max === g) h = 60 * (((b - r) / d) + 2);
+            else h = 60 * (((r - g) / d) + 4);
+        }
+        if (h < 0) h += 360;
+        const s = max === 0 ? 0 : d / max;
+        const v = max;
+        return { h, s, v, hex: `#${clean.toLowerCase()}` };
+    }
+
+    updateSpectrumUI(skipHexInput = false) {
+        const h = this.state.spectrumH;
+        const s = this.state.spectrumS;
+        const v = this.state.spectrumV;
+        const hex = this.hsvToHex(h, s, v);
+        const pureHueCss = `hsl(${Math.round(h)}, 100%, 50%)`;
+
+        if (this.dom.colorSpectrumPad) {
+            this.dom.colorSpectrumPad.style.backgroundColor = pureHueCss;
+        }
+        if (this.dom.colorSpectrumThumb) {
+            this.dom.colorSpectrumThumb.style.left = `${(s * 100).toFixed(2)}%`;
+            this.dom.colorSpectrumThumb.style.top = `${((1 - v) * 100).toFixed(2)}%`;
+        }
+        if (this.dom.colorHueThumb) {
+            this.dom.colorHueThumb.style.left = `${((h / 360) * 100).toFixed(2)}%`;
+            this.dom.colorHueThumb.style.background = pureHueCss;
+        }
+        if (this.dom.colorCustomPreview) {
+            this.dom.colorCustomPreview.style.background = hex;
+        }
+        if (!skipHexInput && this.dom.inputCustomHex) {
+            this.dom.inputCustomHex.value = hex;
+        }
+    }
+
+    bindColorSpectrumEvents() {
+        const pad = this.dom.colorSpectrumPad;
+        const hueBar = this.dom.colorHueBar;
+
+        if (pad) {
+            let draggingPad = false;
+            const updatePad = (clientX, clientY) => {
+                const rect = pad.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
+                this.state.spectrumS = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+                this.state.spectrumV = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+                this.updateSpectrumUI();
+            };
+
+            pad.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                draggingPad = true;
+                if (pad.setPointerCapture) {
+                    try { pad.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+                updatePad(e.clientX, e.clientY);
+            });
+            pad.addEventListener('pointermove', (e) => {
+                if (!draggingPad) return;
+                e.preventDefault();
+                updatePad(e.clientX, e.clientY);
+            });
+            const endPad = (e) => {
+                if (!draggingPad) return;
+                draggingPad = false;
+                if (pad.releasePointerCapture) {
+                    try { pad.releasePointerCapture(e.pointerId); } catch (_) {}
+                }
+            };
+            pad.addEventListener('pointerup', endPad);
+            pad.addEventListener('pointercancel', endPad);
+        }
+
+        if (hueBar) {
+            let draggingHue = false;
+            const updateHue = (clientX) => {
+                const rect = hueBar.getBoundingClientRect();
+                if (!rect.width) return;
+                const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+                this.state.spectrumH = Math.min(359.9, ratio * 360);
+                this.updateSpectrumUI();
+            };
+
+            hueBar.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                draggingHue = true;
+                if (hueBar.setPointerCapture) {
+                    try { hueBar.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+                updateHue(e.clientX);
+            });
+            hueBar.addEventListener('pointermove', (e) => {
+                if (!draggingHue) return;
+                e.preventDefault();
+                updateHue(e.clientX);
+            });
+            const endHue = (e) => {
+                if (!draggingHue) return;
+                draggingHue = false;
+                if (hueBar.releasePointerCapture) {
+                    try { hueBar.releasePointerCapture(e.pointerId); } catch (_) {}
+                }
+            };
+            hueBar.addEventListener('pointerup', endHue);
+            hueBar.addEventListener('pointercancel', endHue);
+        }
+
+        if (this.dom.inputCustomHex) {
+            this.dom.inputCustomHex.addEventListener('input', (e) => {
+                const parsed = this.hexToHsv(e.target.value);
+                if (parsed) {
+                    if (parsed.s > 0) this.state.spectrumH = parsed.h;
+                    this.state.spectrumS = parsed.s;
+                    this.state.spectrumV = parsed.v;
+                    this.updateSpectrumUI(true);
+                }
+            });
+            this.dom.inputCustomHex.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const parsed = this.hexToHsv(this.dom.inputCustomHex.value);
+                    const color = parsed ? parsed.hex : this.hsvToHex(this.state.spectrumH, this.state.spectrumS, this.state.spectrumV);
+                    this.applySelectedColor(color);
+                }
+            });
+        }
+
+        if (this.dom.btnApplyCustomColor) {
+            this.dom.btnApplyCustomColor.addEventListener('click', () => {
+                const parsed = this.dom.inputCustomHex ? this.hexToHsv(this.dom.inputCustomHex.value) : null;
+                const color = parsed ? parsed.hex : this.hsvToHex(this.state.spectrumH, this.state.spectrumS, this.state.spectrumV);
+                this.applySelectedColor(color);
+            });
+        }
+
+        this.updateSpectrumUI();
+    }
+
     syncColorModalSelection(mode = 'stroke') {
         let targetAuto = false;
         let targetColor = null;
@@ -4447,6 +4644,16 @@ class FluxApp {
             );
             dot.classList.toggle('active', !!isActive);
         });
+
+        if (!isMixed && !targetAuto && targetColor && targetColor !== 'transparent') {
+            const parsed = this.hexToHsv(targetColor);
+            if (parsed) {
+                if (parsed.s > 0) this.state.spectrumH = parsed.h;
+                this.state.spectrumS = parsed.s;
+                this.state.spectrumV = parsed.v;
+                this.updateSpectrumUI();
+            }
+        }
     }
     
     updateSelectedProperty(cb) { 

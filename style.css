@@ -1397,8 +1397,165 @@ body[class*="editor-split-"] .small-modal {
 .close-btn { background: none; border: none; font-size: 2rem; color: var(--text-secondary); cursor: pointer; }
 .close-btn.small { font-size: 1.5rem; padding: 5px 15px; background: var(--btn-hover-bg); border-radius: 8px; color: var(--text-primary); }
 .modal-divider { height: 1px; background: var(--border-color); margin: 20px 0; width: 100%; }
+.color-modal-content {
+    max-width: 350px;
+    padding: 22px;
+}
+
+.color-modal-body {
+    overflow-y: auto;
+    overflow-x: hidden;
+    touch-action: pan-y;
+    padding: 2px;
+    scrollbar-width: none;
+}
+.color-modal-body::-webkit-scrollbar {
+    display: none;
+}
+
 .color-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; justify-items: center; }
+.standard-color-grid {
+    display: flex;
+    justify-content: space-evenly;
+    align-items: flex-start;
+    gap: 10px;
+}
+.palette-color-grid {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+}
+.palette-color-grid .color-dot {
+    width: 34px;
+    height: 34px;
+}
 .color-option-wrapper { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; }
+
+/* Color Spectrum Picker */
+.color-spectrum-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+}
+
+.color-spectrum-pad {
+    position: relative;
+    width: 100%;
+    height: 120px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    background-color: hsl(191, 100%, 50%);
+    background-image: linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent);
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+    overflow: hidden;
+}
+
+.color-spectrum-thumb {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    left: 100%;
+    top: 0%;
+}
+
+.color-hue-bar {
+    position: relative;
+    width: 100%;
+    height: 16px;
+    border-radius: 20px;
+    border: 1px solid var(--border-color);
+    background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+}
+
+.color-hue-thumb {
+    position: absolute;
+    top: 50%;
+    left: 53%;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.4);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    background: hsl(191, 100%, 50%);
+}
+
+.color-spectrum-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.color-custom-preview {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--text-primary);
+    flex-shrink: 0;
+}
+
+.color-hex-input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-primary);
+    font-family: monospace;
+    font-size: 0.9rem;
+    padding: 0 10px;
+    text-transform: uppercase;
+}
+
+.color-hex-input:focus {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.color-apply-btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: none;
+    background: var(--accent-color);
+    color: #000000;
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.2s, transform 0.15s;
+}
+
+.color-apply-btn:hover {
+    opacity: 0.9;
+}
+
+.color-apply-btn:active {
+    transform: scale(0.95);
+}
+
+@media (max-width: 380px) {
+    .palette-color-grid {
+        gap: 8px;
+    }
+    .palette-color-grid .color-dot {
+        width: 30px;
+        height: 30px;
+    }
+}
 
 .settings-header-left {
     display: flex;
