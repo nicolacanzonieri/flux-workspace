@@ -362,8 +362,9 @@ class FluxApp {
             btnImageClipboard: document.getElementById('btn-image-clipboard'),
             btnImageFile: document.getElementById('btn-image-file'),
             
-            // Markdown Editor
+            // Markdown / Plain Text Editor
             editorOverlay: document.getElementById('markdown-editor-overlay'),
+            editorTitle: document.getElementById('editor-overlay-title'),
             mdInput: document.getElementById('md-input'),
             mdHighlightBackdrop: document.getElementById('md-highlight-backdrop'),
             btnCoverTopbarEditor: document.getElementById('btn-cover-topbar-editor'),
@@ -409,6 +410,8 @@ class FluxApp {
             gridOpacityNumber: document.getElementById('input-grid-opacity-number'),
             btnGridOpacityMinus: document.getElementById('btn-grid-opacity-minus'),
             btnGridOpacityPlus: document.getElementById('btn-grid-opacity-plus'),
+            markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
+            syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
             blockGridToggle: document.getElementById('block-grid-toggle'),
             fileInput: document.getElementById('file-input'),
@@ -489,6 +492,7 @@ class FluxApp {
                 squares: 15,
                 lines: 15
             },
+            markdownEditorEnabled: false,
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true
         };
@@ -1216,6 +1220,9 @@ class FluxApp {
 
         const g = localStorage.getItem('flux-grid');
         this.setGridEnabled(g !== 'false');
+
+        const savedMarkdownEditor = localStorage.getItem('flux-markdown-editor');
+        this.setMarkdownEditorEnabled(savedMarkdownEditor === 'true');
 
         const savedSyntaxHighlight = localStorage.getItem('flux-syntax-highlight');
         this.setSyntaxHighlightEnabled(savedSyntaxHighlight !== 'false');
@@ -1990,6 +1997,12 @@ class FluxApp {
             this.dom.btnGridOpacityPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 30;
                 this.setGridOpacity(current + 5);
+            });
+        }
+
+        if (this.dom.markdownEditorToggle) {
+            this.dom.markdownEditorToggle.addEventListener('change', e => {
+                this.setMarkdownEditorEnabled(e.target.checked);
             });
         }
 
@@ -3176,6 +3189,39 @@ class FluxApp {
         if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
     }
 
+    setMarkdownEditorEnabled(enabled) {
+        const isEnabled = !!enabled;
+        this.state.markdownEditorEnabled = isEnabled;
+        if (this.dom.markdownEditorToggle) {
+            this.dom.markdownEditorToggle.checked = isEnabled;
+        }
+        if (this.dom.syntaxHighlightGroup) {
+            this.dom.syntaxHighlightGroup.classList.toggle('hidden', !isEnabled);
+        }
+        if (this.dom.editorOverlay) {
+            this.dom.editorOverlay.classList.toggle('plain-text-mode', !isEnabled);
+        }
+        if (this.dom.editorTitle) {
+            this.dom.editorTitle.textContent = isEnabled ? 'Markdown Editor' : 'Text Editor';
+        }
+        if (this.dom.mdInput) {
+            this.dom.mdInput.placeholder = isEnabled
+                ? ((this.whiteboard && this.whiteboard.constructor.DEFAULT_TEXT_PLACEHOLDER) || "# New Text\nType **Markdown** or $LaTeX$ here...")
+                : ((this.whiteboard && this.whiteboard.constructor.DEFAULT_PLAIN_PLACEHOLDER) || "New Text\nType here...");
+        }
+        localStorage.setItem('flux-markdown-editor', isEnabled ? 'true' : 'false');
+        this.updateMarkdownHighlight();
+        if (this.whiteboard) {
+            this.whiteboard.elements.forEach(el => {
+                if (el.type === 'text') {
+                    this.whiteboard.releaseRenderedImage(el);
+                }
+            });
+            this.whiteboard.invalidateStaticLayer();
+            this.whiteboard.render();
+        }
+    }
+
     setSyntaxHighlightEnabled(enabled) {
         const isEnabled = !!enabled;
         this.state.syntaxHighlightEnabled = isEnabled;
@@ -3194,7 +3240,7 @@ class FluxApp {
         this._safariReflowRaf = requestAnimationFrame(() => {
             this._safariReflowRaf = null;
             const ta = this.dom.mdInput;
-            if (!ta || !this.state.syntaxHighlightEnabled) return;
+            if (!ta || !this.state.markdownEditorEnabled || !this.state.syntaxHighlightEnabled) return;
             if (this.dom.editorOverlay && this.dom.editorOverlay.classList.contains('hidden')) return;
             ta.style.setProperty('letter-spacing', '-0.001px', 'important');
             void ta.offsetHeight;
@@ -3205,7 +3251,7 @@ class FluxApp {
 
     updateMarkdownHighlight() {
         if (!this.dom.mdInput || !this.dom.mdHighlightBackdrop) return;
-        if (!this.state.syntaxHighlightEnabled) {
+        if (!this.state.markdownEditorEnabled || !this.state.syntaxHighlightEnabled) {
             if (this.dom.mdHighlightBackdrop.innerHTML !== '') {
                 this.dom.mdHighlightBackdrop.innerHTML = '';
             }
@@ -3484,15 +3530,22 @@ class FluxApp {
         const currentAlign = el.textAlign || 'left';
         this.setTextAlignmentInEditor(currentAlign);
 
-        const defaultPlaceholder = (this.whiteboard && this.whiteboard.constructor.DEFAULT_TEXT_PLACEHOLDER) 
+        const isMdEnabled = !!this.state.markdownEditorEnabled;
+        const defaultMdPlaceholder = (this.whiteboard && this.whiteboard.constructor.DEFAULT_TEXT_PLACEHOLDER)
             || "# New Text\nType **Markdown** or $LaTeX$ here...";
-        const placeholderText = el.placeholder || defaultPlaceholder;
-        const isPlaceholder = !el.content || !el.content.trim() || el.content === defaultPlaceholder;
+        const defaultPlainPlaceholder = (this.whiteboard && this.whiteboard.constructor.DEFAULT_PLAIN_PLACEHOLDER)
+            || "New Text\nType here...";
+        const placeholderText = isMdEnabled ? defaultMdPlaceholder : defaultPlainPlaceholder;
+        const isPlaceholder = !el.content || !el.content.trim() || el.content === defaultMdPlaceholder || el.content === defaultPlainPlaceholder;
 
         this.dom.mdInput.value = isPlaceholder ? '' : el.content;
         this.dom.mdInput.placeholder = placeholderText;
         this.dom.mdInput.scrollTop = 0;
-        
+        if (this.dom.editorTitle) {
+            this.dom.editorTitle.textContent = isMdEnabled ? 'Markdown Editor' : 'Text Editor';
+        }
+        this.dom.editorOverlay.classList.toggle('plain-text-mode', !isMdEnabled);
+
         if (this.dom.editorOverlay.parentElement !== document.body) {
             document.body.appendChild(this.dom.editorOverlay);
         }

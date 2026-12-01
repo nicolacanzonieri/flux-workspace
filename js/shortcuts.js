@@ -35,7 +35,7 @@ document.addEventListener('keydown', (e) => {
 
     // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U) ---
     // These specific shortcuts must work EVEN IF the user is typing in a textarea.
-    if (isCmdOrCtrl && !e.shiftKey && !app.dom.editorOverlay.classList.contains('hidden') && document.activeElement === app.dom.mdInput) {
+    if (isCmdOrCtrl && !e.shiftKey && app.state.markdownEditorEnabled && !app.dom.editorOverlay.classList.contains('hidden') && document.activeElement === app.dom.mdInput) {
         const k = e.key.toLowerCase();
         if (k === 'b') {
             e.preventDefault();

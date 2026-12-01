@@ -437,9 +437,9 @@
     </main>
 
     <!-- === MARKDOWN EDITOR OVERLAY === -->
-    <div id="markdown-editor-overlay" class="editor-overlay hidden">
+    <div id="markdown-editor-overlay" class="editor-overlay plain-text-mode hidden">
         <div class="editor-header">
-            <span class="editor-title">Markdown Editor</span>
+            <span class="editor-title" id="editor-overlay-title">Text Editor</span>
             <button id="btn-cover-topbar-editor" class="icon-btn pdf-control-btn cover-topbar-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
@@ -467,7 +467,7 @@
         </div>
         <div class="md-editor-body">
             <div id="md-highlight-backdrop" class="md-highlight-backdrop" aria-hidden="true"></div>
-            <textarea id="md-input" class="markdown-textarea md-textarea-overlay" placeholder="# New Text&#10;Type **Markdown** or $LaTeX$ here..." spellcheck="false"></textarea>
+            <textarea id="md-input" class="markdown-textarea md-textarea-overlay" placeholder="New Text&#10;Type here..." spellcheck="false"></textarea>
         </div>
         <div class="editor-toolbar-bottom">
             <!-- 1. Inline Text Styles -->
@@ -874,7 +874,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Editor</span>
-                            <span class="settings-cat-desc">Syntax highlighting and palm rejection</span>
+                            <span class="settings-cat-desc">Markdown editor, syntax highlighting, and palm rejection</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -1041,16 +1041,29 @@
 
                     <div class="setting-section hidden" data-settings-section="editor">
                         <div class="setting-row" style="margin-bottom: 8px;">
-                            <label for="syntax-highlight-toggle">Syntax Highlighting</label>
+                            <label for="markdown-editor-toggle">Markdown Editor</label>
                             <div class="toggle-wrapper">
-                                <input type="checkbox" id="syntax-highlight-toggle" checked>
-                                <label for="syntax-highlight-toggle" class="grid-toggle-label">
+                                <input type="checkbox" id="markdown-editor-toggle">
+                                <label for="markdown-editor-toggle" class="grid-toggle-label">
                                     <div class="grid-pattern"></div>
                                     <div class="grid-knob"></div>
                                 </label>
                             </div>
                         </div>
-                        <p class="description" style="margin-bottom: 18px;">Colors headings, bold, italic, underline, and formulas inside the Markdown text editor.</p>
+                        <p class="description" style="margin-bottom: 18px;">Enable rich Markdown and inline LaTeX formatting in the text editor. When disabled, a classic plain text editor is used.</p>
+                        <div id="syntax-highlight-row-group" class="hidden">
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <label for="syntax-highlight-toggle">Syntax Highlighting</label>
+                                <div class="toggle-wrapper">
+                                    <input type="checkbox" id="syntax-highlight-toggle" checked>
+                                    <label for="syntax-highlight-toggle" class="grid-toggle-label">
+                                        <div class="grid-pattern"></div>
+                                        <div class="grid-knob"></div>
+                                    </label>
+                                </div>
+                            </div>
+                            <p class="description" style="margin-bottom: 18px;">Colors headings, bold, italic, underline, and formulas inside the Markdown text editor.</p>
+                        </div>
                         <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
                             <label>Palm Rejection (Handwriting)</label>
                         </div>

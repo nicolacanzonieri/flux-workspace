@@ -1589,11 +1589,12 @@ class FluxWhiteboard {
     addText(color) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
+        const isMd = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
         const newText = { 
             id: this.generateElementId(), 
             type: 'text', 
             content: "", 
-            placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
+            placeholder: isMd ? FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER : FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER,
             x: center.x - 125, 
             y: center.y - 75, 
             width: 250, 
@@ -4652,16 +4653,168 @@ class FluxWhiteboard {
     }
 
     renderMarkdownToImage(el) {
+        const isMdEnabled = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
         const rawContent = (el.content !== undefined && el.content !== null) ? el.content : "";
-        const defaultPlaceholder = FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER;
-        const isPlaceholder = !rawContent.trim() || rawContent === defaultPlaceholder;
-        const content = isPlaceholder ? (el.placeholder || defaultPlaceholder) : rawContent;
+        const trimmed = rawContent.trim();
+        const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
 
-        if (this.contentHasMath(content)) {
+        if (isPureDisplayMath) {
+            this.renderMarkdownToSvgImage(el, rawContent, false);
+            return;
+        }
+
+        const defaultMdPlaceholder = FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER;
+        const defaultPlainPlaceholder = FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER;
+        const isPlaceholder = !trimmed || rawContent === defaultMdPlaceholder || rawContent === defaultPlainPlaceholder;
+        const content = isPlaceholder
+            ? (isMdEnabled ? defaultMdPlaceholder : defaultPlainPlaceholder)
+            : rawContent;
+
+        if (!isMdEnabled) {
+            this.renderPlainTextToCanvas(el, content, isPlaceholder);
+        } else if (this.contentHasMath(content)) {
             this.renderMarkdownToSvgImage(el, content, isPlaceholder);
         } else {
             this.renderMarkdownToCanvas(el, content, isPlaceholder);
         }
+    }
+
+    renderPlainTextToCanvas(el, content, isPlaceholder) {
+        const textAlign = el.textAlign || 'left';
+        const baseFontSize = el.fontSize || 16;
+        const isLight = this.themeColors.isLight;
+        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const color = el.isAutoColor ? autoColor : (el.color || autoColor);
+
+        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const font = `${baseFontSize}px ${sansFont}`;
+
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+        const renderScale = this.getTextRenderScale(el);
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = Math.max(1, Math.round(w * renderScale));
+        offCanvas.height = Math.max(1, Math.round(h * renderScale));
+        const ctx = offCanvas.getContext('2d');
+        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.clip();
+
+        if (isPlaceholder) {
+            ctx.globalAlpha = 0.6;
+        }
+
+        const mCtx = this.getMeasureCtx();
+        mCtx.font = font;
+
+        const padX = 8;
+        const padY = 4;
+        const maxWidth = Math.max(10, w - padX * 2);
+        const lh = baseFontSize * 1.45;
+
+        const normalized = (content || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
+        const rawLines = normalized.split('\n');
+        const wrappedLines = [];
+
+        for (let i = 0; i < rawLines.length; i++) {
+            const line = rawLines[i];
+            if (line.length === 0) {
+                wrappedLines.push({ text: '', width: 0 });
+                continue;
+            }
+
+            const pieces = line.match(/\S+|\s+/g) || [line];
+            let currentText = '';
+            let currentW = 0;
+
+            for (let p = 0; p < pieces.length; p++) {
+                const piece = pieces[p];
+                const isSpace = /^\s+$/.test(piece);
+                const pw = mCtx.measureText(piece).width;
+
+                if (isSpace) {
+                    if (currentText.length === 0) {
+                        if (pw <= maxWidth) {
+                            currentText += piece;
+                            currentW += pw;
+                        }
+                        continue;
+                    }
+                    if (currentW + pw <= maxWidth) {
+                        currentText += piece;
+                        currentW += pw;
+                    } else {
+                        wrappedLines.push({ text: currentText, width: currentW });
+                        currentText = '';
+                        currentW = 0;
+                    }
+                    continue;
+                }
+
+                if (currentText.length > 0 && currentW + pw > maxWidth) {
+                    const trimmedLine = currentText.replace(/\s+$/, '');
+                    wrappedLines.push({ text: trimmedLine, width: mCtx.measureText(trimmedLine).width });
+                    currentText = '';
+                    currentW = 0;
+                }
+
+                if (pw <= maxWidth) {
+                    currentText += piece;
+                    currentW += pw;
+                } else {
+                    const chars = Array.from(piece);
+                    let chunk = '';
+                    for (let c = 0; c < chars.length; c++) {
+                        const testChunk = chunk + chars[c];
+                        const testW = mCtx.measureText(testChunk).width;
+                        if (chunk.length > 0 && currentW + testW > maxWidth) {
+                            const fullLine = currentText + chunk;
+                            wrappedLines.push({ text: fullLine, width: mCtx.measureText(fullLine).width });
+                            currentText = '';
+                            currentW = 0;
+                            chunk = chars[c];
+                        } else {
+                            chunk = testChunk;
+                        }
+                    }
+                    if (chunk.length > 0) {
+                        currentText += chunk;
+                        currentW = mCtx.measureText(currentText).width;
+                    }
+                }
+            }
+
+            if (currentText.length > 0) {
+                wrappedLines.push({ text: currentText, width: currentW });
+            }
+        }
+
+        ctx.font = font;
+        ctx.fillStyle = color;
+        ctx.textBaseline = 'alphabetic';
+
+        let y = padY;
+        for (let i = 0; i < wrappedLines.length; i++) {
+            const line = wrappedLines[i];
+            let x = padX;
+            if (textAlign === 'center') {
+                x = padX + (maxWidth - line.width) / 2;
+            } else if (textAlign === 'right') {
+                x = padX + (maxWidth - line.width);
+            }
+            const baselineY = y + lh / 2 + baseFontSize * 0.33;
+            if (line.text.length > 0) {
+                ctx.fillText(line.text, x, baselineY);
+            }
+            y += lh;
+        }
+
+        el.renderedImage = offCanvas;
+        el.renderedScale = renderScale;
+        el.isRendering = false;
+        this.registerBitmapCache(el, offCanvas);
     }
 
     parseMarkdownBlocks(content) {
@@ -5706,6 +5859,7 @@ class FluxWhiteboard {
  * @description Standard default text template shown as placeholder in new text blocks.
  */
 FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER = "# New Text\nType **Markdown** or $LaTeX$ here...";
+FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER = "New Text\nType here...";
 
 FluxWhiteboard.KATEX_MACROS = {
     // Sets & Number Systems
