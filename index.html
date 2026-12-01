@@ -863,7 +863,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Board</span>
-                            <span class="settings-cat-desc">Background grid style, spacing, and visibility</span>
+                            <span class="settings-cat-desc">Grid style, spacing, visibility, and measurement units</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -1037,6 +1037,22 @@
                             </div>
                             <p class="description" style="margin-top: 8px; margin-bottom: 0;">Adjust the opacity of the selected grid style.</p>
                         </div>
+                        <div class="modal-divider"></div>
+                        <div class="setting-row" style="margin-bottom: 8px;">
+                            <label>Measurement Unit</label>
+                            <span id="measurement-unit-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">Pixels (px)</span>
+                        </div>
+                        <div class="unit-mode-grid">
+                            <button type="button" class="margin-mode-btn unit-mode-btn active" data-unit="px" title="Pixels (px)">px</button>
+                            <button type="button" class="margin-mode-btn unit-mode-btn" data-unit="mm" title="Millimeters (mm)">mm</button>
+                            <button type="button" class="margin-mode-btn unit-mode-btn" data-unit="cm" title="Centimeters (cm)">cm</button>
+                            <button type="button" class="margin-mode-btn unit-mode-btn" data-unit="m" title="Meters (m)">m</button>
+                            <button type="button" class="margin-mode-btn unit-mode-btn" data-unit="in" title="Inches (in)">in</button>
+                            <button type="button" class="margin-mode-btn unit-mode-btn" data-unit="ft" title="Feet (ft)">ft</button>
+                            <button type="button" class="margin-mode-btn unit-mode-btn" data-unit="yd" title="Yards (yd)">yd</button>
+                            <button type="button" class="margin-mode-btn unit-mode-btn" data-unit="pt" title="Points (pt)">pt</button>
+                        </div>
+                        <p class="description" style="margin-top: 8px; margin-bottom: 0;">Unit used to display width and height of the selection rectangle (96 DPI standard).</p>
                     </div>
 
                     <div class="setting-section hidden" data-settings-section="editor">

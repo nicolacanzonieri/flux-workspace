@@ -1629,6 +1629,12 @@ body[class*="editor-split-"] .small-modal {
     width: 100%;
     margin-bottom: 15px;
 }
+.unit-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    width: 100%;
+}
 .margin-mode-btn {
     flex: 1;
     min-height: 38px;

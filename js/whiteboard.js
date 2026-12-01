@@ -41,6 +41,7 @@ class FluxWhiteboard {
             lodThreshold: 0.20,
             blockSize: 800,       // Dimensions of each infinite spatial chunk block
             showBlockBorders: false, // Visual borders and active status labels
+            measurementUnit: 'px',
             palmRejectionMode: 'auto', // 'auto' | 'stylus' | 'off'
             stylusDetected: false
         };
@@ -5665,6 +5666,65 @@ class FluxWhiteboard {
         }
     }
 
+    setMeasurementUnit(unitKey) {
+        const valid = FluxWhiteboard.MEASUREMENT_UNITS[unitKey] ? unitKey : 'px';
+        this.config.measurementUnit = valid;
+        this.render();
+    }
+
+    formatSelectionDimensions(worldW, worldH) {
+        const unitKey = this.config.measurementUnit || 'px';
+        const unit = FluxWhiteboard.MEASUREMENT_UNITS[unitKey] || FluxWhiteboard.MEASUREMENT_UNITS.px;
+        const wVal = worldW / unit.pxPerUnit;
+        const hVal = worldH / unit.pxPerUnit;
+        const wStr = unit.decimals === 0 ? String(Math.round(wVal)) : wVal.toFixed(unit.decimals);
+        const hStr = unit.decimals === 0 ? String(Math.round(hVal)) : hVal.toFixed(unit.decimals);
+        return `${wStr} × ${hStr} ${unit.label}`;
+    }
+
+    drawSelectionDimensionBadge(rx, ry, rw, rh, label) {
+        const dpr = window.devicePixelRatio || 1;
+        const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth || window.innerWidth;
+        const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight || window.innerHeight;
+        const isLight = this.themeColors.isLight;
+
+        this.ctx.save();
+        this.ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+        const textMetrics = this.ctx.measureText(label);
+        const padX = 10;
+        const boxW = Math.ceil(textMetrics.width + padX * 2);
+        const boxH = 24;
+        const gap = 8;
+
+        let bx = rx + rw / 2 - boxW / 2;
+        let by = ry + rh + gap;
+
+        if (by + boxH > logicalH - 86) {
+            by = ry - boxH - gap;
+        }
+
+        bx = Math.max(8, Math.min(logicalW - boxW - 8, bx));
+        by = Math.max(8, Math.min(logicalH - boxH - 8, by));
+
+        this.ctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(22, 22, 26, 0.92)';
+        this.ctx.strokeStyle = this.themeColors.accent;
+        this.ctx.lineWidth = 1;
+        this.ctx.beginPath();
+        if (typeof this.ctx.roundRect === 'function') {
+            this.ctx.roundRect(bx, by, boxW, boxH, 8);
+        } else {
+            this.ctx.rect(bx, by, boxW, boxH);
+        }
+        this.ctx.fill();
+        this.ctx.stroke();
+
+        this.ctx.fillStyle = isLight ? '#1a1a1d' : '#ffffff';
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText(label, bx + boxW / 2, by + boxH / 2 + 0.5);
+        this.ctx.restore();
+    }
+
     drawSelectionMarquee() {
         if (!this.interaction.isSelecting || !this.interaction.selectionBox) return;
         const b = this.interaction.selectionBox; 
@@ -5672,16 +5732,29 @@ class FluxWhiteboard {
             const screenDist = Math.hypot((b.currentX - b.startX) * this.view.scale, (b.currentY - b.startY) * this.view.scale);
             if (screenDist <= 8) return;
         }
-        const p1=this.worldToScreen(b.startX,b.startY),p2=this.worldToScreen(b.currentX,b.currentY);
+        const p1 = this.worldToScreen(b.startX, b.startY);
+        const p2 = this.worldToScreen(b.currentX, b.currentY);
+        const rx = Math.min(p1.x, p2.x);
+        const ry = Math.min(p1.y, p2.y);
+        const rw = Math.abs(p2.x - p1.x);
+        const rh = Math.abs(p2.y - p1.y);
+
         this.ctx.save(); 
-        this.ctx.setLineDash([5,5]); 
+        this.ctx.setLineDash([5, 5]); 
         this.ctx.strokeStyle = this.themeColors.accent;
-        this.ctx.lineWidth=1; 
-        this.ctx.strokeRect(p1.x,p1.y,p2.x-p1.x,p2.y-p1.y);
-        this.ctx.globalAlpha=0.1; 
-        this.ctx.fillStyle=this.ctx.strokeStyle; 
-        this.ctx.fillRect(p1.x,p1.y,p2.x-p1.x,p2.y-p1.y); 
+        this.ctx.lineWidth = 1; 
+        this.ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+        this.ctx.globalAlpha = 0.1; 
+        this.ctx.fillStyle = this.ctx.strokeStyle; 
+        this.ctx.fillRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y); 
         this.ctx.restore();
+
+        if (rw > 4 || rh > 4) {
+            const worldW = Math.abs(b.currentX - b.startX);
+            const worldH = Math.abs(b.currentY - b.startY);
+            const label = this.formatSelectionDimensions(worldW, worldH);
+            this.drawSelectionDimensionBadge(rx, ry, rw, rh, label);
+        }
     }
 
     drawHandle(x,y,c) { 
@@ -5860,6 +5933,17 @@ class FluxWhiteboard {
  */
 FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER = "# New Text\nType **Markdown** or $LaTeX$ here...";
 FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER = "New Text\nType here...";
+
+FluxWhiteboard.MEASUREMENT_UNITS = {
+    px: { label: 'px', name: 'Pixels', pxPerUnit: 1, decimals: 0 },
+    mm: { label: 'mm', name: 'Millimeters', pxPerUnit: 96 / 25.4, decimals: 1 },
+    cm: { label: 'cm', name: 'Centimeters', pxPerUnit: 96 / 2.54, decimals: 2 },
+    m:  { label: 'm',  name: 'Meters', pxPerUnit: 96 / 0.0254, decimals: 3 },
+    in: { label: 'in', name: 'Inches', pxPerUnit: 96, decimals: 2 },
+    ft: { label: 'ft', name: 'Feet', pxPerUnit: 96 * 12, decimals: 3 },
+    yd: { label: 'yd', name: 'Yards', pxPerUnit: 96 * 36, decimals: 3 },
+    pt: { label: 'pt', name: 'Points', pxPerUnit: 96 / 72, decimals: 1 }
+};
 
 FluxWhiteboard.KATEX_MACROS = {
     // Sets & Number Systems

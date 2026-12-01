@@ -410,6 +410,8 @@ class FluxApp {
             gridOpacityNumber: document.getElementById('input-grid-opacity-number'),
             btnGridOpacityMinus: document.getElementById('btn-grid-opacity-minus'),
             btnGridOpacityPlus: document.getElementById('btn-grid-opacity-plus'),
+            measurementUnitValue: document.getElementById('measurement-unit-value'),
+            unitModeBtns: document.querySelectorAll('.unit-mode-btn'),
             markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
             syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
@@ -492,6 +494,7 @@ class FluxApp {
                 squares: 15,
                 lines: 15
             },
+            measurementUnit: 'px',
             markdownEditorEnabled: false,
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true
@@ -1220,6 +1223,9 @@ class FluxApp {
 
         const g = localStorage.getItem('flux-grid');
         this.setGridEnabled(g !== 'false');
+
+        const savedUnit = localStorage.getItem('flux-measurement-unit') || 'px';
+        this.setMeasurementUnit(savedUnit);
 
         const savedMarkdownEditor = localStorage.getItem('flux-markdown-editor');
         this.setMarkdownEditorEnabled(savedMarkdownEditor === 'true');
@@ -1997,6 +2003,14 @@ class FluxApp {
             this.dom.btnGridOpacityPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 30;
                 this.setGridOpacity(current + 5);
+            });
+        }
+
+        if (this.dom.unitModeBtns) {
+            this.dom.unitModeBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setMeasurementUnit(btn.getAttribute('data-unit'));
+                });
             });
         }
 
@@ -3187,6 +3201,27 @@ class FluxApp {
             });
         }
         if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
+    }
+
+    setMeasurementUnit(unitKey) {
+        const unitMap = (typeof FluxWhiteboard !== 'undefined' && FluxWhiteboard.MEASUREMENT_UNITS)
+            ? FluxWhiteboard.MEASUREMENT_UNITS
+            : null;
+        const valid = (unitMap && unitMap[unitKey]) ? unitKey : 'px';
+        this.state.measurementUnit = valid;
+        localStorage.setItem('flux-measurement-unit', valid);
+
+        if (this.dom.unitModeBtns) {
+            this.dom.unitModeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-unit') === valid);
+            });
+        }
+        if (this.dom.measurementUnitValue && unitMap && unitMap[valid]) {
+            this.dom.measurementUnitValue.textContent = `${unitMap[valid].name} (${unitMap[valid].label})`;
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setMeasurementUnit(valid);
+        }
     }
 
     setMarkdownEditorEnabled(enabled) {
