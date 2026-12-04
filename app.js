@@ -2991,12 +2991,21 @@ class FluxApp {
                 }
             }
 
-            // 4. Headings (# ... up to ###### ...) & Blockquotes & Horizontal Rules
+            // 4. Headings (# ... up to ###### ...), Table Separators, Horizontal Rules & Blockquotes
             if (allowBlock && (i === 0 || normalized[i - 1] === '\n')) {
                 const headingMatch = normalized.slice(i).match(/^[ \t]{0,3}#{1,6}(?=[ \t]|$)[^\n]*/);
                 if (headingMatch) {
                     const line = headingMatch[0];
                     out += `<span class="md-hl-heading">${this.highlightMarkdown(line, false)}</span>`;
+                    i += line.length;
+                    continue;
+                }
+                const tableSepMatch = normalized.slice(i).match(/^[ \t]{0,3}(?:\|[ \t]*:?-+:?[ \t]*\|(?:[ \t]*:?-+:?[ \t]*\|?)*|:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?)[ \t]*(?=\n|$)/);
+                if (tableSepMatch) {
+                    const line = tableSepMatch[0];
+                    out += line.replace(/(\|)|([:\-]+)/g, (_, pipe, sep) =>
+                        pipe ? '<span class="md-hl-table-pipe">|</span>' : `<span class="md-hl-table-sep">${sep}</span>`
+                    );
                     i += line.length;
                     continue;
                 }
@@ -3149,7 +3158,12 @@ class FluxApp {
                 }
             }
 
-            // 11. Plain character
+            // 11. Table Pipe Delimiter or Plain Character
+            if (allowBlock && ch === '|') {
+                out += '<span class="md-hl-table-pipe">|</span>';
+                i++;
+                continue;
+            }
             out += this.escapeHtml(ch);
             i++;
         }
@@ -4142,6 +4156,34 @@ class FluxApp {
         input.setSelectionRange(caret, caret);
     }
 
+    insertTableMarkdown(input) {
+        const text = input.value;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const before = text.slice(0, start);
+        const after = text.slice(end);
+
+        let prefix = '';
+        if (before.length > 0) {
+            if (!before.endsWith('\n')) prefix = '\n\n';
+            else if (!before.endsWith('\n\n')) prefix = '\n';
+        }
+        let suffix = '\n';
+        if (after.length > 0 && !after.startsWith('\n')) {
+            suffix = '\n\n';
+        }
+
+        const tableTemplate =
+            '| Header 1 | Header 2 |\n' +
+            '| --- | --- |\n' +
+            '| Cell 1 | Cell 2 |';
+
+        const replacement = `${prefix}${tableTemplate}${suffix}`;
+        input.setRangeText(replacement, start, end, 'select');
+        const headerStart = start + prefix.length + 2;
+        input.setSelectionRange(headerStart, headerStart + 8);
+    }
+
     updateMarkdownToolbarState() {
         const input = this.dom.mdInput;
         if (!input || !this.dom.mdBtns) return;
@@ -4234,6 +4276,9 @@ class FluxApp {
                 break;
             case 'code':
                 this.toggleCodeBlock(input);
+                break;
+            case 'table':
+                this.insertTableMarkdown(input);
                 break;
             case 'link':
                 this.insertLinkMarkdown(input);

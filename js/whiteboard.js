@@ -4921,6 +4921,38 @@ class FluxWhiteboard {
                 } else if (tag === 'pre') {
                     const codeText = (node.textContent || '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
                     blocks.push({ type: 'codeblock', rawLines: codeText.split('\n') });
+                } else if (tag === 'table') {
+                    const rows = [];
+                    const extractTrs = (sectionEl, forceHeader) => {
+                        const trs = Array.from(sectionEl.children).filter(c => c.tagName && c.tagName.toLowerCase() === 'tr');
+                        for (let r = 0; r < trs.length; r++) {
+                            const tr = trs[r];
+                            const cellEls = Array.from(tr.children).filter(c => {
+                                const ct = c.tagName && c.tagName.toLowerCase();
+                                return ct === 'th' || ct === 'td';
+                            });
+                            if (cellEls.length === 0) continue;
+                            const isHeader = forceHeader || cellEls.every(c => c.tagName.toLowerCase() === 'th');
+                            const cells = cellEls.map(cellEl => {
+                                const rawAlign = (cellEl.style && cellEl.style.textAlign) || cellEl.getAttribute('align') || 'left';
+                                const align = (rawAlign === 'center' || rawAlign === 'right') ? rawAlign : 'left';
+                                const runs = [];
+                                collectInlineRuns(cellEl, isHeader ? { bold: true } : {}, runs);
+                                return { align, runs };
+                            });
+                            rows.push({ isHeader, cells });
+                        }
+                    };
+                    for (let c = 0; c < node.children.length; c++) {
+                        const child = node.children[c];
+                        const cTag = child.tagName ? child.tagName.toLowerCase() : '';
+                        if (cTag === 'thead') extractTrs(child, true);
+                        else if (cTag === 'tbody' || cTag === 'tfoot') extractTrs(child, false);
+                        else if (cTag === 'tr') extractTrs({ children: [child] }, false);
+                    }
+                    if (rows.length > 0) {
+                        blocks.push({ type: 'table', rows });
+                    }
                 } else if (tag === 'hr') {
                     blocks.push({ type: 'hr' });
                 } else {
@@ -5078,14 +5110,14 @@ class FluxWhiteboard {
             return lines;
         };
 
-        const drawWrappedLines = (lines, leftX, maxWidth, startY, lh, fontSize, baseAlpha) => {
+        const drawWrappedLines = (lines, leftX, maxWidth, startY, lh, fontSize, baseAlpha, alignOverride = textAlign) => {
             let y = startY;
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i];
                 let x = leftX;
-                if (textAlign === 'center') {
+                if (alignOverride === 'center') {
                     x = leftX + (maxWidth - line.totalWidth) / 2;
-                } else if (textAlign === 'right') {
+                } else if (alignOverride === 'right') {
                     x = leftX + (maxWidth - line.totalWidth);
                 }
 
@@ -5341,6 +5373,175 @@ class FluxWhiteboard {
 
                     drawWrappedLines(wrappedLines, leftX + boxPad, innerW, y + boxPad, codeLh, codeSize, baseAlpha);
                     y += boxH + paraGap;
+                } else if (blk.type === 'table') {
+                    const numCols = Math.max(1, ...blk.rows.map(r => r.cells.length));
+                    const cellPadX = Math.max(6, Math.round(baseFontSize * 0.55));
+                    const cellPadY = Math.max(4, Math.round(baseFontSize * 0.35));
+                    const cellLh = baseLh;
+
+                    const measureRunsSingleLineWidth = (runs) => {
+                        let maxW = 0;
+                        let lineW = 0;
+                        for (let r = 0; r < runs.length; r++) {
+                            const run = runs[r];
+                            if (run.type === 'br') {
+                                if (lineW > maxW) maxW = lineW;
+                                lineW = 0;
+                                continue;
+                            }
+                            const f = buildCanvasFont(run.style, baseFontSize);
+                            lineW += measureTextWidth(run.text, f) + (run.style.code ? 4 : 0);
+                        }
+                        return Math.max(maxW, lineW);
+                    };
+
+                    const colNatWidths = new Array(numCols).fill(baseFontSize * 2);
+                    for (let r = 0; r < blk.rows.length; r++) {
+                        const row = blk.rows[r];
+                        for (let c = 0; c < numCols; c++) {
+                            const cell = row.cells[c];
+                            if (!cell) continue;
+                            const cellNatW = measureRunsSingleLineWidth(cell.runs) + cellPadX * 2;
+                            if (cellNatW > colNatWidths[c]) colNatWidths[c] = cellNatW;
+                        }
+                    }
+
+                    const totalNatW = colNatWidths.reduce((sum, cw) => sum + cw, 0);
+                    let colWidths;
+                    let tableW;
+                    if (totalNatW <= maxWidth) {
+                        colWidths = colNatWidths;
+                        tableW = totalNatW;
+                    } else {
+                        tableW = maxWidth;
+                        const minColW = Math.min(maxWidth / numCols, Math.max(baseFontSize * 2.2, cellPadX * 2 + baseFontSize));
+                        const remainingW = Math.max(0, maxWidth - minColW * numCols);
+                        const excessList = colNatWidths.map(cw => Math.max(0, cw - minColW));
+                        const totalExcess = excessList.reduce((sum, ex) => sum + ex, 0);
+                        colWidths = colNatWidths.map((_, c) =>
+                            minColW + (totalExcess > 0 ? remainingW * (excessList[c] / totalExcess) : remainingW / numCols)
+                        );
+                    }
+
+                    let tableX = leftX;
+                    if (textAlign === 'center') {
+                        tableX = leftX + (maxWidth - tableW) / 2;
+                    } else if (textAlign === 'right') {
+                        tableX = leftX + (maxWidth - tableW);
+                    }
+
+                    const wrappedGrid = [];
+                    const rowHeights = [];
+                    let tableH = 0;
+                    for (let r = 0; r < blk.rows.length; r++) {
+                        const row = blk.rows[r];
+                        const rowCellsLines = [];
+                        let maxLines = 1;
+                        for (let c = 0; c < numCols; c++) {
+                            const cell = row.cells[c];
+                            const innerCellW = Math.max(8, colWidths[c] - cellPadX * 2);
+                            const lines = cell ? wrapRuns(cell.runs, innerCellW, baseFontSize) : [{ segments: [], totalWidth: 0 }];
+                            rowCellsLines.push(lines);
+                            if (lines.length > maxLines) maxLines = lines.length;
+                        }
+                        const rowH = maxLines * cellLh + cellPadY * 2;
+                        wrappedGrid.push(rowCellsLines);
+                        rowHeights.push(rowH);
+                        tableH += rowH;
+                    }
+
+                    // 1. Background fills clipped to rounded table box
+                    ctx.save();
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') {
+                        ctx.roundRect(tableX, y, tableW, tableH, 6);
+                    } else {
+                        ctx.rect(tableX, y, tableW, tableH);
+                    }
+                    ctx.clip();
+
+                    let curRowY = y;
+                    let bodyRowIdx = 0;
+                    for (let r = 0; r < blk.rows.length; r++) {
+                        const row = blk.rows[r];
+                        const rowH = rowHeights[r];
+                        if (row.isHeader) {
+                            ctx.globalAlpha = baseAlpha * 0.16;
+                            ctx.fillStyle = '#7f7f7f';
+                            ctx.fillRect(tableX, curRowY, tableW, rowH);
+                        } else {
+                            if (bodyRowIdx % 2 === 1) {
+                                ctx.globalAlpha = baseAlpha * 0.06;
+                                ctx.fillStyle = '#7f7f7f';
+                                ctx.fillRect(tableX, curRowY, tableW, rowH);
+                            }
+                            bodyRowIdx++;
+                        }
+                        curRowY += rowH;
+                    }
+
+                    // 2. Inner row & column grid lines
+                    ctx.strokeStyle = color;
+                    curRowY = y;
+                    for (let r = 0; r < blk.rows.length - 1; r++) {
+                        curRowY += rowHeights[r];
+                        const isHeaderSep = blk.rows[r].isHeader && !blk.rows[r + 1].isHeader;
+                        ctx.globalAlpha = baseAlpha * (isHeaderSep ? 0.35 : 0.22);
+                        ctx.lineWidth = isHeaderSep ? 1.5 : 1;
+                        ctx.beginPath();
+                        ctx.moveTo(tableX, curRowY);
+                        ctx.lineTo(tableX + tableW, curRowY);
+                        ctx.stroke();
+                    }
+
+                    ctx.globalAlpha = baseAlpha * 0.22;
+                    ctx.lineWidth = 1;
+                    let curColX = tableX;
+                    for (let c = 0; c < numCols - 1; c++) {
+                        curColX += colWidths[c];
+                        ctx.beginPath();
+                        ctx.moveTo(curColX, y);
+                        ctx.lineTo(curColX, y + tableH);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                    // 3. Outer table border
+                    const prevAlpha = ctx.globalAlpha;
+                    ctx.globalAlpha = baseAlpha * 0.32;
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') {
+                        ctx.roundRect(tableX, y, tableW, tableH, 6);
+                    } else {
+                        ctx.rect(tableX, y, tableW, tableH);
+                    }
+                    ctx.stroke();
+                    ctx.globalAlpha = prevAlpha;
+
+                    // 4. Cell text
+                    curRowY = y;
+                    for (let r = 0; r < blk.rows.length; r++) {
+                        const row = blk.rows[r];
+                        const rowH = rowHeights[r];
+                        let cellX = tableX;
+                        for (let c = 0; c < numCols; c++) {
+                            const cell = row.cells[c];
+                            const cellW = colWidths[c];
+                            const cellLines = wrappedGrid[r][c];
+                            if (cell && cellLines.length > 0) {
+                                const innerCellW = Math.max(8, cellW - cellPadX * 2);
+                                const contentH = cellLines.length * cellLh;
+                                const cellStartY = curRowY + (rowH - contentH) / 2;
+                                drawWrappedLines(cellLines, cellX + cellPadX, innerCellW, cellStartY, cellLh, baseFontSize, baseAlpha, cell.align || 'left');
+                            }
+                            cellX += cellW;
+                        }
+                        curRowY += rowH;
+                    }
+
+                    y += tableH + paraGap;
                 } else if (blk.type === 'hr') {
                     const prevAlpha = ctx.globalAlpha;
                     ctx.globalAlpha = baseAlpha * 0.3;
@@ -5550,6 +5751,31 @@ class FluxWhiteboard {
                         a {
                             color: ${color};
                             text-decoration: underline;
+                        }
+                        table {
+                            border-collapse: collapse;
+                            width: auto;
+                            max-width: 100%;
+                            margin: 0 ${textAlign === 'right' ? '0' : 'auto'} ${em05}px ${textAlign === 'left' ? '0' : 'auto'} !important;
+                            font-size: ${fontSize}px !important;
+                            line-height: ${lh}px !important;
+                        }
+                        th, td {
+                            border: 1px solid rgba(127, 127, 127, 0.35);
+                            padding: ${Math.max(4, Math.round(fontSize * 0.35))}px ${Math.max(6, Math.round(fontSize * 0.55))}px;
+                            text-align: left;
+                            vertical-align: middle;
+                            word-break: break-word;
+                        }
+                        th[align="center"], td[align="center"] { text-align: center; }
+                        th[align="right"], td[align="right"] { text-align: right; }
+                        th[align="left"], td[align="left"] { text-align: left; }
+                        th {
+                            font-weight: 700;
+                            background: rgba(127, 127, 127, 0.16);
+                        }
+                        tbody tr:nth-child(even) td {
+                            background: rgba(127, 127, 127, 0.06);
                         }
                         .pure-formula-container, .katex-block-wrapper {
                             display: flex;

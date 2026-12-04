@@ -2246,6 +2246,15 @@ body.light-mode .md-textarea-overlay::selection {
     text-underline-offset: 3px;
 }
 
+.md-hl-table-pipe {
+    color: #00d2ff;
+    font-weight: 700;
+}
+
+.md-hl-table-sep {
+    color: #64748b;
+}
+
 /* Syntax Token Colors (Light Mode) */
 body.light-mode .md-hl-heading {
     color: #0066cc;
@@ -2292,6 +2301,15 @@ body.light-mode .md-hl-link {
     color: #0284c7;
     text-decoration: underline;
     text-underline-offset: 3px;
+}
+
+body.light-mode .md-hl-table-pipe {
+    color: #0066cc;
+    font-weight: 700;
+}
+
+body.light-mode .md-hl-table-sep {
+    color: #6b7280;
 }
 
 /* Disabled Syntax Highlighting Fallback */
