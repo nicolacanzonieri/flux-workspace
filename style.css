@@ -752,8 +752,13 @@ body.light-mode .timer-item.status-running {
 .timer-alarm-banner {
     position: fixed;
     top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 68px);
-    left: 50%;
-    transform: translateX(-50%) translateZ(0);
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    transform: translateZ(0);
     z-index: 9700;
     display: flex;
     align-items: center;
@@ -775,7 +780,7 @@ body.light-mode .timer-item.status-running {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateX(-50%) translateY(-16px) translateZ(0);
+    transform: translateY(-16px) translateZ(0);
 }
 
 .timer-alarm-info {
@@ -992,8 +997,13 @@ body.light-mode .timer-item.status-running {
 .bottom-toolbar {
     position: absolute; 
     bottom: calc(20px + env(safe-area-inset-bottom, 0px)); 
-    left: 50%; 
-    transform: translateX(-50%) translateZ(0);
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    transform: translateZ(0);
     z-index: 100; max-width: 90%; 
     background: var(--glass-bg); 
     -webkit-backdrop-filter: blur(20px);
@@ -1006,7 +1016,7 @@ body.light-mode .timer-item.status-running {
 }
 .bottom-toolbar.hidden { 
     display: none !important;
-    transform: translate(-50%, 120px); 
+    transform: translateY(120px) translateZ(0); 
     opacity: 0; 
     pointer-events: none; 
 }
@@ -1015,33 +1025,44 @@ body.light-mode .timer-item.status-running {
 .edit-toolbar {
     position: absolute; 
     bottom: calc(104px + env(safe-area-inset-bottom, 0px)); 
-    left: 50%; 
-    transform: translateX(-50%) translateZ(0);
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    transform: translateZ(0);
     z-index: 110; max-width: 95%; 
     background: var(--glass-bg); 
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
     border: 1px solid var(--border-color); border-radius: 100px; padding: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-    transition: all 0.4s var(--ease-out); display: flex; align-items: center;
+    transition: opacity 0.28s var(--ease-out), transform 0.35s var(--ease-out), background-color 0.3s ease, border-color 0.3s ease;
+    display: flex; align-items: center;
 }
-.edit-toolbar.hidden { transform: translate(-50%, 40px) scale(0.9); opacity: 0; pointer-events: none; }
+.edit-toolbar.hidden { transform: translateY(40px) scale(0.9) translateZ(0); opacity: 0; pointer-events: none; }
 
 /* Drawing Toolbar Custom Dock Positions (Top, Bottom, Left, Right) */
 .edit-toolbar.pen-pos-top {
     top: 68px;
     bottom: auto;
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%) translateZ(0);
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    transform: translateZ(0);
 }
 .edit-toolbar.pen-pos-top.hidden {
-    transform: translate(-50%, -40px) scale(0.9);
+    transform: translateY(-40px) scale(0.9) translateZ(0);
 }
 
 .edit-toolbar.pen-pos-left,
 .edit-toolbar.pen-pos-right {
     top: 50%;
     bottom: auto;
+    margin-left: 0;
+    margin-right: 0;
+    width: auto;
     max-width: none;
     max-height: calc(100% - 160px);
     padding: 8px;
@@ -1086,7 +1107,7 @@ body.light-mode .timer-item.status-running {
     padding: 6px 0;
 }
 
-.toolbar-scroll-container { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
+.toolbar-scroll-container { display: flex; align-items: center; gap: 4px; width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
 .toolbar-scroll-container::-webkit-scrollbar { display: none; }
 
 .toolbar-clipboard-group {
@@ -3414,8 +3435,14 @@ body.light-mode #btn-export-pdf {
 
 /* Minimized Pill State */
 .pdf-pill {
-    position: fixed; top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px); left: 50%; 
-    transform: translateX(-50%) translateZ(0); 
+    position: fixed; top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px);
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    transform: translateZ(0); 
     z-index: 6000;
     display: flex; align-items: center; justify-content: center; gap: 10px;
     background: var(--glass-bg); 
@@ -3427,16 +3454,16 @@ body.light-mode #btn-export-pdf {
 }
 
 .pdf-pill:active {
-    transform: translateX(-50%) scale(0.95);
+    transform: scale(0.95) translateZ(0);
 }
 @media (hover: hover) and (pointer: fine) {
     .pdf-pill:hover {
         background: var(--btn-hover-bg); border-color: var(--accent-color);
-        transform: translateX(-50%) translateY(-2px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+        transform: translateY(-2px) translateZ(0); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
     }
 }
 
-.pdf-pill.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(-20px); }
+.pdf-pill.hidden { opacity: 0; pointer-events: none; transform: translateY(-20px) translateZ(0); }
 
 .pill-text { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -3541,8 +3568,14 @@ body.light-mode #btn-export-pdf {
 .pdf-comment-size-control {
     position: absolute;
     bottom: calc(62px + env(safe-area-inset-bottom, 0px));
-    left: 50%;
-    transform: translateX(-50%) translateZ(0);
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    max-width: calc(100% - 20px);
+    transform: translateZ(0);
     z-index: 108;
     display: flex;
     align-items: center;
@@ -3556,13 +3589,19 @@ body.light-mode #btn-export-pdf {
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
     transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), visibility 0.2s;
     pointer-events: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.pdf-comment-size-control::-webkit-scrollbar {
+    display: none;
 }
 
 .pdf-comment-size-control.hidden {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateX(-50%) translateY(12px);
+    transform: translateY(12px) translateZ(0);
 }
 
 .comment-size-label {
@@ -3620,8 +3659,14 @@ body.light-mode #btn-export-pdf {
 .flux-toast {
     position: fixed;
     bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-    left: 50%;
-    transform: translateX(-50%) translateY(20px);
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    max-width: calc(100vw - 32px);
+    transform: translateY(20px) translateZ(0);
     background: var(--modal-bg);
     -webkit-backdrop-filter: blur(20px);
     backdrop-filter: blur(20px);
@@ -3643,7 +3688,7 @@ body.light-mode #btn-export-pdf {
 .flux-toast.show {
     opacity: 1;
     visibility: visible;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0) translateZ(0);
 }
 
 /* === 11.5. GPU OPTIMIZATION FOR TOUCH & DRAWING === */
@@ -3722,11 +3767,11 @@ body.light-mode.is-drawing .top-left-nav {
 @keyframes fluxToolbarDockEnter {
     0% {
         opacity: 0;
-        transform: translateX(-50%) translateY(10px) scale(0.96) translateZ(0);
+        transform: translateY(10px) scale(0.96) translateZ(0);
     }
     100% {
         opacity: 1;
-        transform: translateX(-50%) translateY(0) scale(1) translateZ(0);
+        transform: translateY(0) scale(1) translateZ(0);
     }
 }
 
@@ -3834,11 +3879,11 @@ body.board-entrance-pending .top-nav {
 @keyframes fluxEditBarEnterCenter {
     0% {
         opacity: 0;
-        transform: translateX(-50%) translateY(14px) scale(0.96) translateZ(0);
+        transform: translateY(14px) scale(0.96) translateZ(0);
     }
     100% {
         opacity: 1;
-        transform: translateX(-50%) translateY(0) scale(1) translateZ(0);
+        transform: translateY(0) scale(1) translateZ(0);
     }
 }
 
@@ -3960,6 +4005,102 @@ body.board-entrance-pending .top-nav {
         animation-duration: 0.01ms !important;
         animation-delay: 0ms !important;
     }
+}
+
+/* Split-mode Toolbar Centering Overrides (Inset Auto-Margins instead of translateX(-50%)) */
+body.pdf-split-left .bottom-toolbar,
+body.editor-split-left .bottom-toolbar,
+body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
+    left: 50% !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
+    max-width: 48% !important;
+}
+
+body.pdf-split-right .bottom-toolbar,
+body.editor-split-right .bottom-toolbar,
+body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
+    left: 0 !important;
+    right: 50% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
+    max-width: 48% !important;
+}
+
+body.pdf-split-top .bottom-toolbar,
+body.editor-split-top .bottom-toolbar,
+body.pdf-split-bottom .bottom-toolbar,
+body.editor-split-bottom .bottom-toolbar {
+    left: 0 !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
+    max-width: 90% !important;
+}
+
+body.pdf-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
+    left: 0 !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
+    max-width: 95% !important;
+}
+
+body.pdf-split-left .bottom-toolbar:not(.hidden),
+body.editor-split-left .bottom-toolbar:not(.hidden),
+body.pdf-split-right .bottom-toolbar:not(.hidden),
+body.editor-split-right .bottom-toolbar:not(.hidden),
+body.pdf-split-top .bottom-toolbar:not(.hidden),
+body.editor-split-top .bottom-toolbar:not(.hidden),
+body.pdf-split-bottom .bottom-toolbar:not(.hidden),
+body.editor-split-bottom .bottom-toolbar:not(.hidden),
+body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden) {
+    transform: translateZ(0) !important;
+}
+
+body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden {
+    transform: translateY(40px) scale(0.9) translateZ(0) !important;
+}
+
+body.pdf-split-left .edit-toolbar.pen-pos-left,
+body.editor-split-left .edit-toolbar.pen-pos-left,
+body.pdf-split-left .edit-toolbar.pen-pos-right,
+body.editor-split-left .edit-toolbar.pen-pos-right,
+body.pdf-split-right .edit-toolbar.pen-pos-left,
+body.editor-split-right .edit-toolbar.pen-pos-left,
+body.pdf-split-right .edit-toolbar.pen-pos-right,
+body.editor-split-right .edit-toolbar.pen-pos-right {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
 }
 
 /* === 12. CANVAS & UTILITY CLASSES === */

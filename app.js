@@ -4865,16 +4865,12 @@ class FluxApp {
 
         if(!this.whiteboard) return;
         const sel = this.whiteboard.interaction.selectedElements;
+        const wasHidden = this.dom.editBar.classList.contains('hidden');
+        const scrollContainer = this.dom.editBar.querySelector('.toolbar-scroll-container');
         if(sel.length > 0) {
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
             this.dom.editBar.classList.remove('hidden');
-            const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
-            if (actionsParent) {
-                actionsParent.style.display = 'flex';
-                if (actionsParent.previousElementSibling && actionsParent.previousElementSibling.classList.contains('toolbar-divider')) {
-                    actionsParent.previousElementSibling.style.display = 'block';
-                }
-            }
+            if (wasHidden && scrollContainer) scrollContainer.scrollLeft = 0;
 
             if (this.dom.btnLock) {
                 const allLocked = sel.every(el => !!el.locked);
@@ -4984,7 +4980,9 @@ class FluxApp {
                 }
             }
 
+            const colorGroup = this.dom.btnColorPicker ? this.dom.btnColorPicker.parentElement : null;
             if (colorable.length > 0) {
+                if (colorGroup) colorGroup.style.display = 'flex';
                 this.dom.btnColorPicker.style.display = 'flex';
                 const allPdf = colorable.length === sel.length && sel.every(el => el.type === 'pdf');
                 this.dom.btnColorPicker.title = allPdf ? 'Border Color' : 'Color';
@@ -5002,12 +5000,28 @@ class FluxApp {
                 }
             } else {
                 this.dom.btnColorPicker.style.display = 'none';
+                if (colorGroup && !hasShapes) {
+                    colorGroup.style.display = 'none';
+                }
+            }
+
+            const hasAnyBeforeActions = (colorable.length > 0 || hasShapes || allText || hasStroke || allLines);
+            const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
+            if (actionsParent) {
+                actionsParent.style.display = 'flex';
+                if (actionsParent.previousElementSibling && actionsParent.previousElementSibling.classList.contains('toolbar-divider')) {
+                    actionsParent.previousElementSibling.style.display = hasAnyBeforeActions ? 'block' : 'none';
+                }
             }
         } else if (this.state.activeTool === 'pen') {
             const pos = this.state.penToolbarPosition || 'bottom';
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
             this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
+            if (wasHidden && scrollContainer) scrollContainer.scrollLeft = 0;
+
+            const colorGroup = this.dom.btnColorPicker ? this.dom.btnColorPicker.parentElement : null;
+            if (colorGroup) colorGroup.style.display = 'flex';
 
             this.dom.dividerTextActions.style.display = 'none';
             this.dom.groupTextActions.style.display = 'none';
