@@ -5534,9 +5534,15 @@ class FluxApp {
             // Click: Center View on PDF
             item.addEventListener('click', () => {
                 if (this.whiteboard) {
-                    this.whiteboard.view.offsetX = window.innerWidth / 2 - (pdf.x + pdf.width/2) * this.whiteboard.view.scale;
-                    this.whiteboard.view.offsetY = window.innerHeight / 2 - (pdf.y + pdf.height/2) * this.whiteboard.view.scale;
+                    const vCenter = this.whiteboard.getVisibleCenterScreen
+                        ? this.whiteboard.getVisibleCenterScreen()
+                        : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+                    this.whiteboard.view.offsetX = vCenter.x - (pdf.x + pdf.width / 2) * this.whiteboard.view.scale;
+                    this.whiteboard.view.offsetY = vCenter.y - (pdf.y + pdf.height / 2) * this.whiteboard.view.scale;
+                    if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
                     this.whiteboard.render();
+                    this.saveCurrentBoardState();
+                    this.scheduleAutoSave();
                     this.dom.libPopup.classList.add('hidden');
                 }
             });
