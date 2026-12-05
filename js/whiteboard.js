@@ -194,6 +194,7 @@ class FluxWhiteboard {
         // The core data model
         this._idCounter = 0;
         this.elements = [];
+        this.liveEditingElement = null;
         this.initBlockSystem();
         this.init();
     }
@@ -1006,6 +1007,7 @@ class FluxWhiteboard {
         this.interaction.isZooming = false;
         this.releaseAllElementBitmaps();
         this.elements = []; 
+        this.liveEditingElement = null;
         this.interaction.selectedElements = []; 
         this.interaction.selectionBox = null;
         this.view.offsetX = this._lastWindowWidth / 2; 
@@ -1080,6 +1082,11 @@ class FluxWhiteboard {
         delete copy._parsedBlocks;
         delete copy._parsedContentKey;
         delete copy._linkRegions;
+        delete copy._liveContent;
+        delete copy._liveTextAlign;
+        delete copy._liveDirty;
+        delete copy._renderTicket;
+        delete copy._needsRerender;
         // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs or images
         if ((copy.type === 'pdf' || copy.type === 'image') && copy.assetId && copy.src) {
             delete copy.src;
@@ -3307,8 +3314,37 @@ class FluxWhiteboard {
 
     getStaticExcludedSet() {
         const selected = this.interaction.selectedElements;
-        if (!selected || selected.length === 0) return null;
-        return new Set(selected);
+        const liveEl = (this.liveEditingElement && this.elements.includes(this.liveEditingElement))
+            ? this.liveEditingElement
+            : null;
+        if ((!selected || selected.length === 0) && !liveEl) return null;
+        const set = new Set(selected || []);
+        if (liveEl) set.add(liveEl);
+        return set;
+    }
+
+    setLiveEditingElement(el) {
+        if (this.liveEditingElement && this.liveEditingElement !== el) {
+            this.liveEditingElement._liveDirty = false;
+        }
+        this.liveEditingElement = (el && this.elements.includes(el)) ? el : null;
+        this.invalidateStaticLayer();
+        this.render();
+    }
+
+    refreshLiveTextElement(el) {
+        if (!el || !this.elements.includes(el)) return;
+        const isLowDetail = this.view.scale < this.config.lodThreshold;
+        const inView = !isLowDetail && this.isElementInView(el);
+
+        if (!inView) {
+            el._liveDirty = true;
+            return;
+        }
+
+        el._liveDirty = false;
+        this.renderMarkdownToImage(el);
+        this.requestRender();
     }
 
     getExcludedSignature(excludedSet) {
@@ -3422,8 +3458,9 @@ class FluxWhiteboard {
     renderActiveLayer(excludedSet) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
 
-        // 1. Render selected / dragged / resized elements on top of the static cache
+        // 1. Render selected / dragged / resized / live-edited elements on top of the static cache
         if (excludedSet && excludedSet.size > 0) {
+            const selectedSet = new Set(this.interaction.selectedElements);
             const activeSelected = Array.from(excludedSet);
             if (activeSelected.length > 1) {
                 activeSelected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
@@ -3432,7 +3469,7 @@ class FluxWhiteboard {
                 const el = activeSelected[i];
                 if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
                 if (this.isElementInView(el)) {
-                    this.renderSingleElement(el, isLowDetail, true);
+                    this.renderSingleElement(el, isLowDetail, selectedSet.has(el));
                 }
             }
         }
@@ -4584,6 +4621,11 @@ class FluxWhiteboard {
         
         if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
 
+        if (el._liveDirty && !el.isRendering) {
+            el._liveDirty = false;
+            this.renderMarkdownToImage(el);
+        }
+
         if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0 && el.renderedImage.height > 0) {
             const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
             if (!isActivelyZooming && !el.isRendering) {
@@ -4782,7 +4824,9 @@ class FluxWhiteboard {
 
     renderMarkdownToImage(el) {
         const isMdEnabled = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
-        const rawContent = (el.content !== undefined && el.content !== null) ? el.content : "";
+        const rawContent = (el._liveContent !== undefined && el._liveContent !== null)
+            ? el._liveContent
+            : ((el.content !== undefined && el.content !== null) ? el.content : "");
         const trimmed = rawContent.trim();
         const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
 
@@ -4808,7 +4852,11 @@ class FluxWhiteboard {
     }
 
     renderPlainTextToCanvas(el, content, isPlaceholder) {
-        const textAlign = el.textAlign || 'left';
+        el._renderTicket = (el._renderTicket || 0) + 1;
+        el.isRendering = false;
+        el._needsRerender = false;
+
+        const textAlign = el._liveTextAlign || el.textAlign || 'left';
         const baseFontSize = el.fontSize || 16;
         const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
@@ -4820,11 +4868,25 @@ class FluxWhiteboard {
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
         const renderScale = this.getTextRenderScale(el);
+        const targetPxW = Math.max(1, Math.round(w * renderScale));
+        const targetPxH = Math.max(1, Math.round(h * renderScale));
 
-        const offCanvas = document.createElement('canvas');
-        offCanvas.width = Math.max(1, Math.round(w * renderScale));
-        offCanvas.height = Math.max(1, Math.round(h * renderScale));
+        let offCanvas = null;
+        if (
+            el.renderedImage instanceof HTMLCanvasElement &&
+            el.renderedImage.width === targetPxW &&
+            el.renderedImage.height === targetPxH
+        ) {
+            offCanvas = el.renderedImage;
+        } else {
+            offCanvas = document.createElement('canvas');
+            offCanvas.width = targetPxW;
+            offCanvas.height = targetPxH;
+        }
         const ctx = offCanvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, targetPxW, targetPxH);
+        ctx.save();
         ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
         ctx.beginPath();
         ctx.rect(0, 0, w, h);
@@ -4939,6 +5001,7 @@ class FluxWhiteboard {
             y += lh;
         }
 
+        ctx.restore();
         el.renderedImage = offCanvas;
         el.renderedScale = renderScale;
         el.isRendering = false;
@@ -5111,7 +5174,11 @@ class FluxWhiteboard {
      * dynamic system fonts (-apple-system), and CSS <foreignObject> rounding differences.
      */
     renderMarkdownToCanvas(el, content, isPlaceholder) {
-        const textAlign = el.textAlign || 'left';
+        el._renderTicket = (el._renderTicket || 0) + 1;
+        el.isRendering = false;
+        el._needsRerender = false;
+
+        const textAlign = el._liveTextAlign || el.textAlign || 'left';
         const baseFontSize = el.fontSize || 16;
         const isLight = document.body.classList.contains('light-mode');
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
@@ -5124,11 +5191,25 @@ class FluxWhiteboard {
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
         const renderScale = this.getTextRenderScale(el);
+        const targetPxW = Math.max(1, Math.round(w * renderScale));
+        const targetPxH = Math.max(1, Math.round(h * renderScale));
 
-        const offCanvas = document.createElement('canvas');
-        offCanvas.width = Math.max(1, Math.round(w * renderScale));
-        offCanvas.height = Math.max(1, Math.round(h * renderScale));
+        let offCanvas = null;
+        if (
+            el.renderedImage instanceof HTMLCanvasElement &&
+            el.renderedImage.width === targetPxW &&
+            el.renderedImage.height === targetPxH
+        ) {
+            offCanvas = el.renderedImage;
+        } else {
+            offCanvas = document.createElement('canvas');
+            offCanvas.width = targetPxW;
+            offCanvas.height = targetPxH;
+        }
         const ctx = offCanvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, targetPxW, targetPxH);
+        ctx.save();
         ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
         ctx.beginPath();
         ctx.rect(0, 0, w, h);
@@ -5727,6 +5808,7 @@ class FluxWhiteboard {
 
         renderBlocks(parsedBlocks, padX, Math.max(1, w - padX * 2), padY, isPlaceholder ? 0.6 : 1);
 
+        ctx.restore();
         el.renderedImage = offCanvas;
         el.renderedScale = renderScale;
         el.isRendering = false;
@@ -5841,10 +5923,15 @@ class FluxWhiteboard {
     }
 
     async renderMarkdownToSvgImage(el, content, isPlaceholder) {
-        if (el.isRendering) return;
+        if (el.isRendering) {
+            el._needsRerender = true;
+            return;
+        }
         el.isRendering = true;
+        el._needsRerender = false;
+        const ticket = (el._renderTicket = (el._renderTicket || 0) + 1);
 
-        const textAlign = el.textAlign || 'left';
+        const textAlign = el._liveTextAlign || el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
         const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
@@ -5877,8 +5964,12 @@ class FluxWhiteboard {
             }
         }
 
-        if (!this.elements.includes(el)) {
+        if (!this.elements.includes(el) || el._renderTicket !== ticket) {
             el.isRendering = false;
+            if (this.elements.includes(el) && el._needsRerender) {
+                el._needsRerender = false;
+                this.renderMarkdownToImage(el);
+            }
             return;
         }
 
@@ -6097,19 +6188,36 @@ class FluxWhiteboard {
         const img = new Image();
         img.onload = () => {
             URL.revokeObjectURL(url);
-            if (!this.elements.includes(el)) {
+            if (!this.elements.includes(el) || el._renderTicket !== ticket) {
                 this.disposeBitmapRef(img);
                 el.isRendering = false;
+                if (this.elements.includes(el) && el._needsRerender) {
+                    el._needsRerender = false;
+                    this.renderMarkdownToImage(el);
+                }
                 return;
             }
 
-            // Rasterize SVG into a bounded Canvas and immediately destroy the heavy SVG document + embedded fonts
+            // Rasterize SVG into a bounded Canvas (reusing matching canvas) and release SVG immediately
             const renderScale = this.getTextRenderScale(el);
-            const offCanvas = document.createElement('canvas');
-            offCanvas.width = Math.max(1, Math.round(w * renderScale));
-            offCanvas.height = Math.max(1, Math.round(h * renderScale));
+            const targetPxW = Math.max(1, Math.round(w * renderScale));
+            const targetPxH = Math.max(1, Math.round(h * renderScale));
+            let offCanvas = null;
+            if (
+                el.renderedImage instanceof HTMLCanvasElement &&
+                el.renderedImage.width === targetPxW &&
+                el.renderedImage.height === targetPxH
+            ) {
+                offCanvas = el.renderedImage;
+            } else {
+                offCanvas = document.createElement('canvas');
+                offCanvas.width = targetPxW;
+                offCanvas.height = targetPxH;
+            }
             const oCtx = offCanvas.getContext('2d');
             if (oCtx) {
+                oCtx.setTransform(1, 0, 0, 1, 0, 0);
+                oCtx.clearRect(0, 0, targetPxW, targetPxH);
                 oCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
                 oCtx.drawImage(img, 0, 0, w, h);
             }
@@ -6119,13 +6227,24 @@ class FluxWhiteboard {
             el.renderedScale = renderScale;
             el.isRendering = false;
             this.registerBitmapCache(el, offCanvas);
-            this.invalidateStaticLayer();
+            if (el !== this.liveEditingElement) {
+                this.invalidateStaticLayer();
+            }
             this.render();
+
+            if (el._needsRerender) {
+                el._needsRerender = false;
+                this.renderMarkdownToImage(el);
+            }
         };
         img.onerror = () => {
             URL.revokeObjectURL(url);
             this.disposeBitmapRef(img);
             el.isRendering = false;
+            if (this.elements.includes(el) && el._needsRerender) {
+                el._needsRerender = false;
+                this.renderMarkdownToImage(el);
+            }
         };
         img.src = url;
     }
