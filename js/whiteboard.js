@@ -97,6 +97,8 @@ class FluxWhiteboard {
             
             // Double click detection
             lastClickTime: 0,
+            pendingLinkHit: null,
+            pendingLinkDownClient: null,
             
             // Deferred delta history tracking
             hasMovedDuringDrag: false,
@@ -772,6 +774,8 @@ class FluxWhiteboard {
         this.interaction.pendingModifyElements = null;
         this.interaction.pendingErasedItems = [];
         this.interaction.preSelectionBackup = null;
+        this.interaction.pendingLinkHit = null;
+        this.interaction.pendingLinkDownClient = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
         this.resetActiveStrokeBuffer();
@@ -1075,6 +1079,7 @@ class FluxWhiteboard {
         delete copy._zIndex;
         delete copy._parsedBlocks;
         delete copy._parsedContentKey;
+        delete copy._linkRegions;
         // Never duplicate multi-megabyte base64 strings in undo/redo stack for PDFs or images
         if ((copy.type === 'pdf' || copy.type === 'image') && copy.assetId && copy.src) {
             delete copy.src;
@@ -2122,6 +2127,77 @@ class FluxWhiteboard {
         return null;
     }
 
+    sanitizeLinkUrl(rawHref) {
+        if (!rawHref || typeof rawHref !== 'string') return null;
+        const trimmed = rawHref.trim();
+        if (!trimmed || trimmed.startsWith('#')) return null;
+        if (/^(https?:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return null;
+        if (trimmed.startsWith('//')) return `https:${trimmed}`;
+        if (trimmed.startsWith('/') || trimmed.startsWith('./') || trimmed.startsWith('../')) return null;
+        return `https://${trimmed}`;
+    }
+
+    getLinkHit(mouse) {
+        if (this.view.scale < this.config.lodThreshold) return null;
+        if (window.flux && window.flux.state && !window.flux.state.markdownEditorEnabled) return null;
+
+        for (let i = this.elements.length - 1; i >= 0; i--) {
+            const el = this.elements[i];
+            if (el.type === 'text') {
+                if (!el._linkRegions || el._linkRegions.length === 0) continue;
+                if (mouse.x < el.x || mouse.x > el.x + el.width || mouse.y < el.y || mouse.y > el.y + el.height) continue;
+
+                const localX = mouse.x - el.x;
+                const localY = mouse.y - el.y;
+                for (let j = 0; j < el._linkRegions.length; j++) {
+                    const r = el._linkRegions[j];
+                    if (localX >= r.x && localX <= r.x + r.width && localY >= r.y && localY <= r.y + r.height) {
+                        return { element: el, url: r.url };
+                    }
+                }
+            } else if (
+                el.type === 'image' ||
+                el.type === 'pdf' ||
+                (el.type === 'shape' && el.fillColor && el.fillColor !== 'transparent')
+            ) {
+                if (this.isPointInElement(mouse, el)) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    openExternalLink(url) {
+        const safeUrl = this.sanitizeLinkUrl(url);
+        if (!safeUrl) return;
+
+        if (/^(mailto:|tel:)/i.test(safeUrl)) {
+            const a = document.createElement('a');
+            a.href = safeUrl;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            return;
+        }
+
+        const win = window.open(safeUrl, '_blank');
+        if (win) {
+            try { win.opener = null; } catch (_) {}
+        } else {
+            const a = document.createElement('a');
+            a.href = safeUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        }
+    }
+
     handlePointerDown(e) {
         if (e.cancelable) e.preventDefault();
         if (window.getSelection) {
@@ -2294,6 +2370,9 @@ class FluxWhiteboard {
         const tool = window.flux ? window.flux.state.activeTool : 'select';
         const pType = e.pointerType || 'mouse';
 
+        this.interaction.pendingLinkHit = null;
+        this.interaction.pendingLinkDownClient = null;
+
         if (window.flux && window.flux.blurEditorSplitFocus) {
             window.flux.blurEditorSplitFocus();
         }
@@ -2318,6 +2397,13 @@ class FluxWhiteboard {
 
         // 2. PANNING (Middle click, Shift+Drag, or Pan Tool)
         if (e.shiftKey || (pType === 'mouse' && e.button === 1) || tool === 'pan') {
+            if (isLeftOrContact && tool === 'pan' && !e.shiftKey) {
+                const linkHit = this.getLinkHit(mouse);
+                if (linkHit) {
+                    this.interaction.pendingLinkHit = linkHit;
+                    this.interaction.pendingLinkDownClient = { x: e.clientX, y: e.clientY };
+                }
+            }
             this.interaction.isPanning = true;
             this.interaction.activePrimaryPointerId = e.pointerId;
             this.interaction.lastMouseX = e.clientX;
@@ -2428,7 +2514,14 @@ class FluxWhiteboard {
         }
 
         // 6. ELEMENT SELECTION & DRAGGING
-        if (tool === 'select') {
+        if (tool === 'select' || !tool) {
+            if (isLeftOrContact) {
+                const linkHit = this.getLinkHit(mouse);
+                if (linkHit) {
+                    this.interaction.pendingLinkHit = linkHit;
+                    this.interaction.pendingLinkDownClient = { x: e.clientX, y: e.clientY };
+                }
+            }
             this.interaction.preSelectionBackup = this.interaction.selectedElements.slice();
             let hitEl = null;
             for (let i = this.elements.length - 1; i >= 0; i--) {
@@ -2497,6 +2590,8 @@ class FluxWhiteboard {
             if (this.interaction.activePenId !== null) return;
 
             if (this.interaction.isPinching) {
+                this.interaction.pendingLinkHit = null;
+                this.interaction.pendingLinkDownClient = null;
                 const touches = this.getTouchPointers();
                 if (touches.length >= 2) {
                     const t0 = touches[0];
@@ -2617,6 +2712,17 @@ class FluxWhiteboard {
             return;
         }
 
+        if (this.interaction.pendingLinkHit && this.interaction.pendingLinkDownClient && e.pointerId === this.interaction.activePrimaryPointerId) {
+            const movedDist = Math.hypot(
+                e.clientX - this.interaction.pendingLinkDownClient.x,
+                e.clientY - this.interaction.pendingLinkDownClient.y
+            );
+            if (movedDist > 6) {
+                this.interaction.pendingLinkHit = null;
+                this.interaction.pendingLinkDownClient = null;
+            }
+        }
+
         // 2. PANNING
         if (this.interaction.isPanning && e.pointerId === this.interaction.activePrimaryPointerId) {
             this.view.offsetX += e.clientX - this.interaction.lastMouseX;
@@ -2696,6 +2802,12 @@ class FluxWhiteboard {
                 if (pdfEl) {
                     this.canvas.style.cursor = 'pointer';
                     cursorSet = true;
+                } else {
+                    const linkHit = this.getLinkHit(mouse);
+                    if (linkHit) {
+                        this.canvas.style.cursor = 'pointer';
+                        cursorSet = true;
+                    }
                 }
             }
             if (!cursorSet && !this.interaction.isPanning) {
@@ -2728,6 +2840,8 @@ class FluxWhiteboard {
         }
 
         if (pType === 'touch' && this.interaction.isPinching) {
+            this.interaction.pendingLinkHit = null;
+            this.interaction.pendingLinkDownClient = null;
             const remainingTouches = this.getTouchPointers();
             if (remainingTouches.length < 2) {
                 this.interaction.isPinching = false;
@@ -2822,6 +2936,11 @@ class FluxWhiteboard {
         this.interaction.draggedHandle = null;
         this.interaction.pendingModifyBefore = null;
         this.interaction.pendingModifyElements = null;
+        const linkToOpen = this.interaction.pendingLinkHit;
+        const linkDownClient = this.interaction.pendingLinkDownClient;
+        this.interaction.pendingLinkHit = null;
+        this.interaction.pendingLinkDownClient = null;
+
         this.interaction.preSelectionBackup = null;
         this.interaction.hasMovedDuringDrag = false;
         this.interaction.snappedPoint = null;
@@ -2833,6 +2952,11 @@ class FluxWhiteboard {
                 window.flux.updateEditBar();
                 window.flux.scheduleAutoSave();
             }
+        }
+
+        if (linkToOpen && linkDownClient && Math.hypot(e.clientX - linkDownClient.x, e.clientY - linkDownClient.y) <= 6) {
+            this.interaction.lastClickTime = 0;
+            this.openExternalLink(linkToOpen.url);
         }
     }
 
@@ -2901,6 +3025,8 @@ class FluxWhiteboard {
             this.interaction.pendingModifyElements = null;
             this.interaction.preSelectionBackup = null;
             this.interaction.hasMovedDuringDrag = false;
+            this.interaction.pendingLinkHit = null;
+            this.interaction.pendingLinkDownClient = null;
             this.interaction.snappedPoint = null;
             this.canvas.classList.remove('panning');
             this.render();
@@ -4052,6 +4178,7 @@ class FluxWhiteboard {
             el.renderedImage = null;
             el.renderedScale = null;
         }
+        el._linkRegions = null;
         el.isRendering = false;
         this.unregisterBitmapCache(el);
     }
@@ -4815,6 +4942,7 @@ class FluxWhiteboard {
         el.renderedImage = offCanvas;
         el.renderedScale = renderScale;
         el.isRendering = false;
+        el._linkRegions = null;
         this.registerBitmapCache(el, offCanvas);
     }
 
@@ -4852,7 +4980,14 @@ class FluxWhiteboard {
             else if (tag === 'u' || tag === 'ins') nextStyle.underline = true;
             else if (tag === 'del' || tag === 's') nextStyle.strike = true;
             else if (tag === 'code') nextStyle.code = true;
-            else if (tag === 'a') { nextStyle.link = true; nextStyle.underline = true; }
+            else if (tag === 'a') {
+                const safeHref = this.sanitizeLinkUrl(node.getAttribute('href') || '');
+                if (safeHref) {
+                    nextStyle.link = true;
+                    nextStyle.href = safeHref;
+                    nextStyle.underline = true;
+                }
+            }
 
             for (let i = 0; i < node.childNodes.length; i++) {
                 collectInlineRuns(node.childNodes[i], nextStyle, outRuns);
@@ -4981,6 +5116,7 @@ class FluxWhiteboard {
         const isLight = document.body.classList.contains('light-mode');
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
+        const linkColor = el.isAutoColor ? (isLight ? '#0284c7' : '#38bdf8') : color;
 
         const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
         const monoFont = '"Courier New", Courier, monospace';
@@ -5018,6 +5154,8 @@ class FluxWhiteboard {
         const headingGap = baseFontSize * 0.45;
         const listItemGap = baseFontSize * 0.25;
         const nestedListGap = baseFontSize * 0.15;
+        const linkRegions = [];
+        const canCollectLinks = !isPlaceholder;
 
         const buildCanvasFont = (style, size) => {
             const weight = style.bold ? 'bold ' : '';
@@ -5143,13 +5281,14 @@ class FluxWhiteboard {
                     }
 
                     ctx.font = seg.font;
-                    ctx.fillStyle = color;
+                    const segColor = seg.style.link ? linkColor : color;
+                    ctx.fillStyle = segColor;
                     ctx.textBaseline = 'alphabetic';
                     const textDrawX = x + (seg.codePad ? seg.codePad / 2 : 0);
                     ctx.fillText(seg.text, textDrawX, baselineY);
 
-                    if (seg.style.underline && !seg.isSpace) {
-                        ctx.strokeStyle = color;
+                    if (seg.style.underline && (!seg.isSpace || seg.style.link)) {
+                        ctx.strokeStyle = segColor;
                         ctx.lineWidth = Math.max(1, activeSize * 0.075);
                         const ulY = baselineY + Math.max(1.5, activeSize * 0.14);
                         ctx.beginPath();
@@ -5159,13 +5298,40 @@ class FluxWhiteboard {
                     }
 
                     if (seg.style.strike && !seg.isSpace) {
-                        ctx.strokeStyle = color;
+                        ctx.strokeStyle = segColor;
                         ctx.lineWidth = Math.max(1, activeSize * 0.075);
                         const stY = baselineY - activeSize * 0.3;
                         ctx.beginPath();
                         ctx.moveTo(x, stY);
                         ctx.lineTo(x + seg.width, stY);
                         ctx.stroke();
+                    }
+
+                    if (canCollectLinks && seg.style.link && seg.style.href && seg.width > 0) {
+                        const rx = Math.max(0, x);
+                        const ry = Math.max(0, y);
+                        const rx2 = Math.min(w, x + seg.width);
+                        const ry2 = Math.min(h, y + lh);
+                        if (rx2 > rx && ry2 > ry) {
+                            const last = linkRegions[linkRegions.length - 1];
+                            if (
+                                last &&
+                                last.url === seg.style.href &&
+                                Math.abs(last.y - ry) < 0.5 &&
+                                Math.abs(last.height - (ry2 - ry)) < 0.5 &&
+                                rx <= last.x + last.width + 1
+                            ) {
+                                last.width = Math.max(last.width, rx2 - last.x);
+                            } else {
+                                linkRegions.push({
+                                    x: rx,
+                                    y: ry,
+                                    width: rx2 - rx,
+                                    height: ry2 - ry,
+                                    url: seg.style.href
+                                });
+                            }
+                        }
                     }
 
                     x += seg.width;
@@ -5564,7 +5730,114 @@ class FluxWhiteboard {
         el.renderedImage = offCanvas;
         el.renderedScale = renderScale;
         el.isRendering = false;
+        el._linkRegions = canCollectLinks ? linkRegions : [];
         this.registerBitmapCache(el, offCanvas);
+    }
+
+    measureSvgLinkRegions(htmlContent, w, h, fontSize, textAlign, fontFamily, lh, em05, em045, em025, em015, indent, indentNested) {
+        if (!htmlContent || !htmlContent.includes('<a ')) return [];
+        const regions = [];
+        const host = document.createElement('div');
+        host.style.cssText = `position:fixed;left:-99999px;top:-99999px;visibility:hidden;pointer-events:none;width:${w}px;height:${h}px;overflow:hidden;`;
+
+        const styleEl = document.createElement('style');
+        styleEl.textContent = `
+            .flux-measure-root {
+                font-family: ${fontFamily};
+                font-size: ${fontSize}px;
+                line-height: ${lh}px;
+                text-align: ${textAlign};
+                width: ${w}px;
+                height: ${h}px;
+                overflow: hidden;
+                word-wrap: break-word;
+                overflow-wrap: break-word;
+                word-break: break-word;
+                box-sizing: border-box;
+                padding: 4px 8px;
+                letter-spacing: 0px;
+                word-spacing: 0px;
+                font-variant-ligatures: none;
+            }
+            .flux-measure-root p { margin: 0 0 ${em05}px 0; padding: 0; text-align: ${textAlign}; }
+            .flux-measure-root h1, .flux-measure-root h2, .flux-measure-root h3,
+            .flux-measure-root h4, .flux-measure-root h5, .flux-measure-root h6 {
+                margin: 0 0 ${em045}px 0; padding: 0; font-weight: 600;
+                line-height: ${fontSize * 1.25}px; text-align: ${textAlign};
+            }
+            .flux-measure-root h1 { font-size: ${fontSize * 1.5}px; }
+            .flux-measure-root h2 { font-size: ${fontSize * 1.3}px; }
+            .flux-measure-root h3 { font-size: ${fontSize * 1.1}px; }
+            .flux-measure-root ul, .flux-measure-root ol {
+                margin: 0 0 ${em05}px 0; padding: 0;
+                padding-left: ${textAlign === 'left' ? indent + 'px' : '0'};
+                text-align: ${textAlign};
+                ${textAlign !== 'left' ? 'list-style-position: inside;' : 'list-style-position: outside;'}
+            }
+            .flux-measure-root ul ul, .flux-measure-root ol ol,
+            .flux-measure-root ul ol, .flux-measure-root ol ul {
+                margin: ${em015}px 0;
+                padding-left: ${indentNested}px;
+            }
+            .flux-measure-root li { margin: 0 0 ${em025}px 0; padding: 0; line-height: ${lh}px; }
+            .flux-measure-root blockquote {
+                ${textAlign === 'right'
+                    ? 'border-right: 3px solid currentColor; padding-right: 10px; padding-left: 0;'
+                    : textAlign === 'center'
+                    ? 'border-left: 2px solid currentColor; border-right: 2px solid currentColor; padding: 0 10px;'
+                    : 'border-left: 3px solid currentColor; padding-left: 10px;'
+                }
+                margin: 0 0 ${em05}px 0; text-align: ${textAlign};
+            }
+            .flux-measure-root code { font-family: 'Courier New', Courier, monospace; font-size: ${fontSize * 0.9}px; padding: 2px 4px; }
+            .flux-measure-root pre { padding: 8px; margin: 0 0 ${em05}px 0; white-space: pre-wrap; word-break: break-word; text-align: left; }
+            .flux-measure-root hr { border: none; border-top: 1px solid currentColor; margin: ${em045}px 0; }
+            .flux-measure-root table { border-collapse: collapse; width: auto; max-width: 100%; margin: 0 ${textAlign === 'right' ? '0' : 'auto'} ${em05}px ${textAlign === 'left' ? '0' : 'auto'}; font-size: ${fontSize}px; line-height: ${lh}px; }
+            .flux-measure-root th, .flux-measure-root td { border: 1px solid currentColor; padding: ${Math.max(4, Math.round(fontSize * 0.35))}px ${Math.max(6, Math.round(fontSize * 0.55))}px; }
+            .flux-measure-root .katex-block-wrapper { display: flex; width: 100%; margin: ${em045}px 0; }
+            .flux-measure-root .katex-display { display: block; margin: ${em025}px 0; width: 100%; }
+            .flux-measure-root .katex { font-size: ${fontSize * 1.05}px; line-height: ${fontSize * 1.2}px; }
+            .flux-measure-root .katex .katex-html { line-height: ${fontSize * 1.2}px; }
+            .flux-measure-root .katex-mathml { display: none; }
+        `;
+
+        const root = document.createElement('div');
+        root.className = 'flux-measure-root';
+        root.innerHTML = htmlContent;
+
+        host.appendChild(styleEl);
+        host.appendChild(root);
+        document.body.appendChild(host);
+
+        try {
+            const rootRect = root.getBoundingClientRect();
+            const links = root.querySelectorAll('a[href]');
+            for (let i = 0; i < links.length; i++) {
+                const aEl = links[i];
+                const safeUrl = this.sanitizeLinkUrl(aEl.getAttribute('href'));
+                if (!safeUrl) continue;
+                const rects = aEl.getClientRects();
+                for (let j = 0; j < rects.length; j++) {
+                    const rect = rects[j];
+                    const rx = Math.max(0, rect.left - rootRect.left);
+                    const ry = Math.max(0, rect.top - rootRect.top);
+                    const rx2 = Math.min(w, rect.right - rootRect.left);
+                    const ry2 = Math.min(h, rect.bottom - rootRect.top);
+                    if (rx2 > rx && ry2 > ry) {
+                        regions.push({
+                            x: rx,
+                            y: ry,
+                            width: rx2 - rx,
+                            height: ry2 - ry,
+                            url: safeUrl
+                        });
+                    }
+                }
+            }
+        } finally {
+            host.remove();
+        }
+        return regions;
     }
 
     async renderMarkdownToSvgImage(el, content, isPlaceholder) {
@@ -5576,6 +5849,7 @@ class FluxWhiteboard {
         const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
+        const linkColor = el.isAutoColor ? (isLight ? '#0284c7' : '#38bdf8') : color;
         const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
         let htmlContent = "";
@@ -5620,6 +5894,10 @@ class FluxWhiteboard {
         const em015 = fontSize * 0.15;
         const indent = fontSize * 1.6;
         const indentNested = fontSize * 1.25;
+
+        el._linkRegions = (!isPlaceholder && !isPureDisplayMath && htmlContent.includes('<a '))
+            ? this.measureSvgLinkRegions(htmlContent, w, h, fontSize, textAlign, fontFamily, lh, em05, em045, em025, em015, indent, indentNested)
+            : [];
 
         const svgString = `
         <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
@@ -5749,7 +6027,7 @@ class FluxWhiteboard {
                             text-decoration: line-through;
                         }
                         a {
-                            color: ${color};
+                            color: ${linkColor};
                             text-decoration: underline;
                         }
                         table {
