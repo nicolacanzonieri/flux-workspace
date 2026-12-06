@@ -2180,6 +2180,17 @@ class FluxWhiteboard {
         const safeUrl = this.sanitizeLinkUrl(url);
         if (!safeUrl) return;
 
+        if (window.flux && typeof window.flux.requestOpenLink === 'function') {
+            window.flux.requestOpenLink(safeUrl);
+            return;
+        }
+
+        this.launchExternalLink(safeUrl);
+    }
+
+    launchExternalLink(safeUrl) {
+        if (!safeUrl) return;
+
         if (/^(mailto:|tel:)/i.test(safeUrl)) {
             const a = document.createElement('a');
             a.href = safeUrl;
