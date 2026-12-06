@@ -108,6 +108,7 @@ class FluxPdfViewer {
             activeTool: 'select',
             splitMode: null, // null | 'left' | 'right' | 'top' | 'bottom'
             lastSplitMode: null,
+            lastClosedSplitMode: null,
             coverTopbar: false,
             lastInteracted: 'pdf',
 
@@ -756,6 +757,16 @@ class FluxPdfViewer {
                 if (oppositeMode) {
                     this.setSplitMode(oppositeMode, true);
                 }
+            } else if (this.state.lastSplitMode || this.state.lastClosedSplitMode) {
+                let targetSplitMode = this.state.lastSplitMode || this.state.lastClosedSplitMode;
+                this.state.lastSplitMode = null;
+                const isLandscape = window.innerWidth >= window.innerHeight;
+                if (isLandscape && (targetSplitMode === 'top' || targetSplitMode === 'bottom')) {
+                    targetSplitMode = targetSplitMode === 'top' ? 'left' : 'right';
+                } else if (!isLandscape && (targetSplitMode === 'left' || targetSplitMode === 'right')) {
+                    targetSplitMode = targetSplitMode === 'left' ? 'top' : 'bottom';
+                }
+                this.setSplitMode(targetSplitMode, true);
             }
         }
         this.setCoverTopbar(!!(restoreState && restoreState.coverTopbar), true);
@@ -1167,6 +1178,7 @@ class FluxPdfViewer {
         this.closeSearch();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
+        this.state.lastClosedSplitMode = this.state.splitMode || null;
         this.setCoverTopbar(false, true);
         this.setSplitMode(null);
         this.dom.overlay.classList.add('hidden');

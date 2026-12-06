@@ -226,6 +226,11 @@ document.addEventListener('keydown', (e) => {
 
     // Escape key: Deselect current tool, close comment modal, or close viewer
     if (e.key === 'Escape') {
+        if (app.dom.linkConfirmModal && !app.dom.linkConfirmModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.closeLinkConfirmModal();
+            return;
+        }
         if (window.fluxTimers && window.fluxTimers.dom.modal && !window.fluxTimers.dom.modal.classList.contains('hidden')) {
             e.preventDefault();
             window.fluxTimers.closeCreateModal();

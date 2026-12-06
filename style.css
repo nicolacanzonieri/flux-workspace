@@ -1246,9 +1246,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 }
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
 
-/* Constrain modals to the active whiteboard area when PDF or Text Editor is split */
-body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+/* Constrain whiteboard tool modals to the active whiteboard area when PDF or Text Editor is split */
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 50% !important;
     right: 0 !important;
     width: 50% !important;
@@ -1257,8 +1257,8 @@ body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-moda
     height: 100% !important;
 }
 
-body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 50% !important;
     width: 50% !important;
@@ -1267,8 +1267,8 @@ body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mod
     height: 100% !important;
 }
 
-body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1277,8 +1277,8 @@ body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal
     height: 50% !important;
 }
 
-body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal),
-body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1288,7 +1288,7 @@ body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mo
 }
 
 /* When both PDF viewer and text editor occupy split halves, center generic modals over the full viewport */
-body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal) {
+body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     top: 0 !important;
@@ -1354,16 +1354,43 @@ body.pdf-split-bottom #pdf-goto-modal {
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
 
-body[class*="pdf-split-"] .modal-content,
-body[class*="editor-split-"] .modal-content {
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .modal-content,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .modal-content {
     max-width: min(92%, 360px);
-    max-height: 85vh;
+    max-height: calc(100% - 24px);
     padding: 22px;
 }
-body[class*="pdf-split-"] .small-modal,
-body[class*="editor-split-"] .small-modal {
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .small-modal,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .small-modal {
     max-width: min(90%, 310px);
     padding: 18px;
+}
+
+.link-confirm-modal-content {
+    max-width: 380px;
+    padding: 24px;
+}
+
+.link-confirm-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.link-confirm-url {
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-family: monospace;
+    font-size: 0.8rem;
+    color: var(--accent-color);
+    word-break: break-all;
+    max-height: 110px;
+    overflow-y: auto;
+    line-height: 1.45;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 #settings-modal {
@@ -2548,68 +2575,117 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
 .pdf-overlay.split-mode .pdf-nav-btn.left { left: 8px; }
 .pdf-overlay.split-mode .pdf-nav-btn.right { right: 8px; }
 
-/* Whiteboard Toolbars repositioning in split mode (PDF & Text Editor) */
+/* Whiteboard Toolbars repositioning in split mode (PDF & Text Editor) using inset auto-margins */
 body.pdf-split-left .bottom-toolbar,
-body.editor-split-left .bottom-toolbar {
-    left: 75% !important;
-    transform: translateX(-50%) translateZ(0) !important;
-    max-width: 48% !important;
-}
+body.editor-split-left .bottom-toolbar,
 body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
 body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
-    left: 75% !important;
-    transform: translateX(-50%) translateZ(0) !important;
+    left: 50% !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
     max-width: 48% !important;
 }
 body.pdf-split-left .edit-toolbar.pen-pos-left,
 body.editor-split-left .edit-toolbar.pen-pos-left {
     left: calc(50% + 16px) !important;
     right: auto !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
+}
+body.pdf-split-left .edit-toolbar.pen-pos-left.hidden,
+body.editor-split-left .edit-toolbar.pen-pos-left.hidden {
+    transform: translate(-40px, -50%) scale(0.9) !important;
 }
 body.pdf-split-left .edit-toolbar.pen-pos-right,
 body.editor-split-left .edit-toolbar.pen-pos-right {
     right: calc(16px + env(safe-right, 0px)) !important;
     left: auto !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
+}
+body.pdf-split-left .edit-toolbar.pen-pos-right.hidden,
+body.editor-split-left .edit-toolbar.pen-pos-right.hidden {
+    transform: translate(40px, -50%) scale(0.9) !important;
 }
 
 body.pdf-split-right .bottom-toolbar,
-body.editor-split-right .bottom-toolbar {
-    left: 25% !important;
-    transform: translateX(-50%) translateZ(0) !important;
-    max-width: 48% !important;
-}
+body.editor-split-right .bottom-toolbar,
 body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
 body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
-    left: 25% !important;
-    transform: translateX(-50%) translateZ(0) !important;
+    left: 0 !important;
+    right: 50% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
     max-width: 48% !important;
 }
 body.pdf-split-right .edit-toolbar.pen-pos-left,
 body.editor-split-right .edit-toolbar.pen-pos-left {
     left: calc(16px + env(safe-left, 0px)) !important;
     right: auto !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
+}
+body.pdf-split-right .edit-toolbar.pen-pos-left.hidden,
+body.editor-split-right .edit-toolbar.pen-pos-left.hidden {
+    transform: translate(-40px, -50%) scale(0.9) !important;
 }
 body.pdf-split-right .edit-toolbar.pen-pos-right,
 body.editor-split-right .edit-toolbar.pen-pos-right {
     right: calc(50% + 16px) !important;
     left: auto !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
     transform: translateY(-50%) translateZ(0) !important;
+}
+body.pdf-split-right .edit-toolbar.pen-pos-right.hidden,
+body.editor-split-right .edit-toolbar.pen-pos-right.hidden {
+    transform: translate(40px, -50%) scale(0.9) !important;
+}
+
+body.pdf-split-top .bottom-toolbar,
+body.editor-split-top .bottom-toolbar,
+body.pdf-split-bottom .bottom-toolbar,
+body.editor-split-bottom .bottom-toolbar {
+    left: 0 !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
+    max-width: 90% !important;
+}
+body.pdf-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
+body.editor-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
+    left: 0 !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    width: fit-content !important;
+    width: -webkit-fit-content !important;
+    max-width: 95% !important;
 }
 
 body.pdf-split-top .bottom-toolbar,
 body.editor-split-top .bottom-toolbar {
     bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
-    left: 50% !important;
-    transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right),
 body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
     bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
-    left: 50% !important;
-    transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-top .edit-toolbar.pen-pos-top,
 body.editor-split-top .edit-toolbar.pen-pos-top {
@@ -2628,14 +2704,10 @@ body.editor-split-top .edit-toolbar.pen-pos-right {
 body.pdf-split-bottom .bottom-toolbar,
 body.editor-split-bottom .bottom-toolbar {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 28px) !important;
-    left: 50% !important;
-    transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right),
 body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
     bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 112px) !important;
-    left: 50% !important;
-    transform: translateX(-50%) translateZ(0) !important;
 }
 body.pdf-split-bottom .edit-toolbar.pen-pos-top,
 body.editor-split-bottom .edit-toolbar.pen-pos-top {
@@ -2649,6 +2721,47 @@ body.editor-split-bottom .edit-toolbar.pen-pos-right {
     top: 28% !important;
     bottom: auto !important;
     max-height: 40% !important;
+}
+
+body.pdf-split-left .bottom-toolbar:not(.hidden),
+body.editor-split-left .bottom-toolbar:not(.hidden),
+body.pdf-split-right .bottom-toolbar:not(.hidden),
+body.editor-split-right .bottom-toolbar:not(.hidden),
+body.pdf-split-top .bottom-toolbar:not(.hidden),
+body.editor-split-top .bottom-toolbar:not(.hidden),
+body.pdf-split-bottom .bottom-toolbar:not(.hidden),
+body.editor-split-bottom .bottom-toolbar:not(.hidden),
+body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.pdf-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
+body.editor-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden) {
+    transform: translateZ(0) !important;
+}
+
+body.pdf-split-left .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-left .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.pdf-split-right .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-right .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
+body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden {
+    transform: translateY(40px) scale(0.9) translateZ(0) !important;
+}
+
+body.pdf-split-left .edit-toolbar.pen-pos-top.hidden,
+body.editor-split-left .edit-toolbar.pen-pos-top.hidden,
+body.pdf-split-right .edit-toolbar.pen-pos-top.hidden,
+body.editor-split-right .edit-toolbar.pen-pos-top.hidden,
+body.pdf-split-top .edit-toolbar.pen-pos-top.hidden,
+body.editor-split-top .edit-toolbar.pen-pos-top.hidden,
+body.pdf-split-bottom .edit-toolbar.pen-pos-top.hidden,
+body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
+    transform: translateY(-40px) scale(0.9) translateZ(0) !important;
 }
 
 .pdf-header {
@@ -4005,102 +4118,6 @@ body.board-entrance-pending .top-nav {
         animation-duration: 0.01ms !important;
         animation-delay: 0ms !important;
     }
-}
-
-/* Split-mode Toolbar Centering Overrides (Inset Auto-Margins instead of translateX(-50%)) */
-body.pdf-split-left .bottom-toolbar,
-body.editor-split-left .bottom-toolbar,
-body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
-body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
-    left: 50% !important;
-    right: 0 !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    width: fit-content !important;
-    width: -webkit-fit-content !important;
-    max-width: 48% !important;
-}
-
-body.pdf-split-right .bottom-toolbar,
-body.editor-split-right .bottom-toolbar,
-body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
-body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
-    left: 0 !important;
-    right: 50% !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    width: fit-content !important;
-    width: -webkit-fit-content !important;
-    max-width: 48% !important;
-}
-
-body.pdf-split-top .bottom-toolbar,
-body.editor-split-top .bottom-toolbar,
-body.pdf-split-bottom .bottom-toolbar,
-body.editor-split-bottom .bottom-toolbar {
-    left: 0 !important;
-    right: 0 !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    width: fit-content !important;
-    width: -webkit-fit-content !important;
-    max-width: 90% !important;
-}
-
-body.pdf-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
-body.editor-split-top .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
-body.pdf-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right),
-body.editor-split-bottom .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
-    left: 0 !important;
-    right: 0 !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    width: fit-content !important;
-    width: -webkit-fit-content !important;
-    max-width: 95% !important;
-}
-
-body.pdf-split-left .bottom-toolbar:not(.hidden),
-body.editor-split-left .bottom-toolbar:not(.hidden),
-body.pdf-split-right .bottom-toolbar:not(.hidden),
-body.editor-split-right .bottom-toolbar:not(.hidden),
-body.pdf-split-top .bottom-toolbar:not(.hidden),
-body.editor-split-top .bottom-toolbar:not(.hidden),
-body.pdf-split-bottom .bottom-toolbar:not(.hidden),
-body.editor-split-bottom .bottom-toolbar:not(.hidden),
-body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
-body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
-body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
-body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
-body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
-body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
-body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden),
-body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right):not(.hidden) {
-    transform: translateZ(0) !important;
-}
-
-body.pdf-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
-body.editor-split-left .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
-body.pdf-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
-body.editor-split-right .edit-toolbar:not(.pen-pos-left):not(.pen-pos-right).hidden,
-body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
-body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
-body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden,
-body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right).hidden {
-    transform: translateY(40px) scale(0.9) translateZ(0) !important;
-}
-
-body.pdf-split-left .edit-toolbar.pen-pos-left,
-body.editor-split-left .edit-toolbar.pen-pos-left,
-body.pdf-split-left .edit-toolbar.pen-pos-right,
-body.editor-split-left .edit-toolbar.pen-pos-right,
-body.pdf-split-right .edit-toolbar.pen-pos-left,
-body.editor-split-right .edit-toolbar.pen-pos-left,
-body.pdf-split-right .edit-toolbar.pen-pos-right,
-body.editor-split-right .edit-toolbar.pen-pos-right {
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    width: auto !important;
 }
 
 /* === 12. CANVAS & UTILITY CLASSES === */
