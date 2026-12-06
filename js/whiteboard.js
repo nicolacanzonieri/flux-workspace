@@ -3955,8 +3955,12 @@ class FluxWhiteboard {
 
                 if (isSelected) {
                     this.ctx.save();
-                    const glowColor = isLight ? '#007aff' : '#00d2ff';
-                    this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                    const glowColor = el.locked
+                        ? (isLight ? '#e67e00' : '#ffa502')
+                        : (isLight ? '#007aff' : '#00d2ff');
+                    this.ctx.strokeStyle = el.locked
+                        ? (isLight ? 'rgba(230, 126, 0, 0.5)' : 'rgba(255, 165, 2, 0.55)')
+                        : (isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)');
                     this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
                     this.ctx.shadowColor = glowColor;
                     this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
@@ -3998,8 +4002,12 @@ class FluxWhiteboard {
                         const r = Math.max(0.5, (strokeVal * this.view.scale) / 2);
                         if (isSelected) {
                             this.ctx.save();
-                            const glowColor = isLight ? '#007aff' : '#00d2ff';
-                            this.ctx.fillStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                            const glowColor = el.locked
+                                ? (isLight ? '#e67e00' : '#ffa502')
+                                : (isLight ? '#007aff' : '#00d2ff');
+                            this.ctx.fillStyle = el.locked
+                                ? (isLight ? 'rgba(230, 126, 0, 0.5)' : 'rgba(255, 165, 2, 0.55)')
+                                : (isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)');
                             this.ctx.shadowColor = glowColor;
                             this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
                             this.ctx.beginPath();
@@ -4015,8 +4023,12 @@ class FluxWhiteboard {
                         const step = isLowDetail ? 3 : 1;
                         if (isSelected) {
                             this.ctx.save();
-                            const glowColor = isLight ? '#007aff' : '#00d2ff';
-                            this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)';
+                            const glowColor = el.locked
+                                ? (isLight ? '#e67e00' : '#ffa502')
+                                : (isLight ? '#007aff' : '#00d2ff');
+                            this.ctx.strokeStyle = el.locked
+                                ? (isLight ? 'rgba(230, 126, 0, 0.5)' : 'rgba(255, 165, 2, 0.55)')
+                                : (isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)');
                             this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
                             this.ctx.shadowColor = glowColor;
                             this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
@@ -4436,13 +4448,15 @@ class FluxWhiteboard {
         }
 
         if (isSelected) {
+            const isLocked = !!el.locked;
             const accent = this.themeColors.accent;
+            const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
             this.ctx.lineWidth = 1;
-            this.ctx.strokeStyle = accent;
-            this.ctx.setLineDash(el.locked ? [2, 4] : [5, 5]);
+            this.ctx.strokeStyle = isLocked ? lockedColor : accent;
+            this.ctx.setLineDash(isLocked ? [2, 4] : [5, 5]);
             this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
             this.ctx.setLineDash([]);
-            if (!el.locked) {
+            if (!isLocked) {
                 this.getElementHandles(el).forEach(h => {
                     const sh = this.worldToScreen(h.x, h.y);
                     this.drawHandle(sh.x, sh.y, accent);
@@ -6286,13 +6300,15 @@ class FluxWhiteboard {
     }
 
     drawSelectionBox(sPos, sW, sH, el) {
+        const isLocked = !!(el && el.locked);
         const accent = this.themeColors.accent;
+        const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
         this.ctx.lineWidth = 1;
-        this.ctx.strokeStyle = accent;
-        this.ctx.setLineDash(el && el.locked ? [2, 4] : [5, 5]);
+        this.ctx.strokeStyle = isLocked ? lockedColor : accent;
+        this.ctx.setLineDash(isLocked ? [2, 4] : [5, 5]);
         this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
         this.ctx.setLineDash([]);
-        if (!el || !el.locked) {
+        if (!isLocked) {
             this.getElementHandles(el).forEach(h => {
                 const sh = this.worldToScreen(h.x, h.y);
                 this.drawHandle(sh.x, sh.y, accent);
