@@ -1247,8 +1247,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
 
 /* Constrain whiteboard tool modals to the active whiteboard area when PDF or Text Editor is split */
-body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal),
-body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal) {
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 50% !important;
     right: 0 !important;
     width: 50% !important;
@@ -1257,8 +1257,8 @@ body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-moda
     height: 100% !important;
 }
 
-body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal),
-body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal) {
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 50% !important;
     width: 50% !important;
@@ -1267,8 +1267,8 @@ body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mod
     height: 100% !important;
 }
 
-body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal),
-body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal) {
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1277,8 +1277,8 @@ body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal
     height: 50% !important;
 }
 
-body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal),
-body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal) {
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1288,7 +1288,7 @@ body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mo
 }
 
 /* When both PDF viewer and text editor occupy split halves, center generic modals over the full viewport */
-body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal) {
+body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     top: 0 !important;
@@ -1354,16 +1354,43 @@ body.pdf-split-bottom #pdf-goto-modal {
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
 
-body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal) .modal-content,
-body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal) .modal-content {
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .modal-content,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .modal-content {
     max-width: min(92%, 360px);
     max-height: calc(100% - 24px);
     padding: 22px;
 }
-body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal) .small-modal,
-body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal) .small-modal {
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .small-modal,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .small-modal {
     max-width: min(90%, 310px);
     padding: 18px;
+}
+
+.link-confirm-modal-content {
+    max-width: 380px;
+    padding: 24px;
+}
+
+.link-confirm-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.link-confirm-url {
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-family: monospace;
+    font-size: 0.8rem;
+    color: var(--accent-color);
+    word-break: break-all;
+    max-height: 110px;
+    overflow-y: auto;
+    line-height: 1.45;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 #settings-modal {
