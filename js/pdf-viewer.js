@@ -1184,8 +1184,12 @@ class FluxPdfViewer {
         if (window.flux && window.flux.updateEditBar) {
             window.flux.updateEditBar();
         }
-        if (window.flux && window.flux.whiteboard && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
-            requestAnimationFrame(() => window.flux.whiteboard.render());
+        if (window.flux && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+            if (window.flux.syncLiveTextPreview) {
+                window.flux.syncLiveTextPreview(true);
+            } else if (window.flux.whiteboard) {
+                requestAnimationFrame(() => window.flux.whiteboard.render());
+            }
         }
 
         if (this.currentBlobUrl) {
@@ -1291,8 +1295,12 @@ class FluxPdfViewer {
         if (window.flux && window.flux.updateEditBar) {
             window.flux.updateEditBar();
         }
-        if (window.flux && window.flux.whiteboard && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
-            requestAnimationFrame(() => window.flux.whiteboard.render());
+        if (window.flux && window.flux.isEditorSplit && window.flux.isEditorSplit()) {
+            if (window.flux.syncLiveTextPreview) {
+                window.flux.syncLiveTextPreview(true);
+            } else if (window.flux.whiteboard) {
+                requestAnimationFrame(() => window.flux.whiteboard.render());
+            }
         }
 
         if (this.offscreenCanvas) {
