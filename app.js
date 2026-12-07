@@ -2163,8 +2163,8 @@ class FluxApp {
             this.dom.shapesModal.classList.add('hidden'); this.selectTool('select');
         }));
 
-        this.dom.btnTextSizeUp.addEventListener('click', () => this.updateSelectedProperty(el => { el.fontSize += 2; if(el.type === 'text') el.renderedImage = null; }));
-        this.dom.btnTextSizeDown.addEventListener('click', () => this.updateSelectedProperty(el => { el.fontSize = Math.max(8, el.fontSize - 2); if(el.type === 'text') el.renderedImage = null; }));
+        this.dom.btnTextSizeUp.addEventListener('click', () => this.updateSelectedProperty(el => { el.fontSize += 2; if(el.type === 'text' && this.whiteboard) this.whiteboard.releaseRenderedImage(el); }));
+        this.dom.btnTextSizeDown.addEventListener('click', () => this.updateSelectedProperty(el => { el.fontSize = Math.max(8, el.fontSize - 2); if(el.type === 'text' && this.whiteboard) this.whiteboard.releaseRenderedImage(el); }));
 
         this.dom.styleBtns.forEach(btn => btn.addEventListener('click', () => {
             const s = btn.getAttribute('data-style'); 
