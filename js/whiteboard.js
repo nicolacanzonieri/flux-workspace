@@ -2282,6 +2282,7 @@ class FluxWhiteboard {
 
             // Two-finger Pinch-to-Zoom & 2-Finger Pan (works across all tools, including Pen between strokes)
             if (touches.length >= 2) {
+                this.focusCanvas();
                 if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
@@ -2348,6 +2349,7 @@ class FluxWhiteboard {
                 if (Date.now() - this.interaction.lastPenActivityTime < 120) {
                     return;
                 }
+                this.focusCanvas();
                 this.interaction.pendingTouchPan = {
                     pointerId: e.pointerId,
                     startX: e.clientX,
@@ -2382,6 +2384,33 @@ class FluxWhiteboard {
         this.handlePrimaryPointerDown(e);
     }
 
+    focusCanvas() {
+        if (window.flux) {
+            if (window.flux.blurEditorSplitFocus) {
+                window.flux.blurEditorSplitFocus();
+            }
+            if (window.flux.pdfViewer) {
+                if (window.flux.pdfViewer.blurSplitFocus) {
+                    window.flux.pdfViewer.blurSplitFocus();
+                } else {
+                    window.flux.pdfViewer.state.lastInteracted = 'whiteboard';
+                    window.flux.syncHistoryUI();
+                }
+            }
+        }
+        const active = document.activeElement;
+        if (active && active !== this.canvas && active !== document.body && typeof active.blur === 'function') {
+            active.blur();
+        }
+        if (this.canvas && document.activeElement !== this.canvas) {
+            try {
+                this.canvas.focus({ preventScroll: true });
+            } catch (_) {
+                this.canvas.focus();
+            }
+        }
+    }
+
     handlePrimaryPointerDown(e) {
         const pos = this.getPointerPos(e);
         const mouse = this.screenToWorld(pos.x, pos.y);
@@ -2391,17 +2420,7 @@ class FluxWhiteboard {
         this.interaction.pendingLinkHit = null;
         this.interaction.pendingLinkDownClient = null;
 
-        if (window.flux && window.flux.blurEditorSplitFocus) {
-            window.flux.blurEditorSplitFocus();
-        }
-        if (window.flux && window.flux.pdfViewer) {
-            if (window.flux.pdfViewer.blurSplitFocus) {
-                window.flux.pdfViewer.blurSplitFocus();
-            } else {
-                window.flux.pdfViewer.state.lastInteracted = 'whiteboard';
-                window.flux.syncHistoryUI();
-            }
-        }
+        this.focusCanvas();
 
         // 1. PDF PREVIEW BUTTON DETECTION (works with Select and Pan tools)
         const isLeftOrContact = pType !== 'mouse' || e.button === 0;
