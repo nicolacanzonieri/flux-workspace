@@ -4537,15 +4537,9 @@ class FluxWhiteboard {
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
 
-        const svgW = isCropped ? cropW : w;
-        const svgH = isCropped ? cropH : h;
-        const bodyContentHtml = isCropped
-            ? `<div style="width:${w}px;height:${h}px;margin-left:${-cropX}px;margin-top:${-cropY}px;overflow:hidden;"><div class="text-root">${htmlContent}</div></div>`
-            : `<div class="text-root">${htmlContent}</div>`;
-
         const svgString = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
-            <foreignObject x="0" y="0" width="${svgW}" height="${svgH}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+            <foreignObject x="0" y="0" width="${w}" height="${h}">
                 <html xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:100%;height:100%;">
                 <head>
                     <style>
@@ -6197,9 +6191,15 @@ class FluxWhiteboard {
             ? this.measureSvgLinkRegions(htmlContent, w, h, fontSize, textAlign, fontFamily, lh, em05, em045, em025, em015, indent, indentNested)
             : [];
 
+        const svgW = isCropped ? cropW : w;
+        const svgH = isCropped ? cropH : h;
+        const bodyContentHtml = isCropped
+            ? `<div style="width:${w}px;height:${h}px;margin-left:${-cropX}px;margin-top:${-cropY}px;overflow:hidden;"><div class="text-root">${htmlContent}</div></div>`
+            : `<div class="text-root">${htmlContent}</div>`;
+
         const svgString = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-            <foreignObject x="0" y="0" width="${w}" height="${h}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
+            <foreignObject x="0" y="0" width="${svgW}" height="${svgH}">
                 <html xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:100%;height:100%;">
                 <head>
                     <style>
