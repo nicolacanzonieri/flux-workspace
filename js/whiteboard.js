@@ -877,6 +877,8 @@ class FluxWhiteboard {
                 if (item.isAutoFill) item.fillColor = autoColor;
                 if (item.type === 'text' || item.type === 'pdf') {
                     item.renderedImage = null;
+                    item.renderedScale = null;
+                    item.renderedCrop = null;
                 }
                 if (item.type === 'image') {
                     item.imgObj = null;
@@ -1071,6 +1073,7 @@ class FluxWhiteboard {
         const copy = { ...el };
         delete copy.renderedImage;
         delete copy.renderedScale;
+        delete copy.renderedCrop;
         delete copy.imgObj;
         delete copy.imgObjectUrl;
         delete copy.imgNaturalWidth;
@@ -1876,7 +1879,11 @@ class FluxWhiteboard {
                 clone.x += shiftX; clone.y += shiftY;
             }
 
-            if (clone.type === 'text' || clone.type === 'pdf') clone.renderedImage = null;
+            if (clone.type === 'text' || clone.type === 'pdf') {
+                clone.renderedImage = null;
+                clone.renderedScale = null;
+                clone.renderedCrop = null;
+            }
             if (clone.type === 'image') {
                 clone.imgObj = null;
                 clone.imgObjectUrl = null;
@@ -1920,7 +1927,11 @@ class FluxWhiteboard {
             }
             
             // Invalidate render caches
-            if (clone.type === 'text' || clone.type === 'pdf') clone.renderedImage = null;
+            if (clone.type === 'text' || clone.type === 'pdf') {
+                clone.renderedImage = null;
+                clone.renderedScale = null;
+                clone.renderedCrop = null;
+            }
 
             if (clone.type === 'pdf' && !clone.annotations) {
                 clone.annotations = [];
@@ -4256,6 +4267,7 @@ class FluxWhiteboard {
             this.disposeBitmapRef(el.renderedImage);
             el.renderedImage = null;
             el.renderedScale = null;
+            el.renderedCrop = null;
         }
         el._linkRegions = null;
         el.isRendering = false;
@@ -4525,9 +4537,15 @@ class FluxWhiteboard {
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
 
+        const svgW = isCropped ? cropW : w;
+        const svgH = isCropped ? cropH : h;
+        const bodyContentHtml = isCropped
+            ? `<div style="width:${w}px;height:${h}px;margin-left:${-cropX}px;margin-top:${-cropY}px;overflow:hidden;"><div class="text-root">${htmlContent}</div></div>`
+            : `<div class="text-root">${htmlContent}</div>`;
+
         const svgString = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-            <foreignObject x="0" y="0" width="${w}" height="${h}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
+            <foreignObject x="0" y="0" width="${svgW}" height="${svgH}">
                 <html xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:100%;height:100%;">
                 <head>
                     <style>
@@ -4643,19 +4661,94 @@ class FluxWhiteboard {
         img.src = url;
     }
 
-    getTextRenderScale(el) {
+    getTextRenderSpec(el) {
         const w = Math.max(1, Math.round(el.width || 1));
         const h = Math.max(1, Math.round(el.height || 1));
         const dpr = Math.min(2.5, window.devicePixelRatio || 1);
         const isMobile = this.isMobileOrLowMem();
-        const maxScale = isMobile ? 2.25 : 3;
-        const maxDim = isMobile ? 2400 : 3200;
-        const maxArea = isMobile ? (1.5 * 1024 * 1024) : (2.5 * 1024 * 1024);
+        const maxCropScale = isMobile ? 16 : 24;
+        const maxDim = isMobile ? 2400 : 3600;
+        const maxArea = isMobile ? (2.2 * 1024 * 1024) : (4.2 * 1024 * 1024);
 
-        const desired = Math.min(maxScale, Math.max(0.75, dpr * Math.max(0.5, this.view.scale)));
-        const maxDimScale = maxDim / Math.max(w, h);
-        const maxAreaScale = Math.sqrt(maxArea / (w * h));
-        return Math.max(0.5, Math.min(desired, maxDimScale, maxAreaScale));
+        const desiredScale = Math.min(maxCropScale, Math.max(0.75, dpr * Math.max(0.5, this.view.scale)));
+        const fullPxW = w * desiredScale;
+        const fullPxH = h * desiredScale;
+
+        // If the entire element fits within texture bounds at crisp native resolution, render it whole
+        if (fullPxW <= maxDim && fullPxH <= maxDim && (fullPxW * fullPxH) <= maxArea) {
+            return {
+                scale: desiredScale,
+                crop: { x: 0, y: 0, width: w, height: h },
+                isCropped: false
+            };
+        }
+
+        // Otherwise, render only the visible viewport slice (+ pan margin) at full crisp resolution
+        const screenDpr = window.devicePixelRatio || 1;
+        const logicalW = (this.canvas.width / screenDpr) || this._lastWindowWidth || window.innerWidth;
+        const logicalH = (this.canvas.height / screenDpr) || this._lastWindowHeight || window.innerHeight;
+        const viewTL = this.screenToWorld(0, 0);
+        const viewBR = this.screenToWorld(logicalW, logicalH);
+
+        const viewW = Math.max(1, viewBR.x - viewTL.x);
+        const viewH = Math.max(1, viewBR.y - viewTL.y);
+        const padX = viewW * 0.18;
+        const padY = viewH * 0.18;
+
+        const cropX = Math.max(0, Math.floor(viewTL.x - padX - el.x));
+        const cropY = Math.max(0, Math.floor(viewTL.y - padY - el.y));
+        const cropMaxX = Math.min(w, Math.ceil(viewBR.x + padX - el.x));
+        const cropMaxY = Math.min(h, Math.ceil(viewBR.y + padY - el.y));
+
+        const cropW = cropMaxX - cropX;
+        const cropH = cropMaxY - cropY;
+
+        if (cropW <= 0 || cropH <= 0) {
+            return null;
+        }
+
+        const maxDimScale = maxDim / Math.max(cropW, cropH);
+        const maxAreaScale = Math.sqrt(maxArea / (cropW * cropH));
+        const scale = Math.max(0.5, Math.min(desiredScale, maxDimScale, maxAreaScale));
+
+        return {
+            scale,
+            crop: { x: cropX, y: cropY, width: cropW, height: cropH },
+            isCropped: cropX > 0 || cropY > 0 || cropW < w || cropH < h
+        };
+    }
+
+    isTextCropCoveringViewport(el) {
+        if (!el || !el.renderedCrop) return false;
+        const c = el.renderedCrop;
+        if (c.x <= 0 && c.y <= 0 && c.x + c.width >= el.width && c.y + c.height >= el.height) {
+            return true;
+        }
+
+        const screenDpr = window.devicePixelRatio || 1;
+        const logicalW = (this.canvas.width / screenDpr) || this._lastWindowWidth || window.innerWidth;
+        const logicalH = (this.canvas.height / screenDpr) || this._lastWindowHeight || window.innerHeight;
+        const viewTL = this.screenToWorld(0, 0);
+        const viewBR = this.screenToWorld(logicalW, logicalH);
+
+        const needMinX = Math.max(0, viewTL.x - el.x);
+        const needMinY = Math.max(0, viewTL.y - el.y);
+        const needMaxX = Math.min(el.width, viewBR.x - el.x);
+        const needMaxY = Math.min(el.height, viewBR.y - el.y);
+
+        if (needMaxX <= needMinX || needMaxY <= needMinY) return true;
+
+        return (
+            needMinX >= c.x - 1 &&
+            needMinY >= c.y - 1 &&
+            needMaxX <= c.x + c.width + 1 &&
+            needMaxY <= c.y + c.height + 1
+        );
+    }
+
+    getTextRenderScale(el) {
+        const spec = this.getTextRenderSpec(el);
+        return spec ? spec.scale : 1;
     }
 
     drawTextElement(el, isSelected) {
@@ -4673,27 +4766,43 @@ class FluxWhiteboard {
         if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0 && el.renderedImage.height > 0) {
             const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
             if (!isActivelyZooming && !el.isRendering) {
-                const desiredScale = this.getTextRenderScale(el);
-                if (el.renderedScale && Math.abs(desiredScale - el.renderedScale) > 0.75) {
-                    this.renderMarkdownToImage(el);
+                const spec = this.getTextRenderSpec(el);
+                if (spec) {
+                    const cropUncovered = !this.isTextCropCoveringViewport(el);
+                    const scaleMismatch = !el.renderedScale || spec.scale > el.renderedScale * 1.15 || spec.scale < el.renderedScale * 0.65;
+                    if (cropUncovered || scaleMismatch) {
+                        this.renderMarkdownToImage(el, spec);
+                    }
                 }
             }
             if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0) {
                 this.touchBitmapCache(el, el.renderedImage);
-                this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
+                const crop = el.renderedCrop || { x: 0, y: 0, width: el.width, height: el.height };
+                const cPos = this.worldToScreen(el.x + crop.x, el.y + crop.y);
+                const cW = crop.width * this.view.scale;
+                const cH = crop.height * this.view.scale;
+                this.ctx.drawImage(el.renderedImage, cPos.x, cPos.y, cW, cH);
                 return;
             }
         }
 
         if (el.renderedImage instanceof HTMLImageElement && el.renderedImage.complete && el.renderedImage.naturalWidth > 0) {
             this.touchBitmapCache(el, el.renderedImage);
-            this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
+            const crop = el.renderedCrop || { x: 0, y: 0, width: el.width, height: el.height };
+            const cPos = this.worldToScreen(el.x + crop.x, el.y + crop.y);
+            const cW = crop.width * this.view.scale;
+            const cH = crop.height * this.view.scale;
+            this.ctx.drawImage(el.renderedImage, cPos.x, cPos.y, cW, cH);
         } else if (!el.isRendering) {
             if (el.renderedImage) this.releaseRenderedImage(el);
             this.renderMarkdownToImage(el);
             if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0) {
                 this.touchBitmapCache(el, el.renderedImage);
-                this.ctx.drawImage(el.renderedImage, sPos.x, sPos.y, sW, sH);
+                const crop = el.renderedCrop || { x: 0, y: 0, width: el.width, height: el.height };
+                const cPos = this.worldToScreen(el.x + crop.x, el.y + crop.y);
+                const cW = crop.width * this.view.scale;
+                const cH = crop.height * this.view.scale;
+                this.ctx.drawImage(el.renderedImage, cPos.x, cPos.y, cW, cH);
             }
         }
     }
@@ -4866,7 +4975,10 @@ class FluxWhiteboard {
         return this._measureCtx;
     }
 
-    renderMarkdownToImage(el) {
+    renderMarkdownToImage(el, spec = null) {
+        const renderSpec = spec || this.getTextRenderSpec(el);
+        if (!renderSpec) return;
+
         const isMdEnabled = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
         const rawContent = (el._liveContent !== undefined && el._liveContent !== null)
             ? el._liveContent
@@ -4875,7 +4987,7 @@ class FluxWhiteboard {
         const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
 
         if (isPureDisplayMath) {
-            this.renderMarkdownToSvgImage(el, rawContent, false);
+            this.renderMarkdownToSvgImage(el, rawContent, false, renderSpec);
             return;
         }
 
@@ -4887,15 +4999,18 @@ class FluxWhiteboard {
             : rawContent;
 
         if (!isMdEnabled) {
-            this.renderPlainTextToCanvas(el, content, isPlaceholder);
+            this.renderPlainTextToCanvas(el, content, isPlaceholder, renderSpec);
         } else if (this.contentHasMath(content)) {
-            this.renderMarkdownToSvgImage(el, content, isPlaceholder);
+            this.renderMarkdownToSvgImage(el, content, isPlaceholder, renderSpec);
         } else {
-            this.renderMarkdownToCanvas(el, content, isPlaceholder);
+            this.renderMarkdownToCanvas(el, content, isPlaceholder, renderSpec);
         }
     }
 
-    renderPlainTextToCanvas(el, content, isPlaceholder) {
+    renderPlainTextToCanvas(el, content, isPlaceholder, renderSpec = null) {
+        const spec = renderSpec || this.getTextRenderSpec(el);
+        if (!spec) return;
+
         el._renderTicket = (el._renderTicket || 0) + 1;
         el.isRendering = false;
         el._needsRerender = false;
@@ -4911,9 +5026,16 @@ class FluxWhiteboard {
 
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
-        const renderScale = this.getTextRenderScale(el);
-        const targetPxW = Math.max(1, Math.round(w * renderScale));
-        const targetPxH = Math.max(1, Math.round(h * renderScale));
+        const crop = spec.crop;
+        const cropX = crop.x;
+        const cropY = crop.y;
+        const cropW = crop.width;
+        const cropH = crop.height;
+        const renderScale = spec.scale;
+        const targetPxW = Math.max(1, Math.round(cropW * renderScale));
+        const targetPxH = Math.max(1, Math.round(cropH * renderScale));
+        const actualScaleX = targetPxW / cropW;
+        const actualScaleY = targetPxH / cropH;
 
         let offCanvas = null;
         if (
@@ -4931,9 +5053,10 @@ class FluxWhiteboard {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, targetPxW, targetPxH);
         ctx.save();
-        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        ctx.setTransform(actualScaleX, 0, 0, actualScaleY, 0, 0);
+        ctx.translate(-cropX, -cropY);
         ctx.beginPath();
-        ctx.rect(0, 0, w, h);
+        ctx.rect(cropX, cropY, cropW, cropH);
         ctx.clip();
 
         if (isPlaceholder) {
@@ -5032,6 +5155,10 @@ class FluxWhiteboard {
         let y = padY;
         for (let i = 0; i < wrappedLines.length; i++) {
             const line = wrappedLines[i];
+            if (y + lh < cropY || y > cropY + cropH) {
+                y += lh;
+                continue;
+            }
             let x = padX;
             if (textAlign === 'center') {
                 x = padX + (maxWidth - line.width) / 2;
@@ -5048,6 +5175,7 @@ class FluxWhiteboard {
         ctx.restore();
         el.renderedImage = offCanvas;
         el.renderedScale = renderScale;
+        el.renderedCrop = { x: cropX, y: cropY, width: cropW, height: cropH };
         el.isRendering = false;
         el._linkRegions = null;
         this.registerBitmapCache(el, offCanvas);
@@ -5217,7 +5345,10 @@ class FluxWhiteboard {
      * Eliminates cross-device layout shifts caused by WebKit TextAutosizer,
      * dynamic system fonts (-apple-system), and CSS <foreignObject> rounding differences.
      */
-    renderMarkdownToCanvas(el, content, isPlaceholder) {
+    renderMarkdownToCanvas(el, content, isPlaceholder, renderSpec = null) {
+        const spec = renderSpec || this.getTextRenderSpec(el);
+        if (!spec) return;
+
         el._renderTicket = (el._renderTicket || 0) + 1;
         el.isRendering = false;
         el._needsRerender = false;
@@ -5234,9 +5365,16 @@ class FluxWhiteboard {
 
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
-        const renderScale = this.getTextRenderScale(el);
-        const targetPxW = Math.max(1, Math.round(w * renderScale));
-        const targetPxH = Math.max(1, Math.round(h * renderScale));
+        const crop = spec.crop;
+        const cropX = crop.x;
+        const cropY = crop.y;
+        const cropW = crop.width;
+        const cropH = crop.height;
+        const renderScale = spec.scale;
+        const targetPxW = Math.max(1, Math.round(cropW * renderScale));
+        const targetPxH = Math.max(1, Math.round(cropH * renderScale));
+        const actualScaleX = targetPxW / cropW;
+        const actualScaleY = targetPxH / cropH;
 
         let offCanvas = null;
         if (
@@ -5254,9 +5392,10 @@ class FluxWhiteboard {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, targetPxW, targetPxH);
         ctx.save();
-        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        ctx.setTransform(actualScaleX, 0, 0, actualScaleY, 0, 0);
+        ctx.translate(-cropX, -cropY);
         ctx.beginPath();
-        ctx.rect(0, 0, w, h);
+        ctx.rect(cropX, cropY, cropW, cropH);
         ctx.clip();
 
         if (isPlaceholder) {
@@ -5376,6 +5515,10 @@ class FluxWhiteboard {
         const drawWrappedLines = (lines, leftX, maxWidth, startY, lh, fontSize, baseAlpha, alignOverride = textAlign) => {
             let y = startY;
             for (let i = 0; i < lines.length; i++) {
+                if (y + lh < cropY || y > cropY + cropH) {
+                    y += lh;
+                    continue;
+                }
                 const line = lines[i];
                 let x = leftX;
                 if (alignOverride === 'center') {
@@ -5483,7 +5626,9 @@ class FluxWhiteboard {
                     runsToWrap = [{ type: 'text', text: prefix, style: {} }, ...item.runs];
                 } else {
                     const markerCenterY = y + baseLh / 2;
-                    if (item.isTask) {
+                    if (y + baseLh < cropY || y > cropY + cropH) {
+                        // Marker is outside visible crop; skip marker drawing
+                    } else if (item.isTask) {
                         const cbSize = baseFontSize * 0.82;
                         const cbX = listLeft - cbSize - baseFontSize * 0.45;
                         const cbY = markerCenterY - cbSize / 2;
@@ -5650,19 +5795,21 @@ class FluxWhiteboard {
                     }
 
                     const boxH = wrappedLines.length * codeLh + boxPad * 2;
-                    const prevAlpha = ctx.globalAlpha;
-                    ctx.globalAlpha = baseAlpha * 0.14;
-                    ctx.fillStyle = '#7f7f7f';
-                    ctx.beginPath();
-                    if (typeof ctx.roundRect === 'function') {
-                        ctx.roundRect(leftX, y, maxWidth, boxH, 6);
-                    } else {
-                        ctx.rect(leftX, y, maxWidth, boxH);
-                    }
-                    ctx.fill();
-                    ctx.globalAlpha = prevAlpha;
+                    if (y + boxH >= cropY && y <= cropY + cropH) {
+                        const prevAlpha = ctx.globalAlpha;
+                        ctx.globalAlpha = baseAlpha * 0.14;
+                        ctx.fillStyle = '#7f7f7f';
+                        ctx.beginPath();
+                        if (typeof ctx.roundRect === 'function') {
+                            ctx.roundRect(leftX, y, maxWidth, boxH, 6);
+                        } else {
+                            ctx.rect(leftX, y, maxWidth, boxH);
+                        }
+                        ctx.fill();
+                        ctx.globalAlpha = prevAlpha;
 
-                    drawWrappedLines(wrappedLines, leftX + boxPad, innerW, y + boxPad, codeLh, codeSize, baseAlpha);
+                        drawWrappedLines(wrappedLines, leftX + boxPad, innerW, y + boxPad, codeLh, codeSize, baseAlpha);
+                    }
                     y += boxH + paraGap;
                 } else if (blk.type === 'table') {
                     const numCols = Math.max(1, ...blk.rows.map(r => r.cells.length));
@@ -5739,6 +5886,11 @@ class FluxWhiteboard {
                         wrappedGrid.push(rowCellsLines);
                         rowHeights.push(rowH);
                         tableH += rowH;
+                    }
+
+                    if (y + tableH < cropY || y > cropY + cropH) {
+                        y += tableH + paraGap;
+                        continue;
                     }
 
                     // 1. Background fills clipped to rounded table box
@@ -5855,6 +6007,7 @@ class FluxWhiteboard {
         ctx.restore();
         el.renderedImage = offCanvas;
         el.renderedScale = renderScale;
+        el.renderedCrop = { x: cropX, y: cropY, width: cropW, height: cropH };
         el.isRendering = false;
         el._linkRegions = canCollectLinks ? linkRegions : [];
         this.registerBitmapCache(el, offCanvas);
@@ -5966,7 +6119,10 @@ class FluxWhiteboard {
         return regions;
     }
 
-    async renderMarkdownToSvgImage(el, content, isPlaceholder) {
+    async renderMarkdownToSvgImage(el, content, isPlaceholder, renderSpec = null) {
+        const spec = renderSpec || this.getTextRenderSpec(el);
+        if (!spec) return;
+
         if (el.isRendering) {
             el._needsRerender = true;
             return;
@@ -6021,6 +6177,13 @@ class FluxWhiteboard {
 
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
+        const crop = spec.crop;
+        const cropX = crop.x;
+        const cropY = crop.y;
+        const cropW = crop.width;
+        const cropH = crop.height;
+        const isCropped = cropX > 0 || cropY > 0 || cropW < w || cropH < h;
+        const renderScale = spec.scale;
 
         const lh = fontSize * 1.45;
         const em05 = fontSize * 0.5;
@@ -6218,10 +6381,8 @@ class FluxWhiteboard {
                         .katex-mathml { display: none !important; }
                     </style>
                 </head>
-                <body style="margin:0;padding:0;width:100%;height:100%;background:transparent;">
-                    <div class="text-root">
-                        ${htmlContent}
-                    </div>
+                <body style="margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;">
+                    ${bodyContentHtml}
                 </body>
                 </html>
             </foreignObject>
@@ -6243,9 +6404,10 @@ class FluxWhiteboard {
             }
 
             // Rasterize SVG into a bounded Canvas (reusing matching canvas) and release SVG immediately
-            const renderScale = this.getTextRenderScale(el);
-            const targetPxW = Math.max(1, Math.round(w * renderScale));
-            const targetPxH = Math.max(1, Math.round(h * renderScale));
+            const targetPxW = Math.max(1, Math.round(svgW * renderScale));
+            const targetPxH = Math.max(1, Math.round(svgH * renderScale));
+            const actualScaleX = targetPxW / svgW;
+            const actualScaleY = targetPxH / svgH;
             let offCanvas = null;
             if (
                 el.renderedImage instanceof HTMLCanvasElement &&
@@ -6262,13 +6424,14 @@ class FluxWhiteboard {
             if (oCtx) {
                 oCtx.setTransform(1, 0, 0, 1, 0, 0);
                 oCtx.clearRect(0, 0, targetPxW, targetPxH);
-                oCtx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
-                oCtx.drawImage(img, 0, 0, w, h);
+                oCtx.setTransform(actualScaleX, 0, 0, actualScaleY, 0, 0);
+                oCtx.drawImage(img, 0, 0, svgW, svgH);
             }
             this.disposeBitmapRef(img);
 
             el.renderedImage = offCanvas;
             el.renderedScale = renderScale;
+            el.renderedCrop = { x: cropX, y: cropY, width: svgW, height: svgH };
             el.isRendering = false;
             this.registerBitmapCache(el, offCanvas);
             if (el !== this.liveEditingElement) {
