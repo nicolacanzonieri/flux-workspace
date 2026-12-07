@@ -1575,6 +1575,7 @@ class FluxApp {
                     if (this.pdfViewer && this.pdfViewer.blurSplitFocus) {
                         this.pdfViewer.blurSplitFocus();
                     }
+                    this.blurEditorSplitFocus();
                 }, { capture: true });
             }
         });
@@ -3692,6 +3693,14 @@ class FluxApp {
         }
         if (this.dom.formulaOverlay) {
             this.dom.formulaOverlay.classList.remove('split-focused');
+        }
+        const active = document.activeElement;
+        if (active && (
+            active === this.dom.mdInput ||
+            active === this.dom.formulaInput ||
+            (typeof active.closest === 'function' && active.closest('.editor-overlay'))
+        )) {
+            active.blur();
         }
     }
 
