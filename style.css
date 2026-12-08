@@ -1153,7 +1153,8 @@ body.light-mode .timer-item.status-running {
 #input-top-margin-number,
 #input-grid-spacing-number,
 #input-grid-opacity-number,
-#input-long-press-delay-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
+#input-long-press-delay-number,
+#input-pdf-nav-delay-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
 #top-margin-controls.hidden,
 #grid-settings-controls.hidden,
 #long-press-delay-controls.hidden,

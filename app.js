@@ -426,6 +426,11 @@ class FluxApp {
             longPressDelayNumber: document.getElementById('input-long-press-delay-number'),
             btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
             btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
+            pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
+            pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
+            pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
+            btnPdfNavDelayMinus: document.getElementById('btn-pdf-nav-delay-minus'),
+            btnPdfNavDelayPlus: document.getElementById('btn-pdf-nav-delay-plus'),
             markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
             syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
@@ -537,6 +542,7 @@ class FluxApp {
             measurementUnit: 'px',
             longPressSelectEnabled: false,
             longPressDelay: 450,
+            pdfNavDelaySec: 3,
             markdownEditorEnabled: false,
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true,
@@ -1293,6 +1299,9 @@ class FluxApp {
 
         const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
         this.setLongPressSelectEnabled(savedLongPressSelect, false);
+
+        const savedPdfNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
+        this.setPdfNavDelay(Number.isFinite(savedPdfNavDelay) ? savedPdfNavDelay : 3);
 
         const savedMarkdownEditor = localStorage.getItem('flux-markdown-editor');
         this.setMarkdownEditorEnabled(savedMarkdownEditor === 'true');
@@ -2223,6 +2232,32 @@ class FluxApp {
             this.dom.btnLongPressDelayPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.longPressDelayNumber.value, 10) || 450;
                 this.setLongPressDelay(current + 50);
+            });
+        }
+
+        if (this.dom.pdfNavDelaySlider) {
+            this.dom.pdfNavDelaySlider.addEventListener('input', e => {
+                this.setPdfNavDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.pdfNavDelayNumber) {
+            this.dom.pdfNavDelayNumber.addEventListener('change', e => {
+                this.setPdfNavDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.btnPdfNavDelayMinus) {
+            this.dom.btnPdfNavDelayMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.pdfNavDelayNumber.value, 10);
+                this.setPdfNavDelay((Number.isFinite(current) ? current : 3) - 1);
+            });
+        }
+
+        if (this.dom.btnPdfNavDelayPlus) {
+            this.dom.btnPdfNavDelayPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.pdfNavDelayNumber.value, 10);
+                this.setPdfNavDelay((Number.isFinite(current) ? current : 3) + 1);
             });
         }
 
@@ -3585,6 +3620,23 @@ class FluxApp {
 
         if (this.whiteboard) {
             this.whiteboard.setLongPressDelay(snapped);
+        }
+    }
+
+    setPdfNavDelay(sec) {
+        const parsed = parseInt(sec, 10);
+        const clamped = Math.min(15, Math.max(0, Number.isFinite(parsed) ? parsed : 3));
+        this.state.pdfNavDelaySec = clamped;
+        localStorage.setItem('flux-pdf-nav-delay', clamped);
+
+        if (this.dom.pdfNavDelayNumber) this.dom.pdfNavDelayNumber.value = clamped;
+        if (this.dom.pdfNavDelaySlider) this.dom.pdfNavDelaySlider.value = clamped;
+        if (this.dom.pdfNavDelayValue) {
+            this.dom.pdfNavDelayValue.textContent = clamped === 0 ? 'Always Visible' : `${clamped}s`;
+        }
+
+        if (this.pdfViewer && this.pdfViewer.setNavArrowsDelay) {
+            this.pdfViewer.setNavArrowsDelay(clamped);
         }
     }
 

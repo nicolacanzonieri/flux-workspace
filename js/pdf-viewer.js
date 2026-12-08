@@ -174,6 +174,8 @@ class FluxPdfViewer {
             resizeInitialBounds: null
         };
 
+        const savedNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
+        this.navHideDelaySec = Number.isFinite(savedNavDelay) ? Math.min(15, Math.max(0, savedNavDelay)) : 3;
         this.renderDebounceTimer = null;
         this.navHideTimer = null;
         this._transformRafPending = false;
@@ -1453,12 +1455,26 @@ class FluxPdfViewer {
         if (this.dom.btnNext) this.dom.btnNext.classList.add('auto-hidden');
     }
 
+    setNavArrowsDelay(sec) {
+        const parsed = parseInt(sec, 10);
+        this.navHideDelaySec = Math.min(15, Math.max(0, Number.isFinite(parsed) ? parsed : 3));
+        if (this.navHideDelaySec <= 0) {
+            clearTimeout(this.navHideTimer);
+            if (this.dom.btnPrev) this.dom.btnPrev.classList.remove('auto-hidden');
+            if (this.dom.btnNext) this.dom.btnNext.classList.remove('auto-hidden');
+        } else if (this.dom.overlay && !this.dom.overlay.classList.contains('hidden')) {
+            this.showNavArrows();
+        }
+    }
+
     scheduleNavArrowsHide() {
         clearTimeout(this.navHideTimer);
         if (!this.dom.overlay || this.dom.overlay.classList.contains('hidden')) return;
+        const delaySec = typeof this.navHideDelaySec === 'number' ? this.navHideDelaySec : 3;
+        if (delaySec <= 0) return;
         this.navHideTimer = setTimeout(() => {
             this.hideNavArrows();
-        }, 5000);
+        }, delaySec * 1000);
     }
 
     clearNavArrowsTimer() {
