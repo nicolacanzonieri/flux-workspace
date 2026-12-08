@@ -273,7 +273,8 @@ document.addEventListener('keydown', (e) => {
                 app.updateEditBar();
                 return;
             }
-            if (app.state.activeTool !== 'select') {
+            const defaultTool = app.state.longPressSelectEnabled ? 'pan' : 'select';
+            if (app.state.activeTool !== defaultTool) {
                 e.preventDefault();
                 app.selectTool('select');
                 return;

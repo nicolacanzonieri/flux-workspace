@@ -419,6 +419,13 @@ class FluxApp {
             btnGridOpacityPlus: document.getElementById('btn-grid-opacity-plus'),
             measurementUnitValue: document.getElementById('measurement-unit-value'),
             unitModeBtns: document.querySelectorAll('.unit-mode-btn'),
+            longPressSelectToggle: document.getElementById('long-press-select-toggle'),
+            longPressDelayControls: document.getElementById('long-press-delay-controls'),
+            longPressDelayValue: document.getElementById('long-press-delay-value'),
+            longPressDelaySlider: document.getElementById('input-long-press-delay-slider'),
+            longPressDelayNumber: document.getElementById('input-long-press-delay-number'),
+            btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
+            btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
             markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
             syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
@@ -528,6 +535,8 @@ class FluxApp {
                 lines: 15
             },
             measurementUnit: 'px',
+            longPressSelectEnabled: false,
+            longPressDelay: 450,
             markdownEditorEnabled: false,
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true,
@@ -1278,6 +1287,12 @@ class FluxApp {
 
         const savedUnit = localStorage.getItem('flux-measurement-unit') || 'px';
         this.setMeasurementUnit(savedUnit);
+
+        const savedLongPressDelay = parseInt(localStorage.getItem('flux-long-press-delay'), 10);
+        this.setLongPressDelay(Number.isFinite(savedLongPressDelay) ? savedLongPressDelay : 450);
+
+        const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
+        this.setLongPressSelectEnabled(savedLongPressSelect, false);
 
         const savedMarkdownEditor = localStorage.getItem('flux-markdown-editor');
         this.setMarkdownEditorEnabled(savedMarkdownEditor === 'true');
@@ -2176,6 +2191,38 @@ class FluxApp {
                 btn.addEventListener('click', () => {
                     this.setMeasurementUnit(btn.getAttribute('data-unit'));
                 });
+            });
+        }
+
+        if (this.dom.longPressSelectToggle) {
+            this.dom.longPressSelectToggle.addEventListener('change', e => {
+                this.setLongPressSelectEnabled(e.target.checked);
+            });
+        }
+
+        if (this.dom.longPressDelaySlider) {
+            this.dom.longPressDelaySlider.addEventListener('input', e => {
+                this.setLongPressDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.longPressDelayNumber) {
+            this.dom.longPressDelayNumber.addEventListener('change', e => {
+                this.setLongPressDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.btnLongPressDelayMinus) {
+            this.dom.btnLongPressDelayMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.longPressDelayNumber.value, 10) || 450;
+                this.setLongPressDelay(current - 50);
+            });
+        }
+
+        if (this.dom.btnLongPressDelayPlus) {
+            this.dom.btnLongPressDelayPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.longPressDelayNumber.value, 10) || 450;
+                this.setLongPressDelay(current + 50);
             });
         }
 
@@ -3495,6 +3542,49 @@ class FluxApp {
         }
         if (this.whiteboard) {
             this.whiteboard.setMeasurementUnit(valid);
+        }
+    }
+
+    setLongPressSelectEnabled(enabled, persist = true) {
+        const isEnabled = !!enabled;
+        this.state.longPressSelectEnabled = isEnabled;
+        if (persist) {
+            localStorage.setItem('flux-long-press-select', isEnabled ? 'true' : 'false');
+        }
+        if (this.dom.longPressSelectToggle) {
+            this.dom.longPressSelectToggle.checked = isEnabled;
+        }
+        if (this.dom.longPressDelayControls) {
+            this.dom.longPressDelayControls.classList.toggle('hidden', !isEnabled);
+        }
+
+        const selectToolBtn = document.querySelector('.bottom-toolbar .tool-btn[data-tool="select"]');
+        if (selectToolBtn) {
+            selectToolBtn.classList.toggle('hidden', isEnabled);
+        }
+
+        if (this.whiteboard) {
+            this.whiteboard.setLongPressSelectEnabled(isEnabled);
+        }
+
+        if (isEnabled && this.state.activeTool === 'select') {
+            this.selectTool('select', true);
+        }
+    }
+
+    setLongPressDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        const clamped = Math.min(1200, Math.max(150, Number.isFinite(parsed) ? parsed : 450));
+        const snapped = Math.round(clamped / 50) * 50;
+        this.state.longPressDelay = snapped;
+        localStorage.setItem('flux-long-press-delay', snapped);
+
+        if (this.dom.longPressDelayNumber) this.dom.longPressDelayNumber.value = snapped;
+        if (this.dom.longPressDelaySlider) this.dom.longPressDelaySlider.value = snapped;
+        if (this.dom.longPressDelayValue) this.dom.longPressDelayValue.textContent = `${snapped}ms`;
+
+        if (this.whiteboard) {
+            this.whiteboard.setLongPressDelay(snapped);
         }
     }
 
@@ -6052,8 +6142,12 @@ class FluxApp {
         this.scheduleRuntimeSnapshot(1000);
     }
 
-    selectTool(t) {
-        const finalTool = t || 'select';
+    selectTool(t, preserveSelection = false) {
+        const requested = t || 'select';
+        const mappedFromSelect = (requested === 'select' && this.state.longPressSelectEnabled);
+        const finalTool = mappedFromSelect ? 'pan' : requested;
+        const keepSel = preserveSelection || mappedFromSelect;
+
         if (finalTool !== 'pen') {
             this.state.penEraserActive = false;
         } else if (this.state.activeTool === 'pen' && this.state.penEraserActive) {
@@ -6062,7 +6156,7 @@ class FluxApp {
         this.state.activeTool = finalTool; 
         this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === finalTool));
         if (this.whiteboard) {
-            if (finalTool !== 'select') {
+            if (finalTool !== 'select' && !keepSel) {
                 this.whiteboard.interaction.selectedElements = [];
                 this.whiteboard.interaction.isSelecting = false;
                 this.whiteboard.interaction.selectionBox = null;
@@ -6072,10 +6166,10 @@ class FluxApp {
                 }
             }
             this.whiteboard.render();
-            if (finalTool !== 'select' && finalTool !== 'pen') {
-                this.dom.editBar.classList.add('hidden');
-            } else if (finalTool === 'pen') {
+            if (finalTool === 'pen' || (keepSel && this.whiteboard.interaction.selectedElements.length > 0)) {
                 this.updateEditBar();
+            } else if (finalTool !== 'select') {
+                this.dom.editBar.classList.add('hidden');
             }
         }
         this.scheduleRuntimeSnapshot(1000);
@@ -6543,8 +6637,12 @@ class FluxApp {
         const hasVisibleEditBar = this.dom.editBar && !this.dom.editBar.classList.contains('hidden');
 
         if (hasVisibleToolbar && this.dom.toolBtns) {
-            this.dom.toolBtns.forEach((btn, idx) => {
-                btn.style.setProperty('--tool-delay', `${540 + idx * 34}ms`);
+            let visibleIdx = 0;
+            this.dom.toolBtns.forEach((btn) => {
+                if (!btn.classList.contains('hidden')) {
+                    btn.style.setProperty('--tool-delay', `${540 + visibleIdx * 34}ms`);
+                    visibleIdx++;
+                }
             });
         }
 
