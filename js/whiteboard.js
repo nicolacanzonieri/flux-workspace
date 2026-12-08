@@ -43,7 +43,9 @@ class FluxWhiteboard {
             showBlockBorders: false, // Visual borders and active status labels
             measurementUnit: 'px',
             palmRejectionMode: 'auto', // 'auto' | 'stylus' | 'off'
-            stylusDetected: false
+            stylusDetected: false,
+            longPressSelectEnabled: false,
+            longPressDelay: 450
         };
 
         // Viewport State (Camera)
@@ -64,6 +66,8 @@ class FluxWhiteboard {
             isDraggingHandle: false, 
             isDraggingElements: false, 
             isDrawingPath: false,
+            isDrawingHighlight: false,
+            highlightDraft: null,
             isErasingPath: false,
             hasErasedDuringDrag: false,
             prevEraserWorld: null,
@@ -71,6 +75,7 @@ class FluxWhiteboard {
             isSelecting: false, 
             selectionBox: null, 
             pendingTapElement: null,
+            longPress: null,
             selectedElements: [],
             draggedElement: null, 
             draggedHandle: null, 
@@ -285,7 +290,7 @@ class FluxWhiteboard {
                 maxX: el.x + (el.width || 0) + pad,
                 maxY: el.y + (el.height || 0) + pad
             };
-        } else if (el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+        } else if (el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
             bounds = {
                 minX: el.x,
                 minY: el.y,
@@ -618,6 +623,115 @@ class FluxWhiteboard {
         }
     }
 
+    setLongPressSelectEnabled(enabled) {
+        this.config.longPressSelectEnabled = !!enabled;
+        this.clearLongPress();
+    }
+
+    setLongPressDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        this.config.longPressDelay = Math.min(1200, Math.max(150, Number.isFinite(parsed) ? parsed : 450));
+    }
+
+    clearLongPress() {
+        const lp = this.interaction.longPress;
+        if (!lp) return;
+        if (lp.timerId) clearTimeout(lp.timerId);
+        if (lp.rafId) cancelAnimationFrame(lp.rafId);
+        this.interaction.longPress = null;
+    }
+
+    startLongPressWatch(e, mouse) {
+        this.clearLongPress();
+        const delay = Math.min(1200, Math.max(150, this.config.longPressDelay || 450));
+        const lp = {
+            pointerId: e.pointerId,
+            pointerType: e.pointerType || 'mouse',
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            startWorld: { x: mouse.x, y: mouse.y },
+            startTime: Date.now(),
+            delay,
+            triggered: false,
+            timerId: null,
+            rafId: null
+        };
+
+        const tickRing = () => {
+            if (this.interaction.longPress !== lp || lp.triggered) return;
+            const elapsed = Date.now() - lp.startTime;
+            if (elapsed >= 110) {
+                this.requestRender();
+            }
+            if (elapsed < lp.delay) {
+                lp.rafId = requestAnimationFrame(tickRing);
+            }
+        };
+
+        lp.rafId = requestAnimationFrame(tickRing);
+        lp.timerId = setTimeout(() => {
+            if (this.interaction.longPress !== lp) return;
+            this.triggerLongPressSelection(lp);
+        }, delay);
+
+        this.interaction.longPress = lp;
+    }
+
+    triggerLongPressSelection(lp) {
+        lp.triggered = true;
+        if (lp.rafId) {
+            cancelAnimationFrame(lp.rafId);
+            lp.rafId = null;
+        }
+        lp.timerId = null;
+
+        this.interaction.pendingLinkHit = null;
+        this.interaction.pendingLinkDownClient = null;
+        this.interaction.isPanning = false;
+        this.canvas.classList.remove('panning');
+
+        if (navigator.vibrate) {
+            try { navigator.vibrate(14); } catch (_) {}
+        }
+
+        const worldPt = lp.startWorld;
+        let hitEl = null;
+        for (let i = this.elements.length - 1; i >= 0; i--) {
+            const el = this.elements[i];
+            if (this.isPointInElement(worldPt, el)) {
+                hitEl = el;
+                break;
+            }
+        }
+
+        if (hitEl) {
+            this.interaction.selectedElements = [hitEl];
+            this.interaction.isSelecting = false;
+            this.interaction.selectionBox = null;
+            if (!hitEl.locked) {
+                this.interaction.isDraggingElements = true;
+                this.interaction.dragLastWorldPos = { x: worldPt.x, y: worldPt.y };
+                this.interaction.pendingModifyBefore = null;
+                this.interaction.pendingModifyElements = null;
+                this.interaction.hasMovedDuringDrag = false;
+            }
+        } else {
+            this.interaction.selectedElements = [];
+            this.interaction.isSelecting = true;
+            this.interaction.pendingTapElement = null;
+            this.interaction.selectionBox = {
+                startX: worldPt.x,
+                startY: worldPt.y,
+                currentX: worldPt.x,
+                currentY: worldPt.y
+            };
+        }
+
+        this.interaction.longPress = null;
+        this.render();
+        if (window.flux) window.flux.updateEditBar();
+    }
+
     notifyStylusActivity(isContact = false) {
         if (isContact) {
             this.interaction.lastPenActivityTime = Date.now();
@@ -704,6 +818,16 @@ class FluxWhiteboard {
             this.render();
             return;
         }
+        if (this.interaction.isDrawingHighlight) {
+            this.interaction.isDrawingHighlight = false;
+            this.interaction.highlightDraft = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            document.body.classList.remove('is-drawing');
+            this.render();
+            return;
+        }
         if (!this.interaction.isDrawingPath) return;
         const el = this.interaction.draggedElement;
         if (el) {
@@ -723,8 +847,11 @@ class FluxWhiteboard {
     }
 
     resetActivePointers() {
-        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+        this.clearLongPress();
+        if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
             this.abortTentativeTouchStroke();
+        } else if (this.interaction.isDrawingHighlight && this.interaction.highlightDraft) {
+            this.finalizeHighlightDraft(null);
         } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
             const el = this.interaction.draggedElement;
             if (el.points && el.points.length > 2) {
@@ -762,6 +889,8 @@ class FluxWhiteboard {
         this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
         this.interaction.isDrawingPath = false;
+        this.interaction.isDrawingHighlight = false;
+        this.interaction.highlightDraft = null;
         this.interaction.isErasingPath = false;
         this.interaction.hasErasedDuringDrag = false;
         this.interaction.prevEraserWorld = null;
@@ -1012,6 +1141,8 @@ class FluxWhiteboard {
         this.liveEditingElement = null;
         this.interaction.selectedElements = []; 
         this.interaction.selectionBox = null;
+        this.interaction.isDrawingHighlight = false;
+        this.interaction.highlightDraft = null;
         this.view.offsetX = this._lastWindowWidth / 2; 
         this.view.offsetY = this._lastWindowHeight / 2; 
         this.view.scale = 1;
@@ -1266,6 +1397,67 @@ class FluxWhiteboard {
         this.interaction.draggedElement = null;
         this.resetActiveStrokeBuffer();
         this.invalidateStaticLayer();
+        document.body.classList.remove('is-drawing');
+
+        this.render();
+        if (window.flux) {
+            window.flux.updateEditBar();
+        }
+    }
+
+    updateHighlightDraft(currentWorld) {
+        const draft = this.interaction.highlightDraft;
+        if (!draft || !currentWorld) return;
+
+        if (draft.highlightMode === 'line') {
+            const h = Math.max(4, draft.lineHeight || 24);
+            draft.x = Math.min(draft.startX, currentWorld.x);
+            draft.width = Math.abs(currentWorld.x - draft.startX);
+            draft.y = draft.startY - h / 2;
+            draft.height = h;
+        } else {
+            draft.x = Math.min(draft.startX, currentWorld.x);
+            draft.y = Math.min(draft.startY, currentWorld.y);
+            draft.width = Math.abs(currentWorld.x - draft.startX);
+            draft.height = Math.abs(currentWorld.y - draft.startY);
+        }
+    }
+
+    finalizeHighlightDraft(e) {
+        const draft = this.interaction.highlightDraft;
+        if (draft && e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+            const pos = this.getPointerPos(e);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            this.updateHighlightDraft(worldPt);
+        }
+
+        const minDragWorld = 2 / Math.max(0.1, this.view.scale);
+        let created = null;
+        if (draft && draft.width > minDragWorld && (draft.highlightMode === 'line' || draft.height > minDragWorld)) {
+            created = {
+                id: this.generateElementId(),
+                type: 'highlight',
+                highlightMode: draft.highlightMode === 'line' ? 'line' : 'rect',
+                x: draft.x,
+                y: draft.y,
+                width: draft.width,
+                height: draft.height,
+                color: draft.color,
+                isAutoColor: !!draft.isAutoColor,
+                opacity: draft.opacity
+            };
+            this.elements.push(created);
+            created._zIndex = this.elements.length - 1;
+            this.updateElementInBlocks(created);
+            this.recordAdd([created]);
+            this.invalidateStaticLayer();
+        }
+
+        this.interaction.isDrawingHighlight = false;
+        this.interaction.highlightDraft = null;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
         document.body.classList.remove('is-drawing');
 
         this.render();
@@ -1552,7 +1744,10 @@ class FluxWhiteboard {
         }
     }
 
-    startPath(color, isAutoColor = true, width = 3, dashStyle = 'solid') {
+    startPath(color, isAutoColor = true, width = 3, dashStyle = 'solid', opacity = 1) {
+        const cleanOpacity = (typeof opacity === 'number' && Number.isFinite(opacity))
+            ? Math.min(1, Math.max(0.05, opacity))
+            : 1;
         const newLine = { 
             id: this.generateElementId(), 
             type: 'pen', 
@@ -1561,7 +1756,8 @@ class FluxWhiteboard {
             isAutoColor: !!isAutoColor, 
             width: width, 
             strokeWidth: width,
-            dashStyle: dashStyle 
+            dashStyle: dashStyle,
+            opacity: cleanOpacity
         };
         
         this.elements.push(newLine); 
@@ -1875,7 +2071,7 @@ class FluxWhiteboard {
                 clone.p2.x += shiftX; clone.p2.y += shiftY;
             } else if (clone.type === 'pen') {
                 clone.points.forEach(p => { p.x += shiftX; p.y += shiftY; });
-            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf') {
+            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf' || clone.type === 'highlight') {
                 clone.x += shiftX; clone.y += shiftY;
             }
 
@@ -1922,7 +2118,7 @@ class FluxWhiteboard {
                 clone.p2.x += offset; clone.p2.y += offset; 
             } else if (clone.type === 'pen') { 
                 clone.points.forEach(p => { p.x += offset; p.y += offset; }); 
-            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf') { 
+            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf' || clone.type === 'highlight') { 
                 clone.x += offset; clone.y += offset; 
             }
             
@@ -2242,7 +2438,7 @@ class FluxWhiteboard {
             this.notifyStylusActivity(true);
 
             // If a palm/touch started a stroke, erase, or pending pan right before the pen landed, abort it immediately
-            if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch') {
+            if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch') {
                 this.abortTentativeTouchStroke();
             }
             if (this.interaction.pendingTouchPan) {
@@ -2294,7 +2490,8 @@ class FluxWhiteboard {
             // Two-finger Pinch-to-Zoom & 2-Finger Pan (works across all tools, including Pen between strokes)
             if (touches.length >= 2) {
                 this.focusCanvas();
-                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+                this.clearLongPress();
+                if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
                 const shouldRestoreSelection = this.interaction.isSelecting ||
@@ -2445,6 +2642,77 @@ class FluxWhiteboard {
 
         // 2. PANNING (Middle click, Shift+Drag, or Pan Tool)
         if (e.shiftKey || (pType === 'mouse' && e.button === 1) || tool === 'pan') {
+            if (this.config.longPressSelectEnabled && tool === 'pan' && isLeftOrContact && !e.shiftKey) {
+                // Allow double-click/tap editing on text/formula blocks without a separate Select tool
+                const now = Date.now();
+                if (now - this.interaction.lastClickTime < 300) {
+                    for (let i = this.elements.length - 1; i >= 0; i--) {
+                        const el = this.elements[i];
+                        if (this.isPointInElement(mouse, el) && el.type === 'text') {
+                            this.interaction.lastClickTime = 0;
+                            this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
+                            return;
+                        }
+                    }
+                }
+                this.interaction.lastClickTime = now;
+
+                // Allow resizing handles of currently selected elements
+                for (const el of this.interaction.selectedElements) {
+                    if (el.locked) continue;
+                    const handles = this.getElementHandles(el);
+                    for (let i = 0; i < handles.length; i++) {
+                        const h = handles[i];
+                        if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
+                            this.interaction.isDraggingHandle = true;
+                            this.interaction.activePrimaryPointerId = e.pointerId;
+                            this.interaction.draggedElement = el;
+                            this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
+                            this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                            this.interaction.pendingModifyElements = [el];
+                            this.interaction.hasMovedDuringDrag = false;
+
+                            this.interaction.initialWidth = el.width || 0;
+                            this.interaction.initialHeight = el.height || 0;
+                            this.interaction.aspectRatio = (el.width / el.height) || 1;
+                            this.interaction.initialFontSize = el.fontSize || 16;
+                            return;
+                        }
+                    }
+                }
+
+                // Allow dragging an already-selected unlocked element (or tapping links inside it)
+                const hitSelected = [...this.interaction.selectedElements]
+                    .reverse()
+                    .find(el => this.isPointInElement(mouse, el));
+                if (hitSelected && !hitSelected.locked) {
+                    const linkHit = this.getLinkHit(mouse);
+                    if (linkHit) {
+                        this.interaction.pendingLinkHit = linkHit;
+                        this.interaction.pendingLinkDownClient = { x: e.clientX, y: e.clientY };
+                    }
+                    this.interaction.isDraggingElements = true;
+                    this.interaction.activePrimaryPointerId = e.pointerId;
+                    this.interaction.dragLastWorldPos = mouse;
+                    this.interaction.pendingModifyBefore = null;
+                    this.interaction.pendingModifyElements = null;
+                    this.interaction.hasMovedDuringDrag = false;
+                    this.render();
+                    return;
+                }
+
+                const linkHit = this.getLinkHit(mouse);
+                if (linkHit) {
+                    this.interaction.pendingLinkHit = linkHit;
+                    this.interaction.pendingLinkDownClient = { x: e.clientX, y: e.clientY };
+                }
+                this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.lastMouseX = e.clientX;
+                this.interaction.lastMouseY = e.clientY;
+                this.startLongPressWatch(e, mouse);
+                return;
+            }
+
             if (isLeftOrContact && tool === 'pan' && !e.shiftKey) {
                 const linkHit = this.getLinkHit(mouse);
                 if (linkHit) {
@@ -2505,10 +2773,48 @@ class FluxWhiteboard {
             }
 
             const isLight = this.themeColors.isLight;
+
+            if (window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
+                const fState = window.flux.state;
+                const hlColor = fState.highlighterIsAuto
+                    ? (isLight ? '#1a1a1d' : '#ffffff')
+                    : (fState.highlighterColor || '#facc15');
+                const hlAuto = !!fState.highlighterIsAuto;
+                const hlOpacity = (typeof fState.highlighterOpacity === 'number' && Number.isFinite(fState.highlighterOpacity))
+                    ? Math.min(1, Math.max(0.05, fState.highlighterOpacity))
+                    : 0.4;
+                const hlMode = fState.highlighterMode === 'line' ? 'line' : 'rect';
+                const hlHeight = Math.max(4, fState.highlighterHeight || 24);
+
+                this.interaction.isDrawingHighlight = true;
+                this.interaction.activeDrawPointerId = e.pointerId;
+                this.interaction.activeDrawPointerType = pType;
+                this.interaction.isTouchStrokeTentative = (pType === 'touch');
+                this.interaction.touchStrokeStartTime = Date.now();
+                this.interaction.highlightDraft = {
+                    highlightMode: hlMode,
+                    startX: mouse.x,
+                    startY: mouse.y,
+                    lineHeight: hlHeight,
+                    x: mouse.x,
+                    y: hlMode === 'line' ? (mouse.y - hlHeight / 2) : mouse.y,
+                    width: 0,
+                    height: hlMode === 'line' ? hlHeight : 0,
+                    color: hlColor,
+                    isAutoColor: hlAuto,
+                    opacity: hlOpacity
+                };
+                document.body.classList.add('is-drawing');
+                this.render();
+                window.flux.updateEditBar();
+                return;
+            }
+
             let penColor = isLight ? '#1a1a1d' : '#ffffff';
             let isAuto = true;
             let strokeWidth = 3;
             let dashStyle = 'solid';
+            let penOpacity = 1;
 
             if (window.flux && window.flux.state) {
                 if (window.flux.state.penIsAuto) {
@@ -2520,9 +2826,10 @@ class FluxWhiteboard {
                 }
                 if (window.flux.state.penWidth) strokeWidth = window.flux.state.penWidth;
                 if (window.flux.state.penDashStyle) dashStyle = window.flux.state.penDashStyle;
+                if (typeof window.flux.state.penOpacity === 'number') penOpacity = window.flux.state.penOpacity;
             }
 
-            this.startPath(penColor, isAuto, strokeWidth, dashStyle);
+            this.startPath(penColor, isAuto, strokeWidth, dashStyle, penOpacity);
             this.interaction.activeDrawPointerId = e.pointerId;
             this.interaction.activeDrawPointerType = pType;
             this.interaction.isTouchStrokeTentative = (pType === 'touch');
@@ -2531,7 +2838,9 @@ class FluxWhiteboard {
             this.interaction.draggedElement.points.push(firstPt);
             this.expandPenBounds(this.interaction.draggedElement, firstPt);
             this.updateElementInBlocks(this.interaction.draggedElement, true);
-            this.initActiveStrokeBuffer(this.interaction.draggedElement);
+            if (penOpacity >= 0.999 && dashStyle === 'solid') {
+                this.initActiveStrokeBuffer(this.interaction.draggedElement);
+            }
             this.render();
             if (window.flux) window.flux.updateEditBar();
             return;
@@ -2583,7 +2892,7 @@ class FluxWhiteboard {
             const isAlreadySelected = hitEl && this.interaction.selectedElements.includes(hitEl);
             const allowMarqueeInside = hitEl && (
                 hitEl.locked ||
-                ((hitEl.type === 'text' || hitEl.type === 'image') && !isAlreadySelected)
+                ((hitEl.type === 'text' || hitEl.type === 'image' || hitEl.type === 'highlight') && !isAlreadySelected)
             );
 
             if (hitEl && !allowMarqueeInside) {
@@ -2627,7 +2936,7 @@ class FluxWhiteboard {
             tracked.y = e.clientY;
             if (pType === 'touch' && !tracked.isPalm && this.isOversizedPalmContact(e)) {
                 tracked.isPalm = true;
-                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerId === e.pointerId) {
+                if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerId === e.pointerId) {
                     this.abortTentativeTouchStroke();
                 }
             }
@@ -2760,6 +3069,28 @@ class FluxWhiteboard {
             return;
         }
 
+        // 1C. HIGHLIGHTER DRAWING
+        if (this.interaction.isDrawingHighlight && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'pen' && e.buttons === 0 && (!e.pressure || e.pressure <= 0)) {
+                return;
+            }
+
+            const pos = this.getPointerPos(e);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            this.updateHighlightDraft(worldPt);
+
+            if (pType === 'touch' && this.interaction.isTouchStrokeTentative && this.interaction.highlightDraft) {
+                const draft = this.interaction.highlightDraft;
+                const travelPx = Math.hypot((worldPt.x - draft.startX) * this.view.scale, (worldPt.y - draft.startY) * this.view.scale);
+                if (travelPx > 24 || (Date.now() - this.interaction.touchStrokeStartTime) > this.interaction.touchStrokeGraceMs) {
+                    this.interaction.isTouchStrokeTentative = false;
+                }
+            }
+
+            this.requestRender();
+            return;
+        }
+
         if (this.interaction.pendingLinkHit && this.interaction.pendingLinkDownClient && e.pointerId === this.interaction.activePrimaryPointerId) {
             const movedDist = Math.hypot(
                 e.clientX - this.interaction.pendingLinkDownClient.x,
@@ -2768,6 +3099,21 @@ class FluxWhiteboard {
             if (movedDist > 6) {
                 this.interaction.pendingLinkHit = null;
                 this.interaction.pendingLinkDownClient = null;
+            }
+        }
+
+        // 1D. LONG-PRESS HOLD WATCH (Hold to Select / Marquee)
+        if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId && !this.interaction.longPress.triggered) {
+            const lp = this.interaction.longPress;
+            const moved = Math.hypot(e.clientX - lp.startClientX, e.clientY - lp.startClientY);
+            if (moved > 8) {
+                this.clearLongPress();
+                this.interaction.isPanning = true;
+                this.interaction.lastMouseX = lp.startClientX;
+                this.interaction.lastMouseY = lp.startClientY;
+                this.canvas.classList.add('panning');
+            } else {
+                return;
             }
         }
 
@@ -2816,7 +3162,7 @@ class FluxWhiteboard {
             movable.forEach(el => {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
                 else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); }
-                else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') { el.x += dx; el.y += dy; }
+                else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') { el.x += dx; el.y += dy; }
                 this.updateElementInBlocks(el);
             });
             this.interaction.dragLastWorldPos = mouse;
@@ -2855,11 +3201,17 @@ class FluxWhiteboard {
                     if (linkHit) {
                         this.canvas.style.cursor = 'pointer';
                         cursorSet = true;
+                    } else if (this.config.longPressSelectEnabled && tool === 'pan' && this.interaction.selectedElements.length > 0) {
+                        const hitSelected = this.interaction.selectedElements.some(el => !el.locked && this.isPointInElement(mouse, el));
+                        if (hitSelected) {
+                            this.canvas.style.cursor = 'move';
+                            cursorSet = true;
+                        }
                     }
                 }
             }
             if (!cursorSet && !this.interaction.isPanning) {
-                if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                if (tool === 'pen' && window.flux && window.flux.state && (window.flux.state.penEraserActive || window.flux.state.penType === 'highlighter')) {
                     this.canvas.style.cursor = 'crosshair';
                 } else {
                     this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
@@ -2950,7 +3302,39 @@ class FluxWhiteboard {
             return;
         }
 
+        // Finalize active highlighter drag
+        if (this.interaction.isDrawingHighlight && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.finalizeHighlightDraft(e);
+            return;
+        }
+
         if (e.pointerId !== this.interaction.activePrimaryPointerId) {
+            return;
+        }
+
+        if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId) {
+            this.clearLongPress();
+            const linkToOpen = this.interaction.pendingLinkHit;
+            const linkDownClient = this.interaction.pendingLinkDownClient;
+            this.interaction.activePrimaryPointerId = null;
+            this.interaction.pendingLinkHit = null;
+            this.interaction.pendingLinkDownClient = null;
+            this.canvas.classList.remove('panning');
+
+            if (linkToOpen && linkDownClient && Math.hypot(e.clientX - linkDownClient.x, e.clientY - linkDownClient.y) <= 6) {
+                this.interaction.lastClickTime = 0;
+                this.render();
+                this.openExternalLink(linkToOpen.url);
+                return;
+            }
+
+            if (this.interaction.selectedElements.length > 0) {
+                this.interaction.selectedElements = [];
+                this.render();
+                if (window.flux) window.flux.updateEditBar();
+            } else {
+                this.render();
+            }
             return;
         }
 
@@ -3022,17 +3406,21 @@ class FluxWhiteboard {
         }
 
         // If OS palm rejection cancelled a touch stroke or erase, abort and restore cleanly
-        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
+        if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
             if (pType === 'touch') {
                 this.abortTentativeTouchStroke();
             } else {
-                if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+                if (this.interaction.isDrawingHighlight) {
+                    this.finalizeHighlightDraft(e);
+                } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
                     this.finalizePenStroke(e);
                 } else {
                     if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
                         this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
                     }
                     this.interaction.isDrawingPath = false;
+                    this.interaction.isDrawingHighlight = false;
+                    this.interaction.highlightDraft = null;
                     this.interaction.isErasingPath = false;
                     this.interaction.hasErasedDuringDrag = false;
                     this.interaction.prevEraserWorld = null;
@@ -3050,6 +3438,7 @@ class FluxWhiteboard {
         }
 
         if (e.pointerId === this.interaction.activePrimaryPointerId) {
+            this.clearLongPress();
             if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
                 this.recordModify(
                     this.interaction.pendingModifyBefore,
@@ -3106,8 +3495,17 @@ class FluxWhiteboard {
             ];
         }
 
-        // Box elements (Text, Shape, Image) have 8 handles
-        if (el.type === 'shape' || el.type === 'text' || el.type === 'image') {
+        // Horizontal line highlights only expose left/right width handles
+        if (el.type === 'highlight' && el.highlightMode === 'line') {
+            const {x, y, width: w, height: h} = el;
+            return [
+                {x: x + w, y: y + h / 2, id: 3},
+                {x, y: y + h / 2, id: 7}
+            ];
+        }
+
+        // Box elements (Text, Shape, Image, Rectangle Highlight) have 8 handles
+        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'highlight') {
             const {x, y, width: w, height: h} = el;
             return [
                 {x, y, id: 0}, {x: x+w/2, y, id: 1}, {x: x+w, y, id: 2}, 
@@ -3204,11 +3602,13 @@ class FluxWhiteboard {
             return; 
         }
         
-        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
-            const minSize = 20;
+        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
+            const minW = el.type === 'highlight' ? 8 : 20;
+            const minH = el.type === 'highlight' ? 4 : 20;
             const right = el.x + el.width;
             const bottom = el.y + el.height;
             const isCorner = [0, 2, 4, 6].includes(handleIdx);
+            const proportional = isCorner && el.type !== 'text' && el.type !== 'highlight';
             const ratio = this.interaction.aspectRatio;
 
             // 1. Calculate new dimensions based on handle direction
@@ -3223,26 +3623,20 @@ class FluxWhiteboard {
                 case 7: el.width = right - mouse.x; break;
             }
 
-            // 2. Enforce Proportional scaling for Images/PDFs on corners
-            if (isCorner && el.type !== 'text') {
-                if (el.type === 'image' || el.type === 'pdf') {
-                     if (el.width / ratio > el.height) el.height = el.width / ratio;
-                     else el.width = el.height * ratio;
-                } else {
-                    // Shapes resize proportionally too on corners
-                    if (el.width / ratio > el.height) el.height = el.width / ratio;
-                    else el.width = el.height * ratio;
-                }
+            // 2. Enforce Proportional scaling for Images/PDFs/Shapes on corners
+            if (proportional) {
+                if (el.width / ratio > el.height) el.height = el.width / ratio;
+                else el.width = el.height * ratio;
             }
 
             // 3. Min size constraints
-            if (el.width < minSize) { 
-                el.width = minSize; 
-                if (isCorner && el.type !== 'text') el.height = el.width / ratio; 
+            if (el.width < minW) { 
+                el.width = minW; 
+                if (proportional) el.height = el.width / ratio; 
             }
-            if (el.height < minSize) { 
-                el.height = minSize; 
-                if (isCorner && el.type !== 'text') el.width = el.height * ratio; 
+            if (el.height < minH) { 
+                el.height = minH; 
+                if (proportional) el.width = el.height * ratio; 
             }
 
             // 4. Adjust Position (Anchor logic)
@@ -3271,6 +3665,12 @@ class FluxWhiteboard {
             return el.points.some((pt, idx) => idx < el.points.length - 1 && this.getDistPointToSegment(p, pt, el.points[idx+1]) * this.view.scale < effectiveHitThreshold);
         }
         // AABB check for boxes
+        if (el.type === 'highlight') {
+            const padY = el.highlightMode === 'line'
+                ? Math.max(0, (14 / this.view.scale - el.height) / 2)
+                : 0;
+            return p.x >= el.x && p.x <= el.x + el.width && p.y >= el.y - padY && p.y <= el.y + el.height + padY;
+        }
         if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
             return p.x >= el.x && p.x <= el.x + el.width && p.y >= el.y && p.y <= el.y + el.height;
         }
@@ -3285,7 +3685,7 @@ class FluxWhiteboard {
         this.interaction.selectedElements = this.elements.filter(el => {
             if (el.type === 'line') return el.p1.x >= x1 && el.p1.x <= x2 && el.p1.y >= y1 && el.p1.y <= y2;
             if (el.type === 'pen') return el.points.some(p => p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2);
-            if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+            if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
                 // Strict containment for box elements
                 return el.x >= x1 && el.x + el.width <= x2 && el.y >= y1 && el.y + el.height <= y2;
             }
@@ -3520,6 +3920,62 @@ class FluxWhiteboard {
             this.drawIncrementalPenStroke(this.interaction.draggedElement);
         }
 
+        // 2B. Render active highlighter live preview
+        if (this.interaction.isDrawingHighlight && this.interaction.highlightDraft) {
+            const draft = this.interaction.highlightDraft;
+            if (draft.width > 0 && draft.height > 0) {
+                const sPos = this.worldToScreen(draft.x, draft.y);
+                const sW = draft.width * this.view.scale;
+                const sH = draft.height * this.view.scale;
+                const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+                const fillColor = draft.isAutoColor ? autoColor : (draft.color || '#facc15');
+                const radius = Math.min(6 * this.view.scale, sW * 0.2, sH * 0.2);
+
+                this.ctx.save();
+                this.ctx.beginPath();
+                if (typeof this.ctx.roundRect === 'function' && radius > 0.5) {
+                    this.ctx.roundRect(sPos.x, sPos.y, sW, sH, radius);
+                } else {
+                    this.ctx.rect(sPos.x, sPos.y, sW, sH);
+                }
+                this.ctx.globalAlpha = draft.opacity;
+                this.ctx.fillStyle = fillColor;
+                this.ctx.fill();
+
+                this.ctx.globalAlpha = Math.min(1, draft.opacity + 0.35);
+                this.ctx.strokeStyle = fillColor;
+                this.ctx.lineWidth = 1;
+                this.ctx.setLineDash([4, 4]);
+                this.ctx.stroke();
+                this.ctx.restore();
+            }
+        }
+
+        // 2C. Render long-press selection progress ring
+        if (this.interaction.longPress && !this.interaction.longPress.triggered) {
+            const lp = this.interaction.longPress;
+            const elapsed = Date.now() - lp.startTime;
+            if (elapsed >= 110) {
+                const progress = Math.min(1, (elapsed - 110) / Math.max(1, lp.delay - 110));
+                const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
+                const radius = 22;
+                this.ctx.save();
+                this.ctx.beginPath();
+                this.ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
+                this.ctx.strokeStyle = this.themeColors.isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
+                this.ctx.lineWidth = 3;
+                this.ctx.stroke();
+
+                this.ctx.beginPath();
+                this.ctx.arc(sp.x, sp.y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+                this.ctx.strokeStyle = this.themeColors.accent;
+                this.ctx.lineWidth = 3.5;
+                this.ctx.lineCap = 'round';
+                this.ctx.stroke();
+                this.ctx.restore();
+            }
+        }
+
         // 3. Render marquee selection box
         this.drawSelectionMarquee();
 
@@ -3565,8 +4021,12 @@ class FluxWhiteboard {
         const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
         const lineW = (el.strokeWidth || el.width || 3) * this.view.scale;
 
-        // Dashed/dotted strokes depend on global path dash offset, so render just this single stroke cleanly
-        if (el.dashStyle === 'dashed' || el.dashStyle === 'dotted') {
+        const elOpacity = (typeof el.opacity === 'number' && Number.isFinite(el.opacity))
+            ? Math.min(1, Math.max(0.05, el.opacity))
+            : 1;
+
+        // Dashed/dotted or semi-transparent strokes render as a single unified path so opacity never compounds at overlaps
+        if (elOpacity < 0.999 || el.dashStyle === 'dashed' || el.dashStyle === 'dotted') {
             this.renderSingleElement(el, false, false);
             return;
         }
@@ -3950,6 +4410,9 @@ class FluxWhiteboard {
         
         const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const elOpacity = (typeof el.opacity === 'number' && Number.isFinite(el.opacity))
+            ? Math.min(1, Math.max(0.05, el.opacity))
+            : 1;
 
         // Lines and pen lines
         if (el.type === 'line' || el.type === 'pen') {
@@ -3985,6 +4448,7 @@ class FluxWhiteboard {
 
                 if (isSelected) {
                     this.ctx.save();
+                    this.ctx.globalAlpha = 1;
                     const glowColor = el.locked
                         ? (isLight ? '#e67e00' : '#ffa502')
                         : (isLight ? '#007aff' : '#00d2ff');
@@ -4001,6 +4465,8 @@ class FluxWhiteboard {
                     this.ctx.stroke();
                     this.ctx.restore();
                 }
+
+                this.ctx.globalAlpha = elOpacity;
 
                 if (len > 0.001) {
                     const ux = dx / len;
@@ -4020,10 +4486,14 @@ class FluxWhiteboard {
                 }
 
                 if (!isLowDetail) {
-                    if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, el.color, strokeVal);
-                    if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, el.color, strokeVal);
+                    if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, strokeColor, strokeVal);
+                    if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, strokeColor, strokeVal);
                 }
-                if (isSelected && !el.locked) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
+                if (isSelected && !el.locked) {
+                    this.ctx.globalAlpha = 1;
+                    this.drawHandle(sP1.x, sP1.y, strokeColor);
+                    this.drawHandle(sP2.x, sP2.y, strokeColor);
+                }
             } else {
                 if (el.points && el.points.length > 0) {
                     const strokeVal = el.strokeWidth || el.width || 3;
@@ -4032,6 +4502,7 @@ class FluxWhiteboard {
                         const r = Math.max(0.5, (strokeVal * this.view.scale) / 2);
                         if (isSelected) {
                             this.ctx.save();
+                            this.ctx.globalAlpha = 1;
                             const glowColor = el.locked
                                 ? (isLight ? '#e67e00' : '#ffa502')
                                 : (isLight ? '#007aff' : '#00d2ff');
@@ -4045,6 +4516,7 @@ class FluxWhiteboard {
                             this.ctx.fill();
                             this.ctx.restore();
                         }
+                        this.ctx.globalAlpha = elOpacity;
                         this.ctx.beginPath();
                         this.ctx.arc(s0.x, s0.y, r, 0, Math.PI * 2);
                         this.ctx.fillStyle = strokeColor;
@@ -4053,6 +4525,7 @@ class FluxWhiteboard {
                         const step = isLowDetail ? 3 : 1;
                         if (isSelected) {
                             this.ctx.save();
+                            this.ctx.globalAlpha = 1;
                             const glowColor = el.locked
                                 ? (isLight ? '#e67e00' : '#ffa502')
                                 : (isLight ? '#007aff' : '#00d2ff');
@@ -4069,6 +4542,7 @@ class FluxWhiteboard {
                             this.ctx.restore();
                         }
 
+                        this.ctx.globalAlpha = elOpacity;
                         this.ctx.beginPath();
                         this.buildSmoothPenPath(el.points, step);
                         this.ctx.stroke();
@@ -4089,7 +4563,7 @@ class FluxWhiteboard {
                         ? (isLight ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.18)')
                         : el.color;
                     this.ctx.fillStyle = this.themeColors.surface || (isLight ? '#ffffff' : '#1a1a1d');
-                    this.ctx.globalAlpha = 1;
+                    this.ctx.globalAlpha = elOpacity;
                     this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
                     this.ctx.lineWidth = isAutoBorder ? 1 : 2;
                     this.ctx.strokeStyle = borderColor;
@@ -4097,9 +4571,9 @@ class FluxWhiteboard {
                 } else {
                     const placeholderColor = el.color || (isLight ? '#999999' : '#555555');
                     this.ctx.fillStyle = placeholderColor;
-                    this.ctx.globalAlpha = 0.15;
+                    this.ctx.globalAlpha = 0.15 * elOpacity;
                     this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
-                    this.ctx.globalAlpha = 1;
+                    this.ctx.globalAlpha = elOpacity;
                     this.ctx.lineWidth = 1;
                     this.ctx.strokeStyle = placeholderColor;
                     this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
@@ -4108,6 +4582,7 @@ class FluxWhiteboard {
             else if (el.type === 'shape') {
                 const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
                 const fillColor = el.isAutoFill ? autoColor : (el.fillColor || 'transparent');
+                this.ctx.globalAlpha = elOpacity;
                 this.ctx.strokeStyle = strokeColor;
                 this.ctx.lineWidth = (el.strokeWidth || 3) * this.view.scale;
                 if (!isLowDetail) {
@@ -4121,13 +4596,29 @@ class FluxWhiteboard {
                 if (strokeColor !== 'transparent') this.ctx.stroke();
             } 
             else if (el.type === 'text') {
+                this.ctx.globalAlpha = elOpacity;
                 this.drawTextElement(el, isSelected);
             } 
             else if (el.type === 'image') {
+                this.ctx.globalAlpha = elOpacity;
                 this.drawImageElement(el, isSelected);
             } 
             else if (el.type === 'pdf') {
+                this.ctx.globalAlpha = elOpacity;
                 this.drawPDFElement(el, isSelected);
+            }
+            else if (el.type === 'highlight') {
+                const fillColor = el.isAutoColor ? autoColor : (el.color || '#facc15');
+                const radius = Math.min(6 * this.view.scale, sW * 0.2, sH * 0.2);
+                this.ctx.globalAlpha = elOpacity;
+                this.ctx.fillStyle = fillColor;
+                this.ctx.beginPath();
+                if (typeof this.ctx.roundRect === 'function' && radius > 0.5) {
+                    this.ctx.roundRect(sPos.x, sPos.y, sW, sH, radius);
+                } else {
+                    this.ctx.rect(sPos.x, sPos.y, sW, sH);
+                }
+                this.ctx.fill();
             }
             
             if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
@@ -4479,6 +4970,8 @@ class FluxWhiteboard {
         }
 
         if (isSelected) {
+            this.ctx.save();
+            this.ctx.globalAlpha = 1;
             const isLocked = !!el.locked;
             const accent = this.themeColors.accent;
             const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
@@ -4493,6 +4986,7 @@ class FluxWhiteboard {
                     this.drawHandle(sh.x, sh.y, accent);
                 });
             }
+            this.ctx.restore();
         }
     }
 
@@ -6482,6 +6976,8 @@ class FluxWhiteboard {
     }
 
     drawSelectionBox(sPos, sW, sH, el) {
+        this.ctx.save();
+        this.ctx.globalAlpha = 1;
         const isLocked = !!(el && el.locked);
         const accent = this.themeColors.accent;
         const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
@@ -6496,6 +6992,7 @@ class FluxWhiteboard {
                 this.drawHandle(sh.x, sh.y, accent);
             });
         }
+        this.ctx.restore();
     }
 
     setMeasurementUnit(unitKey) {
@@ -6658,7 +7155,39 @@ class FluxWhiteboard {
         const toRemove = [];
         for (let i = 0; i < this.elements.length; i++) {
             const el = this.elements[i];
-            if (el.type !== 'pen' || el.locked || !el.points || el.points.length === 0) continue;
+            if (el.locked) continue;
+
+            if (el.type === 'highlight') {
+                const rx1 = el.x - worldRadius;
+                const ry1 = el.y - worldRadius;
+                const rx2 = el.x + (el.width || 0) + worldRadius;
+                const ry2 = el.y + (el.height || 0) + worldRadius;
+
+                if (Math.max(p1.x, p2.x) < rx1 || Math.min(p1.x, p2.x) > rx2 ||
+                    Math.max(p1.y, p2.y) < ry1 || Math.min(p1.y, p2.y) > ry2) {
+                    continue;
+                }
+
+                const p1In = p1.x >= rx1 && p1.x <= rx2 && p1.y >= ry1 && p1.y <= ry2;
+                const p2In = p2.x >= rx1 && p2.x <= rx2 && p2.y >= ry1 && p2.y <= ry2;
+                let hit = p1In || p2In;
+                if (!hit) {
+                    const tl = { x: rx1, y: ry1 };
+                    const tr = { x: rx2, y: ry1 };
+                    const br = { x: rx2, y: ry2 };
+                    const bl = { x: rx1, y: ry2 };
+                    hit = this.segmentsIntersect(p1, p2, tl, tr) ||
+                          this.segmentsIntersect(p1, p2, tr, br) ||
+                          this.segmentsIntersect(p1, p2, br, bl) ||
+                          this.segmentsIntersect(p1, p2, bl, tl);
+                }
+                if (hit) {
+                    toRemove.push(el);
+                }
+                continue;
+            }
+
+            if (el.type !== 'pen' || !el.points || el.points.length === 0) continue;
 
             const bounds = this.getElementBounds(el);
             if (bounds) {
