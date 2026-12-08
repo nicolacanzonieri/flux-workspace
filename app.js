@@ -432,6 +432,11 @@ class FluxApp {
             btnStrokePicker: document.getElementById('btn-stroke-picker'),
             colorDots: document.querySelectorAll('#color-modal .color-dot'),
             colorOptEmpty: document.getElementById('color-opt-empty'),
+            colorPagesScroller: document.getElementById('color-pages-scroller'),
+            colorPageDots: document.querySelectorAll('#color-modal .color-page-dot'),
+            colorOpacitySection: document.getElementById('color-opacity-section'),
+            colorOpacitySlider: document.getElementById('input-color-opacity-slider'),
+            colorOpacityValue: document.getElementById('color-opacity-value'),
             colorSpectrumPad: document.getElementById('color-spectrum-pad'),
             colorSpectrumThumb: document.getElementById('color-spectrum-thumb'),
             colorHueBar: document.getElementById('color-hue-bar'),
@@ -498,6 +503,8 @@ class FluxApp {
             penColor: 'auto',
             penIsAuto: true,
             penWidth: 3,
+            penOpacity: 1,
+            highlighterOpacity: 0.4,
             penDashStyle: 'solid',
             penEraserActive: false,
             penToolbarPosition: 'bottom',
@@ -552,6 +559,8 @@ class FluxApp {
         this._kbSyncTimers = [];
         this._fixedViewportProbe = null;
         this._activeSettingsSection = null;
+        this._opacityUndoSnapshot = null;
+        this._opacityUndoTargets = null;
         this.pendingExternalUrl = null;
         this.isResetting = false;
         this.katexStyles = "";
@@ -1296,6 +1305,14 @@ class FluxApp {
         if (savedPenStyle !== null) {
             this.state.penDashStyle = savedPenStyle;
         }
+        const savedPenOpacity = parseFloat(localStorage.getItem('flux-pen-opacity'));
+        if (Number.isFinite(savedPenOpacity)) {
+            this.state.penOpacity = Math.min(1, Math.max(0.05, savedPenOpacity));
+        }
+        const savedHighlighterOpacity = parseFloat(localStorage.getItem('flux-highlighter-opacity'));
+        if (Number.isFinite(savedHighlighterOpacity)) {
+            this.state.highlighterOpacity = Math.min(1, Math.max(0.05, savedHighlighterOpacity));
+        }
 
         const savedPalmMode = localStorage.getItem('flux-palm-rejection-mode') || 'auto';
         const savedStylusDetected = localStorage.getItem('flux-stylus-detected') === 'true';
@@ -1686,12 +1703,53 @@ class FluxApp {
         [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage, this.dom.btnClosePenPos, this.dom.btnClosePenType].forEach(b => {
             if (b) b.addEventListener('click', () => {
                 const modal = b.closest('.modal-overlay');
+                if (modal === this.dom.colorModal) {
+                    this.closeColorModal();
+                    return;
+                }
                 modal.classList.add('hidden');
                 if (modal === this.dom.settingsModal) {
                     setTimeout(() => this.showSettingsHome(), 250);
                 }
             });
         });
+
+        if (this.dom.colorModal) {
+            let colorBackdropDown = false;
+            this.dom.colorModal.addEventListener('pointerdown', (e) => {
+                colorBackdropDown = (e.target === this.dom.colorModal);
+            });
+            this.dom.colorModal.addEventListener('click', (e) => {
+                if (colorBackdropDown && e.target === this.dom.colorModal) {
+                    this.closeColorModal();
+                }
+                colorBackdropDown = false;
+            });
+        }
+
+        if (this.dom.colorPagesScroller) {
+            this.dom.colorPagesScroller.addEventListener('scroll', () => {
+                this.syncColorPageDots();
+            }, { passive: true });
+        }
+
+        if (this.dom.colorPageDots) {
+            this.dom.colorPageDots.forEach(dot => {
+                dot.addEventListener('click', () => {
+                    const pageIdx = parseInt(dot.getAttribute('data-color-page'), 10) || 0;
+                    this.scrollToColorPage(pageIdx, true);
+                });
+            });
+        }
+
+        if (this.dom.colorOpacitySlider) {
+            this.dom.colorOpacitySlider.addEventListener('input', (e) => {
+                this.handleColorOpacityInput(e.target.value);
+            });
+            this.dom.colorOpacitySlider.addEventListener('change', () => {
+                this.commitOpacityUndoSnapshot();
+            });
+        }
 
         if (this.dom.imageModal) {
             this.dom.imageModal.addEventListener('click', (e) => {
@@ -4664,8 +4722,105 @@ class FluxApp {
         }
     }
 
+    scrollToColorPage(pageIdx = 0, smooth = false) {
+        const scroller = this.dom.colorPagesScroller;
+        if (!scroller) return;
+        const pageH = scroller.clientHeight || 204;
+        const targetTop = Math.max(0, pageIdx * pageH);
+        if (smooth && typeof scroller.scrollTo === 'function') {
+            scroller.scrollTo({ top: targetTop, behavior: 'smooth' });
+        } else {
+            scroller.scrollTop = targetTop;
+        }
+        if (this.dom.colorPageDots) {
+            this.dom.colorPageDots.forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === pageIdx);
+            });
+        }
+    }
+
+    syncColorPageDots() {
+        const scroller = this.dom.colorPagesScroller;
+        if (!scroller || !this.dom.colorPageDots) return;
+        const pageH = scroller.clientHeight || 204;
+        const activeIdx = Math.round(scroller.scrollTop / Math.max(1, pageH));
+        this.dom.colorPageDots.forEach((dot, idx) => {
+            dot.classList.toggle('active', idx === activeIdx);
+        });
+    }
+
+    closeColorModal() {
+        this.commitOpacityUndoSnapshot();
+        if (this.dom.colorModal) {
+            this.dom.colorModal.classList.add('hidden');
+        }
+    }
+
+    handleColorOpacityInput(rawVal) {
+        const pct = Math.min(100, Math.max(5, parseInt(rawVal, 10) || 100));
+        const opacity = Math.round(pct) / 100;
+        if (this.dom.colorOpacityValue) {
+            this.dom.colorOpacityValue.textContent = `${pct}%`;
+        }
+
+        if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+            const targets = this.whiteboard.interaction.selectedElements.filter(el => el.type !== 'image');
+            if (targets.length === 0) return;
+
+            if (!this._opacityUndoSnapshot) {
+                this._opacityUndoSnapshot = targets.map(el => this.whiteboard.cloneCleanElement(el));
+                this._opacityUndoTargets = targets;
+            }
+
+            targets.forEach(el => {
+                el.opacity = opacity;
+                this.whiteboard.updateElementInBlocks(el);
+            });
+            if (this.whiteboard.invalidateStaticLayer) {
+                this.whiteboard.invalidateStaticLayer();
+            }
+            this.whiteboard.requestRender();
+        } else if (this.state.activeTool === 'pen') {
+            if (this.state.penType === 'highlighter') {
+                this.state.highlighterOpacity = opacity;
+                localStorage.setItem('flux-highlighter-opacity', opacity);
+            } else {
+                this.state.penOpacity = opacity;
+                localStorage.setItem('flux-pen-opacity', opacity);
+            }
+            this.updateEditBar();
+        }
+    }
+
+    commitOpacityUndoSnapshot() {
+        if (!this._opacityUndoSnapshot || !this._opacityUndoTargets || !this.whiteboard) {
+            this._opacityUndoSnapshot = null;
+            this._opacityUndoTargets = null;
+            return;
+        }
+
+        const beforeList = this._opacityUndoSnapshot;
+        const targets = this._opacityUndoTargets;
+        this._opacityUndoSnapshot = null;
+        this._opacityUndoTargets = null;
+
+        const afterList = targets.map(el => this.whiteboard.cloneCleanElement(el));
+        const changed = beforeList.some((b, idx) => {
+            const prevOp = typeof b.opacity === 'number' ? b.opacity : 1;
+            const nextOp = typeof afterList[idx].opacity === 'number' ? afterList[idx].opacity : 1;
+            return Math.abs(prevOp - nextOp) > 0.001;
+        });
+
+        if (changed) {
+            this.whiteboard.recordModify(beforeList, afterList);
+            this.syncHistoryUI();
+            this.scheduleAutoSave();
+        }
+    }
+
     applySelectedColor(color) {
         if (!color) return;
+        this.commitOpacityUndoSnapshot();
         const isAuto = (color === 'auto');
         if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
             this.updateSelectedProperty(el => {
@@ -4704,7 +4859,7 @@ class FluxApp {
             localStorage.setItem('flux-pen-is-auto', isAuto);
             this.updateEditBar();
         }
-        this.dom.colorModal.classList.add('hidden');
+        this.closeColorModal();
     }
 
     hsvToHex(h, s, v) {
@@ -4878,9 +5033,14 @@ class FluxApp {
     }
 
     syncColorModalSelection(mode = 'stroke') {
+        this._opacityUndoSnapshot = null;
+        this._opacityUndoTargets = null;
+
         let targetAuto = false;
         let targetColor = null;
         let isMixed = false;
+        let opacityPct = 100;
+        let isMixedOpacity = false;
 
         if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
             const sel = this.whiteboard.interaction.selectedElements;
@@ -4908,6 +5068,15 @@ class FluxApp {
                     } else {
                         isMixed = true;
                     }
+
+                    const getOpPct = (el) => Math.min(100, Math.max(5, Math.round((typeof el.opacity === 'number' ? el.opacity : 1) * 100)));
+                    const firstOp = getOpPct(first);
+                    if (colorable.every(el => getOpPct(el) === firstOp)) {
+                        opacityPct = firstOp;
+                    } else {
+                        opacityPct = firstOp;
+                        isMixedOpacity = true;
+                    }
                 }
             }
         } else if (this.state.activeTool === 'pen' && mode === 'stroke') {
@@ -4916,6 +5085,20 @@ class FluxApp {
             } else {
                 targetColor = (this.state.penColor || '').toLowerCase();
             }
+            const toolOp = this.state.penType === 'highlighter'
+                ? (typeof this.state.highlighterOpacity === 'number' ? this.state.highlighterOpacity : 0.4)
+                : (typeof this.state.penOpacity === 'number' ? this.state.penOpacity : 1);
+            opacityPct = Math.min(100, Math.max(5, Math.round(toolOp * 100)));
+        }
+
+        if (this.dom.colorOpacitySection) {
+            this.dom.colorOpacitySection.classList.toggle('hidden', mode !== 'stroke');
+        }
+        if (this.dom.colorOpacitySlider) {
+            this.dom.colorOpacitySlider.value = opacityPct;
+        }
+        if (this.dom.colorOpacityValue) {
+            this.dom.colorOpacityValue.textContent = isMixedOpacity ? 'Mixed' : `${opacityPct}%`;
         }
 
         this.dom.colorDots.forEach(dot => {
@@ -4936,6 +5119,8 @@ class FluxApp {
                 this.updateSpectrumUI();
             }
         }
+
+        this.scrollToColorPage(0, false);
     }
     
     updateSelectedProperty(cb) { 

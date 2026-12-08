@@ -612,69 +612,91 @@
     <!-- === COLOR SELECTOR MODAL === -->
     <div id="color-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal color-modal-content">
-            <div class="modal-header" style="margin-bottom: 16px;">
+            <div class="modal-header color-modal-header">
                 <h2 id="color-modal-title">Color</h2>
                 <button id="btn-close-color" class="close-btn">×</button>
             </div>
             <div class="color-modal-body">
-                <div class="color-grid standard-color-grid">
-                    <!-- Standard options -->
-                    <div class="color-option-wrapper">
-                        <button class="color-dot auto big" data-color="auto"></button>
-                        <span>Auto</span>
+                <div class="color-pages-wrapper">
+                    <div id="color-pages-scroller" class="color-pages-scroller">
+                        <!-- Page 1: Standard & Preset Palette -->
+                        <div class="color-page">
+                            <div class="color-grid standard-color-grid">
+                                <!-- Standard options -->
+                                <div class="color-option-wrapper">
+                                    <button class="color-dot auto big" data-color="auto"></button>
+                                    <span>Auto</span>
+                                </div>
+                                <div class="color-option-wrapper">
+                                    <button class="color-dot big" data-color="#ffffff" style="background:#ffffff"></button>
+                                    <span>White</span>
+                                </div>
+                                <div class="color-option-wrapper">
+                                    <button class="color-dot big" data-color="#1a1a1d" style="background:#1a1a1d"></button>
+                                    <span>Black</span>
+                                </div>
+                                <!-- Empty option (only for fill) -->
+                                <div id="color-opt-empty" class="color-option-wrapper" style="display:none">
+                                    <button class="color-dot transparent big" data-color="transparent"></button>
+                                    <span>Empty</span>
+                                </div>
+                            </div>
+                            <div class="modal-divider" style="margin: 10px 0;"></div>
+                            <!-- Expanded Palette -->
+                            <div class="color-grid palette-color-grid">
+                                <button class="color-dot" data-color="#ff4757" style="background:#ff4757" title="Coral Red"></button>
+                                <button class="color-dot" data-color="#e84118" style="background:#e84118" title="Crimson"></button>
+                                <button class="color-dot" data-color="#ffa502" style="background:#ffa502" title="Orange"></button>
+                                <button class="color-dot" data-color="#ffc312" style="background:#ffc312" title="Amber"></button>
+                                <button class="color-dot" data-color="#facc15" style="background:#facc15" title="Yellow"></button>
+                                <button class="color-dot" data-color="#a3cb38" style="background:#a3cb38" title="Lime"></button>
+
+                                <button class="color-dot" data-color="#2ed573" style="background:#2ed573" title="Emerald"></button>
+                                <button class="color-dot" data-color="#1abc9c" style="background:#1abc9c" title="Teal"></button>
+                                <button class="color-dot" data-color="#00d2ff" style="background:#00d2ff" title="Cyan"></button>
+                                <button class="color-dot" data-color="#1e90ff" style="background:#1e90ff" title="Sky Blue"></button>
+                                <button class="color-dot" data-color="#3742fa" style="background:#3742fa" title="Royal Blue"></button>
+                                <button class="color-dot" data-color="#5352ed" style="background:#5352ed" title="Indigo"></button>
+
+                                <button class="color-dot" data-color="#a29bfe" style="background:#a29bfe" title="Lavender"></button>
+                                <button class="color-dot" data-color="#9c88ff" style="background:#9c88ff" title="Violet"></button>
+                                <button class="color-dot" data-color="#fd79a8" style="background:#fd79a8" title="Pink"></button>
+                                <button class="color-dot" data-color="#ff6b81" style="background:#ff6b81" title="Rose"></button>
+                                <button class="color-dot" data-color="#a4b0be" style="background:#a4b0be" title="Silver Gray"></button>
+                                <button class="color-dot" data-color="#57606f" style="background:#57606f" title="Slate Gray"></button>
+                            </div>
+                        </div>
+
+                        <!-- Page 2: Color Spectrum Selector -->
+                        <div class="color-page">
+                            <div class="color-spectrum-section">
+                                <div id="color-spectrum-pad" class="color-spectrum-pad">
+                                    <div id="color-spectrum-thumb" class="color-spectrum-thumb"></div>
+                                </div>
+                                <div id="color-hue-bar" class="color-hue-bar">
+                                    <div id="color-hue-thumb" class="color-hue-thumb"></div>
+                                </div>
+                                <div class="color-spectrum-footer">
+                                    <div id="color-custom-preview" class="color-custom-preview" style="background:#00d2ff"></div>
+                                    <input type="text" id="input-custom-hex" class="color-hex-input" value="#00d2ff" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex Color">
+                                    <button type="button" id="btn-apply-custom-color" class="color-apply-btn">Apply</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="color-option-wrapper">
-                        <button class="color-dot big" data-color="#ffffff" style="background:#ffffff"></button>
-                        <span>White</span>
-                    </div>
-                    <div class="color-option-wrapper">
-                        <button class="color-dot big" data-color="#1a1a1d" style="background:#1a1a1d"></button>
-                        <span>Black</span>
-                    </div>
-                    <!-- Empty option (only for fill) -->
-                    <div id="color-opt-empty" class="color-option-wrapper" style="display:none">
-                        <button class="color-dot transparent big" data-color="transparent"></button>
-                        <span>Empty</span>
+                    <div class="color-page-dots" aria-label="Color pages">
+                        <button type="button" class="color-page-dot active" data-color-page="0" title="Swatches" aria-label="Swatches"></button>
+                        <button type="button" class="color-page-dot" data-color-page="1" title="Custom Spectrum" aria-label="Custom Spectrum"></button>
                     </div>
                 </div>
-                <div class="modal-divider" style="margin: 14px 0;"></div>
-                <!-- Expanded Palette -->
-                <div class="color-grid palette-color-grid">
-                    <button class="color-dot" data-color="#ff4757" style="background:#ff4757" title="Coral Red"></button>
-                    <button class="color-dot" data-color="#e84118" style="background:#e84118" title="Crimson"></button>
-                    <button class="color-dot" data-color="#ffa502" style="background:#ffa502" title="Orange"></button>
-                    <button class="color-dot" data-color="#ffc312" style="background:#ffc312" title="Amber"></button>
-                    <button class="color-dot" data-color="#facc15" style="background:#facc15" title="Yellow"></button>
-                    <button class="color-dot" data-color="#a3cb38" style="background:#a3cb38" title="Lime"></button>
 
-                    <button class="color-dot" data-color="#2ed573" style="background:#2ed573" title="Emerald"></button>
-                    <button class="color-dot" data-color="#1abc9c" style="background:#1abc9c" title="Teal"></button>
-                    <button class="color-dot" data-color="#00d2ff" style="background:#00d2ff" title="Cyan"></button>
-                    <button class="color-dot" data-color="#1e90ff" style="background:#1e90ff" title="Sky Blue"></button>
-                    <button class="color-dot" data-color="#3742fa" style="background:#3742fa" title="Royal Blue"></button>
-                    <button class="color-dot" data-color="#5352ed" style="background:#5352ed" title="Indigo"></button>
-
-                    <button class="color-dot" data-color="#a29bfe" style="background:#a29bfe" title="Lavender"></button>
-                    <button class="color-dot" data-color="#9c88ff" style="background:#9c88ff" title="Violet"></button>
-                    <button class="color-dot" data-color="#fd79a8" style="background:#fd79a8" title="Pink"></button>
-                    <button class="color-dot" data-color="#ff6b81" style="background:#ff6b81" title="Rose"></button>
-                    <button class="color-dot" data-color="#a4b0be" style="background:#a4b0be" title="Silver Gray"></button>
-                    <button class="color-dot" data-color="#57606f" style="background:#57606f" title="Slate Gray"></button>
-                </div>
-                <div class="modal-divider" style="margin: 14px 0;"></div>
-                <!-- Color Spectrum Selector -->
-                <div class="color-spectrum-section">
-                    <div id="color-spectrum-pad" class="color-spectrum-pad">
-                        <div id="color-spectrum-thumb" class="color-spectrum-thumb"></div>
+                <!-- Stroke Opacity Slider -->
+                <div id="color-opacity-section" class="color-opacity-section">
+                    <div class="color-opacity-header">
+                        <label for="input-color-opacity-slider">Opacity</label>
+                        <span id="color-opacity-value">100%</span>
                     </div>
-                    <div id="color-hue-bar" class="color-hue-bar">
-                        <div id="color-hue-thumb" class="color-hue-thumb"></div>
-                    </div>
-                    <div class="color-spectrum-footer">
-                        <div id="color-custom-preview" class="color-custom-preview" style="background:#00d2ff"></div>
-                        <input type="text" id="input-custom-hex" class="color-hex-input" value="#00d2ff" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex Color">
-                        <button type="button" id="btn-apply-custom-color" class="color-apply-btn">Apply</button>
-                    </div>
+                    <input type="range" id="input-color-opacity-slider" min="5" max="100" step="1" value="100">
                 </div>
             </div>
         </div>
