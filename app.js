@@ -1728,11 +1728,16 @@ class FluxApp {
             this.dom.colorModal.classList.remove('hidden'); 
         });
         this.dom.btnStrokePicker.addEventListener('click', () => {
-            const isHlHeight = this.whiteboard && this.whiteboard.interaction.selectedElements.length === 0 &&
-                this.state.activeTool === 'pen' && this.state.penType === 'highlighter';
+            const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
+            const isSelHlHeight = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
+            const isToolHlHeight = sel.length === 0 && this.state.activeTool === 'pen' && this.state.penType === 'highlighter';
+            const isHlHeight = isSelHlHeight || isToolHlHeight;
             const strokeTitle = this.dom.strokeModal ? this.dom.strokeModal.querySelector('h2') : null;
             if (strokeTitle) strokeTitle.textContent = isHlHeight ? 'Height' : 'Thickness';
-            if (isHlHeight) {
+            if (isSelHlHeight) {
+                const currentVal = Math.min(120, Math.max(4, Math.round(sel[0].height || 24)));
+                this.syncStrokeUI(currentVal, 4, 120);
+            } else if (isToolHlHeight) {
                 this.syncStrokeUI(this.state.highlighterHeight || 24, 4, 120);
             } else {
                 const currentVal = parseInt(this.dom.strokeNumber.value, 10) || this.state.penWidth || 3;
@@ -2240,19 +2245,25 @@ class FluxApp {
         this.bindColorSpectrumEvents();
 
         const handleWidth = v => { 
-            const isHlHeight = this.whiteboard && this.whiteboard.interaction.selectedElements.length === 0 &&
-                this.state.activeTool === 'pen' && this.state.penType === 'highlighter';
+            const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
+            const isSelHlHeight = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
+            const isToolHlHeight = sel.length === 0 && this.state.activeTool === 'pen' && this.state.penType === 'highlighter';
+            const isHlHeight = isSelHlHeight || isToolHlHeight;
             const minV = isHlHeight ? 4 : 1;
             const maxV = isHlHeight ? 120 : 50;
             const parsed = parseInt(v, 10);
             const n = Math.min(Math.max(Number.isFinite(parsed) ? parsed : minV, minV), maxV);
-            if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+            if (sel.length > 0) {
                 this.updateSelectedProperty(el => { 
                     if (el.type === 'shape') {
                         el.strokeWidth = n;
                     } else if (el.type === 'line' || el.type === 'pen') {
                         el.strokeWidth = n;
                         el.width = n;
+                    } else if (el.type === 'highlight' && el.highlightMode === 'line') {
+                        const centerY = el.y + (el.height || n) / 2;
+                        el.height = n;
+                        el.y = centerY - n / 2;
                     }
                 }); 
             } else if (this.state.activeTool === 'pen') {
@@ -4928,6 +4939,11 @@ class FluxApp {
                         this.state.penIsAuto = isAuto;
                         localStorage.setItem('flux-pen-color', color);
                         localStorage.setItem('flux-pen-is-auto', isAuto);
+                    } else if (el.type === 'highlight') {
+                        this.state.highlighterColor = color;
+                        this.state.highlighterIsAuto = isAuto;
+                        localStorage.setItem('flux-highlighter-color', color);
+                        localStorage.setItem('flux-highlighter-is-auto', isAuto);
                     }
                 } else {
                     if (color === 'auto') {
@@ -5281,6 +5297,7 @@ class FluxApp {
             const hasShapes = shapes.length > 0;
             const strokeElements = sel.filter(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
             const hasStroke = strokeElements.length > 0;
+            const allLineHighlights = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
             const colorable = sel.filter(el => el.type !== 'image');
 
             // Show/Hide groups based on selected element types
@@ -5298,8 +5315,8 @@ class FluxApp {
                 if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', sameAlign && firstAlign === 'right');
             }
 
-            document.getElementById('divider-stroke').style.display = hasStroke ? 'block' : 'none';
-            document.getElementById('group-stroke').style.display = hasStroke ? 'flex' : 'none';
+            document.getElementById('divider-stroke').style.display = (hasStroke || allLineHighlights) ? 'block' : 'none';
+            document.getElementById('group-stroke').style.display = (hasStroke || allLineHighlights) ? 'flex' : 'none';
             document.getElementById('divider-style').style.display = hasStroke ? 'block' : 'none';
             document.getElementById('group-style').style.display = hasStroke ? 'flex' : 'none';
             document.getElementById('divider-arrows').style.display = allLines ? 'block' : 'none';
@@ -5352,15 +5369,20 @@ class FluxApp {
             this.dom.colorOptEmpty.style.display = hasShapes ? 'flex' : 'none';
 
             if (hasStroke) {
+                this.dom.btnStrokePicker.title = 'Change thickness';
                 const getStrokeWidth = el => el.type === 'shape' ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
                 const firstSw = getStrokeWidth(strokeElements[0]);
                 const sameSw = strokeElements.every(el => getStrokeWidth(el) === firstSw);
                 if (sameSw) {
-                    this.syncStrokeUI(firstSw);
+                    this.syncStrokeUI(firstSw, 1, 50);
                 } else {
                     if (this.dom.btnStrokePicker.textContent.trim() !== '—') {
                         this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">—</span>`;
                     }
+                    this.dom.strokeSlider.min = 1;
+                    this.dom.strokeSlider.max = 50;
+                    this.dom.strokeNumber.min = 1;
+                    this.dom.strokeNumber.max = 50;
                     this.dom.strokeSlider.value = firstSw;
                     this.dom.strokeNumber.value = firstSw;
                 }
@@ -5368,6 +5390,24 @@ class FluxApp {
                 const firstStyle = strokeElements[0].dashStyle || 'solid';
                 const sameStyle = strokeElements.every(el => (el.dashStyle || 'solid') === firstStyle);
                 this.dom.styleBtns.forEach(b => b.classList.toggle('active', sameStyle && b.getAttribute('data-style') === firstStyle));
+            } else if (allLineHighlights) {
+                this.dom.btnStrokePicker.title = 'Change height';
+                const getH = el => Math.min(120, Math.max(4, Math.round(el.height || 24)));
+                const firstH = getH(sel[0]);
+                const sameH = sel.every(el => getH(el) === firstH);
+                if (sameH) {
+                    this.syncStrokeUI(firstH, 4, 120);
+                } else {
+                    if (this.dom.btnStrokePicker.textContent.trim() !== '—') {
+                        this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">—</span>`;
+                    }
+                    this.dom.strokeSlider.min = 4;
+                    this.dom.strokeSlider.max = 120;
+                    this.dom.strokeNumber.min = 4;
+                    this.dom.strokeNumber.max = 120;
+                    this.dom.strokeSlider.value = firstH;
+                    this.dom.strokeNumber.value = firstH;
+                }
             }
 
             if (hasShapes) {
@@ -5389,7 +5429,8 @@ class FluxApp {
                 if (colorGroup) colorGroup.style.display = 'flex';
                 this.dom.btnColorPicker.style.display = 'flex';
                 const allPdf = colorable.length === sel.length && sel.every(el => el.type === 'pdf');
-                this.dom.btnColorPicker.title = allPdf ? 'Border Color' : 'Color';
+                const allHighlights = colorable.length === sel.length && sel.every(el => el.type === 'highlight');
+                this.dom.btnColorPicker.title = allPdf ? 'Border Color' : (allHighlights ? 'Highlight Color' : 'Color');
                 const isElAutoColor = (el) => !!el.isAutoColor || (el.type === 'pdf' && el.isAutoColor === undefined && !el.color);
                 const firstColorEl = colorable[0];
                 const allSameAutoColor = colorable.every(el => isElAutoColor(el));
@@ -5409,7 +5450,7 @@ class FluxApp {
                 }
             }
 
-            const hasAnyBeforeActions = (colorable.length > 0 || hasShapes || allText || hasStroke || allLines);
+            const hasAnyBeforeActions = (colorable.length > 0 || hasShapes || allText || hasStroke || allLineHighlights || allLines);
             const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
             if (actionsParent) {
                 actionsParent.style.display = 'flex';
@@ -5485,7 +5526,7 @@ class FluxApp {
                 const eraserOn = !!this.state.penEraserActive;
                 this.dom.btnPenEraser.classList.toggle('active', eraserOn);
                 this.dom.btnPenEraser.title = eraserOn
-                    ? 'Stroke Eraser Active (Tap to return to Pen)'
+                    ? (isHighlighter ? 'Stroke Eraser Active (Tap to return to Highlighter)' : 'Stroke Eraser Active (Tap to return to Pen)')
                     : 'Stroke Eraser (Tap or drag over strokes to erase)';
             }
 

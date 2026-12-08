@@ -1958,7 +1958,7 @@ class FluxWhiteboard {
                 clone.p2.x += shiftX; clone.p2.y += shiftY;
             } else if (clone.type === 'pen') {
                 clone.points.forEach(p => { p.x += shiftX; p.y += shiftY; });
-            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf') {
+            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf' || clone.type === 'highlight') {
                 clone.x += shiftX; clone.y += shiftY;
             }
 
@@ -2005,7 +2005,7 @@ class FluxWhiteboard {
                 clone.p2.x += offset; clone.p2.y += offset; 
             } else if (clone.type === 'pen') { 
                 clone.points.forEach(p => { p.x += offset; p.y += offset; }); 
-            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf') { 
+            } else if (clone.type === 'shape' || clone.type === 'text' || clone.type === 'image' || clone.type === 'pdf' || clone.type === 'highlight') { 
                 clone.x += offset; clone.y += offset; 
             }
             
@@ -2707,7 +2707,7 @@ class FluxWhiteboard {
             const isAlreadySelected = hitEl && this.interaction.selectedElements.includes(hitEl);
             const allowMarqueeInside = hitEl && (
                 hitEl.locked ||
-                ((hitEl.type === 'text' || hitEl.type === 'image') && !isAlreadySelected)
+                ((hitEl.type === 'text' || hitEl.type === 'image' || hitEl.type === 'highlight') && !isAlreadySelected)
             );
 
             if (hitEl && !allowMarqueeInside) {
@@ -3262,8 +3262,17 @@ class FluxWhiteboard {
             ];
         }
 
-        // Box elements (Text, Shape, Image) have 8 handles
-        if (el.type === 'shape' || el.type === 'text' || el.type === 'image') {
+        // Horizontal line highlights only expose left/right width handles
+        if (el.type === 'highlight' && el.highlightMode === 'line') {
+            const {x, y, width: w, height: h} = el;
+            return [
+                {x: x + w, y: y + h / 2, id: 3},
+                {x, y: y + h / 2, id: 7}
+            ];
+        }
+
+        // Box elements (Text, Shape, Image, Rectangle Highlight) have 8 handles
+        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'highlight') {
             const {x, y, width: w, height: h} = el;
             return [
                 {x, y, id: 0}, {x: x+w/2, y, id: 1}, {x: x+w, y, id: 2}, 
@@ -3360,11 +3369,13 @@ class FluxWhiteboard {
             return; 
         }
         
-        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
-            const minSize = 20;
+        if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
+            const minW = el.type === 'highlight' ? 8 : 20;
+            const minH = el.type === 'highlight' ? 4 : 20;
             const right = el.x + el.width;
             const bottom = el.y + el.height;
             const isCorner = [0, 2, 4, 6].includes(handleIdx);
+            const proportional = isCorner && el.type !== 'text' && el.type !== 'highlight';
             const ratio = this.interaction.aspectRatio;
 
             // 1. Calculate new dimensions based on handle direction
@@ -3379,26 +3390,20 @@ class FluxWhiteboard {
                 case 7: el.width = right - mouse.x; break;
             }
 
-            // 2. Enforce Proportional scaling for Images/PDFs on corners
-            if (isCorner && el.type !== 'text') {
-                if (el.type === 'image' || el.type === 'pdf') {
-                     if (el.width / ratio > el.height) el.height = el.width / ratio;
-                     else el.width = el.height * ratio;
-                } else {
-                    // Shapes resize proportionally too on corners
-                    if (el.width / ratio > el.height) el.height = el.width / ratio;
-                    else el.width = el.height * ratio;
-                }
+            // 2. Enforce Proportional scaling for Images/PDFs/Shapes on corners
+            if (proportional) {
+                if (el.width / ratio > el.height) el.height = el.width / ratio;
+                else el.width = el.height * ratio;
             }
 
             // 3. Min size constraints
-            if (el.width < minSize) { 
-                el.width = minSize; 
-                if (isCorner && el.type !== 'text') el.height = el.width / ratio; 
+            if (el.width < minW) { 
+                el.width = minW; 
+                if (proportional) el.height = el.width / ratio; 
             }
-            if (el.height < minSize) { 
-                el.height = minSize; 
-                if (isCorner && el.type !== 'text') el.width = el.height * ratio; 
+            if (el.height < minH) { 
+                el.height = minH; 
+                if (proportional) el.width = el.height * ratio; 
             }
 
             // 4. Adjust Position (Anchor logic)
@@ -3427,6 +3432,12 @@ class FluxWhiteboard {
             return el.points.some((pt, idx) => idx < el.points.length - 1 && this.getDistPointToSegment(p, pt, el.points[idx+1]) * this.view.scale < effectiveHitThreshold);
         }
         // AABB check for boxes
+        if (el.type === 'highlight') {
+            const padY = el.highlightMode === 'line'
+                ? Math.max(0, (14 / this.view.scale - el.height) / 2)
+                : 0;
+            return p.x >= el.x && p.x <= el.x + el.width && p.y >= el.y - padY && p.y <= el.y + el.height + padY;
+        }
         if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
             return p.x >= el.x && p.x <= el.x + el.width && p.y >= el.y && p.y <= el.y + el.height;
         }
@@ -3441,7 +3452,7 @@ class FluxWhiteboard {
         this.interaction.selectedElements = this.elements.filter(el => {
             if (el.type === 'line') return el.p1.x >= x1 && el.p1.x <= x2 && el.p1.y >= y1 && el.p1.y <= y2;
             if (el.type === 'pen') return el.points.some(p => p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2);
-            if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+            if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
                 // Strict containment for box elements
                 return el.x >= x1 && el.x + el.width <= x2 && el.y >= y1 && el.y + el.height <= y2;
             }
@@ -6886,7 +6897,39 @@ class FluxWhiteboard {
         const toRemove = [];
         for (let i = 0; i < this.elements.length; i++) {
             const el = this.elements[i];
-            if (el.type !== 'pen' || el.locked || !el.points || el.points.length === 0) continue;
+            if (el.locked) continue;
+
+            if (el.type === 'highlight') {
+                const rx1 = el.x - worldRadius;
+                const ry1 = el.y - worldRadius;
+                const rx2 = el.x + (el.width || 0) + worldRadius;
+                const ry2 = el.y + (el.height || 0) + worldRadius;
+
+                if (Math.max(p1.x, p2.x) < rx1 || Math.min(p1.x, p2.x) > rx2 ||
+                    Math.max(p1.y, p2.y) < ry1 || Math.min(p1.y, p2.y) > ry2) {
+                    continue;
+                }
+
+                const p1In = p1.x >= rx1 && p1.x <= rx2 && p1.y >= ry1 && p1.y <= ry2;
+                const p2In = p2.x >= rx1 && p2.x <= rx2 && p2.y >= ry1 && p2.y <= ry2;
+                let hit = p1In || p2In;
+                if (!hit) {
+                    const tl = { x: rx1, y: ry1 };
+                    const tr = { x: rx2, y: ry1 };
+                    const br = { x: rx2, y: ry2 };
+                    const bl = { x: rx1, y: ry2 };
+                    hit = this.segmentsIntersect(p1, p2, tl, tr) ||
+                          this.segmentsIntersect(p1, p2, tr, br) ||
+                          this.segmentsIntersect(p1, p2, br, bl) ||
+                          this.segmentsIntersect(p1, p2, bl, tl);
+                }
+                if (hit) {
+                    toRemove.push(el);
+                }
+                continue;
+            }
+
+            if (el.type !== 'pen' || !el.points || el.points.length === 0) continue;
 
             const bounds = this.getElementBounds(el);
             if (bounds) {
