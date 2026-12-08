@@ -140,7 +140,6 @@ input, textarea, [contenteditable="true"] {
 .pdf-header-pinned .pdf-control-btn,
 .pdf-nav-btn,
 .pdf-pill,
-.pdf-comment-size-control,
 .timer-alarm-banner,
 .modal-overlay {
     touch-action: none;
@@ -152,8 +151,12 @@ input, textarea, [contenteditable="true"] {
 .pdf-header-left,
 .pdf-window-controls,
 .pdf-window-controls .pdf-control-btn,
+.pdf-comment-size-control,
+.pdf-comment-size-control .comment-step-btn,
 .pdf-toolbar,
 .pdf-toolbar .pdf-tool-btn,
+.pdf-toolbar .pdf-highlight-subbtn,
+.pdf-toolbar .pdf-highlight-height-btn,
 .pdf-toolbar .pdf-highlight-color-btn,
 .editor-toolbar-bottom,
 .editor-toolbar-bottom .md-btn,
@@ -2568,6 +2571,16 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
     width: 18px;
     height: 18px;
 }
+.pdf-overlay.split-mode .pdf-highlight-subbtn,
+.pdf-overlay.split-mode .pdf-highlight-color-btn {
+    width: 32px;
+    height: 32px;
+}
+.pdf-overlay.split-mode .pdf-highlight-height-btn {
+    height: 32px;
+    padding: 0 7px;
+    font-size: 0.74rem;
+}
 .pdf-overlay.split-mode .pdf-nav-btn {
     width: 36px;
     height: 36px;
@@ -3396,11 +3409,90 @@ body.light-mode #btn-export-pdf {
     .pdf-tool-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); }
 }
 
+.pdf-highlight-mode-section {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-left: 2px;
+    flex-shrink: 0;
+}
+.pdf-highlight-mode-section.hidden {
+    display: none !important;
+}
+
+.pdf-highlight-subbtn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 0;
+    flex-shrink: 0;
+}
+.pdf-highlight-subbtn:active {
+    transform: scale(0.92);
+}
+.pdf-highlight-subbtn.active {
+    background: var(--btn-hover-bg);
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+    box-shadow: inset 0 0 10px var(--accent-glow);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-highlight-subbtn:hover {
+        border-color: var(--accent-color);
+        background: var(--btn-hover-bg);
+        color: var(--text-primary);
+    }
+    .pdf-highlight-subbtn.active:hover {
+        color: var(--accent-color);
+    }
+}
+
+.pdf-highlight-height-btn {
+    height: 34px;
+    padding: 0 9px;
+    border-radius: 10px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-family: monospace;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.pdf-highlight-height-btn.hidden {
+    display: none !important;
+}
+.pdf-highlight-height-btn:active {
+    transform: scale(0.92);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-highlight-height-btn:hover {
+        border-color: var(--accent-color);
+        background: var(--btn-hover-bg);
+        color: var(--accent-color);
+    }
+}
+
 .pdf-highlight-color-section {
     display: flex;
     align-items: center;
     justify-content: center;
     padding-left: 2px;
+    flex-shrink: 0;
 }
 .pdf-highlight-color-section.hidden {
     display: none !important;
@@ -3660,6 +3752,17 @@ body.light-mode #btn-export-pdf {
 #pdf-resize-box.comment-selected.move-mode { pointer-events: auto; }
 #pdf-resize-box.comment-selected .resize-handle { display: none !important; }
 
+#pdf-resize-box.line-selected .resize-handle.nw,
+#pdf-resize-box.line-selected .resize-handle.ne,
+#pdf-resize-box.line-selected .resize-handle.se,
+#pdf-resize-box.line-selected .resize-handle.sw {
+    display: none !important;
+}
+#pdf-resize-box.line-selected .resize-handle.w,
+#pdf-resize-box.line-selected .resize-handle.e {
+    display: block;
+}
+
 /* Highlight Resize Handles (slightly larger for improved ergonomics) */
 .resize-handle {
     position: absolute; width: 18px; height: 18px; background: #ffffff;
@@ -3671,11 +3774,15 @@ body.light-mode #btn-export-pdf {
 }
 @media (hover: hover) and (pointer: fine) {
     .resize-handle:hover { transform: scale(1.18); }
+    .resize-handle.w:hover,
+    .resize-handle.e:hover { transform: translateY(-50%) scale(1.18); }
 }
 .resize-handle.nw { top: -9px; left: -9px; cursor: nwse-resize; }
 .resize-handle.ne { top: -9px; right: -9px; cursor: nesw-resize; }
 .resize-handle.se { bottom: -9px; right: -9px; cursor: nwse-resize; }
 .resize-handle.sw { bottom: -9px; left: -9px; cursor: nesw-resize; }
+.resize-handle.w { display: none; top: 50%; left: -9px; transform: translateY(-50%); cursor: ew-resize; }
+.resize-handle.e { display: none; top: 50%; right: -9px; transform: translateY(-50%); cursor: ew-resize; }
 
 /* PDF Comment Floating Size Controller */
 .pdf-comment-size-control {
@@ -3766,6 +3873,81 @@ body.light-mode #btn-export-pdf {
     color: var(--accent-color);
     min-width: 40px;
     text-align: center;
+}
+
+.pdf-size-input-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 2px 7px;
+    height: 30px;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pdf-size-input-wrap:focus-within {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.pdf-size-number-input {
+    width: 42px;
+    border: none;
+    background: transparent;
+    color: var(--accent-color);
+    font-family: monospace;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-align: center;
+    padding: 0;
+    margin: 0;
+    outline: none;
+    -moz-appearance: textfield;
+    appearance: textfield;
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    touch-action: manipulation;
+}
+
+.pdf-size-number-input::-webkit-outer-spin-button,
+.pdf-size-number-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.pdf-size-number-input::selection {
+    background: rgba(0, 210, 255, 0.28) !important;
+    color: var(--accent-color) !important;
+}
+
+.pdf-size-unit {
+    font-size: 0.72rem;
+    font-family: monospace;
+    color: var(--text-secondary);
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.pdf-highlight-size-control {
+    gap: 8px;
+}
+
+.pdf-size-axis-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.pdf-size-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--border-color);
+    opacity: 0.6;
+    flex-shrink: 0;
 }
 
 /* Toast Notifications */
