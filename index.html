@@ -1465,6 +1465,18 @@
                 </button>
             </div>
 
+            <!-- PDF Line Highlight Height Control (Floating pill above toolbar) -->
+            <div id="pdf-highlight-height-popup" class="pdf-comment-size-control pdf-highlight-height-control hidden">
+                <span class="comment-size-label">Height</span>
+                <button id="btn-hl-height-minus" class="comment-step-btn" title="Decrease Highlight Height" aria-label="Decrease Highlight Height">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <span id="pdf-hl-height-value" class="comment-size-value">16px</span>
+                <button id="btn-hl-height-plus" class="comment-step-btn" title="Increase Highlight Height" aria-label="Increase Highlight Height">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+            </div>
+
             <!-- PDF Floating Toolbar -->
             <div class="pdf-toolbar">
                 <button class="pdf-tool-btn active" data-pdf-tool="select" title="Select Text">
@@ -1480,6 +1492,21 @@
                 <button class="pdf-tool-btn" data-pdf-tool="highlight" title="Highlighter">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-highlighter-icon lucide-highlighter"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
                 </button>
+                <div id="pdf-highlight-mode-section" class="pdf-highlight-mode-section hidden">
+                    <button id="btn-pdf-hl-line" class="pdf-highlight-subbtn" data-hl-mode="line" title="Line Highlight">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="9" width="18" height="6" rx="1.5" fill="currentColor" fill-opacity="0.25"/>
+                        </svg>
+                    </button>
+                    <button id="btn-pdf-hl-rect" class="pdf-highlight-subbtn active" data-hl-mode="rect" title="Rectangle Highlight">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="5" width="18" height="14" rx="2"/>
+                        </svg>
+                    </button>
+                    <button id="btn-pdf-hl-height" class="pdf-highlight-height-btn hidden" title="Line Highlight Height">
+                        <span id="pdf-hl-height-btn-label">16px</span>
+                    </button>
+                </div>
                 <div id="pdf-highlight-color-section" class="pdf-highlight-color-section hidden">
                     <button id="btn-pdf-highlight-color" class="pdf-highlight-color-btn" title="Highlight Color">
                         <span id="pdf-highlight-color-dot" class="color-dot mini" style="background-color: #facc15;"></span>

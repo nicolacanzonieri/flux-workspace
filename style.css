@@ -154,6 +154,8 @@ input, textarea, [contenteditable="true"] {
 .pdf-window-controls .pdf-control-btn,
 .pdf-toolbar,
 .pdf-toolbar .pdf-tool-btn,
+.pdf-toolbar .pdf-highlight-subbtn,
+.pdf-toolbar .pdf-highlight-height-btn,
 .pdf-toolbar .pdf-highlight-color-btn,
 .editor-toolbar-bottom,
 .editor-toolbar-bottom .md-btn,
@@ -2568,6 +2570,16 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
     width: 18px;
     height: 18px;
 }
+.pdf-overlay.split-mode .pdf-highlight-subbtn,
+.pdf-overlay.split-mode .pdf-highlight-color-btn {
+    width: 32px;
+    height: 32px;
+}
+.pdf-overlay.split-mode .pdf-highlight-height-btn {
+    height: 32px;
+    padding: 0 7px;
+    font-size: 0.74rem;
+}
 .pdf-overlay.split-mode .pdf-nav-btn {
     width: 36px;
     height: 36px;
@@ -3396,11 +3408,90 @@ body.light-mode #btn-export-pdf {
     .pdf-tool-btn:hover { background: var(--btn-hover-bg); color: var(--text-primary); }
 }
 
+.pdf-highlight-mode-section {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-left: 2px;
+    flex-shrink: 0;
+}
+.pdf-highlight-mode-section.hidden {
+    display: none !important;
+}
+
+.pdf-highlight-subbtn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 0;
+    flex-shrink: 0;
+}
+.pdf-highlight-subbtn:active {
+    transform: scale(0.92);
+}
+.pdf-highlight-subbtn.active {
+    background: var(--btn-hover-bg);
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+    box-shadow: inset 0 0 10px var(--accent-glow);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-highlight-subbtn:hover {
+        border-color: var(--accent-color);
+        background: var(--btn-hover-bg);
+        color: var(--text-primary);
+    }
+    .pdf-highlight-subbtn.active:hover {
+        color: var(--accent-color);
+    }
+}
+
+.pdf-highlight-height-btn {
+    height: 34px;
+    padding: 0 9px;
+    border-radius: 10px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-family: monospace;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.pdf-highlight-height-btn.hidden {
+    display: none !important;
+}
+.pdf-highlight-height-btn:active {
+    transform: scale(0.92);
+}
+@media (hover: hover) and (pointer: fine) {
+    .pdf-highlight-height-btn:hover {
+        border-color: var(--accent-color);
+        background: var(--btn-hover-bg);
+        color: var(--accent-color);
+    }
+}
+
 .pdf-highlight-color-section {
     display: flex;
     align-items: center;
     justify-content: center;
     padding-left: 2px;
+    flex-shrink: 0;
 }
 .pdf-highlight-color-section.hidden {
     display: none !important;
