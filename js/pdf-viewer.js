@@ -55,9 +55,17 @@ class FluxPdfViewer {
             toolBtns: document.querySelectorAll('.pdf-tool-btn'),
 
             commentSizeControl: document.getElementById('pdf-comment-size-control'),
-            commentSizeValue: document.getElementById('pdf-comment-size-value'),
+            commentSizeInput: document.getElementById('input-comment-size'),
             btnCommentSizeMinus: document.getElementById('btn-comment-size-minus'),
             btnCommentSizePlus: document.getElementById('btn-comment-size-plus'),
+
+            highlightSizeControl: document.getElementById('pdf-highlight-size-control'),
+            hlWidthInput: document.getElementById('input-hl-width'),
+            btnHlWidthMinus: document.getElementById('btn-hl-width-minus'),
+            btnHlWidthPlus: document.getElementById('btn-hl-width-plus'),
+            hlSelHeightInput: document.getElementById('input-hl-sel-height'),
+            btnHlSelHeightMinus: document.getElementById('btn-hl-sel-height-minus'),
+            btnHlSelHeightPlus: document.getElementById('btn-hl-sel-height-plus'),
 
             gotoModal: document.getElementById('pdf-goto-modal'),
             gotoInput: document.getElementById('input-goto-page'),
@@ -69,6 +77,16 @@ class FluxPdfViewer {
             commentTextarea: document.getElementById('pdf-comment-textarea'),
             commentSave: document.getElementById('btn-save-pdf-comment'),
             commentClose: document.getElementById('btn-close-pdf-comment'),
+
+            highlightModeSection: document.getElementById('pdf-highlight-mode-section'),
+            btnHlLine: document.getElementById('btn-pdf-hl-line'),
+            btnHlRect: document.getElementById('btn-pdf-hl-rect'),
+            btnHlHeight: document.getElementById('btn-pdf-hl-height'),
+            hlHeightBtnLabel: document.getElementById('pdf-hl-height-btn-label'),
+            highlightHeightPopup: document.getElementById('pdf-highlight-height-popup'),
+            hlHeightInput: document.getElementById('input-hl-height'),
+            btnHlHeightMinus: document.getElementById('btn-hl-height-minus'),
+            btnHlHeightPlus: document.getElementById('btn-hl-height-plus'),
 
             highlightColorSection: document.getElementById('pdf-highlight-color-section'),
             btnHighlightColor: document.getElementById('btn-pdf-highlight-color'),
@@ -140,11 +158,16 @@ class FluxPdfViewer {
             activeEditingCommentId: null,
 
             highlightColor: localStorage.getItem('flux-pdf-highlight-color') || 'yellow',
+            highlightMode: localStorage.getItem('flux-pdf-highlight-mode') === 'line' ? 'line' : 'rect',
+            highlightLineHeight: Math.max(1, parseInt(localStorage.getItem('flux-pdf-highlight-line-height'), 10) || 16),
 
             selectedAnnotId: null,
+            preGestureSelectedAnnotId: null,
             isResizing: false,
             isMovingSelected: false,
             moveToolPendingDeselect: false,
+            resizeToolPendingDeselect: false,
+            highlightToolPendingDeselect: false,
             hasPushedHistoryForDrag: false,
             activeResizeHandle: null,
             resizeStartClient: { x: 0, y: 0 },
@@ -161,6 +184,8 @@ class FluxPdfViewer {
         this._gestureLastScale = 1;
         this._lastGestureEventTime = 0;
         this._lastMouseClientPos = null;
+        this._lastPinchEndTime = 0;
+        this._sizeInputHistory = { before: null, pushed: false };
         this.init();
     }
 
@@ -310,6 +335,58 @@ class FluxPdfViewer {
             this.dom.commentSizeControl.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.commentSizeControl.addEventListener('mousedown', (e) => e.stopPropagation());
         }
+        if (this.dom.commentSizeInput) {
+            this.bindDirectSizeInput(
+                this.dom.commentSizeInput,
+                () => this.getCommentBaseSize(this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage)),
+                (val, pushHist) => this.applyCommentSizePx(val, pushHist),
+                () => Math.max(84, Math.round(this.state.pageWidth || 600))
+            );
+        }
+        if (this.dom.highlightSizeControl) {
+            this.dom.highlightSizeControl.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.highlightSizeControl.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnHlWidthMinus) {
+            this.dom.btnHlWidthMinus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeSelectedHighlightSize('width', -4);
+            });
+        }
+        if (this.dom.btnHlWidthPlus) {
+            this.dom.btnHlWidthPlus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeSelectedHighlightSize('width', 4);
+            });
+        }
+        if (this.dom.btnHlSelHeightMinus) {
+            this.dom.btnHlSelHeightMinus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeSelectedHighlightSize('height', -2);
+            });
+        }
+        if (this.dom.btnHlSelHeightPlus) {
+            this.dom.btnHlSelHeightPlus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeSelectedHighlightSize('height', 2);
+            });
+        }
+        if (this.dom.hlWidthInput) {
+            this.bindDirectSizeInput(
+                this.dom.hlWidthInput,
+                () => this.getSelectedHighlightPixelSize('width'),
+                (val, pushHist) => this.applySelectedHighlightSizePx('width', val, pushHist),
+                () => Math.max(100, Math.round(this.state.pageWidth || 600))
+            );
+        }
+        if (this.dom.hlSelHeightInput) {
+            this.bindDirectSizeInput(
+                this.dom.hlSelHeightInput,
+                () => this.getSelectedHighlightPixelSize('height'),
+                (val, pushHist) => this.applySelectedHighlightSizePx('height', val, pushHist),
+                () => Math.max(120, Math.round(this.state.pageHeight || 800))
+            );
+        }
 
         this.dom.toolBtns.forEach(btn => {
             btn.addEventListener('click', () => {
@@ -369,6 +446,7 @@ class FluxPdfViewer {
         this.setupPointerEvents();
         this.setupResizeBoxEvents();
         this.setupHighlightColorEvents();
+        this.setupHighlightModeEvents();
         this.updateSplitIcon();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot(1000);
@@ -519,6 +597,7 @@ class FluxPdfViewer {
         if (this.dom.btnHighlightColor) {
             this.dom.btnHighlightColor.addEventListener('click', (e) => {
                 e.stopPropagation();
+                this.closeHighlightHeightPopup();
                 this.toggleHighlightColorPopup();
             });
             this.dom.btnHighlightColor.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -552,6 +631,223 @@ class FluxPdfViewer {
         });
 
         this.updateHighlightColorUI();
+    }
+
+    setupHighlightModeEvents() {
+        if (this.dom.btnHlLine) {
+            this.dom.btnHlLine.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.setHighlightMode('line');
+            });
+            this.dom.btnHlLine.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnHlLine.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
+        if (this.dom.btnHlRect) {
+            this.dom.btnHlRect.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.setHighlightMode('rect');
+            });
+            this.dom.btnHlRect.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnHlRect.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
+        if (this.dom.btnHlHeight) {
+            this.dom.btnHlHeight.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.closeHighlightColorPopup();
+                this.toggleHighlightHeightPopup();
+            });
+            this.dom.btnHlHeight.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnHlHeight.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
+        if (this.dom.highlightHeightPopup) {
+            this.dom.highlightHeightPopup.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.highlightHeightPopup.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
+        if (this.dom.btnHlHeightMinus) {
+            this.dom.btnHlHeightMinus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeHighlightLineHeight(-1);
+            });
+        }
+
+        if (this.dom.btnHlHeightPlus) {
+            this.dom.btnHlHeightPlus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeHighlightLineHeight(1);
+            });
+        }
+
+        if (this.dom.hlHeightInput) {
+            this.bindDirectSizeInput(
+                this.dom.hlHeightInput,
+                () => this.state.highlightLineHeight || 16,
+                (val, pushHist) => this.applyHighlightLineHeightPx(val, pushHist),
+                () => Math.max(120, Math.round(this.state.pageHeight || 800))
+            );
+        }
+
+        window.addEventListener('click', (e) => {
+            if (this.dom.highlightHeightPopup && !this.dom.highlightHeightPopup.classList.contains('hidden')) {
+                if (!e.target.closest('#pdf-highlight-height-popup, #btn-pdf-hl-height')) {
+                    this.closeHighlightHeightPopup();
+                }
+            }
+        });
+
+        this.updateHighlightModeUI();
+        this.updateHighlightHeightUI();
+    }
+
+    setHighlightMode(mode) {
+        const validMode = mode === 'line' ? 'line' : 'rect';
+        this.state.highlightMode = validMode;
+        localStorage.setItem('flux-pdf-highlight-mode', validMode);
+        if (validMode !== 'line') {
+            this.closeHighlightHeightPopup();
+        }
+        this.updateHighlightModeUI();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
+    }
+
+    updateHighlightModeUI() {
+        const isLine = this.state.highlightMode === 'line';
+        if (this.dom.btnHlLine) this.dom.btnHlLine.classList.toggle('active', isLine);
+        if (this.dom.btnHlRect) this.dom.btnHlRect.classList.toggle('active', !isLine);
+        if (this.dom.btnHlHeight) this.dom.btnHlHeight.classList.toggle('hidden', !isLine);
+    }
+
+    changeHighlightLineHeight(delta) {
+        if (this.dom.hlHeightInput && document.activeElement === this.dom.hlHeightInput) {
+            this.dom.hlHeightInput.blur();
+        }
+        const cur = this.state.highlightLineHeight || 16;
+        const nextVal = delta < 0 ? Math.max(4, cur + delta) : Math.min(120, cur + delta);
+        if (nextVal === cur) return;
+        this.applyHighlightLineHeightPx(nextVal, true);
+    }
+
+    applyHighlightLineHeightPx(val, pushHistory = true) {
+        const pageH = this.state.pageHeight || 800;
+        const maxPx = Math.max(120, Math.round(pageH));
+        const target = Math.min(maxPx, Math.max(1, Math.round(val)));
+        this.state.highlightLineHeight = target;
+        localStorage.setItem('flux-pdf-highlight-line-height', String(target));
+
+        if (this.state.selectedAnnotId) {
+            const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+            if (annot && annot.type === 'highlight' && annot.highlightMode === 'line') {
+                const nextNormH = Math.min(1, target / pageH);
+                const centerY = annot.y + annot.height / 2;
+                if (pushHistory) this.pushHistoryState();
+                annot.height = nextNormH;
+                annot.y = Math.max(0, Math.min(1 - nextNormH, centerY - nextNormH / 2));
+                this.renderAnnotations();
+                this.updateResizeBox();
+                this.saveAnnotations();
+                this.syncHistoryUI();
+            }
+        }
+
+        this.updateHighlightHeightUI();
+        if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+            window.flux.scheduleRuntimeSnapshot(1000);
+        }
+    }
+
+    updateHighlightHeightUI() {
+        const val = this.state.highlightLineHeight || 16;
+        const label = `${val}px`;
+        if (this.dom.hlHeightBtnLabel) this.dom.hlHeightBtnLabel.textContent = label;
+        if (this.dom.hlHeightInput && document.activeElement !== this.dom.hlHeightInput) {
+            this.dom.hlHeightInput.value = val;
+        }
+        if (this.dom.btnHlHeightMinus) this.dom.btnHlHeightMinus.disabled = val <= 4;
+        if (this.dom.btnHlHeightPlus) this.dom.btnHlHeightPlus.disabled = val >= 120;
+    }
+
+    toggleHighlightHeightPopup() {
+        if (!this.dom.highlightHeightPopup) return;
+        if (this.dom.highlightHeightPopup.classList.contains('hidden')) {
+            this.updateHighlightHeightUI();
+            this.dom.highlightHeightPopup.classList.remove('hidden');
+        } else {
+            this.closeHighlightHeightPopup();
+        }
+    }
+
+    closeHighlightHeightPopup() {
+        if (!this.dom.highlightHeightPopup) return;
+        this.dom.highlightHeightPopup.classList.add('hidden');
+    }
+
+    bindDirectSizeInput(inputEl, getCurrentPx, applyPx, getMaxPx) {
+        if (!inputEl) return;
+
+        inputEl.addEventListener('focus', () => {
+            this._sizeInputHistory = {
+                before: JSON.stringify(this.state.annotations),
+                pushed: false
+            };
+            try { inputEl.select(); } catch (_) {}
+        });
+
+        inputEl.addEventListener('input', () => {
+            const raw = inputEl.value.trim();
+            if (!raw) return;
+            const parsed = parseFloat(raw);
+            if (!Number.isFinite(parsed) || parsed < 1) return;
+            const maxPx = getMaxPx ? getMaxPx() : 4000;
+            const target = Math.min(maxPx, Math.max(1, Math.round(parsed)));
+            const pushNow = !this._sizeInputHistory.pushed;
+            if (pushNow) {
+                this._sizeInputHistory.pushed = true;
+            }
+            applyPx(target, pushNow);
+        });
+
+        const commit = () => {
+            const raw = inputEl.value.trim();
+            const parsed = parseFloat(raw);
+            const fallback = getCurrentPx();
+            const maxPx = getMaxPx ? getMaxPx() : 4000;
+            const target = Number.isFinite(parsed)
+                ? Math.min(maxPx, Math.max(1, Math.round(parsed)))
+                : fallback;
+            const pushNow = !this._sizeInputHistory.pushed && target !== fallback;
+            if (pushNow) {
+                this._sizeInputHistory.pushed = true;
+            }
+            if (target !== fallback || !raw) {
+                applyPx(target, pushNow);
+            }
+            inputEl.value = getCurrentPx();
+        };
+
+        inputEl.addEventListener('change', commit);
+        inputEl.addEventListener('blur', commit);
+        inputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                commit();
+                inputEl.blur();
+            }
+        });
+    }
+
+    computeLineHighlightNormRect(startX, startY, currentX) {
+        const pageH = this.state.pageHeight || 800;
+        const linePx = Math.max(1, this.state.highlightLineHeight || 16);
+        const normH = Math.min(1, linePx / pageH);
+        const minX = Math.min(startX, currentX);
+        const width = Math.abs(currentX - startX);
+        const minY = Math.max(0, Math.min(1 - normH, startY - normH / 2));
+        return { x: minX, y: minY, width, height: normH };
     }
 
     getHighlightConfig(colorKey) {
@@ -605,12 +901,17 @@ class FluxPdfViewer {
 
     openHighlightColorPopup() {
         if (!this.dom.highlightColorPopup) return;
+        this.closeHighlightSizeControl();
         this.dom.highlightColorPopup.classList.remove('hidden');
     }
 
     closeHighlightColorPopup() {
         if (!this.dom.highlightColorPopup) return;
+        const wasOpen = !this.dom.highlightColorPopup.classList.contains('hidden');
         this.dom.highlightColorPopup.classList.add('hidden');
+        if (wasOpen) {
+            this.updateHighlightSizeControl();
+        }
     }
 
     updateHighlightColorPopupPosition() {
@@ -679,6 +980,8 @@ class FluxPdfViewer {
             activeTool: this.state.activeTool || null,
             selectedAnnotId: this.state.selectedAnnotId || null,
             highlightColor: this.state.highlightColor || 'yellow',
+            highlightMode: this.state.highlightMode || 'rect',
+            highlightLineHeight: this.state.highlightLineHeight || 16,
             commentModalOpen: isCommentOpen,
             activeEditingCommentId: this.state.activeEditingCommentId || null,
             pendingCommentCoord: this.state.pendingCommentCoord || null,
@@ -742,6 +1045,14 @@ class FluxPdfViewer {
         if (restoreState && restoreState.highlightColor) {
             this.state.highlightColor = restoreState.highlightColor;
             this.updateHighlightColorUI();
+        }
+        if (restoreState && restoreState.highlightMode) {
+            this.state.highlightMode = restoreState.highlightMode === 'line' ? 'line' : 'rect';
+            this.updateHighlightModeUI();
+        }
+        if (restoreState && restoreState.highlightLineHeight) {
+            this.state.highlightLineHeight = Math.max(1, parseInt(restoreState.highlightLineHeight, 10) || 16);
+            this.updateHighlightHeightUI();
         }
         this.clearAllTouchState();
         this.updateSplitIcon();
@@ -1178,6 +1489,7 @@ class FluxPdfViewer {
         this.closeSearch();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
+        this.closeHighlightHeightPopup();
         this.state.lastClosedSplitMode = this.state.splitMode || null;
         this.setCoverTopbar(false, true);
         this.setSplitMode(null);
@@ -2190,6 +2502,7 @@ class FluxPdfViewer {
                 el.dataset.id = annot.id;
 
                 el.addEventListener('click', (e) => {
+                    if (Date.now() - this._lastPinchEndTime < 300) return;
                     if (this.state.activeTool === 'resize' || this.state.activeTool === 'move') {
                         e.stopPropagation();
                         this.selectAnnotationForResize(annot.id);
@@ -2210,11 +2523,12 @@ class FluxPdfViewer {
                 marker.title = annot.text || 'Comment';
                 marker.dataset.id = annot.id;
 
-                const iconSize = Math.max(12, Math.round(curSize * 0.58));
+                const iconSize = Math.max(3, Math.round(curSize * 0.58));
                 marker.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>`;
 
                 marker.addEventListener('click', (e) => {
                     e.stopPropagation();
+                    if (Date.now() - this._lastPinchEndTime < 300) return;
                     if (this.state.activeTool === 'resize' || this.state.activeTool === 'move') {
                         this.selectAnnotationForResize(annot.id);
                     } else {
@@ -2276,26 +2590,38 @@ class FluxPdfViewer {
     }
 
     selectAnnotationForResize(annotId) {
+        const changed = this.state.selectedAnnotId !== annotId;
         this.state.selectedAnnotId = annotId;
+        if (changed && this.state.activeTool === 'resize') {
+            this.closeHighlightColorPopup();
+        }
         this.updateResizeBox();
-        this.syncHighlightColorVisibility();
     }
 
     updateResizeBox() {
         if (!this.dom.resizeBox) return;
-        if ((this.state.activeTool !== 'resize' && this.state.activeTool !== 'move') || !this.state.selectedAnnotId) {
+        const canShowResizeBox = (
+            this.state.activeTool === 'resize' ||
+            this.state.activeTool === 'move' ||
+            this.state.activeTool === 'highlight'
+        );
+        if (!canShowResizeBox || !this.state.selectedAnnotId) {
             this.dom.resizeBox.style.display = 'none';
-            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode');
+            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode', 'line-selected');
             this.updateCommentSizeControl();
+            this.updateHighlightSizeControl();
             this.syncHighlightColorVisibility();
             return;
         }
         const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
-        if (!annot) {
-            this.state.selectedAnnotId = null;
+        if (!annot || (this.state.activeTool === 'highlight' && annot.type !== 'highlight')) {
+            if (this.state.activeTool !== 'highlight') {
+                this.state.selectedAnnotId = null;
+            }
             this.dom.resizeBox.style.display = 'none';
-            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode');
+            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode', 'line-selected');
             this.updateCommentSizeControl();
+            this.updateHighlightSizeControl();
             this.syncHighlightColorVisibility();
             return;
         }
@@ -2308,12 +2634,14 @@ class FluxPdfViewer {
         let pxLeft, pxTop, pxW, pxH;
         if (annot.type === 'highlight') {
             this.dom.resizeBox.classList.remove('comment-selected');
+            this.dom.resizeBox.classList.toggle('line-selected', annot.highlightMode === 'line');
             pxLeft = annot.x * currentW;
             pxTop = annot.y * currentH;
             pxW = annot.width * currentW;
             pxH = annot.height * currentH;
         } else if (annot.type === 'comment') {
             this.dom.resizeBox.classList.add('comment-selected');
+            this.dom.resizeBox.classList.remove('line-selected');
             const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
             pxLeft = annot.x * currentW - curSize / 2;
             pxTop = annot.y * currentH - curSize / 2;
@@ -2328,6 +2656,7 @@ class FluxPdfViewer {
         this.dom.resizeBox.style.height = `${pxH}px`;
 
         this.updateCommentSizeControl();
+        this.updateHighlightSizeControl();
         this.syncHighlightColorVisibility();
     }
 
@@ -2345,6 +2674,16 @@ class FluxPdfViewer {
             }
         }
 
+        if (this.dom.highlightModeSection) {
+            this.dom.highlightModeSection.classList.toggle('hidden', !isHighlightTool);
+            if (isHighlightTool) {
+                this.updateHighlightModeUI();
+                this.updateHighlightHeightUI();
+            } else {
+                this.closeHighlightHeightPopup();
+            }
+        }
+
         if (isHighlightTool) {
             this.dom.highlightColorSection.classList.remove('hidden');
             this.updateHighlightColorUI();
@@ -2352,7 +2691,9 @@ class FluxPdfViewer {
             this.dom.highlightColorSection.classList.remove('hidden');
             this.state.highlightColor = selectedHighlight.color || 'yellow';
             this.updateHighlightColorUI();
-            this.openHighlightColorPopup();
+            if (this.state.activeTool === 'move') {
+                this.openHighlightColorPopup();
+            }
         } else {
             this.dom.highlightColorSection.classList.add('hidden');
             this.closeHighlightColorPopup();
@@ -2362,7 +2703,7 @@ class FluxPdfViewer {
     getCommentBaseSize(annot) {
         const pageW = this.state.pageWidth || 600;
         if (annot && annot.width) {
-            return Math.round(annot.width * pageW);
+            return Math.max(1, Math.round(annot.width * pageW));
         }
         return 28;
     }
@@ -2382,31 +2723,175 @@ class FluxPdfViewer {
         }
 
         const baseSize = this.getCommentBaseSize(annot);
-        if (this.dom.commentSizeValue) this.dom.commentSizeValue.textContent = `${baseSize}px`;
+        if (this.dom.commentSizeInput && document.activeElement !== this.dom.commentSizeInput) {
+            this.dom.commentSizeInput.value = baseSize;
+        }
         if (this.dom.btnCommentSizeMinus) this.dom.btnCommentSizeMinus.disabled = baseSize <= 18;
         if (this.dom.btnCommentSizePlus) this.dom.btnCommentSizePlus.disabled = baseSize >= 84;
         this.dom.commentSizeControl.classList.remove('hidden');
     }
 
     changeCommentSize(delta) {
+        if (this.dom.commentSizeInput && document.activeElement === this.dom.commentSizeInput) {
+            this.dom.commentSizeInput.blur();
+        }
+        if (!this.state.selectedAnnotId) return;
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'comment') return;
+
+        const currentBase = this.getCommentBaseSize(annot);
+        const targetBase = delta < 0
+            ? Math.max(18, currentBase + delta)
+            : Math.min(84, currentBase + delta);
+
+        if (targetBase === currentBase) return;
+        this.applyCommentSizePx(targetBase, true);
+    }
+
+    applyCommentSizePx(val, pushHistory = true) {
         if (!this.state.selectedAnnotId) return;
         const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
         if (!annot || annot.type !== 'comment') return;
 
         const pageW = this.state.pageWidth || 600;
         const pageH = this.state.pageHeight || 800;
-        const currentBase = this.getCommentBaseSize(annot);
-        const targetBase = Math.min(84, Math.max(18, currentBase + delta));
+        const maxPx = Math.max(84, Math.round(pageW));
+        const targetBase = Math.min(maxPx, Math.max(1, Math.round(val)));
 
-        if (targetBase === currentBase) return;
-
-        this.pushHistoryState();
+        if (pushHistory) {
+            this.pushHistoryState();
+        }
         annot.width = targetBase / pageW;
         annot.height = targetBase / pageH;
+
+        const halfW = annot.width / 2;
+        const halfH = annot.height / 2;
+        annot.x = Math.max(halfW, Math.min(1 - halfW, annot.x));
+        annot.y = Math.max(halfH, Math.min(1 - halfH, annot.y));
 
         this.renderAnnotations();
         this.updateResizeBox();
         this.updateCommentSizeControl();
+        this.saveAnnotations();
+        this.syncHistoryUI();
+    }
+
+    getSelectedHighlightPixelSize(axis) {
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'highlight') return axis === 'width' ? 100 : 16;
+        const pageDim = axis === 'width' ? (this.state.pageWidth || 600) : (this.state.pageHeight || 800);
+        return Math.max(1, Math.round((axis === 'width' ? annot.width : annot.height) * pageDim));
+    }
+
+    closeHighlightSizeControl() {
+        if (this.dom.highlightSizeControl) {
+            this.dom.highlightSizeControl.classList.add('hidden');
+        }
+    }
+
+    updateHighlightSizeControl() {
+        if (!this.dom.highlightSizeControl) return;
+
+        const isColorPopupOpen = this.dom.highlightColorPopup && !this.dom.highlightColorPopup.classList.contains('hidden');
+        if (this.state.activeTool !== 'resize' || !this.state.selectedAnnotId || isColorPopupOpen) {
+            this.dom.highlightSizeControl.classList.add('hidden');
+            return;
+        }
+
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'highlight') {
+            this.dom.highlightSizeControl.classList.add('hidden');
+            return;
+        }
+
+        const pageW = this.state.pageWidth || 600;
+        const pageH = this.state.pageHeight || 800;
+        const maxPageW = Math.round(pageW);
+        const maxPageH = Math.round(pageH);
+        const wPx = Math.max(1, Math.round(annot.width * pageW));
+        const hPx = Math.max(1, Math.round(annot.height * pageH));
+        const isLine = annot.highlightMode === 'line';
+        const minHeightArrow = isLine ? 4 : 14;
+        const maxHeightArrow = isLine ? 120 : maxPageH;
+
+        if (this.dom.hlWidthInput && document.activeElement !== this.dom.hlWidthInput) {
+            this.dom.hlWidthInput.value = wPx;
+        }
+        if (this.dom.hlSelHeightInput && document.activeElement !== this.dom.hlSelHeightInput) {
+            this.dom.hlSelHeightInput.value = hPx;
+        }
+        if (this.dom.btnHlWidthMinus) this.dom.btnHlWidthMinus.disabled = wPx <= 14;
+        if (this.dom.btnHlWidthPlus) this.dom.btnHlWidthPlus.disabled = wPx >= maxPageW;
+        if (this.dom.btnHlSelHeightMinus) this.dom.btnHlSelHeightMinus.disabled = hPx <= minHeightArrow;
+        if (this.dom.btnHlSelHeightPlus) this.dom.btnHlSelHeightPlus.disabled = hPx >= maxHeightArrow;
+
+        this.dom.highlightSizeControl.classList.remove('hidden');
+    }
+
+    changeSelectedHighlightSize(axis, delta) {
+        const activeInput = axis === 'width' ? this.dom.hlWidthInput : this.dom.hlSelHeightInput;
+        if (activeInput && document.activeElement === activeInput) {
+            activeInput.blur();
+        }
+        if (!this.state.selectedAnnotId) return;
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'highlight') return;
+
+        const pageW = Math.round(this.state.pageWidth || 600);
+        const pageH = Math.round(this.state.pageHeight || 800);
+        const isLine = annot.highlightMode === 'line';
+
+        const current = this.getSelectedHighlightPixelSize(axis);
+        const minLimit = axis === 'width' ? 14 : (isLine ? 4 : 14);
+        const maxLimit = axis === 'width' ? pageW : (isLine ? 120 : pageH);
+
+        const target = delta < 0
+            ? Math.max(minLimit, current + delta)
+            : Math.min(maxLimit, current + delta);
+
+        if (target === current) return;
+        this.applySelectedHighlightSizePx(axis, target, true);
+    }
+
+    applySelectedHighlightSizePx(axis, val, pushHistory = true) {
+        if (!this.state.selectedAnnotId) return;
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'highlight') return;
+
+        const pageW = this.state.pageWidth || 600;
+        const pageH = this.state.pageHeight || 800;
+        const maxPx = Math.max(1, Math.round(axis === 'width' ? pageW : pageH));
+        const target = Math.min(maxPx, Math.max(1, Math.round(val)));
+
+        if (pushHistory) {
+            this.pushHistoryState();
+        }
+
+        if (axis === 'width') {
+            const nextNormW = Math.min(1, target / pageW);
+            annot.width = nextNormW;
+            if (annot.x + nextNormW > 1) {
+                annot.x = Math.max(0, 1 - nextNormW);
+            }
+        } else {
+            const nextNormH = Math.min(1, target / pageH);
+            if (annot.highlightMode === 'line') {
+                const centerY = annot.y + annot.height / 2;
+                annot.height = nextNormH;
+                annot.y = Math.max(0, Math.min(1 - nextNormH, centerY - nextNormH / 2));
+                this.state.highlightLineHeight = target;
+                localStorage.setItem('flux-pdf-highlight-line-height', String(target));
+                this.updateHighlightHeightUI();
+            } else {
+                annot.height = nextNormH;
+                if (annot.y + nextNormH > 1) {
+                    annot.y = Math.max(0, 1 - nextNormH);
+                }
+            }
+        }
+
+        this.renderAnnotations();
+        this.updateResizeBox();
         this.saveAnnotations();
         this.syncHistoryUI();
     }
@@ -2480,8 +2965,8 @@ class FluxPdfViewer {
         const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
         const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
 
-        const minW = 14;
-        const minH = 14;
+        const minW = 1;
+        const minH = 1;
 
         let newLeft = b.left;
         let newTop = b.top;
@@ -2493,15 +2978,19 @@ class FluxPdfViewer {
         if (handle.includes('n')) newTop = Math.max(0, Math.min(b.top + b.height - minH, b.top + dy));
         if (handle.includes('s')) newBottom = Math.min(currentH, Math.max(b.top + minH, b.top + b.height + dy));
 
-        const finalLeft = Math.max(0, Math.min(newLeft, currentW - minW));
-        const finalTop = Math.max(0, Math.min(newTop, currentH - minH));
-        const finalW = Math.max(minW, Math.min(currentW - finalLeft, newRight - finalLeft));
-        const finalH = Math.max(minH, Math.min(currentH - finalTop, newBottom - finalTop));
+        if (handle.includes('w') || handle.includes('e')) {
+            const finalLeft = Math.max(0, Math.min(newLeft, currentW - minW));
+            const finalW = Math.max(minW, Math.min(currentW - finalLeft, newRight - finalLeft));
+            annot.x = finalLeft / currentW;
+            annot.width = finalW / currentW;
+        }
 
-        annot.x = finalLeft / currentW;
-        annot.y = finalTop / currentH;
-        annot.width = finalW / currentW;
-        annot.height = finalH / currentH;
+        if (handle.includes('n') || handle.includes('s')) {
+            const finalTop = Math.max(0, Math.min(newTop, currentH - minH));
+            const finalH = Math.max(minH, Math.min(currentH - finalTop, newBottom - finalTop));
+            annot.y = finalTop / currentH;
+            annot.height = finalH / currentH;
+        }
 
         this.requestAnnotationRefresh();
     }
@@ -2642,10 +3131,6 @@ class FluxPdfViewer {
         }
 
         const isOnPage = !!e.target.closest('.pdf-canvas-wrapper');
-        if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment') && !isOnPage) {
-            return;
-        }
-
         const isTextSelectMode = this.state.activeTool === 'select';
         if (!isTextSelectMode) {
             e.preventDefault();
@@ -2667,7 +3152,15 @@ class FluxPdfViewer {
             this.state.isInteracting = false;
             this.state.isMovingSelected = false;
             this.state.moveToolPendingDeselect = false;
+            this.state.resizeToolPendingDeselect = false;
+            this.state.highlightToolPendingDeselect = false;
+            this.state.drawStartNorm = null;
             this.dom.selectionBox.style.display = 'none';
+
+            if (this.state.preGestureSelectedAnnotId !== undefined &&
+                this.state.selectedAnnotId !== this.state.preGestureSelectedAnnotId) {
+                this.selectAnnotationForResize(this.state.preGestureSelectedAnnotId);
+            }
 
             const pts = Array.from(this.state.activePointers.values());
             this.state.prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -2678,10 +3171,19 @@ class FluxPdfViewer {
 
         if (this.state.activePointers.size === 1) {
             this.state.isPinching = false;
+            this.state.preGestureSelectedAnnotId = this.state.selectedAnnotId;
+
+            if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment') && !isOnPage) {
+                this.state.isInteracting = false;
+                return;
+            }
+
             this.state.isInteracting = true;
             this.state.pointerDownPos = { x: e.clientX, y: e.clientY };
             this.state.stageStartPos = { x: this.state.panX, y: this.state.panY };
             this.state.moveToolPendingDeselect = false;
+            this.state.resizeToolPendingDeselect = false;
+            this.state.highlightToolPendingDeselect = false;
 
             const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
             const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
@@ -2699,15 +3201,27 @@ class FluxPdfViewer {
                     this.dom.selectionBox.style.borderColor = '';
                 }
                 this.dom.selectionBox.style.display = 'block';
-                this.dom.selectionBox.style.left = `${pageCoord.x * currentW}px`;
-                this.dom.selectionBox.style.top = `${pageCoord.y * currentH}px`;
-                this.dom.selectionBox.style.width = '0px';
-                this.dom.selectionBox.style.height = '0px';
+                if (this.state.activeTool === 'highlight' && this.state.highlightMode === 'line') {
+                    const lineRect = this.computeLineHighlightNormRect(pageCoord.x, pageCoord.y, pageCoord.x);
+                    this.dom.selectionBox.style.left = `${lineRect.x * currentW}px`;
+                    this.dom.selectionBox.style.top = `${lineRect.y * currentH}px`;
+                    this.dom.selectionBox.style.width = '0px';
+                    this.dom.selectionBox.style.height = `${lineRect.height * currentH}px`;
+                } else {
+                    this.dom.selectionBox.style.left = `${pageCoord.x * currentW}px`;
+                    this.dom.selectionBox.style.top = `${pageCoord.y * currentH}px`;
+                    this.dom.selectionBox.style.width = '0px';
+                    this.dom.selectionBox.style.height = '0px';
+                }
             } else if (this.state.activeTool === 'resize') {
                 const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
                 const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
-                if (hit) this.selectAnnotationForResize(hit.id);
-                else this.selectAnnotationForResize(null);
+                if (hit) {
+                    this.selectAnnotationForResize(hit.id);
+                    this.state.resizeToolPendingDeselect = false;
+                } else {
+                    this.state.resizeToolPendingDeselect = true;
+                }
             } else if (this.state.activeTool === 'move') {
                 const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
                 const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
@@ -2796,10 +3310,19 @@ class FluxPdfViewer {
         } else if (this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser') {
             if (!this.state.drawStartNorm) return;
             const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
-            const minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
-            const minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
-            const width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
-            const height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
+            let minX, minY, width, height;
+            if (this.state.activeTool === 'highlight' && this.state.highlightMode === 'line') {
+                const lineRect = this.computeLineHighlightNormRect(this.state.drawStartNorm.x, this.state.drawStartNorm.y, currentNorm.x);
+                minX = lineRect.x;
+                minY = lineRect.y;
+                width = lineRect.width;
+                height = lineRect.height;
+            } else {
+                minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
+                minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
+                width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
+                height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
+            }
 
             const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
             const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
@@ -2817,8 +3340,12 @@ class FluxPdfViewer {
         if (this.state.isPinching) {
             if (this.state.activePointers.size === 0) {
                 this.state.isPinching = false;
+                this._lastPinchEndTime = Date.now();
                 this.state.prevPinchDist = 0;
                 this.state.isInteracting = false;
+                this.state.resizeToolPendingDeselect = false;
+                this.state.moveToolPendingDeselect = false;
+                this.state.highlightToolPendingDeselect = false;
                 this.dom.selectionBox.style.display = 'none';
                 if (Math.abs(this.state.zoom - (this.state.renderedZoom || 1)) > 0.005) {
                     this.renderPage(this.state.currentPage);
@@ -2836,9 +3363,19 @@ class FluxPdfViewer {
 
         const distDragged = Math.hypot(e.clientX - this.state.pointerDownPos.x, e.clientY - this.state.pointerDownPos.y);
 
+        if (this.state.activeTool === 'resize') {
+            if (this.state.resizeToolPendingDeselect && distDragged < 8) {
+                this.selectAnnotationForResize(null);
+            }
+            this.state.resizeToolPendingDeselect = false;
+            return;
+        }
+
         if (this.state.activeTool === 'move') {
             if (this.state.moveToolPendingDeselect) {
-                this.selectAnnotationForResize(null);
+                if (distDragged < 8) {
+                    this.selectAnnotationForResize(null);
+                }
                 this.state.isMovingSelected = false;
                 this.state.resizeInitialBounds = null;
                 this.state.moveToolPendingDeselect = false;
@@ -2852,14 +3389,25 @@ class FluxPdfViewer {
             this.dom.selectionBox.style.display = 'none';
             if (distDragged > 5 && this.state.drawStartNorm) {
                 const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
-                const minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
-                const minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
-                const width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
-                const height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
+                const isLineMode = this.state.highlightMode === 'line';
+                let minX, minY, width, height;
 
-                if (width > 0.002 && height > 0.002) {
+                if (isLineMode) {
+                    const lineRect = this.computeLineHighlightNormRect(this.state.drawStartNorm.x, this.state.drawStartNorm.y, currentNorm.x);
+                    minX = lineRect.x;
+                    minY = lineRect.y;
+                    width = lineRect.width;
+                    height = lineRect.height;
+                } else {
+                    minX = Math.min(this.state.drawStartNorm.x, currentNorm.x);
+                    minY = Math.min(this.state.drawStartNorm.y, currentNorm.y);
+                    width = Math.abs(currentNorm.x - this.state.drawStartNorm.x);
+                    height = Math.abs(currentNorm.y - this.state.drawStartNorm.y);
+                }
+
+                if (width > 0.0005 && height > 0) {
                     this.pushHistoryState();
-                    this.state.annotations.push({
+                    const newHighlight = {
                         id: 'hl_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
                         type: 'highlight',
                         page: this.state.currentPage,
@@ -2868,9 +3416,22 @@ class FluxPdfViewer {
                         width: width,
                         height: height,
                         color: this.state.highlightColor
-                    });
+                    };
+                    if (isLineMode) {
+                        newHighlight.highlightMode = 'line';
+                    }
+                    this.state.annotations.push(newHighlight);
                     this.renderAnnotations();
+                    this.selectAnnotationForResize(newHighlight.id);
                     this.saveAnnotations();
+                }
+            } else if (distDragged <= 5) {
+                const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
+                if (hit && hit.type === 'highlight') {
+                    this.selectAnnotationForResize(hit.id);
+                } else {
+                    this.selectAnnotationForResize(null);
                 }
             }
             this.state.drawStartNorm = null;
@@ -2931,6 +3492,8 @@ class FluxPdfViewer {
             this.state.isInteracting = false;
             this.state.isMovingSelected = false;
             this.state.moveToolPendingDeselect = false;
+            this.state.resizeToolPendingDeselect = false;
+            this.state.highlightToolPendingDeselect = false;
             this.state.drawStartNorm = null;
             if (this.dom.selectionBox) this.dom.selectionBox.style.display = 'none';
         }
@@ -3276,7 +3839,7 @@ class FluxPdfViewer {
                 } else if (ann.type === 'comment') {
                     const ptX = ann.x * pW;
                     const ptY = pH - ann.y * pH;
-                    const curSize = Math.max(16, ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24));
+                    const curSize = Math.max(1, ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24));
                     const halfSize = curSize / 2;
                     const rect = [ptX - halfSize, ptY - halfSize, ptX + halfSize, ptY + halfSize];
 
