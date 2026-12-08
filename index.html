@@ -1448,16 +1448,11 @@
     <div id="pdf-viewer-overlay" class="pdf-overlay hidden" tabindex="-1">
         <div class="pdf-header">
             <div class="pdf-header-left">
-                <span id="pdf-viewer-title" class="pdf-title">Document.pdf</span>
+                <button type="button" id="pdf-viewer-title" class="pdf-title" title="Document Options">Document.pdf</button>
                 <div class="pdf-pagination-container">
                     <span id="pdf-page-indicator">1 / 1</span>
                 </div>
             </div>
-            <button id="btn-cover-topbar-pdf" class="icon-btn pdf-control-btn cover-topbar-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
-                </svg>
-            </button>
             <div class="pdf-header-right">
                 <div class="pdf-window-controls">
                     <button id="btn-search-pdf" class="icon-btn pdf-control-btn" title="Search in PDF">
@@ -1465,9 +1460,6 @@
                             <circle cx="11" cy="11" r="8"/>
                             <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                         </svg>
-                    </button>
-                    <button id="btn-export-pdf" class="icon-btn pdf-control-btn" title="Export Annotated PDF">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     </button>
                     <button id="btn-zoom-menu-pdf" class="icon-btn pdf-control-btn" title="Zoom">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1706,6 +1698,30 @@
             <button id="btn-pdf-next" class="pdf-nav-btn right" aria-label="Next Page">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right-icon lucide-arrow-right"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
+        </div>
+    </div>
+
+    <!-- === PDF DOCUMENT OPTIONS MODAL === -->
+    <div id="pdf-options-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal pdf-options-modal-content">
+            <div class="modal-header" style="margin-bottom: 14px;">
+                <h2>Document</h2>
+                <button id="btn-close-pdf-options" class="close-btn">×</button>
+            </div>
+            <p id="pdf-options-filename" class="pdf-options-filename">Document.pdf</p>
+            <div class="image-source-options">
+                <button type="button" id="btn-export-pdf" class="flux-btn image-source-btn pdf-option-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span class="label">Download Annotated PDF</span>
+                </button>
+                <button type="button" id="btn-cover-topbar-pdf" class="flux-btn image-source-btn pdf-option-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                        <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
+                    </svg>
+                    <span class="label">Cover Top Bar</span>
+                    <span id="pdf-cover-topbar-status" class="pdf-option-status">Off</span>
+                </button>
+            </div>
         </div>
     </div>
 

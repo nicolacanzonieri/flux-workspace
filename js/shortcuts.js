@@ -190,7 +190,8 @@ document.addEventListener('keydown', (e) => {
     // --- 3. PDF VIEWER CONTEXT SHORTCUTS ---
     const isPdfModalOpen = app.pdfViewer && (
         (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) ||
-        (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden'))
+        (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) ||
+        (app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden'))
     );
 
     const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
@@ -239,6 +240,11 @@ document.addEventListener('keydown', (e) => {
         if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
             e.preventDefault();
             app.pdfViewer.closeCommentModal();
+            return;
+        }
+        if (app.pdfViewer && app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.pdfViewer.closePdfOptionsModal();
             return;
         }
         if (app.pdfViewer && app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
