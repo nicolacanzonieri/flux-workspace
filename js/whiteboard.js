@@ -1552,7 +1552,10 @@ class FluxWhiteboard {
         }
     }
 
-    startPath(color, isAutoColor = true, width = 3, dashStyle = 'solid') {
+    startPath(color, isAutoColor = true, width = 3, dashStyle = 'solid', opacity = 1) {
+        const cleanOpacity = (typeof opacity === 'number' && Number.isFinite(opacity))
+            ? Math.min(1, Math.max(0.05, opacity))
+            : 1;
         const newLine = { 
             id: this.generateElementId(), 
             type: 'pen', 
@@ -1561,7 +1564,8 @@ class FluxWhiteboard {
             isAutoColor: !!isAutoColor, 
             width: width, 
             strokeWidth: width,
-            dashStyle: dashStyle 
+            dashStyle: dashStyle,
+            opacity: cleanOpacity
         };
         
         this.elements.push(newLine); 
@@ -2509,6 +2513,7 @@ class FluxWhiteboard {
             let isAuto = true;
             let strokeWidth = 3;
             let dashStyle = 'solid';
+            let penOpacity = 1;
 
             if (window.flux && window.flux.state) {
                 if (window.flux.state.penIsAuto) {
@@ -2520,9 +2525,10 @@ class FluxWhiteboard {
                 }
                 if (window.flux.state.penWidth) strokeWidth = window.flux.state.penWidth;
                 if (window.flux.state.penDashStyle) dashStyle = window.flux.state.penDashStyle;
+                if (typeof window.flux.state.penOpacity === 'number') penOpacity = window.flux.state.penOpacity;
             }
 
-            this.startPath(penColor, isAuto, strokeWidth, dashStyle);
+            this.startPath(penColor, isAuto, strokeWidth, dashStyle, penOpacity);
             this.interaction.activeDrawPointerId = e.pointerId;
             this.interaction.activeDrawPointerType = pType;
             this.interaction.isTouchStrokeTentative = (pType === 'touch');
@@ -2531,7 +2537,9 @@ class FluxWhiteboard {
             this.interaction.draggedElement.points.push(firstPt);
             this.expandPenBounds(this.interaction.draggedElement, firstPt);
             this.updateElementInBlocks(this.interaction.draggedElement, true);
-            this.initActiveStrokeBuffer(this.interaction.draggedElement);
+            if (penOpacity >= 0.999 && dashStyle === 'solid') {
+                this.initActiveStrokeBuffer(this.interaction.draggedElement);
+            }
             this.render();
             if (window.flux) window.flux.updateEditBar();
             return;
@@ -3565,8 +3573,12 @@ class FluxWhiteboard {
         const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
         const lineW = (el.strokeWidth || el.width || 3) * this.view.scale;
 
-        // Dashed/dotted strokes depend on global path dash offset, so render just this single stroke cleanly
-        if (el.dashStyle === 'dashed' || el.dashStyle === 'dotted') {
+        const elOpacity = (typeof el.opacity === 'number' && Number.isFinite(el.opacity))
+            ? Math.min(1, Math.max(0.05, el.opacity))
+            : 1;
+
+        // Dashed/dotted or semi-transparent strokes render as a single unified path so opacity never compounds at overlaps
+        if (elOpacity < 0.999 || el.dashStyle === 'dashed' || el.dashStyle === 'dotted') {
             this.renderSingleElement(el, false, false);
             return;
         }
@@ -3950,6 +3962,9 @@ class FluxWhiteboard {
         
         const isLight = this.themeColors.isLight;
         const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const elOpacity = (typeof el.opacity === 'number' && Number.isFinite(el.opacity))
+            ? Math.min(1, Math.max(0.05, el.opacity))
+            : 1;
 
         // Lines and pen lines
         if (el.type === 'line' || el.type === 'pen') {
@@ -3985,6 +4000,7 @@ class FluxWhiteboard {
 
                 if (isSelected) {
                     this.ctx.save();
+                    this.ctx.globalAlpha = 1;
                     const glowColor = el.locked
                         ? (isLight ? '#e67e00' : '#ffa502')
                         : (isLight ? '#007aff' : '#00d2ff');
@@ -4001,6 +4017,8 @@ class FluxWhiteboard {
                     this.ctx.stroke();
                     this.ctx.restore();
                 }
+
+                this.ctx.globalAlpha = elOpacity;
 
                 if (len > 0.001) {
                     const ux = dx / len;
@@ -4020,10 +4038,14 @@ class FluxWhiteboard {
                 }
 
                 if (!isLowDetail) {
-                    if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, el.color, strokeVal);
-                    if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, el.color, strokeVal);
+                    if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, strokeColor, strokeVal);
+                    if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, strokeColor, strokeVal);
                 }
-                if (isSelected && !el.locked) { this.drawHandle(sP1.x, sP1.y, el.color); this.drawHandle(sP2.x, sP2.y, el.color); }
+                if (isSelected && !el.locked) {
+                    this.ctx.globalAlpha = 1;
+                    this.drawHandle(sP1.x, sP1.y, strokeColor);
+                    this.drawHandle(sP2.x, sP2.y, strokeColor);
+                }
             } else {
                 if (el.points && el.points.length > 0) {
                     const strokeVal = el.strokeWidth || el.width || 3;
@@ -4032,6 +4054,7 @@ class FluxWhiteboard {
                         const r = Math.max(0.5, (strokeVal * this.view.scale) / 2);
                         if (isSelected) {
                             this.ctx.save();
+                            this.ctx.globalAlpha = 1;
                             const glowColor = el.locked
                                 ? (isLight ? '#e67e00' : '#ffa502')
                                 : (isLight ? '#007aff' : '#00d2ff');
@@ -4045,6 +4068,7 @@ class FluxWhiteboard {
                             this.ctx.fill();
                             this.ctx.restore();
                         }
+                        this.ctx.globalAlpha = elOpacity;
                         this.ctx.beginPath();
                         this.ctx.arc(s0.x, s0.y, r, 0, Math.PI * 2);
                         this.ctx.fillStyle = strokeColor;
@@ -4053,6 +4077,7 @@ class FluxWhiteboard {
                         const step = isLowDetail ? 3 : 1;
                         if (isSelected) {
                             this.ctx.save();
+                            this.ctx.globalAlpha = 1;
                             const glowColor = el.locked
                                 ? (isLight ? '#e67e00' : '#ffa502')
                                 : (isLight ? '#007aff' : '#00d2ff');
@@ -4069,6 +4094,7 @@ class FluxWhiteboard {
                             this.ctx.restore();
                         }
 
+                        this.ctx.globalAlpha = elOpacity;
                         this.ctx.beginPath();
                         this.buildSmoothPenPath(el.points, step);
                         this.ctx.stroke();
@@ -4089,7 +4115,7 @@ class FluxWhiteboard {
                         ? (isLight ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.18)')
                         : el.color;
                     this.ctx.fillStyle = this.themeColors.surface || (isLight ? '#ffffff' : '#1a1a1d');
-                    this.ctx.globalAlpha = 1;
+                    this.ctx.globalAlpha = elOpacity;
                     this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
                     this.ctx.lineWidth = isAutoBorder ? 1 : 2;
                     this.ctx.strokeStyle = borderColor;
@@ -4097,9 +4123,9 @@ class FluxWhiteboard {
                 } else {
                     const placeholderColor = el.color || (isLight ? '#999999' : '#555555');
                     this.ctx.fillStyle = placeholderColor;
-                    this.ctx.globalAlpha = 0.15;
+                    this.ctx.globalAlpha = 0.15 * elOpacity;
                     this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
-                    this.ctx.globalAlpha = 1;
+                    this.ctx.globalAlpha = elOpacity;
                     this.ctx.lineWidth = 1;
                     this.ctx.strokeStyle = placeholderColor;
                     this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
@@ -4108,6 +4134,7 @@ class FluxWhiteboard {
             else if (el.type === 'shape') {
                 const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
                 const fillColor = el.isAutoFill ? autoColor : (el.fillColor || 'transparent');
+                this.ctx.globalAlpha = elOpacity;
                 this.ctx.strokeStyle = strokeColor;
                 this.ctx.lineWidth = (el.strokeWidth || 3) * this.view.scale;
                 if (!isLowDetail) {
@@ -4121,12 +4148,15 @@ class FluxWhiteboard {
                 if (strokeColor !== 'transparent') this.ctx.stroke();
             } 
             else if (el.type === 'text') {
+                this.ctx.globalAlpha = elOpacity;
                 this.drawTextElement(el, isSelected);
             } 
             else if (el.type === 'image') {
+                this.ctx.globalAlpha = elOpacity;
                 this.drawImageElement(el, isSelected);
             } 
             else if (el.type === 'pdf') {
+                this.ctx.globalAlpha = elOpacity;
                 this.drawPDFElement(el, isSelected);
             }
             
@@ -4479,6 +4509,8 @@ class FluxWhiteboard {
         }
 
         if (isSelected) {
+            this.ctx.save();
+            this.ctx.globalAlpha = 1;
             const isLocked = !!el.locked;
             const accent = this.themeColors.accent;
             const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
@@ -4493,6 +4525,7 @@ class FluxWhiteboard {
                     this.drawHandle(sh.x, sh.y, accent);
                 });
             }
+            this.ctx.restore();
         }
     }
 
@@ -6482,6 +6515,8 @@ class FluxWhiteboard {
     }
 
     drawSelectionBox(sPos, sW, sH, el) {
+        this.ctx.save();
+        this.ctx.globalAlpha = 1;
         const isLocked = !!(el && el.locked);
         const accent = this.themeColors.accent;
         const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
@@ -6496,6 +6531,7 @@ class FluxWhiteboard {
                 this.drawHandle(sh.x, sh.y, accent);
             });
         }
+        this.ctx.restore();
     }
 
     setMeasurementUnit(unitKey) {
