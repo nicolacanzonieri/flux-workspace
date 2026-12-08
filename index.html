@@ -1439,7 +1439,10 @@
                 <button id="btn-comment-size-minus" class="comment-step-btn" title="Decrease Comment Size" aria-label="Decrease Comment Size">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
-                <span id="pdf-comment-size-value" class="comment-size-value">28px</span>
+                <div class="pdf-size-input-wrap">
+                    <input type="number" id="input-comment-size" class="pdf-size-number-input" min="1" step="1" value="28" aria-label="Comment Size in document pixels">
+                    <span class="pdf-size-unit">px</span>
+                </div>
                 <button id="btn-comment-size-plus" class="comment-step-btn" title="Increase Comment Size" aria-label="Increase Comment Size">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
@@ -1471,10 +1474,44 @@
                 <button id="btn-hl-height-minus" class="comment-step-btn" title="Decrease Highlight Height" aria-label="Decrease Highlight Height">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
-                <span id="pdf-hl-height-value" class="comment-size-value">16px</span>
+                <div class="pdf-size-input-wrap">
+                    <input type="number" id="input-hl-height" class="pdf-size-number-input" min="1" step="1" value="16" aria-label="Line Highlight Height in document pixels">
+                    <span class="pdf-size-unit">px</span>
+                </div>
                 <button id="btn-hl-height-plus" class="comment-step-btn" title="Increase Highlight Height" aria-label="Increase Highlight Height">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
+            </div>
+
+            <!-- PDF Selected Highlight Size Control (Floating pill above toolbar) -->
+            <div id="pdf-highlight-size-control" class="pdf-comment-size-control pdf-highlight-size-control hidden">
+                <div class="pdf-size-axis-group">
+                    <span class="comment-size-label">W</span>
+                    <button id="btn-hl-width-minus" class="comment-step-btn" title="Decrease Highlight Width" aria-label="Decrease Highlight Width">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                    <div class="pdf-size-input-wrap">
+                        <input type="number" id="input-hl-width" class="pdf-size-number-input" min="1" step="1" value="100" aria-label="Highlight Width in document pixels">
+                        <span class="pdf-size-unit">px</span>
+                    </div>
+                    <button id="btn-hl-width-plus" class="comment-step-btn" title="Increase Highlight Width" aria-label="Increase Highlight Width">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
+                <div class="pdf-size-divider"></div>
+                <div class="pdf-size-axis-group">
+                    <span class="comment-size-label">H</span>
+                    <button id="btn-hl-sel-height-minus" class="comment-step-btn" title="Decrease Highlight Height" aria-label="Decrease Highlight Height">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                    <div class="pdf-size-input-wrap">
+                        <input type="number" id="input-hl-sel-height" class="pdf-size-number-input" min="1" step="1" value="16" aria-label="Highlight Height in document pixels">
+                        <span class="pdf-size-unit">px</span>
+                    </div>
+                    <button id="btn-hl-sel-height-plus" class="comment-step-btn" title="Increase Highlight Height" aria-label="Increase Highlight Height">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
             </div>
 
             <!-- PDF Floating Toolbar -->
@@ -1541,6 +1578,8 @@
                     <div class="resize-handle ne" data-handle="ne"></div>
                     <div class="resize-handle se" data-handle="se"></div>
                     <div class="resize-handle sw" data-handle="sw"></div>
+                    <div class="resize-handle w" data-handle="w"></div>
+                    <div class="resize-handle e" data-handle="e"></div>
                 </div>
             </div>
 
