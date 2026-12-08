@@ -73,6 +73,11 @@ class FluxPdfViewer {
             gotoClose: document.getElementById('btn-close-goto'),
             gotoRangeText: document.getElementById('goto-page-range'),
 
+            optionsModal: document.getElementById('pdf-options-modal'),
+            btnCloseOptions: document.getElementById('btn-close-pdf-options'),
+            optionsFilename: document.getElementById('pdf-options-filename'),
+            coverTopbarStatus: document.getElementById('pdf-cover-topbar-status'),
+
             commentModal: document.getElementById('pdf-comment-modal'),
             commentTextarea: document.getElementById('pdf-comment-textarea'),
             commentSave: document.getElementById('btn-save-pdf-comment'),
@@ -195,7 +200,24 @@ class FluxPdfViewer {
         if (this.dom.btnClose) this.dom.btnClose.addEventListener('click', () => this.close());
         if (this.dom.btnMinimize) this.dom.btnMinimize.addEventListener('click', () => this.minimize());
         if (this.dom.pill) this.dom.pill.addEventListener('click', () => this.restore());
-        if (this.dom.btnExport) this.dom.btnExport.addEventListener('click', () => this.exportAnnotatedPDF());
+        if (this.dom.title) {
+            this.dom.title.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.openPdfOptionsModal();
+            });
+        }
+        if (this.dom.btnCloseOptions) {
+            this.dom.btnCloseOptions.addEventListener('click', () => this.closePdfOptionsModal());
+        }
+        if (this.dom.optionsModal) {
+            this.dom.optionsModal.addEventListener('click', (e) => {
+                if (e.target === this.dom.optionsModal) this.closePdfOptionsModal();
+            });
+        }
+        if (this.dom.btnExport) this.dom.btnExport.addEventListener('click', () => {
+            this.closePdfOptionsModal();
+            this.exportAnnotatedPDF();
+        });
 
         if (this.dom.btnSearch) {
             this.dom.btnSearch.addEventListener('click', (e) => {
@@ -293,9 +315,8 @@ class FluxPdfViewer {
             this.dom.btnCoverTopbar.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.toggleCoverTopbar();
+                this.closePdfOptionsModal();
             });
-            this.dom.btnCoverTopbar.addEventListener('pointerdown', (e) => e.stopPropagation());
-            this.dom.btnCoverTopbar.addEventListener('mousedown', (e) => e.stopPropagation());
         }
         if (this.dom.btnSplit) this.dom.btnSplit.addEventListener('click', () => this.toggleSplit());
 
@@ -1029,6 +1050,7 @@ class FluxPdfViewer {
         this.closeSearch();
 
         this.dom.title.textContent = this.fileName;
+        if (this.dom.optionsFilename) this.dom.optionsFilename.textContent = this.fileName;
         this.dom.pillTitle.textContent = this.fileName;
         this.dom.pill.setAttribute('title', this.fileName);
         this.dom.overlay.classList.remove('hidden');
@@ -1238,6 +1260,29 @@ class FluxPdfViewer {
         return null;
     }
 
+    openPdfOptionsModal() {
+        if (!this.pdfDoc || !this.dom.optionsModal) return;
+        if (this.dom.optionsModal.parentElement !== document.body) {
+            document.body.appendChild(this.dom.optionsModal);
+        }
+        if (this.dom.optionsFilename) {
+            this.dom.optionsFilename.textContent = this.fileName || 'Document.pdf';
+        }
+        if (this.dom.btnCoverTopbar) {
+            this.dom.btnCoverTopbar.classList.toggle('active', !!this.state.coverTopbar);
+        }
+        if (this.dom.coverTopbarStatus) {
+            this.dom.coverTopbarStatus.textContent = this.state.coverTopbar ? 'On' : 'Off';
+        }
+        this.dom.optionsModal.classList.remove('hidden');
+    }
+
+    closePdfOptionsModal() {
+        if (this.dom.optionsModal) {
+            this.dom.optionsModal.classList.add('hidden');
+        }
+    }
+
     toggleCoverTopbar() {
         this.setCoverTopbar(!this.state.coverTopbar);
     }
@@ -1250,6 +1295,9 @@ class FluxPdfViewer {
         }
         if (this.dom.btnCoverTopbar) {
             this.dom.btnCoverTopbar.classList.toggle('active', active);
+        }
+        if (this.dom.coverTopbarStatus) {
+            this.dom.coverTopbarStatus.textContent = active ? 'On' : 'Off';
         }
         if (!skipLayoutRefresh && this.pdfDoc) {
             requestAnimationFrame(() => {
@@ -1502,6 +1550,7 @@ class FluxPdfViewer {
         }
 
         this.saveAnnotations();
+        this.closePdfOptionsModal();
         this.closeSearch();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
@@ -1601,6 +1650,7 @@ class FluxPdfViewer {
             this.loadingTask = null;
         }
         this.saveAnnotations();
+        this.closePdfOptionsModal();
         this.closeZoomPopover();
         if (this.state.splitMode) {
             this.state.lastSplitMode = this.state.splitMode;
