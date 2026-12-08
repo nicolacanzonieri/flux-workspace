@@ -3780,7 +3780,21 @@ body.light-mode #btn-export-pdf {
 
 .pdf-pill.hidden { opacity: 0; pointer-events: none; transform: translateY(-20px) translateZ(0); }
 
-.pill-text { font-size: 0.9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdf-pill svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+}
+
+.pill-text {
+    font-size: 0.9rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1;
+}
 
 /* Narrow screen / iPhone adaptation: minimized PDF pill collapses into a dot with document icon */
 @media (max-width: 640px) {
