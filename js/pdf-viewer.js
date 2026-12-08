@@ -723,6 +723,9 @@ class FluxPdfViewer {
     }
 
     changeHighlightLineHeight(delta) {
+        if (this.dom.hlHeightInput && document.activeElement === this.dom.hlHeightInput) {
+            this.dom.hlHeightInput.blur();
+        }
         const cur = this.state.highlightLineHeight || 16;
         const nextVal = delta < 0 ? Math.max(4, cur + delta) : Math.min(120, cur + delta);
         if (nextVal === cur) return;
@@ -2729,6 +2732,9 @@ class FluxPdfViewer {
     }
 
     changeCommentSize(delta) {
+        if (this.dom.commentSizeInput && document.activeElement === this.dom.commentSizeInput) {
+            this.dom.commentSizeInput.blur();
+        }
         if (!this.state.selectedAnnotId) return;
         const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
         if (!annot || annot.type !== 'comment') return;
@@ -2798,13 +2804,15 @@ class FluxPdfViewer {
             return;
         }
 
-        const pageW = Math.round(this.state.pageWidth || 600);
-        const pageH = Math.round(this.state.pageHeight || 800);
+        const pageW = this.state.pageWidth || 600;
+        const pageH = this.state.pageHeight || 800;
+        const maxPageW = Math.round(pageW);
+        const maxPageH = Math.round(pageH);
         const wPx = Math.max(1, Math.round(annot.width * pageW));
         const hPx = Math.max(1, Math.round(annot.height * pageH));
         const isLine = annot.highlightMode === 'line';
         const minHeightArrow = isLine ? 4 : 14;
-        const maxHeightArrow = isLine ? 120 : pageH;
+        const maxHeightArrow = isLine ? 120 : maxPageH;
 
         if (this.dom.hlWidthInput && document.activeElement !== this.dom.hlWidthInput) {
             this.dom.hlWidthInput.value = wPx;
@@ -2813,7 +2821,7 @@ class FluxPdfViewer {
             this.dom.hlSelHeightInput.value = hPx;
         }
         if (this.dom.btnHlWidthMinus) this.dom.btnHlWidthMinus.disabled = wPx <= 14;
-        if (this.dom.btnHlWidthPlus) this.dom.btnHlWidthPlus.disabled = wPx >= pageW;
+        if (this.dom.btnHlWidthPlus) this.dom.btnHlWidthPlus.disabled = wPx >= maxPageW;
         if (this.dom.btnHlSelHeightMinus) this.dom.btnHlSelHeightMinus.disabled = hPx <= minHeightArrow;
         if (this.dom.btnHlSelHeightPlus) this.dom.btnHlSelHeightPlus.disabled = hPx >= maxHeightArrow;
 
@@ -2821,6 +2829,10 @@ class FluxPdfViewer {
     }
 
     changeSelectedHighlightSize(axis, delta) {
+        const activeInput = axis === 'width' ? this.dom.hlWidthInput : this.dom.hlSelHeightInput;
+        if (activeInput && document.activeElement === activeInput) {
+            activeInput.blur();
+        }
         if (!this.state.selectedAnnotId) return;
         const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
         if (!annot || annot.type !== 'highlight') return;
@@ -3119,10 +3131,6 @@ class FluxPdfViewer {
         }
 
         const isOnPage = !!e.target.closest('.pdf-canvas-wrapper');
-        if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment') && !isOnPage) {
-            return;
-        }
-
         const isTextSelectMode = this.state.activeTool === 'select';
         if (!isTextSelectMode) {
             e.preventDefault();
@@ -3163,10 +3171,16 @@ class FluxPdfViewer {
 
         if (this.state.activePointers.size === 1) {
             this.state.isPinching = false;
+            this.state.preGestureSelectedAnnotId = this.state.selectedAnnotId;
+
+            if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment') && !isOnPage) {
+                this.state.isInteracting = false;
+                return;
+            }
+
             this.state.isInteracting = true;
             this.state.pointerDownPos = { x: e.clientX, y: e.clientY };
             this.state.stageStartPos = { x: this.state.panX, y: this.state.panY };
-            this.state.preGestureSelectedAnnotId = this.state.selectedAnnotId;
             this.state.moveToolPendingDeselect = false;
             this.state.resizeToolPendingDeselect = false;
             this.state.highlightToolPendingDeselect = false;

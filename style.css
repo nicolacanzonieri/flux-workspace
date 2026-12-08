@@ -140,7 +140,6 @@ input, textarea, [contenteditable="true"] {
 .pdf-header-pinned .pdf-control-btn,
 .pdf-nav-btn,
 .pdf-pill,
-.pdf-comment-size-control,
 .timer-alarm-banner,
 .modal-overlay {
     touch-action: none;
@@ -152,6 +151,8 @@ input, textarea, [contenteditable="true"] {
 .pdf-header-left,
 .pdf-window-controls,
 .pdf-window-controls .pdf-control-btn,
+.pdf-comment-size-control,
+.pdf-comment-size-control .comment-step-btn,
 .pdf-toolbar,
 .pdf-toolbar .pdf-tool-btn,
 .pdf-toolbar .pdf-highlight-subbtn,
