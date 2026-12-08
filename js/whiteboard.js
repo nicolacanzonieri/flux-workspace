@@ -64,6 +64,8 @@ class FluxWhiteboard {
             isDraggingHandle: false, 
             isDraggingElements: false, 
             isDrawingPath: false,
+            isDrawingHighlight: false,
+            highlightDraft: null,
             isErasingPath: false,
             hasErasedDuringDrag: false,
             prevEraserWorld: null,
@@ -285,7 +287,7 @@ class FluxWhiteboard {
                 maxX: el.x + (el.width || 0) + pad,
                 maxY: el.y + (el.height || 0) + pad
             };
-        } else if (el.type === 'text' || el.type === 'image' || el.type === 'pdf') {
+        } else if (el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
             bounds = {
                 minX: el.x,
                 minY: el.y,
@@ -704,6 +706,16 @@ class FluxWhiteboard {
             this.render();
             return;
         }
+        if (this.interaction.isDrawingHighlight) {
+            this.interaction.isDrawingHighlight = false;
+            this.interaction.highlightDraft = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            document.body.classList.remove('is-drawing');
+            this.render();
+            return;
+        }
         if (!this.interaction.isDrawingPath) return;
         const el = this.interaction.draggedElement;
         if (el) {
@@ -723,8 +735,10 @@ class FluxWhiteboard {
     }
 
     resetActivePointers() {
-        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+        if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
             this.abortTentativeTouchStroke();
+        } else if (this.interaction.isDrawingHighlight && this.interaction.highlightDraft) {
+            this.finalizeHighlightDraft(null);
         } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
             const el = this.interaction.draggedElement;
             if (el.points && el.points.length > 2) {
@@ -762,6 +776,8 @@ class FluxWhiteboard {
         this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
         this.interaction.isDrawingPath = false;
+        this.interaction.isDrawingHighlight = false;
+        this.interaction.highlightDraft = null;
         this.interaction.isErasingPath = false;
         this.interaction.hasErasedDuringDrag = false;
         this.interaction.prevEraserWorld = null;
@@ -1012,6 +1028,8 @@ class FluxWhiteboard {
         this.liveEditingElement = null;
         this.interaction.selectedElements = []; 
         this.interaction.selectionBox = null;
+        this.interaction.isDrawingHighlight = false;
+        this.interaction.highlightDraft = null;
         this.view.offsetX = this._lastWindowWidth / 2; 
         this.view.offsetY = this._lastWindowHeight / 2; 
         this.view.scale = 1;
@@ -1266,6 +1284,67 @@ class FluxWhiteboard {
         this.interaction.draggedElement = null;
         this.resetActiveStrokeBuffer();
         this.invalidateStaticLayer();
+        document.body.classList.remove('is-drawing');
+
+        this.render();
+        if (window.flux) {
+            window.flux.updateEditBar();
+        }
+    }
+
+    updateHighlightDraft(currentWorld) {
+        const draft = this.interaction.highlightDraft;
+        if (!draft || !currentWorld) return;
+
+        if (draft.highlightMode === 'line') {
+            const h = Math.max(4, draft.lineHeight || 24);
+            draft.x = Math.min(draft.startX, currentWorld.x);
+            draft.width = Math.abs(currentWorld.x - draft.startX);
+            draft.y = draft.startY - h / 2;
+            draft.height = h;
+        } else {
+            draft.x = Math.min(draft.startX, currentWorld.x);
+            draft.y = Math.min(draft.startY, currentWorld.y);
+            draft.width = Math.abs(currentWorld.x - draft.startX);
+            draft.height = Math.abs(currentWorld.y - draft.startY);
+        }
+    }
+
+    finalizeHighlightDraft(e) {
+        const draft = this.interaction.highlightDraft;
+        if (draft && e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+            const pos = this.getPointerPos(e);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            this.updateHighlightDraft(worldPt);
+        }
+
+        const minDragWorld = 2 / Math.max(0.1, this.view.scale);
+        let created = null;
+        if (draft && draft.width > minDragWorld && (draft.highlightMode === 'line' || draft.height > minDragWorld)) {
+            created = {
+                id: this.generateElementId(),
+                type: 'highlight',
+                highlightMode: draft.highlightMode === 'line' ? 'line' : 'rect',
+                x: draft.x,
+                y: draft.y,
+                width: draft.width,
+                height: draft.height,
+                color: draft.color,
+                isAutoColor: !!draft.isAutoColor,
+                opacity: draft.opacity
+            };
+            this.elements.push(created);
+            created._zIndex = this.elements.length - 1;
+            this.updateElementInBlocks(created);
+            this.recordAdd([created]);
+            this.invalidateStaticLayer();
+        }
+
+        this.interaction.isDrawingHighlight = false;
+        this.interaction.highlightDraft = null;
+        this.interaction.isTouchStrokeTentative = false;
+        this.interaction.activeDrawPointerId = null;
+        this.interaction.activeDrawPointerType = null;
         document.body.classList.remove('is-drawing');
 
         this.render();
@@ -2246,7 +2325,7 @@ class FluxWhiteboard {
             this.notifyStylusActivity(true);
 
             // If a palm/touch started a stroke, erase, or pending pan right before the pen landed, abort it immediately
-            if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch') {
+            if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch') {
                 this.abortTentativeTouchStroke();
             }
             if (this.interaction.pendingTouchPan) {
@@ -2298,7 +2377,7 @@ class FluxWhiteboard {
             // Two-finger Pinch-to-Zoom & 2-Finger Pan (works across all tools, including Pen between strokes)
             if (touches.length >= 2) {
                 this.focusCanvas();
-                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
+                if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
                 const shouldRestoreSelection = this.interaction.isSelecting ||
@@ -2509,6 +2588,43 @@ class FluxWhiteboard {
             }
 
             const isLight = this.themeColors.isLight;
+
+            if (window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
+                const fState = window.flux.state;
+                const hlColor = fState.highlighterIsAuto
+                    ? (isLight ? '#1a1a1d' : '#ffffff')
+                    : (fState.highlighterColor || '#facc15');
+                const hlAuto = !!fState.highlighterIsAuto;
+                const hlOpacity = (typeof fState.highlighterOpacity === 'number' && Number.isFinite(fState.highlighterOpacity))
+                    ? Math.min(1, Math.max(0.05, fState.highlighterOpacity))
+                    : 0.4;
+                const hlMode = fState.highlighterMode === 'line' ? 'line' : 'rect';
+                const hlHeight = Math.max(4, fState.highlighterHeight || 24);
+
+                this.interaction.isDrawingHighlight = true;
+                this.interaction.activeDrawPointerId = e.pointerId;
+                this.interaction.activeDrawPointerType = pType;
+                this.interaction.isTouchStrokeTentative = (pType === 'touch');
+                this.interaction.touchStrokeStartTime = Date.now();
+                this.interaction.highlightDraft = {
+                    highlightMode: hlMode,
+                    startX: mouse.x,
+                    startY: mouse.y,
+                    lineHeight: hlHeight,
+                    x: mouse.x,
+                    y: hlMode === 'line' ? (mouse.y - hlHeight / 2) : mouse.y,
+                    width: 0,
+                    height: hlMode === 'line' ? hlHeight : 0,
+                    color: hlColor,
+                    isAutoColor: hlAuto,
+                    opacity: hlOpacity
+                };
+                document.body.classList.add('is-drawing');
+                this.render();
+                window.flux.updateEditBar();
+                return;
+            }
+
             let penColor = isLight ? '#1a1a1d' : '#ffffff';
             let isAuto = true;
             let strokeWidth = 3;
@@ -2635,7 +2751,7 @@ class FluxWhiteboard {
             tracked.y = e.clientY;
             if (pType === 'touch' && !tracked.isPalm && this.isOversizedPalmContact(e)) {
                 tracked.isPalm = true;
-                if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && this.interaction.activeDrawPointerId === e.pointerId) {
+                if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerId === e.pointerId) {
                     this.abortTentativeTouchStroke();
                 }
             }
@@ -2768,6 +2884,28 @@ class FluxWhiteboard {
             return;
         }
 
+        // 1C. HIGHLIGHTER DRAWING
+        if (this.interaction.isDrawingHighlight && e.pointerId === this.interaction.activeDrawPointerId) {
+            if (pType === 'pen' && e.buttons === 0 && (!e.pressure || e.pressure <= 0)) {
+                return;
+            }
+
+            const pos = this.getPointerPos(e);
+            const worldPt = this.screenToWorld(pos.x, pos.y);
+            this.updateHighlightDraft(worldPt);
+
+            if (pType === 'touch' && this.interaction.isTouchStrokeTentative && this.interaction.highlightDraft) {
+                const draft = this.interaction.highlightDraft;
+                const travelPx = Math.hypot((worldPt.x - draft.startX) * this.view.scale, (worldPt.y - draft.startY) * this.view.scale);
+                if (travelPx > 24 || (Date.now() - this.interaction.touchStrokeStartTime) > this.interaction.touchStrokeGraceMs) {
+                    this.interaction.isTouchStrokeTentative = false;
+                }
+            }
+
+            this.requestRender();
+            return;
+        }
+
         if (this.interaction.pendingLinkHit && this.interaction.pendingLinkDownClient && e.pointerId === this.interaction.activePrimaryPointerId) {
             const movedDist = Math.hypot(
                 e.clientX - this.interaction.pendingLinkDownClient.x,
@@ -2824,7 +2962,7 @@ class FluxWhiteboard {
             movable.forEach(el => {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
                 else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); }
-                else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf') { el.x += dx; el.y += dy; }
+                else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') { el.x += dx; el.y += dy; }
                 this.updateElementInBlocks(el);
             });
             this.interaction.dragLastWorldPos = mouse;
@@ -2867,7 +3005,7 @@ class FluxWhiteboard {
                 }
             }
             if (!cursorSet && !this.interaction.isPanning) {
-                if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                if (tool === 'pen' && window.flux && window.flux.state && (window.flux.state.penEraserActive || window.flux.state.penType === 'highlighter')) {
                     this.canvas.style.cursor = 'crosshair';
                 } else {
                     this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
@@ -2958,6 +3096,12 @@ class FluxWhiteboard {
             return;
         }
 
+        // Finalize active highlighter drag
+        if (this.interaction.isDrawingHighlight && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.finalizeHighlightDraft(e);
+            return;
+        }
+
         if (e.pointerId !== this.interaction.activePrimaryPointerId) {
             return;
         }
@@ -3030,17 +3174,21 @@ class FluxWhiteboard {
         }
 
         // If OS palm rejection cancelled a touch stroke or erase, abort and restore cleanly
-        if ((this.interaction.isDrawingPath || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
+        if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
             if (pType === 'touch') {
                 this.abortTentativeTouchStroke();
             } else {
-                if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
+                if (this.interaction.isDrawingHighlight) {
+                    this.finalizeHighlightDraft(e);
+                } else if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
                     this.finalizePenStroke(e);
                 } else {
                     if (this.interaction.isErasingPath && this.interaction.hasErasedDuringDrag && this.interaction.pendingErasedItems.length > 0) {
                         this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
                     }
                     this.interaction.isDrawingPath = false;
+                    this.interaction.isDrawingHighlight = false;
+                    this.interaction.highlightDraft = null;
                     this.interaction.isErasingPath = false;
                     this.interaction.hasErasedDuringDrag = false;
                     this.interaction.prevEraserWorld = null;
@@ -3526,6 +3674,37 @@ class FluxWhiteboard {
         // 2. Render active pen stroke incrementally
         if (this.interaction.isDrawingPath && this.interaction.draggedElement) {
             this.drawIncrementalPenStroke(this.interaction.draggedElement);
+        }
+
+        // 2B. Render active highlighter live preview
+        if (this.interaction.isDrawingHighlight && this.interaction.highlightDraft) {
+            const draft = this.interaction.highlightDraft;
+            if (draft.width > 0 && draft.height > 0) {
+                const sPos = this.worldToScreen(draft.x, draft.y);
+                const sW = draft.width * this.view.scale;
+                const sH = draft.height * this.view.scale;
+                const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+                const fillColor = draft.isAutoColor ? autoColor : (draft.color || '#facc15');
+                const radius = Math.min(6 * this.view.scale, sW * 0.2, sH * 0.2);
+
+                this.ctx.save();
+                this.ctx.beginPath();
+                if (typeof this.ctx.roundRect === 'function' && radius > 0.5) {
+                    this.ctx.roundRect(sPos.x, sPos.y, sW, sH, radius);
+                } else {
+                    this.ctx.rect(sPos.x, sPos.y, sW, sH);
+                }
+                this.ctx.globalAlpha = draft.opacity;
+                this.ctx.fillStyle = fillColor;
+                this.ctx.fill();
+
+                this.ctx.globalAlpha = Math.min(1, draft.opacity + 0.35);
+                this.ctx.strokeStyle = fillColor;
+                this.ctx.lineWidth = 1;
+                this.ctx.setLineDash([4, 4]);
+                this.ctx.stroke();
+                this.ctx.restore();
+            }
         }
 
         // 3. Render marquee selection box
@@ -4158,6 +4337,19 @@ class FluxWhiteboard {
             else if (el.type === 'pdf') {
                 this.ctx.globalAlpha = elOpacity;
                 this.drawPDFElement(el, isSelected);
+            }
+            else if (el.type === 'highlight') {
+                const fillColor = el.isAutoColor ? autoColor : (el.color || '#facc15');
+                const radius = Math.min(6 * this.view.scale, sW * 0.2, sH * 0.2);
+                this.ctx.globalAlpha = elOpacity;
+                this.ctx.fillStyle = fillColor;
+                this.ctx.beginPath();
+                if (typeof this.ctx.roundRect === 'function' && radius > 0.5) {
+                    this.ctx.roundRect(sPos.x, sPos.y, sW, sH, radius);
+                } else {
+                    this.ctx.rect(sPos.x, sPos.y, sW, sH);
+                }
+                this.ctx.fill();
             }
             
             if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
