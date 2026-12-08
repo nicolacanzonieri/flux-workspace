@@ -1184,8 +1184,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     justify-content: flex-start;
 }
 
-/* Pen Toolbar Position Modal Grid */
-.pen-pos-grid {
+/* Pen Toolbar Position & Pen Type Modal Grid */
+.pen-pos-grid,
+.pen-type-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 12px;
@@ -1193,7 +1194,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     padding-top: 6px;
 }
 
-.pen-pos-opt-btn {
+.pen-pos-opt-btn,
+.pen-type-opt-btn {
     background: var(--glass-bg);
     border: 1px solid var(--border-color);
     border-radius: 18px;
@@ -1210,17 +1212,20 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
     font-weight: 500;
 }
 
-.pen-pos-opt-btn:hover {
+.pen-pos-opt-btn:hover,
+.pen-type-opt-btn:hover {
     background: var(--btn-hover-bg);
     border-color: var(--accent-color);
     transform: translateY(-2px);
 }
 
-.pen-pos-opt-btn:active {
+.pen-pos-opt-btn:active,
+.pen-type-opt-btn:active {
     transform: scale(0.96);
 }
 
-.pen-pos-opt-btn.active {
+.pen-pos-opt-btn.active,
+.pen-type-opt-btn.active {
     background: var(--btn-hover-bg);
     border-color: var(--accent-color);
     color: var(--accent-color);

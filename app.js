@@ -461,6 +461,10 @@ class FluxApp {
             arrowBtns: document.querySelectorAll('[data-arrow]'),
             btnLineSnap: document.getElementById('btn-line-snap'),
             btnLineEndpointSnap: document.getElementById('btn-line-endpoint-snap'),
+            btnPenType: document.getElementById('btn-pen-type'),
+            penTypeModal: document.getElementById('pen-type-modal'),
+            btnClosePenType: document.getElementById('btn-close-pen-type'),
+            penTypeBtns: document.querySelectorAll('.pen-type-opt-btn'),
             btnPenEraser: document.getElementById('btn-pen-eraser'),
             btnPenToolbarPos: document.getElementById('btn-pen-toolbar-pos'),
             penPositionModal: document.getElementById('pen-position-modal'),
@@ -490,6 +494,7 @@ class FluxApp {
             dragSrcId: null, // For Drag & Drop reordering
             lineSnapActive: false,
             lineEndpointSnapActive: false,
+            penType: 'pen',
             penColor: 'auto',
             penIsAuto: true,
             penWidth: 3,
@@ -1678,7 +1683,7 @@ class FluxApp {
         });
         this.dom.btnStrokePicker.addEventListener('click', () => this.dom.strokeModal.classList.remove('hidden'));
         
-        [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage, this.dom.btnClosePenPos].forEach(b => {
+        [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage, this.dom.btnClosePenPos, this.dom.btnClosePenType].forEach(b => {
             if (b) b.addEventListener('click', () => {
                 const modal = b.closest('.modal-overlay');
                 modal.classList.add('hidden');
@@ -2224,6 +2229,34 @@ class FluxApp {
             });
         }
 
+        if (this.dom.btnPenType) {
+            this.dom.btnPenType.addEventListener('click', () => {
+                if (this.dom.penTypeModal) {
+                    this.dom.penTypeModal.classList.remove('hidden');
+                }
+            });
+        }
+
+        if (this.dom.penTypeModal) {
+            this.dom.penTypeModal.addEventListener('click', (e) => {
+                if (e.target === this.dom.penTypeModal) {
+                    this.dom.penTypeModal.classList.add('hidden');
+                }
+            });
+        }
+
+        if (this.dom.penTypeBtns) {
+            this.dom.penTypeBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const type = btn.getAttribute('data-pen-type');
+                    this.setPenType(type);
+                    if (this.dom.penTypeModal) {
+                        this.dom.penTypeModal.classList.add('hidden');
+                    }
+                });
+            });
+        }
+
         if (this.dom.btnPenEraser) {
             this.dom.btnPenEraser.addEventListener('click', () => {
                 this.togglePenEraser();
@@ -2297,6 +2330,22 @@ class FluxApp {
             });
         }
         this.updateEditBar();
+    }
+
+    setPenType(type) {
+        const valid = type === 'highlighter' ? 'highlighter' : 'pen';
+        this.state.penType = valid;
+        if (this.dom.penTypeBtns) {
+            this.dom.penTypeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-pen-type') === valid);
+            });
+        }
+        if (this.dom.btnPenType) {
+            this.dom.btnPenType.innerHTML = valid === 'highlighter'
+                ? `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>`
+                : `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>`;
+            this.dom.btnPenType.title = valid === 'highlighter' ? 'Pen Type: Highlighter' : 'Pen Type: Pen';
+        }
     }
 
     togglePenEraser(forceState) {
@@ -4977,6 +5026,11 @@ class FluxApp {
                 this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
             }
 
+            const dividerPenType = document.getElementById('divider-pen-type');
+            const groupPenType = document.getElementById('group-pen-type');
+            if (dividerPenType) dividerPenType.style.display = 'none';
+            if (groupPenType) groupPenType.style.display = 'none';
+
             const dividerPenEraser = document.getElementById('divider-pen-eraser');
             const groupPenEraser = document.getElementById('group-pen-eraser');
             if (dividerPenEraser) dividerPenEraser.style.display = 'none';
@@ -5083,6 +5137,11 @@ class FluxApp {
             document.getElementById('divider-stroke').style.display = 'block';
             document.getElementById('group-stroke').style.display = 'flex';
             this.syncStrokeUI(this.state.penWidth || 3);
+
+            const dividerPenType = document.getElementById('divider-pen-type');
+            const groupPenType = document.getElementById('group-pen-type');
+            if (dividerPenType) dividerPenType.style.display = 'block';
+            if (groupPenType) groupPenType.style.display = 'flex';
 
             document.getElementById('divider-style').style.display = 'block';
             document.getElementById('group-style').style.display = 'flex';

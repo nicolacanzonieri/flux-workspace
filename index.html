@@ -301,6 +301,12 @@
                 <div class="edit-group" id="group-stroke">
                     <button id="btn-stroke-picker" class="tool-btn text-btn" title="Change thickness"><span style="pointer-events: none;">3px</span></button>
                 </div>
+                <div class="toolbar-divider" id="divider-pen-type" style="display:none"></div>
+                <div class="edit-group" id="group-pen-type" style="display:none">
+                    <button id="btn-pen-type" class="tool-btn mini" title="Pen Type">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
+                    </button>
+                </div>
                 <div class="toolbar-divider" id="divider-style"></div>
                 <div class="edit-group" id="group-style">
                     <button class="tool-btn mini active" data-style="solid" title="Solid">
@@ -799,6 +805,26 @@
         <div class="timer-alarm-actions">
             <button type="button" id="btn-timer-alarm-plus1" class="timer-alarm-btn secondary" title="Add 1 minute">+1m</button>
             <button type="button" id="btn-timer-alarm-stop" class="timer-alarm-btn primary">Stop</button>
+        </div>
+    </div>
+
+    <!-- === PEN TYPE MODAL === -->
+    <div id="pen-type-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2>Pen Type</h2>
+                <button id="btn-close-pen-type" class="close-btn">×</button>
+            </div>
+            <div class="pen-type-grid">
+                <button type="button" class="pen-type-opt-btn active" data-pen-type="pen" title="Pen">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
+                    <span>Pen</span>
+                </button>
+                <button type="button" class="pen-type-opt-btn" data-pen-type="highlighter" title="Highlighter">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+                    <span>Highlighter</span>
+                </button>
+            </div>
         </div>
     </div>
 
