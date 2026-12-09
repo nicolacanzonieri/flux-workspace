@@ -5065,9 +5065,10 @@ class FluxWhiteboard {
                 if (elapsed >= graceDelay) {
                     let alpha = 1;
                     if (mode === 'fade') {
-                        const fadeDuration = Math.min(180, Math.max(60, Math.round((lp.delay - graceDelay) * 0.5)));
+                        const fadeEnd = lp.delay * 0.75;
+                        const fadeDuration = Math.max(1, fadeEnd - graceDelay);
                         const t = Math.min(1, (elapsed - graceDelay) / fadeDuration);
-                        alpha = 1 - Math.pow(1 - t, 2);
+                        alpha = t * t;
                     }
                     const progress = Math.min(1, (elapsed - graceDelay) / Math.max(1, lp.delay - graceDelay));
                     const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
