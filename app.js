@@ -427,6 +427,7 @@ class FluxApp {
             longPressDelayNumber: document.getElementById('input-long-press-delay-number'),
             btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
             btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
+            longPressIndicatorBtns: document.querySelectorAll('.lp-indicator-btn'),
             pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
             pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
             pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
@@ -557,6 +558,7 @@ class FluxApp {
             measurementUnit: 'px',
             longPressSelectEnabled: false,
             longPressDelay: 450,
+            longPressIndicatorMode: 'fade',
             pdfNavDelaySec: 3,
             pdfToolbarPosition: 'bottom',
             markdownEditorEnabled: false,
@@ -1315,6 +1317,9 @@ class FluxApp {
 
         const savedLongPressDelay = parseInt(localStorage.getItem('flux-long-press-delay'), 10);
         this.setLongPressDelay(Number.isFinite(savedLongPressDelay) ? savedLongPressDelay : 450);
+
+        const savedLongPressIndicator = localStorage.getItem('flux-long-press-indicator') || 'fade';
+        this.setLongPressIndicatorMode(savedLongPressIndicator, false);
 
         const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
         this.setLongPressSelectEnabled(savedLongPressSelect, false);
@@ -2283,6 +2288,14 @@ class FluxApp {
             this.dom.btnLongPressDelayPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.longPressDelayNumber.value, 10) || 450;
                 this.setLongPressDelay(current + 50);
+            });
+        }
+
+        if (this.dom.longPressIndicatorBtns) {
+            this.dom.longPressIndicatorBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setLongPressIndicatorMode(btn.getAttribute('data-lp-indicator'));
+                });
             });
         }
 
@@ -3719,6 +3732,22 @@ class FluxApp {
 
         if (this.whiteboard) {
             this.whiteboard.setLongPressDelay(snapped);
+        }
+    }
+
+    setLongPressIndicatorMode(mode, persist = true) {
+        const valid = (mode === 'none' || mode === 'instant') ? mode : 'fade';
+        this.state.longPressIndicatorMode = valid;
+        if (persist) {
+            localStorage.setItem('flux-long-press-indicator', valid);
+        }
+        if (this.dom.longPressIndicatorBtns) {
+            this.dom.longPressIndicatorBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-lp-indicator') === valid);
+            });
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setLongPressIndicatorMode(valid);
         }
     }
 

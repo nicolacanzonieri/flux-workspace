@@ -45,7 +45,8 @@ class FluxWhiteboard {
             palmRejectionMode: 'auto', // 'auto' | 'stylus' | 'off'
             stylusDetected: false,
             longPressSelectEnabled: false,
-            longPressDelay: 450
+            longPressDelay: 450,
+            longPressIndicatorMode: 'fade' // 'none' | 'fade' | 'instant'
         };
 
         // Viewport State (Camera)
@@ -634,6 +635,11 @@ class FluxWhiteboard {
         this.config.longPressDelay = Math.min(1200, Math.max(150, Number.isFinite(parsed) ? parsed : 450));
     }
 
+    setLongPressIndicatorMode(mode) {
+        const valid = (mode === 'none' || mode === 'instant') ? mode : 'fade';
+        this.config.longPressIndicatorMode = valid;
+    }
+
     clearLongPress() {
         const lp = this.interaction.longPress;
         if (!lp) return;
@@ -645,6 +651,7 @@ class FluxWhiteboard {
     startLongPressWatch(e, mouse) {
         this.clearLongPress();
         const delay = Math.min(1200, Math.max(150, this.config.longPressDelay || 450));
+        const indicatorMode = this.config.longPressIndicatorMode || 'fade';
         const lp = {
             pointerId: e.pointerId,
             pointerType: e.pointerType || 'mouse',
@@ -653,23 +660,31 @@ class FluxWhiteboard {
             startWorld: { x: mouse.x, y: mouse.y },
             startTime: Date.now(),
             delay,
+            indicatorMode,
             triggered: false,
             timerId: null,
             rafId: null
         };
 
-        const tickRing = () => {
-            if (this.interaction.longPress !== lp || lp.triggered) return;
-            const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 140) {
+        if (indicatorMode !== 'none') {
+            const graceDelay = indicatorMode === 'instant' ? 0 : Math.min(80, Math.round(delay * 0.25));
+            const tickRing = () => {
+                if (this.interaction.longPress !== lp || lp.triggered) return;
+                const elapsed = Date.now() - lp.startTime;
+                if (elapsed >= graceDelay) {
+                    this.requestRender();
+                }
+                if (elapsed < lp.delay) {
+                    lp.rafId = requestAnimationFrame(tickRing);
+                }
+            };
+
+            if (indicatorMode === 'instant') {
                 this.requestRender();
             }
-            if (elapsed < lp.delay) {
-                lp.rafId = requestAnimationFrame(tickRing);
-            }
-        };
+            lp.rafId = requestAnimationFrame(tickRing);
+        }
 
-        lp.rafId = requestAnimationFrame(tickRing);
         lp.timerId = setTimeout(() => {
             if (this.interaction.longPress !== lp) return;
             this.triggerLongPressSelection(lp);
@@ -4925,25 +4940,38 @@ class FluxWhiteboard {
         // 2C. Render long-press selection progress ring
         if (this.interaction.longPress && !this.interaction.longPress.triggered) {
             const lp = this.interaction.longPress;
-            const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 140) {
-                const progress = Math.min(1, (elapsed - 140) / Math.max(1, lp.delay - 140));
-                const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
-                const radius = 22;
-                this.ctx.save();
-                this.ctx.beginPath();
-                this.ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
-                this.ctx.strokeStyle = this.themeColors.isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
-                this.ctx.lineWidth = 3;
-                this.ctx.stroke();
+            const mode = lp.indicatorMode || this.config.longPressIndicatorMode || 'fade';
+            if (mode !== 'none') {
+                const elapsed = Date.now() - lp.startTime;
+                const graceDelay = mode === 'instant' ? 0 : Math.min(80, Math.round(lp.delay * 0.25));
+                if (elapsed >= graceDelay) {
+                    let alpha = 1;
+                    if (mode === 'fade') {
+                        const fadeDuration = Math.min(180, Math.max(60, Math.round((lp.delay - graceDelay) * 0.5)));
+                        const t = Math.min(1, (elapsed - graceDelay) / fadeDuration);
+                        alpha = 1 - Math.pow(1 - t, 2);
+                    }
+                    const progress = Math.min(1, (elapsed - graceDelay) / Math.max(1, lp.delay - graceDelay));
+                    const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
+                    const radius = 22;
+                    this.ctx.save();
+                    this.ctx.globalAlpha = alpha;
+                    this.ctx.beginPath();
+                    this.ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
+                    this.ctx.strokeStyle = this.themeColors.isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
+                    this.ctx.lineWidth = 3;
+                    this.ctx.stroke();
 
-                this.ctx.beginPath();
-                this.ctx.arc(sp.x, sp.y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
-                this.ctx.strokeStyle = this.themeColors.accent;
-                this.ctx.lineWidth = 3.5;
-                this.ctx.lineCap = 'round';
-                this.ctx.stroke();
-                this.ctx.restore();
+                    if (progress > 0) {
+                        this.ctx.beginPath();
+                        this.ctx.arc(sp.x, sp.y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+                        this.ctx.strokeStyle = this.themeColors.accent;
+                        this.ctx.lineWidth = 3.5;
+                        this.ctx.lineCap = 'round';
+                        this.ctx.stroke();
+                    }
+                    this.ctx.restore();
+                }
             }
         }
 
