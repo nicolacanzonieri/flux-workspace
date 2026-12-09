@@ -526,6 +526,18 @@ class FluxApp {
             penDashStyle: 'solid',
             penEraserActive: false,
             penToolbarPosition: 'bottom',
+            editingToolbarPosKey: 'drawing',
+            toolbarPositions: {
+                drawing: 'bottom',
+                text: 'bottom',
+                line: 'bottom',
+                shape: 'bottom',
+                pen: 'bottom',
+                highlight: 'bottom',
+                image: 'bottom',
+                pdf: 'bottom',
+                mixed: 'bottom'
+            },
             themeMode: 'dark',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
@@ -1379,8 +1391,14 @@ class FluxApp {
         }
         this.setPalmRejectionMode(savedPalmMode);
 
-        const savedPenPos = localStorage.getItem('flux-pen-toolbar-pos') || 'bottom';
-        this.setPenToolbarPosition(savedPenPos);
+        const validPos = (p) => (p === 'top' || p === 'left' || p === 'right') ? p : 'bottom';
+        const savedDrawingPos = validPos(localStorage.getItem('flux-pen-toolbar-pos'));
+        this.state.penToolbarPosition = savedDrawingPos;
+        this.state.toolbarPositions.drawing = savedDrawingPos;
+        ['text', 'line', 'shape', 'pen', 'highlight', 'image', 'pdf', 'mixed'].forEach(k => {
+            this.state.toolbarPositions[k] = validPos(localStorage.getItem(`flux-toolbar-pos-${k}`));
+        });
+        this.syncPenPositionModalUI(this.getActiveEditBarContextKey());
     }
 
     syncHistoryUI() {
@@ -1948,6 +1966,21 @@ class FluxApp {
                 }
             }, { passive: false });
         });
+        document.querySelectorAll('.toolbar-scroll-container').forEach(bar => {
+            bar.addEventListener('wheel', (e) => {
+                const isVertical = bar.closest('.edit-toolbar.pen-pos-left, .edit-toolbar.pen-pos-right');
+                if (isVertical) {
+                    if (bar.scrollHeight > bar.clientHeight) {
+                        e.stopPropagation();
+                    }
+                    return;
+                }
+                if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    bar.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+        });
         if (this.dom.formulaInput) {
             this.dom.formulaInput.addEventListener('input', () => this.scheduleRuntimeSnapshot(1000));
             this.dom.formulaInput.addEventListener('focus', () => {
@@ -2489,6 +2522,9 @@ class FluxApp {
 
         if (this.dom.btnPenToolbarPos) {
             this.dom.btnPenToolbarPos.addEventListener('click', () => {
+                const ctxKey = this.getActiveEditBarContextKey();
+                this.state.editingToolbarPosKey = ctxKey;
+                this.syncPenPositionModalUI(ctxKey);
                 if (this.dom.penPositionModal) {
                     this.dom.penPositionModal.classList.remove('hidden');
                 }
@@ -2507,7 +2543,8 @@ class FluxApp {
             this.dom.penPosBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
                     const pos = btn.getAttribute('data-pen-pos');
-                    this.setPenToolbarPosition(pos);
+                    const ctxKey = this.state.editingToolbarPosKey || this.getActiveEditBarContextKey();
+                    this.setToolbarPositionForContext(ctxKey, pos);
                     if (this.dom.penPositionModal) {
                         this.dom.penPositionModal.classList.add('hidden');
                     }
@@ -2606,16 +2643,52 @@ class FluxApp {
         if (this.whiteboard) this.whiteboard.render();
     }
 
-    setPenToolbarPosition(pos) {
-        const valid = (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
-        this.state.penToolbarPosition = valid;
-        localStorage.setItem('flux-pen-toolbar-pos', valid);
+    getActiveEditBarContextKey() {
+        if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+            const sel = this.whiteboard.interaction.selectedElements;
+            const firstType = sel[0].type;
+            if (firstType && sel.every(el => el.type === firstType)) {
+                return firstType;
+            }
+            return 'mixed';
+        }
+        return 'drawing';
+    }
+
+    getToolbarPositionForContext(ctxKey) {
+        const key = ctxKey || 'drawing';
+        const pos = this.state.toolbarPositions ? this.state.toolbarPositions[key] : null;
+        return (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
+    }
+
+    syncPenPositionModalUI(ctxKey) {
+        const activePos = this.getToolbarPositionForContext(ctxKey);
         if (this.dom.penPosBtns) {
             this.dom.penPosBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-pen-pos') === valid);
+                btn.classList.toggle('active', btn.getAttribute('data-pen-pos') === activePos);
             });
         }
+    }
+
+    setToolbarPositionForContext(ctxKey, pos) {
+        const key = ctxKey || 'drawing';
+        const valid = (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
+        if (!this.state.toolbarPositions) this.state.toolbarPositions = {};
+        this.state.toolbarPositions[key] = valid;
+
+        if (key === 'drawing') {
+            this.state.penToolbarPosition = valid;
+            localStorage.setItem('flux-pen-toolbar-pos', valid);
+        } else {
+            localStorage.setItem(`flux-toolbar-pos-${key}`, valid);
+        }
+
+        this.syncPenPositionModalUI(key);
         this.updateEditBar();
+    }
+
+    setPenToolbarPosition(pos) {
+        this.setToolbarPositionForContext('drawing', pos);
     }
 
     // --- FILE I/O ---
@@ -5449,9 +5522,17 @@ class FluxApp {
         const wasHidden = this.dom.editBar.classList.contains('hidden');
         const scrollContainer = this.dom.editBar.querySelector('.toolbar-scroll-container');
         if(sel.length > 0) {
+            const ctxKey = this.getActiveEditBarContextKey();
+            const contextChanged = this._lastEditBarContextKey !== ctxKey;
+            this._lastEditBarContextKey = ctxKey;
+            const pos = this.getToolbarPositionForContext(ctxKey);
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
+            this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
-            if (wasHidden && scrollContainer) scrollContainer.scrollLeft = 0;
+            if ((wasHidden || contextChanged) && scrollContainer) {
+                scrollContainer.scrollLeft = 0;
+                scrollContainer.scrollTop = 0;
+            }
 
             if (this.dom.btnLock) {
                 const allLocked = sel.every(el => !!el.locked);
@@ -5522,8 +5603,8 @@ class FluxApp {
 
             const dividerPenPos = document.getElementById('divider-pen-pos');
             const groupPenPos = document.getElementById('group-pen-pos');
-            if (dividerPenPos) dividerPenPos.style.display = 'none';
-            if (groupPenPos) groupPenPos.style.display = 'none';
+            if (dividerPenPos) dividerPenPos.style.display = 'block';
+            if (groupPenPos) groupPenPos.style.display = 'flex';
 
             const dividerLineSnap = document.getElementById('divider-line-snap');
             const groupLineSnap = document.getElementById('group-line-snap');
@@ -5630,11 +5711,16 @@ class FluxApp {
                 }
             }
         } else if (this.state.activeTool === 'pen') {
-            const pos = this.state.penToolbarPosition || 'bottom';
+            const contextChanged = this._lastEditBarContextKey !== 'drawing';
+            this._lastEditBarContextKey = 'drawing';
+            const pos = this.getToolbarPositionForContext('drawing');
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
             this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
-            if (wasHidden && scrollContainer) scrollContainer.scrollLeft = 0;
+            if ((wasHidden || contextChanged) && scrollContainer) {
+                scrollContainer.scrollLeft = 0;
+                scrollContainer.scrollTop = 0;
+            }
 
             const colorGroup = this.dom.btnColorPicker ? this.dom.btnColorPicker.parentElement : null;
             if (colorGroup) colorGroup.style.display = 'flex';
