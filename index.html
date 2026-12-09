@@ -1013,7 +1013,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">PDF Viewer</span>
-                            <span class="settings-cat-desc">Navigation arrows auto-hide delay</span>
+                            <span class="settings-cat-desc">Navigation arrows timeout and toolbar position</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -1281,6 +1281,15 @@
                             </div>
                         </div>
                         <p class="description" style="margin-top: 10px; margin-bottom: 0;">Time in seconds before the previous/next page arrows fade out inside the PDF viewer. Set to 0s to keep them always visible.</p>
+                        <div class="modal-divider"></div>
+                        <div class="setting-row" style="margin-bottom: 8px;">
+                            <label>Toolbar Position</label>
+                        </div>
+                        <div class="margin-mode-selector">
+                            <button type="button" class="margin-mode-btn pdf-toolbar-pos-btn active" data-pdf-toolbar-pos="bottom">Bottom</button>
+                            <button type="button" class="margin-mode-btn pdf-toolbar-pos-btn" data-pdf-toolbar-pos="top">Top</button>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Choose whether the PDF viewer annotation toolbar is docked at the bottom or top.</p>
                     </div>
 
                     <div class="setting-section hidden" data-settings-section="performance">

@@ -131,6 +131,7 @@ class FluxPdfViewer {
             currentPage: 1,
             totalPages: 0,
             activeTool: 'select',
+            toolbarPosition: localStorage.getItem('flux-pdf-toolbar-pos') === 'top' ? 'top' : 'bottom',
             splitMode: null, // null | 'left' | 'right' | 'top' | 'bottom'
             lastSplitMode: null,
             lastClosedSplitMode: null,
@@ -461,8 +462,17 @@ class FluxPdfViewer {
         if (this.dom.overlay) {
             this.dom.overlay.addEventListener('pointerdown', (e) => {
                 this.focusViewer(e);
-                this.showNavArrows();
             }, { capture: true });
+            this.dom.overlay.addEventListener('pointerup', (e) => {
+                // Defer arrow reveal past synthetic click dispatch so WebKit doesn't suppress button clicks
+                if (!e.target.closest('.pdf-toolbar, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control')) {
+                    setTimeout(() => {
+                        if (this.dom.overlay && !this.dom.overlay.classList.contains('hidden')) {
+                            this.showNavArrows();
+                        }
+                    }, 60);
+                }
+            }, { capture: true, passive: true });
             this.dom.overlay.addEventListener('pointermove', (e) => {
                 if (e.pointerType === 'mouse') {
                     this.showNavArrows();
@@ -477,6 +487,7 @@ class FluxPdfViewer {
         this.setupResizeBoxEvents();
         this.setupHighlightColorEvents();
         this.setupHighlightModeEvents();
+        this.setToolbarPosition(this.state.toolbarPosition);
         this.updateSplitIcon();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot(1000);
@@ -1383,6 +1394,21 @@ class FluxPdfViewer {
         }
     }
 
+    setToolbarPosition(pos) {
+        const valid = pos === 'top' ? 'top' : 'bottom';
+        this.state.toolbarPosition = valid;
+        if (this.dom.overlay) {
+            this.dom.overlay.classList.toggle('pdf-toolbar-top', valid === 'top');
+        }
+        if (this.pdfDoc && this.dom.overlay && !this.dom.overlay.classList.contains('hidden')) {
+            requestAnimationFrame(() => {
+                this.clampPan();
+                this.updateTransform();
+                this.updateResizeBox();
+            });
+        }
+    }
+
     focusViewer(fromPointerEvent = null) {
         this.state.lastInteracted = 'pdf';
         document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
@@ -1390,13 +1416,15 @@ class FluxPdfViewer {
             if (this.isSplit()) {
                 this.dom.overlay.classList.add('split-focused');
             }
-            const isInputTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('input, textarea, select');
+            const isInteractiveTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest(
+                'input, textarea, select, button, [role="button"], .pdf-toolbar, .pdf-header, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control'
+            );
             const isTextLayerTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('#pdf-text-layer');
             if (isTextLayerTarget) {
                 if (document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable]')) {
                     document.activeElement.blur();
                 }
-            } else if (!isInputTarget && document.activeElement !== this.dom.overlay) {
+            } else if (!isInteractiveTarget && document.activeElement !== this.dom.overlay) {
                 try {
                     this.dom.overlay.focus({ preventScroll: true });
                 } catch (_) {
@@ -2260,12 +2288,12 @@ class FluxPdfViewer {
     scrollToSearchMatch(match) {
         if (!match || !match.boxes || match.boxes.length === 0) return;
         const box = match.boxes[0];
-        const { width: cW, height: cH } = this.getAvailableViewportSize();
+        const { width: cW, height: cH, topOffset } = this.getAvailableViewportSize();
         const matchCenterX = (box.x + box.width / 2) * this.state.pageWidth * this.state.zoom;
         const matchCenterY = (box.y + box.height / 2) * this.state.pageHeight * this.state.zoom;
 
         this.state.panX = cW / 2 - matchCenterX;
-        this.state.panY = cH / 2 - matchCenterY;
+        this.state.panY = topOffset + cH / 2 - matchCenterY;
         this.clampPan();
         this.updateTransform();
     }
@@ -2319,12 +2347,13 @@ class FluxPdfViewer {
         const toolbarEl = this.dom.container ? this.dom.container.querySelector('.pdf-toolbar') : null;
         const toolbarH = (toolbarEl && toolbarEl.offsetHeight) ? toolbarEl.offsetHeight : 52;
         const containerH = Math.max(100, rawH - toolbarH);
-        return { width: containerW, height: containerH, toolbarHeight: toolbarH };
+        const topOffset = this.state.toolbarPosition === 'top' ? toolbarH : 0;
+        return { width: containerW, height: containerH, toolbarHeight: toolbarH, topOffset };
     }
 
     clampPan() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
-        const { width: cW, height: cH } = this.getAvailableViewportSize();
+        const { width: cW, height: cH, topOffset } = this.getAvailableViewportSize();
         const pW = this.state.pageWidth * this.state.zoom;
         const pH = this.state.pageHeight * this.state.zoom;
 
@@ -2333,8 +2362,8 @@ class FluxPdfViewer {
 
         const minX = marginX - pW;
         const maxX = cW - marginX;
-        const minY = marginY - pH;
-        const maxY = cH - marginY;
+        const minY = topOffset + marginY - pH;
+        const maxY = topOffset + cH - marginY;
 
         this.state.panX = Math.max(minX, Math.min(maxX, this.state.panX));
         this.state.panY = Math.max(minY, Math.min(maxY, this.state.panY));
@@ -2393,14 +2422,14 @@ class FluxPdfViewer {
     fitToViewport(allowOverscale = true) {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
         const scaleX = (containerW - 36) / this.state.pageWidth;
         const scaleY = (containerH - 28) / this.state.pageHeight;
         let target = Math.min(scaleX, scaleY);
         if (!allowOverscale && target > 1.25) target = 1.25;
         this.state.zoom = Math.max(0.05, target);
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
+        this.state.panY = topOffset + Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
         this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
@@ -2409,12 +2438,12 @@ class FluxPdfViewer {
     fitWidth() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
         const padding = 36;
         const targetZoom = (containerW - padding) / this.state.pageWidth;
         this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = (containerH - this.state.pageHeight * this.state.zoom) / 2;
+        this.state.panY = topOffset + (containerH - this.state.pageHeight * this.state.zoom) / 2;
         this.clampPan();
         this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
@@ -2423,12 +2452,12 @@ class FluxPdfViewer {
     fitHeight() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
         const padding = 24;
         const targetZoom = (containerH - padding) / this.state.pageHeight;
         this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = Math.max(12, (containerH - this.state.pageHeight * this.state.zoom) / 2);
+        this.state.panY = topOffset + Math.max(12, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
         this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
@@ -2483,9 +2512,9 @@ class FluxPdfViewer {
     zoomByStep(factor) {
         if (!this.pdfDoc || !this.dom.container) return;
         const rect = this.dom.container.getBoundingClientRect();
-        const { height: availH } = this.getAvailableViewportSize();
+        const { height: availH, topOffset } = this.getAvailableViewportSize();
         const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + availH / 2;
+        const centerY = rect.top + topOffset + availH / 2;
         this.zoomAtPoint(factor, centerX, centerY);
     }
 

@@ -431,6 +431,7 @@ class FluxApp {
             pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
             btnPdfNavDelayMinus: document.getElementById('btn-pdf-nav-delay-minus'),
             btnPdfNavDelayPlus: document.getElementById('btn-pdf-nav-delay-plus'),
+            pdfToolbarPosBtns: document.querySelectorAll('.pdf-toolbar-pos-btn'),
             markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
             syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
@@ -543,6 +544,7 @@ class FluxApp {
             longPressSelectEnabled: false,
             longPressDelay: 450,
             pdfNavDelaySec: 3,
+            pdfToolbarPosition: 'bottom',
             markdownEditorEnabled: false,
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true,
@@ -1303,6 +1305,9 @@ class FluxApp {
         const savedPdfNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
         this.setPdfNavDelay(Number.isFinite(savedPdfNavDelay) ? savedPdfNavDelay : 3);
 
+        const savedPdfToolbarPos = localStorage.getItem('flux-pdf-toolbar-pos') || 'bottom';
+        this.setPdfToolbarPosition(savedPdfToolbarPos);
+
         const savedMarkdownEditor = localStorage.getItem('flux-markdown-editor');
         this.setMarkdownEditorEnabled(savedMarkdownEditor === 'true');
 
@@ -1502,7 +1507,7 @@ class FluxApp {
 
             // Canvas and PDF stage manage their own touch prevention
             if (target === this.dom.canvas) return;
-            if (target.closest('.pdf-container') && !target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-comment-size-control, .pdf-highlight-color-control')) return;
+            if (target.closest('.pdf-container') && !target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control')) return;
             // Preserve native text editing & PDF text selection gestures
             if (target.closest('input, textarea, [contenteditable="true"], .pdf-text-layer')) return;
 
@@ -2258,6 +2263,14 @@ class FluxApp {
             this.dom.btnPdfNavDelayPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.pdfNavDelayNumber.value, 10);
                 this.setPdfNavDelay((Number.isFinite(current) ? current : 3) + 1);
+            });
+        }
+
+        if (this.dom.pdfToolbarPosBtns) {
+            this.dom.pdfToolbarPosBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setPdfToolbarPosition(btn.getAttribute('data-pdf-toolbar-pos'));
+                });
             });
         }
 
@@ -3637,6 +3650,22 @@ class FluxApp {
 
         if (this.pdfViewer && this.pdfViewer.setNavArrowsDelay) {
             this.pdfViewer.setNavArrowsDelay(clamped);
+        }
+    }
+
+    setPdfToolbarPosition(pos) {
+        const valid = pos === 'top' ? 'top' : 'bottom';
+        this.state.pdfToolbarPosition = valid;
+        localStorage.setItem('flux-pdf-toolbar-pos', valid);
+
+        if (this.dom.pdfToolbarPosBtns) {
+            this.dom.pdfToolbarPosBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-pdf-toolbar-pos') === valid);
+            });
+        }
+
+        if (this.pdfViewer && this.pdfViewer.setToolbarPosition) {
+            this.pdfViewer.setToolbarPosition(valid);
         }
     }
 
