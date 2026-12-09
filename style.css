@@ -394,6 +394,36 @@ body {
     body.board-active .top-nav.expanded #icon-top-nav-close {
         display: block !important;
     }
+
+    body.top-bars-swapped.board-active .top-nav:not(.expanded) {
+        left: calc(var(--safe-left) + 15px);
+        right: auto;
+    }
+
+    body.top-bars-swapped.board-active .top-nav.expanded {
+        flex-direction: row-reverse;
+    }
+}
+
+/* Swapped Top Navigation Layout (Library & Undo/Redo on Right, Home/Gemini/Save/Settings on Left) */
+body.top-bars-swapped .top-nav {
+    left: calc(var(--safe-left) + 15px);
+    right: auto;
+}
+
+body.top-bars-swapped .top-left-nav {
+    left: auto;
+    right: calc(var(--safe-right) + 15px);
+}
+
+body.top-bars-swapped .top-left-nav.hidden {
+    transform: translateX(20px);
+}
+
+body.top-bars-swapped .library-popup {
+    left: auto;
+    right: 0;
+    transform-origin: top right;
 }
 
 /* === 5. LIBRARY POPUP & LIST ITEMS === */

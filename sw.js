@@ -5,7 +5,7 @@
  * Uses a pure "Cache-First" strategy for static assets; updates are delivered via CACHE_NAME versioning.
  */
 
-const CACHE_NAME = 'flux-core-v137';
+const CACHE_NAME = 'flux-core-v138';
 const ASSETS = [
     './', 
     './index.html', 

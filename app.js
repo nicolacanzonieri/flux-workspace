@@ -392,6 +392,7 @@ class FluxApp {
             btnCloseShapes: document.getElementById('btn-close-shapes'),
             
             themeModeBtns: document.querySelectorAll('.theme-mode-btn'),
+            topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
             topMarginToggle: document.getElementById('top-margin-toggle'),
             topMarginControls: document.getElementById('top-margin-controls'),
             topMarginValue: document.getElementById('top-margin-value'),
@@ -539,6 +540,7 @@ class FluxApp {
                 mixed: 'bottom'
             },
             themeMode: 'dark',
+            topBarLayout: 'default',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
             gridStyle: 'dots',
@@ -1246,6 +1248,9 @@ class FluxApp {
         this._systemThemeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
         const t = localStorage.getItem('flux-theme') || 'dark';
         this.setThemeMode(t, false, true);
+
+        const savedTopBarLayout = localStorage.getItem('flux-top-bar-layout') || 'default';
+        this.setTopBarLayout(savedTopBarLayout, false);
 
         const savedTopMargin = localStorage.getItem('flux-top-margin-enabled') ?? localStorage.getItem('flux-portrait-margin-enabled');
         const isMarginEnabled = savedTopMargin === 'true';
@@ -2097,6 +2102,14 @@ class FluxApp {
             this.dom.themeModeBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
                     this.setThemeMode(btn.getAttribute('data-theme-mode'));
+                });
+            });
+        }
+
+        if (this.dom.topBarLayoutBtns) {
+            this.dom.topBarLayoutBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setTopBarLayout(btn.getAttribute('data-top-bar-layout'));
                 });
             });
         }
@@ -6530,6 +6543,20 @@ class FluxApp {
                 btn.disabled = false;
                 btn.innerHTML = originalHTML;
             }
+        }
+    }
+
+    setTopBarLayout(layout, persist = true) {
+        const validLayout = layout === 'swapped' ? 'swapped' : 'default';
+        this.state.topBarLayout = validLayout;
+        document.body.classList.toggle('top-bars-swapped', validLayout === 'swapped');
+        if (this.dom.topBarLayoutBtns) {
+            this.dom.topBarLayoutBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-top-bar-layout') === validLayout);
+            });
+        }
+        if (persist) {
+            localStorage.setItem('flux-top-bar-layout', validLayout);
         }
     }
 
