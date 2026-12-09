@@ -394,6 +394,36 @@ body {
     body.board-active .top-nav.expanded #icon-top-nav-close {
         display: block !important;
     }
+
+    body.top-bars-swapped.board-active .top-nav:not(.expanded) {
+        left: calc(var(--safe-left) + 15px);
+        right: auto;
+    }
+
+    body.top-bars-swapped.board-active .top-nav.expanded {
+        flex-direction: row-reverse;
+    }
+}
+
+/* Swapped Top Navigation Layout (Library & Undo/Redo on Right, Home/Gemini/Save/Settings on Left) */
+body.top-bars-swapped .top-nav {
+    left: calc(var(--safe-left) + 15px);
+    right: auto;
+}
+
+body.top-bars-swapped .top-left-nav {
+    left: auto;
+    right: calc(var(--safe-right) + 15px);
+}
+
+body.top-bars-swapped .top-left-nav.hidden {
+    transform: translateX(20px);
+}
+
+body.top-bars-swapped .library-popup {
+    left: auto;
+    right: 0;
+    transform-origin: top right;
 }
 
 /* === 5. LIBRARY POPUP & LIST ITEMS === */
@@ -1176,10 +1206,12 @@ body.light-mode .timer-item.status-running {
 #input-grid-spacing-number,
 #input-grid-opacity-number,
 #input-long-press-delay-number,
+#input-hold-straighten-delay-number,
 #input-pdf-nav-delay-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
 #top-margin-controls.hidden,
 #grid-settings-controls.hidden,
 #long-press-delay-controls.hidden,
+#hold-straighten-delay-controls.hidden,
 #syntax-highlight-row-group.hidden { display: none !important; }
 .slider-group { width: 100%; padding: 0 10px; }
 .slider-group input[type="range"] { width: 100%; height: 6px; }

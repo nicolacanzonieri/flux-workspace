@@ -45,7 +45,10 @@ class FluxWhiteboard {
             palmRejectionMode: 'auto', // 'auto' | 'stylus' | 'off'
             stylusDetected: false,
             longPressSelectEnabled: false,
-            longPressDelay: 450
+            longPressDelay: 450,
+            longPressIndicatorMode: 'fade', // 'none' | 'fade' | 'instant'
+            holdStraightenEnabled: false,
+            holdStraightenDelay: 500
         };
 
         // Viewport State (Camera)
@@ -76,6 +79,7 @@ class FluxWhiteboard {
             selectionBox: null, 
             pendingTapElement: null,
             longPress: null,
+            holdStraighten: null,
             pendingDeselectDraw: null,
             selectedElements: [],
             draggedElement: null, 
@@ -634,6 +638,92 @@ class FluxWhiteboard {
         this.config.longPressDelay = Math.min(1200, Math.max(150, Number.isFinite(parsed) ? parsed : 450));
     }
 
+    setLongPressIndicatorMode(mode) {
+        const valid = (mode === 'none' || mode === 'instant') ? mode : 'fade';
+        this.config.longPressIndicatorMode = valid;
+    }
+
+    setHoldStraightenEnabled(enabled) {
+        this.config.holdStraightenEnabled = !!enabled;
+        if (!enabled) this.clearHoldStraighten();
+    }
+
+    setHoldStraightenDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        this.config.holdStraightenDelay = Math.min(1200, Math.max(200, Number.isFinite(parsed) ? parsed : 500));
+    }
+
+    clearHoldStraighten() {
+        const hs = this.interaction.holdStraighten;
+        if (!hs) return;
+        if (hs.timerId) clearTimeout(hs.timerId);
+        this.interaction.holdStraighten = null;
+    }
+
+    startHoldStraightenWatch(e) {
+        this.clearHoldStraighten();
+        if (!this.config.holdStraightenEnabled) return;
+        const delay = Math.min(1200, Math.max(200, this.config.holdStraightenDelay || 500));
+        const hs = {
+            pointerId: e.pointerId,
+            anchorClientX: e.clientX,
+            anchorClientY: e.clientY,
+            snapped: false,
+            timerId: null
+        };
+        hs.timerId = setTimeout(() => {
+            if (this.interaction.holdStraighten !== hs) return;
+            this.snapCurrentStrokeToLine(hs);
+        }, delay);
+        this.interaction.holdStraighten = hs;
+    }
+
+    updateHoldStraightenWatch(e) {
+        const hs = this.interaction.holdStraighten;
+        if (!hs || hs.snapped || hs.pointerId !== e.pointerId) return;
+        const moved = Math.hypot(e.clientX - hs.anchorClientX, e.clientY - hs.anchorClientY);
+        if (moved <= 6) return;
+        hs.anchorClientX = e.clientX;
+        hs.anchorClientY = e.clientY;
+        if (hs.timerId) clearTimeout(hs.timerId);
+        const delay = Math.min(1200, Math.max(200, this.config.holdStraightenDelay || 500));
+        hs.timerId = setTimeout(() => {
+            if (this.interaction.holdStraighten !== hs) return;
+            this.snapCurrentStrokeToLine(hs);
+        }, delay);
+    }
+
+    snapCurrentStrokeToLine(hs) {
+        if (!this.interaction.isDrawingPath || !this.interaction.draggedElement) return;
+        const el = this.interaction.draggedElement;
+        const pts = el.points;
+        if (!pts || pts.length < 2) return;
+
+        const startPt = pts[0];
+        const endPt = pts[pts.length - 1];
+        const screenDist = Math.hypot(
+            (endPt.x - startPt.x) * this.view.scale,
+            (endPt.y - startPt.y) * this.view.scale
+        );
+        if (screenDist < 12) return;
+
+        hs.snapped = true;
+        hs.timerId = null;
+        this.interaction.isTouchStrokeTentative = false;
+
+        el.points = [
+            { x: startPt.x, y: startPt.y },
+            { x: endPt.x, y: endPt.y }
+        ];
+        this.updateElementInBlocks(el);
+        this.resetActiveStrokeBuffer();
+
+        if (navigator.vibrate) {
+            try { navigator.vibrate(10); } catch (_) {}
+        }
+        this.render();
+    }
+
     clearLongPress() {
         const lp = this.interaction.longPress;
         if (!lp) return;
@@ -645,6 +735,7 @@ class FluxWhiteboard {
     startLongPressWatch(e, mouse) {
         this.clearLongPress();
         const delay = Math.min(1200, Math.max(150, this.config.longPressDelay || 450));
+        const indicatorMode = this.config.longPressIndicatorMode || 'fade';
         const lp = {
             pointerId: e.pointerId,
             pointerType: e.pointerType || 'mouse',
@@ -653,23 +744,31 @@ class FluxWhiteboard {
             startWorld: { x: mouse.x, y: mouse.y },
             startTime: Date.now(),
             delay,
+            indicatorMode,
             triggered: false,
             timerId: null,
             rafId: null
         };
 
-        const tickRing = () => {
-            if (this.interaction.longPress !== lp || lp.triggered) return;
-            const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 140) {
+        if (indicatorMode !== 'none') {
+            const graceDelay = indicatorMode === 'instant' ? 0 : Math.min(80, Math.round(delay * 0.25));
+            const tickRing = () => {
+                if (this.interaction.longPress !== lp || lp.triggered) return;
+                const elapsed = Date.now() - lp.startTime;
+                if (elapsed >= graceDelay) {
+                    this.requestRender();
+                }
+                if (elapsed < lp.delay) {
+                    lp.rafId = requestAnimationFrame(tickRing);
+                }
+            };
+
+            if (indicatorMode === 'instant') {
                 this.requestRender();
             }
-            if (elapsed < lp.delay) {
-                lp.rafId = requestAnimationFrame(tickRing);
-            }
-        };
+            lp.rafId = requestAnimationFrame(tickRing);
+        }
 
-        lp.rafId = requestAnimationFrame(tickRing);
         lp.timerId = setTimeout(() => {
             if (this.interaction.longPress !== lp) return;
             this.triggerLongPressSelection(lp);
@@ -695,6 +794,7 @@ class FluxWhiteboard {
 
         // Cleanly cancel any tentative stroke/highlight/eraser created while waiting for hold
         if (this.interaction.isDrawingPath) {
+            this.clearHoldStraighten();
             const drawnEl = this.interaction.draggedElement;
             if (drawnEl) {
                 const idx = this.elements.indexOf(drawnEl);
@@ -870,6 +970,7 @@ class FluxWhiteboard {
             return;
         }
         if (!this.interaction.isDrawingPath) return;
+        this.clearHoldStraighten();
         const el = this.interaction.draggedElement;
         if (el) {
             const idx = this.elements.indexOf(el);
@@ -889,6 +990,7 @@ class FluxWhiteboard {
 
     resetActivePointers() {
         this.clearLongPress();
+        this.clearHoldStraighten();
         if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
             this.abortTentativeTouchStroke();
         } else if (this.interaction.isDrawingHighlight && this.interaction.highlightDraft) {
@@ -1413,21 +1515,36 @@ class FluxWhiteboard {
     }
 
     finalizePenStroke(e) {
+        const wasSnapped = !!(this.interaction.holdStraighten && this.interaction.holdStraighten.snapped);
+        this.clearHoldStraighten();
         const drawnEl = this.interaction.draggedElement;
         const pts = drawnEl ? drawnEl.points : [];
         if (drawnEl && pts && pts.length > 0) {
-            if (e) {
-                const coalesced = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
-                if (coalesced && coalesced.length > 0) {
-                    this.appendSamplesToPenStroke(drawnEl, coalesced, 0.5);
+            if (wasSnapped && pts.length >= 2) {
+                if (e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+                    const pos = this.getPointerPos(e);
+                    const worldPt = this.screenToWorld(pos.x, pos.y);
+                    const liftDist = Math.hypot((worldPt.x - pts[1].x) * this.view.scale, (worldPt.y - pts[1].y) * this.view.scale);
+                    if (liftDist > 4) {
+                        pts[1] = { x: worldPt.x, y: worldPt.y };
+                    }
+                    drawnEl.points = [pts[0], pts[1]];
+                    this.updateElementInBlocks(drawnEl);
                 }
-                this.appendSamplesToPenStroke(drawnEl, [e], 0.25);
-            }
-            if (pts.length > 2) {
-                const tolerance = Math.min(0.35, 0.35 / Math.max(0.5, this.view.scale));
-                const maxSegDist = 6 / Math.max(0.2, this.view.scale);
-                drawnEl.points = this.simplifyPenPoints(pts, tolerance, maxSegDist);
-                this.updateElementInBlocks(drawnEl);
+            } else {
+                if (e) {
+                    const coalesced = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+                    if (coalesced && coalesced.length > 0) {
+                        this.appendSamplesToPenStroke(drawnEl, coalesced, 0.5);
+                    }
+                    this.appendSamplesToPenStroke(drawnEl, [e], 0.25);
+                }
+                if (pts.length > 2) {
+                    const tolerance = Math.min(0.35, 0.35 / Math.max(0.5, this.view.scale));
+                    const maxSegDist = 6 / Math.max(0.2, this.view.scale);
+                    drawnEl.points = this.simplifyPenPoints(pts, tolerance, maxSegDist);
+                    this.updateElementInBlocks(drawnEl);
+                }
             }
             this.recordAdd([drawnEl]);
         }
@@ -3852,6 +3969,19 @@ class FluxWhiteboard {
                 return;
             }
 
+            const hs = this.interaction.holdStraighten;
+            if (hs && hs.snapped) {
+                const pos = this.getPointerPos(e);
+                const worldPt = this.screenToWorld(pos.x, pos.y);
+                const el = this.interaction.draggedElement;
+                if (el && el.points && el.points.length >= 2) {
+                    el.points[1] = { x: worldPt.x, y: worldPt.y };
+                    this.updateElementInBlocks(el);
+                    this.requestRender();
+                }
+                return;
+            }
+
             const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
             const samples = (events && events.length > 0) ? events : [e];
             const added = this.appendSamplesToPenStroke(this.interaction.draggedElement, samples, 1.5);
@@ -3867,6 +3997,8 @@ class FluxWhiteboard {
                     }
                 }
             }
+
+            this.updateHoldStraightenWatch(e);
 
             if (added) {
                 this.requestRender();
@@ -4471,6 +4603,7 @@ class FluxWhiteboard {
         if (penOpacity >= 0.999 && dashStyle === 'solid') {
             this.initActiveStrokeBuffer(this.interaction.draggedElement);
         }
+        this.startHoldStraightenWatch(e);
         if (allowLongPress) {
             this.startLongPressWatch(e, worldPt);
         }
@@ -4925,25 +5058,39 @@ class FluxWhiteboard {
         // 2C. Render long-press selection progress ring
         if (this.interaction.longPress && !this.interaction.longPress.triggered) {
             const lp = this.interaction.longPress;
-            const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 140) {
-                const progress = Math.min(1, (elapsed - 140) / Math.max(1, lp.delay - 140));
-                const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
-                const radius = 22;
-                this.ctx.save();
-                this.ctx.beginPath();
-                this.ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
-                this.ctx.strokeStyle = this.themeColors.isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
-                this.ctx.lineWidth = 3;
-                this.ctx.stroke();
+            const mode = lp.indicatorMode || this.config.longPressIndicatorMode || 'fade';
+            if (mode !== 'none') {
+                const elapsed = Date.now() - lp.startTime;
+                const graceDelay = mode === 'instant' ? 0 : Math.min(80, Math.round(lp.delay * 0.25));
+                if (elapsed >= graceDelay) {
+                    let alpha = 1;
+                    if (mode === 'fade') {
+                        const fadeEnd = lp.delay * 0.75;
+                        const fadeDuration = Math.max(1, fadeEnd - graceDelay);
+                        const t = Math.min(1, (elapsed - graceDelay) / fadeDuration);
+                        alpha = t * t;
+                    }
+                    const progress = Math.min(1, (elapsed - graceDelay) / Math.max(1, lp.delay - graceDelay));
+                    const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
+                    const radius = 22;
+                    this.ctx.save();
+                    this.ctx.globalAlpha = alpha;
+                    this.ctx.beginPath();
+                    this.ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
+                    this.ctx.strokeStyle = this.themeColors.isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
+                    this.ctx.lineWidth = 3;
+                    this.ctx.stroke();
 
-                this.ctx.beginPath();
-                this.ctx.arc(sp.x, sp.y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
-                this.ctx.strokeStyle = this.themeColors.accent;
-                this.ctx.lineWidth = 3.5;
-                this.ctx.lineCap = 'round';
-                this.ctx.stroke();
-                this.ctx.restore();
+                    if (progress > 0) {
+                        this.ctx.beginPath();
+                        this.ctx.arc(sp.x, sp.y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+                        this.ctx.strokeStyle = this.themeColors.accent;
+                        this.ctx.lineWidth = 3.5;
+                        this.ctx.lineCap = 'round';
+                        this.ctx.stroke();
+                    }
+                    this.ctx.restore();
+                }
             }
         }
 

@@ -392,6 +392,7 @@ class FluxApp {
             btnCloseShapes: document.getElementById('btn-close-shapes'),
             
             themeModeBtns: document.querySelectorAll('.theme-mode-btn'),
+            topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
             topMarginToggle: document.getElementById('top-margin-toggle'),
             topMarginControls: document.getElementById('top-margin-controls'),
             topMarginValue: document.getElementById('top-margin-value'),
@@ -426,6 +427,14 @@ class FluxApp {
             longPressDelayNumber: document.getElementById('input-long-press-delay-number'),
             btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
             btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
+            longPressIndicatorBtns: document.querySelectorAll('.lp-indicator-btn'),
+            holdStraightenToggle: document.getElementById('hold-straighten-toggle'),
+            holdStraightenDelayControls: document.getElementById('hold-straighten-delay-controls'),
+            holdStraightenDelayValue: document.getElementById('hold-straighten-delay-value'),
+            holdStraightenDelaySlider: document.getElementById('input-hold-straighten-delay-slider'),
+            holdStraightenDelayNumber: document.getElementById('input-hold-straighten-delay-number'),
+            btnHoldStraightenDelayMinus: document.getElementById('btn-hold-straighten-delay-minus'),
+            btnHoldStraightenDelayPlus: document.getElementById('btn-hold-straighten-delay-plus'),
             pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
             pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
             pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
@@ -539,6 +548,7 @@ class FluxApp {
                 mixed: 'bottom'
             },
             themeMode: 'dark',
+            topBarLayout: 'default',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
             gridStyle: 'dots',
@@ -555,6 +565,9 @@ class FluxApp {
             measurementUnit: 'px',
             longPressSelectEnabled: false,
             longPressDelay: 450,
+            longPressIndicatorMode: 'fade',
+            holdStraightenEnabled: false,
+            holdStraightenDelay: 500,
             pdfNavDelaySec: 3,
             pdfToolbarPosition: 'bottom',
             markdownEditorEnabled: false,
@@ -1247,6 +1260,9 @@ class FluxApp {
         const t = localStorage.getItem('flux-theme') || 'dark';
         this.setThemeMode(t, false, true);
 
+        const savedTopBarLayout = localStorage.getItem('flux-top-bar-layout') || 'default';
+        this.setTopBarLayout(savedTopBarLayout, false);
+
         const savedTopMargin = localStorage.getItem('flux-top-margin-enabled') ?? localStorage.getItem('flux-portrait-margin-enabled');
         const isMarginEnabled = savedTopMargin === 'true';
         if (this.dom.topMarginToggle) {
@@ -1311,8 +1327,17 @@ class FluxApp {
         const savedLongPressDelay = parseInt(localStorage.getItem('flux-long-press-delay'), 10);
         this.setLongPressDelay(Number.isFinite(savedLongPressDelay) ? savedLongPressDelay : 450);
 
+        const savedLongPressIndicator = localStorage.getItem('flux-long-press-indicator') || 'fade';
+        this.setLongPressIndicatorMode(savedLongPressIndicator, false);
+
         const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
         this.setLongPressSelectEnabled(savedLongPressSelect, false);
+
+        const savedHoldStraightenDelay = parseInt(localStorage.getItem('flux-hold-straighten-delay'), 10);
+        this.setHoldStraightenDelay(Number.isFinite(savedHoldStraightenDelay) ? savedHoldStraightenDelay : 500);
+
+        const savedHoldStraighten = localStorage.getItem('flux-hold-straighten') === 'true';
+        this.setHoldStraightenEnabled(savedHoldStraighten, false);
 
         const savedPdfNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
         this.setPdfNavDelay(Number.isFinite(savedPdfNavDelay) ? savedPdfNavDelay : 3);
@@ -2101,6 +2126,14 @@ class FluxApp {
             });
         }
 
+        if (this.dom.topBarLayoutBtns) {
+            this.dom.topBarLayoutBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setTopBarLayout(btn.getAttribute('data-top-bar-layout'));
+                });
+            });
+        }
+
         const handleSystemThemeChange = () => {
             if (this.state.themeMode === 'system') {
                 this.applyTheme(this.resolveIsLightTheme('system'));
@@ -2270,6 +2303,46 @@ class FluxApp {
             this.dom.btnLongPressDelayPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.longPressDelayNumber.value, 10) || 450;
                 this.setLongPressDelay(current + 50);
+            });
+        }
+
+        if (this.dom.longPressIndicatorBtns) {
+            this.dom.longPressIndicatorBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setLongPressIndicatorMode(btn.getAttribute('data-lp-indicator'));
+                });
+            });
+        }
+
+        if (this.dom.holdStraightenToggle) {
+            this.dom.holdStraightenToggle.addEventListener('change', e => {
+                this.setHoldStraightenEnabled(e.target.checked);
+            });
+        }
+
+        if (this.dom.holdStraightenDelaySlider) {
+            this.dom.holdStraightenDelaySlider.addEventListener('input', e => {
+                this.setHoldStraightenDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.holdStraightenDelayNumber) {
+            this.dom.holdStraightenDelayNumber.addEventListener('change', e => {
+                this.setHoldStraightenDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.btnHoldStraightenDelayMinus) {
+            this.dom.btnHoldStraightenDelayMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
+                this.setHoldStraightenDelay(current - 50);
+            });
+        }
+
+        if (this.dom.btnHoldStraightenDelayPlus) {
+            this.dom.btnHoldStraightenDelayPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
+                this.setHoldStraightenDelay(current + 50);
             });
         }
 
@@ -3706,6 +3779,55 @@ class FluxApp {
 
         if (this.whiteboard) {
             this.whiteboard.setLongPressDelay(snapped);
+        }
+    }
+
+    setLongPressIndicatorMode(mode, persist = true) {
+        const valid = (mode === 'none' || mode === 'instant') ? mode : 'fade';
+        this.state.longPressIndicatorMode = valid;
+        if (persist) {
+            localStorage.setItem('flux-long-press-indicator', valid);
+        }
+        if (this.dom.longPressIndicatorBtns) {
+            this.dom.longPressIndicatorBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-lp-indicator') === valid);
+            });
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setLongPressIndicatorMode(valid);
+        }
+    }
+
+    setHoldStraightenEnabled(enabled, persist = true) {
+        const isEnabled = !!enabled;
+        this.state.holdStraightenEnabled = isEnabled;
+        if (persist) {
+            localStorage.setItem('flux-hold-straighten', isEnabled ? 'true' : 'false');
+        }
+        if (this.dom.holdStraightenToggle) {
+            this.dom.holdStraightenToggle.checked = isEnabled;
+        }
+        if (this.dom.holdStraightenDelayControls) {
+            this.dom.holdStraightenDelayControls.classList.toggle('hidden', !isEnabled);
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setHoldStraightenEnabled(isEnabled);
+        }
+    }
+
+    setHoldStraightenDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        const clamped = Math.min(1200, Math.max(200, Number.isFinite(parsed) ? parsed : 500));
+        const snapped = Math.round(clamped / 50) * 50;
+        this.state.holdStraightenDelay = snapped;
+        localStorage.setItem('flux-hold-straighten-delay', snapped);
+
+        if (this.dom.holdStraightenDelayNumber) this.dom.holdStraightenDelayNumber.value = snapped;
+        if (this.dom.holdStraightenDelaySlider) this.dom.holdStraightenDelaySlider.value = snapped;
+        if (this.dom.holdStraightenDelayValue) this.dom.holdStraightenDelayValue.textContent = `${snapped}ms`;
+
+        if (this.whiteboard) {
+            this.whiteboard.setHoldStraightenDelay(snapped);
         }
     }
 
@@ -6530,6 +6652,20 @@ class FluxApp {
                 btn.disabled = false;
                 btn.innerHTML = originalHTML;
             }
+        }
+    }
+
+    setTopBarLayout(layout, persist = true) {
+        const validLayout = layout === 'swapped' ? 'swapped' : 'default';
+        this.state.topBarLayout = validLayout;
+        document.body.classList.toggle('top-bars-swapped', validLayout === 'swapped');
+        if (this.dom.topBarLayoutBtns) {
+            this.dom.topBarLayoutBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-top-bar-layout') === validLayout);
+            });
+        }
+        if (persist) {
+            localStorage.setItem('flux-top-bar-layout', validLayout);
         }
     }
 

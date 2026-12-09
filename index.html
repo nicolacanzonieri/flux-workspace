@@ -977,7 +977,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Appearance</span>
-                            <span class="settings-cat-desc">Theme, top margin, Gemini button</span>
+                            <span class="settings-cat-desc">Theme, top margin, top bar layout, Gemini button</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -988,7 +988,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Board</span>
-                            <span class="settings-cat-desc">Grid, selection mode, and measurement units</span>
+                            <span class="settings-cat-desc">Grid, hold gestures, and measurement units</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -1116,6 +1116,14 @@
                             <p class="description" style="margin-top: 8px; margin-bottom: 0;">Adds customizable top spacing to avoid camera notches and status bars. May be necessary on iOS 27+ and iPadOS 26+.</p>
                         </div>
                         <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
+                            <label>Top Bar Layout</label>
+                        </div>
+                        <div class="margin-mode-selector">
+                            <button type="button" class="margin-mode-btn top-bar-layout-btn active" data-top-bar-layout="default">Library Left</button>
+                            <button type="button" class="margin-mode-btn top-bar-layout-btn" data-top-bar-layout="swapped">Library Right</button>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Choose whether Library &amp; Undo/Redo appear on the left and Home/Save/Settings on the right, or swapped.</p>
+                        <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
                             <label for="gemini-btn-toggle">Show Gemini Button</label>
                             <div class="toggle-wrapper">
                                 <input type="checkbox" id="gemini-btn-toggle" checked>
@@ -1125,7 +1133,7 @@
                                 </label>
                             </div>
                         </div>
-                        <p class="description" style="margin-bottom: 0;">Shows the Gemini quick-launch button in the top-right toolbar.</p>
+                        <p class="description" style="margin-bottom: 0;">Shows the Gemini quick-launch button in the top navigation bar.</p>
                     </div>
 
                     <div class="setting-section hidden" data-settings-section="board">
@@ -1221,6 +1229,43 @@
                                 </div>
                                 <div class="slider-group">
                                     <input type="range" id="input-long-press-delay-slider" min="150" max="1200" step="50" value="450">
+                                </div>
+                            </div>
+                            <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Progress Ring</span>
+                            </div>
+                            <div class="margin-mode-selector" style="margin-bottom: 8px;">
+                                <button type="button" class="margin-mode-btn lp-indicator-btn" data-lp-indicator="none">Off</button>
+                                <button type="button" class="margin-mode-btn lp-indicator-btn active" data-lp-indicator="fade">Fade In</button>
+                                <button type="button" class="margin-mode-btn lp-indicator-btn" data-lp-indicator="instant">Instant</button>
+                            </div>
+                            <p class="description" style="margin-top: 0; margin-bottom: 0;">Choose whether the circular hold indicator is hidden, fades in smoothly, or appears immediately.</p>
+                        </div>
+                        <div class="modal-divider"></div>
+                        <div class="setting-row" style="margin-bottom: 8px;">
+                            <label for="hold-straighten-toggle">Hold to Straighten</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="hold-straighten-toggle">
+                                <label for="hold-straighten-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Hold still at the end of a pen stroke to automatically snap it into a straight line.</p>
+                        <div id="hold-straighten-delay-controls" class="hidden" style="margin-top: 12px;">
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Hold Duration</span>
+                                <span id="hold-straighten-delay-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">500ms</span>
+                            </div>
+                            <div class="stroke-controls" style="gap: 12px;">
+                                <div class="numeric-input-group">
+                                    <button type="button" id="btn-hold-straighten-delay-minus" class="step-btn">−</button>
+                                    <input type="number" id="input-hold-straighten-delay-number" min="200" max="1200" step="50" value="500">
+                                    <button type="button" id="btn-hold-straighten-delay-plus" class="step-btn">+</button>
+                                </div>
+                                <div class="slider-group">
+                                    <input type="range" id="input-hold-straighten-delay-slider" min="200" max="1200" step="50" value="500">
                                 </div>
                             </div>
                         </div>
