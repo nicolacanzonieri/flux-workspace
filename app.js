@@ -1966,6 +1966,21 @@ class FluxApp {
                 }
             }, { passive: false });
         });
+        document.querySelectorAll('.toolbar-scroll-container').forEach(bar => {
+            bar.addEventListener('wheel', (e) => {
+                const isVertical = bar.closest('.edit-toolbar.pen-pos-left, .edit-toolbar.pen-pos-right');
+                if (isVertical) {
+                    if (bar.scrollHeight > bar.clientHeight) {
+                        e.stopPropagation();
+                    }
+                    return;
+                }
+                if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    bar.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+        });
         if (this.dom.formulaInput) {
             this.dom.formulaInput.addEventListener('input', () => this.scheduleRuntimeSnapshot(1000));
             this.dom.formulaInput.addEventListener('focus', () => {
@@ -5508,11 +5523,13 @@ class FluxApp {
         const scrollContainer = this.dom.editBar.querySelector('.toolbar-scroll-container');
         if(sel.length > 0) {
             const ctxKey = this.getActiveEditBarContextKey();
+            const contextChanged = this._lastEditBarContextKey !== ctxKey;
+            this._lastEditBarContextKey = ctxKey;
             const pos = this.getToolbarPositionForContext(ctxKey);
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
             this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
-            if (wasHidden && scrollContainer) {
+            if ((wasHidden || contextChanged) && scrollContainer) {
                 scrollContainer.scrollLeft = 0;
                 scrollContainer.scrollTop = 0;
             }
@@ -5694,11 +5711,13 @@ class FluxApp {
                 }
             }
         } else if (this.state.activeTool === 'pen') {
+            const contextChanged = this._lastEditBarContextKey !== 'drawing';
+            this._lastEditBarContextKey = 'drawing';
             const pos = this.getToolbarPositionForContext('drawing');
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
             this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
-            if (wasHidden && scrollContainer) {
+            if ((wasHidden || contextChanged) && scrollContainer) {
                 scrollContainer.scrollLeft = 0;
                 scrollContainer.scrollTop = 0;
             }
