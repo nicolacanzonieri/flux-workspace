@@ -22,6 +22,7 @@ class FluxPdfViewer {
             textLayer: document.getElementById('pdf-text-layer'),
             searchLayer: document.getElementById('pdf-search-layer'),
             annotationLayer: document.getElementById('pdf-annotation-layer'),
+            textHighlightPreview: document.getElementById('pdf-text-highlight-preview'),
             selectionBox: document.getElementById('pdf-selection-box'),
             resizeBox: document.getElementById('pdf-resize-box'),
 
@@ -84,6 +85,7 @@ class FluxPdfViewer {
             commentClose: document.getElementById('btn-close-pdf-comment'),
 
             highlightModeSection: document.getElementById('pdf-highlight-mode-section'),
+            btnHlText: document.getElementById('btn-pdf-hl-text'),
             btnHlLine: document.getElementById('btn-pdf-hl-line'),
             btnHlRect: document.getElementById('btn-pdf-hl-rect'),
             btnHlHeight: document.getElementById('btn-pdf-hl-height'),
@@ -129,6 +131,7 @@ class FluxPdfViewer {
             currentPage: 1,
             totalPages: 0,
             activeTool: 'select',
+            toolbarPosition: localStorage.getItem('flux-pdf-toolbar-pos') === 'top' ? 'top' : 'bottom',
             splitMode: null, // null | 'left' | 'right' | 'top' | 'bottom'
             lastSplitMode: null,
             lastClosedSplitMode: null,
@@ -163,8 +166,13 @@ class FluxPdfViewer {
             activeEditingCommentId: null,
 
             highlightColor: localStorage.getItem('flux-pdf-highlight-color') || 'yellow',
-            highlightMode: localStorage.getItem('flux-pdf-highlight-mode') === 'line' ? 'line' : 'rect',
+            highlightMode: (() => {
+                const m = localStorage.getItem('flux-pdf-highlight-mode');
+                return (m === 'line' || m === 'text') ? m : 'rect';
+            })(),
             highlightLineHeight: Math.max(1, parseInt(localStorage.getItem('flux-pdf-highlight-line-height'), 10) || 16),
+            textHighlightStartAnchor: null,
+            textHighlightPreviewRects: [],
 
             selectedAnnotId: null,
             preGestureSelectedAnnotId: null,
@@ -454,8 +462,17 @@ class FluxPdfViewer {
         if (this.dom.overlay) {
             this.dom.overlay.addEventListener('pointerdown', (e) => {
                 this.focusViewer(e);
-                this.showNavArrows();
             }, { capture: true });
+            this.dom.overlay.addEventListener('pointerup', (e) => {
+                // Defer arrow reveal past synthetic click dispatch so WebKit doesn't suppress button clicks
+                if (!e.target.closest('.pdf-toolbar, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control')) {
+                    setTimeout(() => {
+                        if (this.dom.overlay && !this.dom.overlay.classList.contains('hidden')) {
+                            this.showNavArrows();
+                        }
+                    }, 60);
+                }
+            }, { capture: true, passive: true });
             this.dom.overlay.addEventListener('pointermove', (e) => {
                 if (e.pointerType === 'mouse') {
                     this.showNavArrows();
@@ -470,6 +487,7 @@ class FluxPdfViewer {
         this.setupResizeBoxEvents();
         this.setupHighlightColorEvents();
         this.setupHighlightModeEvents();
+        this.setToolbarPosition(this.state.toolbarPosition);
         this.updateSplitIcon();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot(1000);
@@ -657,6 +675,15 @@ class FluxPdfViewer {
     }
 
     setupHighlightModeEvents() {
+        if (this.dom.btnHlText) {
+            this.dom.btnHlText.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.setHighlightMode('text');
+            });
+            this.dom.btnHlText.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.btnHlText.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+
         if (this.dom.btnHlLine) {
             this.dom.btnHlLine.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -726,12 +753,13 @@ class FluxPdfViewer {
     }
 
     setHighlightMode(mode) {
-        const validMode = mode === 'line' ? 'line' : 'rect';
+        const validMode = (mode === 'line' || mode === 'text') ? mode : 'rect';
         this.state.highlightMode = validMode;
         localStorage.setItem('flux-pdf-highlight-mode', validMode);
         if (validMode !== 'line') {
             this.closeHighlightHeightPopup();
         }
+        this.clearTextHighlightPreview();
         this.updateHighlightModeUI();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot(1000);
@@ -739,10 +767,17 @@ class FluxPdfViewer {
     }
 
     updateHighlightModeUI() {
-        const isLine = this.state.highlightMode === 'line';
+        const mode = this.state.highlightMode;
+        const isLine = mode === 'line';
+        const isText = mode === 'text';
+        const isRect = !isLine && !isText;
+        if (this.dom.btnHlText) this.dom.btnHlText.classList.toggle('active', isText);
         if (this.dom.btnHlLine) this.dom.btnHlLine.classList.toggle('active', isLine);
-        if (this.dom.btnHlRect) this.dom.btnHlRect.classList.toggle('active', !isLine);
+        if (this.dom.btnHlRect) this.dom.btnHlRect.classList.toggle('active', isRect);
         if (this.dom.btnHlHeight) this.dom.btnHlHeight.classList.toggle('hidden', !isLine);
+        if (this.dom.container) {
+            this.dom.container.classList.toggle('hl-mode-text', isText);
+        }
     }
 
     changeHighlightLineHeight(delta) {
@@ -1071,7 +1106,8 @@ class FluxPdfViewer {
             this.updateHighlightColorUI();
         }
         if (restoreState && restoreState.highlightMode) {
-            this.state.highlightMode = restoreState.highlightMode === 'line' ? 'line' : 'rect';
+            const hm = restoreState.highlightMode;
+            this.state.highlightMode = (hm === 'line' || hm === 'text') ? hm : 'rect';
             this.updateHighlightModeUI();
         }
         if (restoreState && restoreState.highlightLineHeight) {
@@ -1358,6 +1394,21 @@ class FluxPdfViewer {
         }
     }
 
+    setToolbarPosition(pos) {
+        const valid = pos === 'top' ? 'top' : 'bottom';
+        this.state.toolbarPosition = valid;
+        if (this.dom.overlay) {
+            this.dom.overlay.classList.toggle('pdf-toolbar-top', valid === 'top');
+        }
+        if (this.pdfDoc && this.dom.overlay && !this.dom.overlay.classList.contains('hidden')) {
+            requestAnimationFrame(() => {
+                this.clampPan();
+                this.updateTransform();
+                this.updateResizeBox();
+            });
+        }
+    }
+
     focusViewer(fromPointerEvent = null) {
         this.state.lastInteracted = 'pdf';
         document.querySelectorAll('.editor-overlay.split-focused').forEach(el => el.classList.remove('split-focused'));
@@ -1365,13 +1416,15 @@ class FluxPdfViewer {
             if (this.isSplit()) {
                 this.dom.overlay.classList.add('split-focused');
             }
-            const isInputTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('input, textarea, select');
+            const isInteractiveTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest(
+                'input, textarea, select, button, [role="button"], .pdf-toolbar, .pdf-header, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control'
+            );
             const isTextLayerTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('#pdf-text-layer');
             if (isTextLayerTarget) {
                 if (document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable]')) {
                     document.activeElement.blur();
                 }
-            } else if (!isInputTarget && document.activeElement !== this.dom.overlay) {
+            } else if (!isInteractiveTarget && document.activeElement !== this.dom.overlay) {
                 try {
                     this.dom.overlay.focus({ preventScroll: true });
                 } catch (_) {
@@ -2235,12 +2288,12 @@ class FluxPdfViewer {
     scrollToSearchMatch(match) {
         if (!match || !match.boxes || match.boxes.length === 0) return;
         const box = match.boxes[0];
-        const { width: cW, height: cH } = this.getAvailableViewportSize();
+        const { width: cW, height: cH, topOffset } = this.getAvailableViewportSize();
         const matchCenterX = (box.x + box.width / 2) * this.state.pageWidth * this.state.zoom;
         const matchCenterY = (box.y + box.height / 2) * this.state.pageHeight * this.state.zoom;
 
         this.state.panX = cW / 2 - matchCenterX;
-        this.state.panY = cH / 2 - matchCenterY;
+        this.state.panY = topOffset + cH / 2 - matchCenterY;
         this.clampPan();
         this.updateTransform();
     }
@@ -2294,12 +2347,13 @@ class FluxPdfViewer {
         const toolbarEl = this.dom.container ? this.dom.container.querySelector('.pdf-toolbar') : null;
         const toolbarH = (toolbarEl && toolbarEl.offsetHeight) ? toolbarEl.offsetHeight : 52;
         const containerH = Math.max(100, rawH - toolbarH);
-        return { width: containerW, height: containerH, toolbarHeight: toolbarH };
+        const topOffset = this.state.toolbarPosition === 'top' ? toolbarH : 0;
+        return { width: containerW, height: containerH, toolbarHeight: toolbarH, topOffset };
     }
 
     clampPan() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
-        const { width: cW, height: cH } = this.getAvailableViewportSize();
+        const { width: cW, height: cH, topOffset } = this.getAvailableViewportSize();
         const pW = this.state.pageWidth * this.state.zoom;
         const pH = this.state.pageHeight * this.state.zoom;
 
@@ -2308,8 +2362,8 @@ class FluxPdfViewer {
 
         const minX = marginX - pW;
         const maxX = cW - marginX;
-        const minY = marginY - pH;
-        const maxY = cH - marginY;
+        const minY = topOffset + marginY - pH;
+        const maxY = topOffset + cH - marginY;
 
         this.state.panX = Math.max(minX, Math.min(maxX, this.state.panX));
         this.state.panY = Math.max(minY, Math.min(maxY, this.state.panY));
@@ -2368,14 +2422,14 @@ class FluxPdfViewer {
     fitToViewport(allowOverscale = true) {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
         const scaleX = (containerW - 36) / this.state.pageWidth;
         const scaleY = (containerH - 28) / this.state.pageHeight;
         let target = Math.min(scaleX, scaleY);
         if (!allowOverscale && target > 1.25) target = 1.25;
         this.state.zoom = Math.max(0.05, target);
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
+        this.state.panY = topOffset + Math.max(10, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
         this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
@@ -2384,12 +2438,12 @@ class FluxPdfViewer {
     fitWidth() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
         const padding = 36;
         const targetZoom = (containerW - padding) / this.state.pageWidth;
         this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = (containerH - this.state.pageHeight * this.state.zoom) / 2;
+        this.state.panY = topOffset + (containerH - this.state.pageHeight * this.state.zoom) / 2;
         this.clampPan();
         this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
@@ -2398,12 +2452,12 @@ class FluxPdfViewer {
     fitHeight() {
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
-        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
         const padding = 24;
         const targetZoom = (containerH - padding) / this.state.pageHeight;
         this.state.zoom = Math.max(0.05, Math.min(12, targetZoom));
         this.state.panX = (containerW - this.state.pageWidth * this.state.zoom) / 2;
-        this.state.panY = Math.max(12, (containerH - this.state.pageHeight * this.state.zoom) / 2);
+        this.state.panY = topOffset + Math.max(12, (containerH - this.state.pageHeight * this.state.zoom) / 2);
         this.clampPan();
         this.updateZoomIndicator();
         this.renderPage(this.state.currentPage);
@@ -2458,9 +2512,9 @@ class FluxPdfViewer {
     zoomByStep(factor) {
         if (!this.pdfDoc || !this.dom.container) return;
         const rect = this.dom.container.getBoundingClientRect();
-        const { height: availH } = this.getAvailableViewportSize();
+        const { height: availH, topOffset } = this.getAvailableViewportSize();
         const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + availH / 2;
+        const centerY = rect.top + topOffset + availH / 2;
         this.zoomAtPoint(factor, centerX, centerY);
     }
 
@@ -3176,6 +3230,204 @@ class FluxPdfViewer {
         return !(r2.x > r1.x + r1.width || r2.x + r2.width < r1.x || r2.y > r1.y + r1.height || r2.y + r2.height < r1.y);
     }
 
+    clearTextHighlightPreview() {
+        this.state.textHighlightStartAnchor = null;
+        this.state.textHighlightPreviewRects = [];
+        if (this.dom.textHighlightPreview) {
+            this.dom.textHighlightPreview.innerHTML = '';
+        }
+    }
+
+    findNearestPdfTextAnchor(clientX, clientY, maxDistPx = 42) {
+        const layer = this.dom.textLayer;
+        if (!layer) return null;
+
+        const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT, null);
+        const candidates = [];
+        let node;
+        while ((node = walker.nextNode())) {
+            if (!node.nodeValue || node.nodeValue.length === 0) continue;
+            const parent = node.parentElement;
+            if (!parent) continue;
+            const rect = parent.getBoundingClientRect();
+            if (rect.width < 0.5 || rect.height < 0.5) continue;
+
+            const dx = clientX < rect.left ? (rect.left - clientX) : (clientX > rect.right ? (clientX - rect.right) : 0);
+            const dy = clientY < rect.top ? (rect.top - clientY) : (clientY > rect.bottom ? (clientY - rect.bottom) : 0);
+            const dist = Math.hypot(dx, dy);
+            if (dist <= maxDistPx) {
+                candidates.push({ node, rect, dx, dy, dist });
+            }
+        }
+
+        if (candidates.length === 0) return null;
+
+        // Prefer text on the same horizontal line band, then smallest distance
+        candidates.sort((a, b) => {
+            const aOnLine = a.dy <= 3 ? 0 : 1;
+            const bOnLine = b.dy <= 3 ? 0 : 1;
+            if (aOnLine !== bOnLine) return aOnLine - bOnLine;
+            if (Math.abs(a.dy - b.dy) > 3) return a.dy - b.dy;
+            return a.dist - b.dist;
+        });
+
+        const best = candidates[0];
+        const len = best.node.nodeValue.length;
+        const range = document.createRange();
+        let bestOffset = 0;
+        let bestCharDist = Infinity;
+
+        for (let i = 0; i <= len; i++) {
+            let cx;
+            if (i < len) {
+                range.setStart(best.node, i);
+                range.setEnd(best.node, i + 1);
+                const r = range.getBoundingClientRect();
+                if (r.width === 0 && r.height === 0) continue;
+                cx = r.left;
+                if (clientX >= r.left && clientX <= r.right) {
+                    const mid = (r.left + r.right) / 2;
+                    bestOffset = clientX <= mid ? i : i + 1;
+                    bestCharDist = 0;
+                    break;
+                }
+            } else {
+                range.setStart(best.node, Math.max(0, len - 1));
+                range.setEnd(best.node, len);
+                const r = range.getBoundingClientRect();
+                cx = r.right;
+            }
+            const d = Math.abs(clientX - cx);
+            if (d < bestCharDist) {
+                bestCharDist = d;
+                bestOffset = i;
+            }
+        }
+
+        return { node: best.node, offset: bestOffset };
+    }
+
+    computePdfTextHighlightRects(anchorA, anchorB) {
+        if (!anchorA || !anchorB || !this.dom.wrapper) return [];
+        const wrapperRect = this.dom.wrapper.getBoundingClientRect();
+        if (!wrapperRect.width || !wrapperRect.height) return [];
+
+        const rangeA = document.createRange();
+        rangeA.setStart(anchorA.node, anchorA.offset);
+        rangeA.collapse(true);
+
+        const rangeB = document.createRange();
+        rangeB.setStart(anchorB.node, anchorB.offset);
+        rangeB.collapse(true);
+
+        const cmp = rangeA.compareBoundaryPoints(Range.START_TO_START, rangeB);
+        if (cmp === 0) return [];
+
+        const start = cmp <= 0 ? anchorA : anchorB;
+        const end = cmp <= 0 ? anchorB : anchorA;
+
+        const selRange = document.createRange();
+        selRange.setStart(start.node, start.offset);
+        selRange.setEnd(end.node, end.offset);
+
+        const rawRects = selRange.getClientRects();
+        const normRects = [];
+        for (let i = 0; i < rawRects.length; i++) {
+            const r = rawRects[i];
+            if (r.width < 0.8 || r.height < 0.8) continue;
+            if (r.height > wrapperRect.height * 0.35 && r.width > wrapperRect.width * 0.9) continue;
+
+            const nx = Math.max(0, Math.min(1, (r.left - wrapperRect.left) / wrapperRect.width));
+            const ny = Math.max(0, Math.min(1, (r.top - wrapperRect.top) / wrapperRect.height));
+            const nx2 = Math.max(0, Math.min(1, (r.right - wrapperRect.left) / wrapperRect.width));
+            const ny2 = Math.max(0, Math.min(1, (r.bottom - wrapperRect.top) / wrapperRect.height));
+            if (nx2 - nx <= 0.0002 || ny2 - ny <= 0.0002) continue;
+
+            normRects.push({
+                x: nx,
+                y: ny,
+                width: nx2 - nx,
+                height: ny2 - ny
+            });
+        }
+
+        if (normRects.length === 0) return [];
+
+        // Group rects onto visual lines and merge contiguous segments on each line
+        const lines = [];
+        for (let i = 0; i < normRects.length; i++) {
+            const cur = normRects[i];
+            const curMidY = cur.y + cur.height / 2;
+            let placed = false;
+
+            for (let l = 0; l < lines.length; l++) {
+                const line = lines[l];
+                const lineMidY = line.y + line.height / 2;
+                const tolY = Math.max(line.height, cur.height) * 0.55;
+                if (Math.abs(curMidY - lineMidY) <= tolY) {
+                    line.items.push(cur);
+                    const minY = Math.min(line.y, cur.y);
+                    const maxY = Math.max(line.y + line.height, cur.y + cur.height);
+                    line.y = minY;
+                    line.height = maxY - minY;
+                    placed = true;
+                    break;
+                }
+            }
+
+            if (!placed) {
+                lines.push({ y: cur.y, height: cur.height, items: [cur] });
+            }
+        }
+
+        const merged = [];
+        for (let l = 0; l < lines.length; l++) {
+            const items = lines[l].items.sort((a, b) => a.x - b.x);
+            let acc = { ...items[0] };
+            for (let k = 1; k < items.length; k++) {
+                const next = items[k];
+                const gap = next.x - (acc.x + acc.width);
+                const maxGap = Math.max(acc.height, next.height) * 2.5;
+                if (gap <= maxGap) {
+                    const minX = Math.min(acc.x, next.x);
+                    const minY = Math.min(acc.y, next.y);
+                    const maxX = Math.max(acc.x + acc.width, next.x + next.width);
+                    const maxY = Math.max(acc.y + acc.height, next.y + next.height);
+                    acc = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+                } else {
+                    merged.push(acc);
+                    acc = { ...next };
+                }
+            }
+            merged.push(acc);
+        }
+
+        return merged;
+    }
+
+    renderPdfTextHighlightPreview(normRects) {
+        if (!this.dom.textHighlightPreview) return;
+        this.dom.textHighlightPreview.innerHTML = '';
+        if (!normRects || normRects.length === 0) return;
+
+        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
+        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+        const cfg = this.getHighlightConfig(this.state.highlightColor);
+
+        for (let i = 0; i < normRects.length; i++) {
+            const r = normRects[i];
+            const div = document.createElement('div');
+            div.className = 'pdf-text-highlight-preview-rect';
+            div.style.left = `${r.x * currentW}px`;
+            div.style.top = `${r.y * currentH}px`;
+            div.style.width = `${r.width * currentW}px`;
+            div.style.height = `${r.height * currentH}px`;
+            div.style.backgroundColor = cfg.rgba;
+            div.style.borderColor = cfg.border;
+            this.dom.textHighlightPreview.appendChild(div);
+        }
+    }
+
     clearAllTouchState() {
         this._isTrackpadGesturing = false;
         this._gestureLastScale = 1;
@@ -3187,6 +3439,7 @@ class FluxPdfViewer {
         this.state.isInteracting = false;
         this.state.isMovingSelected = false;
         this.state.drawStartNorm = null;
+        this.clearTextHighlightPreview();
         if (this.dom.selectionBox) this.dom.selectionBox.style.display = 'none';
     }
 
@@ -3221,6 +3474,7 @@ class FluxPdfViewer {
             this.state.resizeToolPendingDeselect = false;
             this.state.highlightToolPendingDeselect = false;
             this.state.drawStartNorm = null;
+            this.clearTextHighlightPreview();
             this.dom.selectionBox.style.display = 'none';
 
             if (this.state.preGestureSelectedAnnotId !== undefined &&
@@ -3254,7 +3508,11 @@ class FluxPdfViewer {
             const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
             const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
 
-            if (this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser') {
+            if (this.state.activeTool === 'highlight' && this.state.highlightMode === 'text') {
+                this.clearTextHighlightPreview();
+                this.dom.selectionBox.style.display = 'none';
+                this.state.textHighlightStartAnchor = this.findNearestPdfTextAnchor(e.clientX, e.clientY);
+            } else if (this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser') {
                 const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
                 this.state.drawStartNorm = pageCoord;
                 this.dom.selectionBox.className = this.state.activeTool === 'highlight' ? 'highlight-mode' : 'eraser-mode';
@@ -3373,6 +3631,16 @@ class FluxPdfViewer {
             if (window.flux && window.flux.scheduleRuntimeSnapshot) {
                 window.flux.scheduleRuntimeSnapshot(1000);
             }
+        } else if (this.state.activeTool === 'highlight' && this.state.highlightMode === 'text') {
+            if (!this.state.textHighlightStartAnchor) {
+                this.state.textHighlightStartAnchor = this.findNearestPdfTextAnchor(e.clientX, e.clientY);
+                return;
+            }
+            const endAnchor = this.findNearestPdfTextAnchor(e.clientX, e.clientY);
+            if (!endAnchor) return;
+            const rects = this.computePdfTextHighlightRects(this.state.textHighlightStartAnchor, endAnchor);
+            this.state.textHighlightPreviewRects = rects;
+            this.renderPdfTextHighlightPreview(rects);
         } else if (this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser') {
             if (!this.state.drawStartNorm) return;
             const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
@@ -3451,7 +3719,44 @@ class FluxPdfViewer {
             return;
         }
 
-        if (this.state.activeTool === 'highlight') {
+        if (this.state.activeTool === 'highlight' && this.state.highlightMode === 'text') {
+            if (this.state.textHighlightStartAnchor) {
+                const endAnchor = this.findNearestPdfTextAnchor(e.clientX, e.clientY);
+                const rects = endAnchor
+                    ? this.computePdfTextHighlightRects(this.state.textHighlightStartAnchor, endAnchor)
+                    : this.state.textHighlightPreviewRects;
+                if (rects && rects.length > 0) {
+                    this.pushHistoryState();
+                    for (let i = 0; i < rects.length; i++) {
+                        const r = rects[i];
+                        this.state.annotations.push({
+                            id: 'hl_' + Date.now() + '_' + i + '_' + Math.random().toString(36).substr(2, 5),
+                            type: 'highlight',
+                            highlightMode: 'text',
+                            page: this.state.currentPage,
+                            x: r.x,
+                            y: r.y,
+                            width: r.width,
+                            height: r.height,
+                            color: this.state.highlightColor
+                        });
+                    }
+                    this.renderAnnotations();
+                    this.selectAnnotationForResize(null);
+                    this.saveAnnotations();
+                } else if (distDragged <= 5) {
+                    const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                    const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
+                    if (hit && hit.type === 'highlight') {
+                        this.selectAnnotationForResize(hit.id);
+                    } else {
+                        this.selectAnnotationForResize(null);
+                    }
+                }
+            }
+            this.clearTextHighlightPreview();
+            this.state.drawStartNorm = null;
+        } else if (this.state.activeTool === 'highlight') {
             this.dom.selectionBox.style.display = 'none';
             if (distDragged > 5 && this.state.drawStartNorm) {
                 const currentNorm = this.getPageNormalizedCoord(e.clientX, e.clientY);
@@ -3561,6 +3866,7 @@ class FluxPdfViewer {
             this.state.resizeToolPendingDeselect = false;
             this.state.highlightToolPendingDeselect = false;
             this.state.drawStartNorm = null;
+            this.clearTextHighlightPreview();
             if (this.dom.selectionBox) this.dom.selectionBox.style.display = 'none';
         }
     }

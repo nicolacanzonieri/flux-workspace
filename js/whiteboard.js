@@ -76,6 +76,7 @@ class FluxWhiteboard {
             selectionBox: null, 
             pendingTapElement: null,
             longPress: null,
+            pendingDeselectDraw: null,
             selectedElements: [],
             draggedElement: null, 
             draggedHandle: null, 
@@ -660,7 +661,7 @@ class FluxWhiteboard {
         const tickRing = () => {
             if (this.interaction.longPress !== lp || lp.triggered) return;
             const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 110) {
+            if (elapsed >= 140) {
                 this.requestRender();
             }
             if (elapsed < lp.delay) {
@@ -687,8 +688,48 @@ class FluxWhiteboard {
 
         this.interaction.pendingLinkHit = null;
         this.interaction.pendingLinkDownClient = null;
+        this.interaction.pendingTouchPan = null;
+        this.interaction.pendingDeselectDraw = null;
         this.interaction.isPanning = false;
         this.canvas.classList.remove('panning');
+
+        // Cleanly cancel any tentative stroke/highlight/eraser created while waiting for hold
+        if (this.interaction.isDrawingPath) {
+            const drawnEl = this.interaction.draggedElement;
+            if (drawnEl) {
+                const idx = this.elements.indexOf(drawnEl);
+                if (idx !== -1) this.elements.splice(idx, 1);
+                this.removeElementFromBlocks(drawnEl);
+                this.updateZIndices();
+            }
+            this.interaction.isDrawingPath = false;
+            this.interaction.draggedElement = null;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.resetActiveStrokeBuffer();
+            this.invalidateStaticLayer();
+        }
+        if (this.interaction.isDrawingHighlight) {
+            this.interaction.isDrawingHighlight = false;
+            this.interaction.highlightDraft = null;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.isTouchStrokeTentative = false;
+        }
+        if (this.interaction.isErasingPath) {
+            this.interaction.isErasingPath = false;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.prevEraserWorld = null;
+            this.interaction.eraserCursorWorld = null;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.pendingErasedItems = [];
+        }
+        document.body.classList.remove('is-drawing');
+
+        this.interaction.activePrimaryPointerId = lp.pointerId;
 
         if (navigator.vibrate) {
             try { navigator.vibrate(14); } catch (_) {}
@@ -877,6 +918,7 @@ class FluxWhiteboard {
         this.interaction.activeDrawPointerType = null;
         this.interaction.activePrimaryPointerId = null;
         this.interaction.pendingTouchPan = null;
+        this.interaction.pendingDeselectDraw = null;
         this.interaction.isTouchStrokeTentative = false;
         if (this._zoomEndTimer) {
             clearTimeout(this._zoomEndTimer);
@@ -1405,9 +1447,716 @@ class FluxWhiteboard {
         }
     }
 
+    findTextBoxAtForHighlight(worldPt) {
+        const pad = 10 / Math.max(0.2, this.view.scale);
+        for (let i = this.elements.length - 1; i >= 0; i--) {
+            const el = this.elements[i];
+            if (el.type === 'text') {
+                if (
+                    worldPt.x >= el.x - pad && worldPt.x <= el.x + el.width + pad &&
+                    worldPt.y >= el.y - pad && worldPt.y <= el.y + el.height + pad
+                ) {
+                    const raw = (el._liveContent !== undefined && el._liveContent !== null) ? el._liveContent : (el.content || '');
+                    const trimmed = raw.trim();
+                    if (trimmed && raw !== FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER && raw !== FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER) {
+                        return el;
+                    }
+                }
+            } else if (
+                el.type === 'image' ||
+                el.type === 'pdf' ||
+                (el.type === 'shape' && el.fillColor && el.fillColor !== 'transparent')
+            ) {
+                if (this.isPointInElement(worldPt, el)) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    getTextBoxCharLayout(el) {
+        if (!el || el.type !== 'text') return [];
+        const isMdEnabled = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
+        const rawContent = (el._liveContent !== undefined && el._liveContent !== null)
+            ? el._liveContent
+            : (el.content || '');
+        const trimmed = rawContent.trim();
+        if (!trimmed || rawContent === FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER || rawContent === FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER) {
+            return [];
+        }
+
+        const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
+        if (isPureDisplayMath || (isMdEnabled && this.contentHasMath(rawContent))) {
+            return this.measureSvgTextBoxCharLayout(el, rawContent, isPureDisplayMath);
+        }
+        if (isMdEnabled) {
+            return this.measureMarkdownCanvasCharLayout(el, rawContent);
+        }
+        return this.measurePlainTextCharLayout(el, rawContent);
+    }
+
+    measurePlainTextCharLayout(el, content) {
+        const chars = [];
+        const textAlign = el._liveTextAlign || el.textAlign || 'left';
+        const baseFontSize = el.fontSize || 16;
+        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const font = `${baseFontSize}px ${sansFont}`;
+        const mCtx = this.getMeasureCtx();
+        mCtx.font = font;
+
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+        const padX = 8;
+        const padY = 4;
+        const maxWidth = Math.max(10, w - padX * 2);
+        const lh = baseFontSize * 1.45;
+
+        const normalized = (content || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
+        const rawLines = normalized.split('\n');
+        const wrappedLines = [];
+
+        for (let i = 0; i < rawLines.length; i++) {
+            const line = rawLines[i];
+            if (line.length === 0) {
+                wrappedLines.push({ text: '', width: 0 });
+                continue;
+            }
+            const pieces = line.match(/\S+|\s+/g) || [line];
+            let currentText = '';
+            let currentW = 0;
+
+            for (let p = 0; p < pieces.length; p++) {
+                const piece = pieces[p];
+                const isSpace = /^\s+$/.test(piece);
+                const pw = mCtx.measureText(piece).width;
+
+                if (isSpace) {
+                    if (currentText.length === 0) {
+                        if (pw <= maxWidth) {
+                            currentText += piece;
+                            currentW += pw;
+                        }
+                        continue;
+                    }
+                    if (currentW + pw <= maxWidth) {
+                        currentText += piece;
+                        currentW += pw;
+                    } else {
+                        wrappedLines.push({ text: currentText, width: currentW });
+                        currentText = '';
+                        currentW = 0;
+                    }
+                    continue;
+                }
+
+                if (currentText.length > 0 && currentW + pw > maxWidth) {
+                    const trimmedLine = currentText.replace(/\s+$/, '');
+                    wrappedLines.push({ text: trimmedLine, width: mCtx.measureText(trimmedLine).width });
+                    currentText = '';
+                    currentW = 0;
+                }
+
+                if (pw <= maxWidth) {
+                    currentText += piece;
+                    currentW += pw;
+                } else {
+                    const glyphs = Array.from(piece);
+                    let chunk = '';
+                    for (let c = 0; c < glyphs.length; c++) {
+                        const testChunk = chunk + glyphs[c];
+                        const testW = mCtx.measureText(testChunk).width;
+                        if (chunk.length > 0 && currentW + testW > maxWidth) {
+                            const fullLine = currentText + chunk;
+                            wrappedLines.push({ text: fullLine, width: mCtx.measureText(fullLine).width });
+                            currentText = '';
+                            currentW = 0;
+                            chunk = glyphs[c];
+                        } else {
+                            chunk = testChunk;
+                        }
+                    }
+                    if (chunk.length > 0) {
+                        currentText += chunk;
+                        currentW = mCtx.measureText(currentText).width;
+                    }
+                }
+            }
+            if (currentText.length > 0) {
+                wrappedLines.push({ text: currentText, width: currentW });
+            }
+        }
+
+        let y = padY;
+        let lineIdx = 0;
+        for (let i = 0; i < wrappedLines.length; i++) {
+            const line = wrappedLines[i];
+            if (y > h) break;
+            let x = padX;
+            if (textAlign === 'center') x = padX + (maxWidth - line.width) / 2;
+            else if (textAlign === 'right') x = padX + (maxWidth - line.width);
+
+            const glyphs = Array.from(line.text);
+            let curX = x;
+            for (let g = 0; g < glyphs.length; g++) {
+                const gw = mCtx.measureText(glyphs[g]).width;
+                chars.push({
+                    x: el.x + curX,
+                    y: el.y + y,
+                    width: Math.max(0.5, gw),
+                    height: lh,
+                    lineIdx
+                });
+                curX += gw;
+            }
+            if (glyphs.length > 0) lineIdx++;
+            y += lh;
+        }
+        return chars;
+    }
+
+    measureMarkdownCanvasCharLayout(el, content) {
+        const chars = [];
+        const textAlign = el._liveTextAlign || el.textAlign || 'left';
+        const baseFontSize = el.fontSize || 16;
+        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const monoFont = '"Courier New", Courier, monospace';
+        const mCtx = this.getMeasureCtx();
+
+        if (!el._parsedBlocks || el._parsedContentKey !== content) {
+            el._parsedBlocks = this.parseMarkdownBlocks(content);
+            el._parsedContentKey = content;
+        }
+        const parsedBlocks = el._parsedBlocks;
+
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+        const padX = 8;
+        const padY = 4;
+        const baseLh = baseFontSize * 1.45;
+        const paraGap = baseFontSize * 0.5;
+        const headingGap = baseFontSize * 0.45;
+        const listItemGap = baseFontSize * 0.25;
+        const nestedListGap = baseFontSize * 0.15;
+        let lineIdx = 0;
+
+        const buildFont = (style, size) => {
+            const weight = style.bold ? 'bold ' : '';
+            const italic = style.italic ? 'italic ' : '';
+            const fSize = style.code ? Math.max(8, size * 0.9) : size;
+            const family = style.code ? monoFont : sansFont;
+            return `${italic}${weight}${fSize}px ${family}`;
+        };
+        const measureW = (txt, font) => {
+            mCtx.font = font;
+            return mCtx.measureText(txt).width;
+        };
+
+        const wrapRuns = (runs, maxWidth, fontSize) => {
+            const safeMaxW = Math.max(10, maxWidth);
+            const lines = [];
+            let currentLine = [];
+            let currentW = 0;
+
+            const flushLine = () => {
+                while (currentLine.length > 0 && currentLine[currentLine.length - 1].isSpace) {
+                    currentW -= currentLine.pop().width;
+                }
+                lines.push({ segments: currentLine, totalWidth: Math.max(0, currentW) });
+                currentLine = [];
+                currentW = 0;
+            };
+
+            for (let r = 0; r < runs.length; r++) {
+                const run = runs[r];
+                if (run.type === 'br') {
+                    flushLine();
+                    continue;
+                }
+                const font = buildFont(run.style, fontSize);
+                const codePad = run.style.code ? 4 : 0;
+                const pieces = run.text.match(/\S+|\s+/g) || [];
+                for (let p = 0; p < pieces.length; p++) {
+                    const piece = pieces[p];
+                    const isSpace = /^\s+$/.test(piece);
+                    if (isSpace) {
+                        if (currentLine.length === 0) continue;
+                        const sw = measureW(' ', font);
+                        currentLine.push({ text: ' ', width: sw, style: run.style, font, isSpace: true });
+                        currentW += sw;
+                        continue;
+                    }
+                    const pw = measureW(piece, font) + codePad;
+                    if (currentLine.length > 0 && currentW + pw > safeMaxW) flushLine();
+                    if (pw <= safeMaxW) {
+                        currentLine.push({ text: piece, width: pw, style: run.style, font, isSpace: false, codePad });
+                        currentW += pw;
+                    } else {
+                        const glyphs = Array.from(piece);
+                        let chunk = '';
+                        for (let c = 0; c < glyphs.length; c++) {
+                            const testChunk = chunk + glyphs[c];
+                            const testW = measureW(testChunk, font) + codePad;
+                            if (chunk.length > 0 && currentW + testW > safeMaxW) {
+                                const cw = measureW(chunk, font) + codePad;
+                                currentLine.push({ text: chunk, width: cw, style: run.style, font, isSpace: false, codePad });
+                                currentW += cw;
+                                flushLine();
+                                chunk = glyphs[c];
+                            } else {
+                                chunk = testChunk;
+                            }
+                        }
+                        if (chunk.length > 0) {
+                            const cw = measureW(chunk, font) + codePad;
+                            currentLine.push({ text: chunk, width: cw, style: run.style, font, isSpace: false, codePad });
+                            currentW += cw;
+                        }
+                    }
+                }
+            }
+            if (currentLine.length > 0 || lines.length === 0) flushLine();
+            return lines;
+        };
+
+        const emitWrappedLines = (lines, leftX, maxWidth, startY, lh, alignOverride = textAlign) => {
+            let y = startY;
+            for (let i = 0; i < lines.length; i++) {
+                if (y > h) { y += lh; continue; }
+                const line = lines[i];
+                let x = leftX;
+                if (alignOverride === 'center') x = leftX + (maxWidth - line.totalWidth) / 2;
+                else if (alignOverride === 'right') x = leftX + (maxWidth - line.totalWidth);
+
+                let hadChars = false;
+                for (let s = 0; s < line.segments.length; s++) {
+                    const seg = line.segments[s];
+                    const halfPad = seg.codePad ? seg.codePad / 2 : 0;
+                    let cx = x + halfPad;
+                    const glyphs = Array.from(seg.text);
+                    for (let g = 0; g < glyphs.length; g++) {
+                        const gw = measureW(glyphs[g], seg.font);
+                        chars.push({
+                            x: el.x + cx,
+                            y: el.y + y,
+                            width: Math.max(0.5, gw),
+                            height: lh,
+                            lineIdx
+                        });
+                        cx += gw;
+                        hadChars = true;
+                    }
+                    x += seg.width;
+                }
+                if (hadChars) lineIdx++;
+                y += lh;
+            }
+            return y;
+        };
+
+        const walkList = (listBlock, depth, leftX, maxWidth, startY) => {
+            let y = startY;
+            const indent = depth === 0 ? baseFontSize * 1.6 : baseFontSize * 1.25;
+            const listLeft = textAlign === 'left' ? leftX + indent : leftX;
+            const listW = textAlign === 'left' ? Math.max(10, maxWidth - indent) : maxWidth;
+            let counter = listBlock.start || 1;
+            for (let i = 0; i < listBlock.items.length; i++) {
+                const item = listBlock.items[i];
+                let runsToWrap = item.runs;
+                if (textAlign !== 'left') {
+                    let prefix = listBlock.ordered ? `${counter}. ` : '• ';
+                    if (item.isTask) prefix = item.isChecked ? '☑ ' : '☐ ';
+                    runsToWrap = [{ type: 'text', text: prefix, style: {} }, ...item.runs];
+                }
+                if (runsToWrap.length > 0) {
+                    const lines = wrapRuns(runsToWrap, listW, baseFontSize);
+                    y = emitWrappedLines(lines, listLeft, listW, y, baseLh);
+                }
+                for (let n = 0; n < item.nestedLists.length; n++) {
+                    y += nestedListGap;
+                    y = walkList(item.nestedLists[n], depth + 1, listLeft, listW, y);
+                    y += nestedListGap;
+                }
+                y += listItemGap;
+                counter++;
+            }
+            return y;
+        };
+
+        const walkBlocks = (blocks, leftX, maxWidth, startY) => {
+            let y = startY;
+            for (let idx = 0; idx < blocks.length; idx++) {
+                const blk = blocks[idx];
+                if (blk.type === 'paragraph') {
+                    y = emitWrappedLines(wrapRuns(blk.runs, maxWidth, baseFontSize), leftX, maxWidth, y, baseLh);
+                    y += paraGap;
+                } else if (blk.type === 'heading') {
+                    let hSize = baseFontSize;
+                    if (blk.level === 1) hSize = baseFontSize * 1.5;
+                    else if (blk.level === 2) hSize = baseFontSize * 1.3;
+                    else if (blk.level === 3) hSize = baseFontSize * 1.1;
+                    const hLh = Math.max(baseFontSize * 1.25, hSize * 1.25);
+                    y = emitWrappedLines(wrapRuns(blk.runs, maxWidth, hSize), leftX, maxWidth, y, hLh);
+                    y += headingGap;
+                } else if (blk.type === 'list') {
+                    y = walkList(blk, 0, leftX, maxWidth, y);
+                    y += paraGap;
+                } else if (blk.type === 'blockquote') {
+                    const bPad = 10;
+                    const bLeft = textAlign === 'right' ? leftX : leftX + bPad + 3;
+                    const bWidth = textAlign === 'center'
+                        ? Math.max(10, maxWidth - (bPad + 2) * 2)
+                        : Math.max(10, maxWidth - bPad - 3);
+                    const endY = walkBlocks(blk.blocks, bLeft, bWidth, y);
+                    const barBottom = Math.max(y + baseLh, endY - paraGap);
+                    y = barBottom + paraGap;
+                } else if (blk.type === 'codeblock') {
+                    const codeSize = Math.max(8, baseFontSize * 0.9);
+                    const codeLh = codeSize * 1.45;
+                    const codeFont = buildFont({ code: true }, baseFontSize);
+                    const boxPad = 8;
+                    const innerW = Math.max(10, maxWidth - boxPad * 2);
+                    const wrappedLines = [];
+                    for (let rl = 0; rl < blk.rawLines.length; rl++) {
+                        const lineStr = blk.rawLines[rl];
+                        if (lineStr.length === 0) {
+                            wrappedLines.push({ segments: [], totalWidth: 0 });
+                            continue;
+                        }
+                        const glyphs = Array.from(lineStr);
+                        let chunk = '';
+                        for (let c = 0; c < glyphs.length; c++) {
+                            const test = chunk + glyphs[c];
+                            if (chunk.length > 0 && measureW(test, codeFont) > innerW) {
+                                const cw = measureW(chunk, codeFont);
+                                wrappedLines.push({ segments: [{ text: chunk, width: cw, style: { code: false }, font: codeFont, isSpace: false }], totalWidth: cw });
+                                chunk = glyphs[c];
+                            } else {
+                                chunk = test;
+                            }
+                        }
+                        if (chunk.length > 0) {
+                            const cw = measureW(chunk, codeFont);
+                            wrappedLines.push({ segments: [{ text: chunk, width: cw, style: { code: false }, font: codeFont, isSpace: false }], totalWidth: cw });
+                        }
+                    }
+                    const boxH = wrappedLines.length * codeLh + boxPad * 2;
+                    emitWrappedLines(wrappedLines, leftX + boxPad, innerW, y + boxPad, codeLh);
+                    y += boxH + paraGap;
+                } else if (blk.type === 'table') {
+                    const numCols = Math.max(1, ...blk.rows.map(r => r.cells.length));
+                    const cellPadX = Math.max(6, Math.round(baseFontSize * 0.55));
+                    const cellPadY = Math.max(4, Math.round(baseFontSize * 0.35));
+                    const cellLh = baseLh;
+
+                    const measureSingleLineW = (runs) => {
+                        let maxW = 0, lw = 0;
+                        for (let r = 0; r < runs.length; r++) {
+                            const run = runs[r];
+                            if (run.type === 'br') { if (lw > maxW) maxW = lw; lw = 0; continue; }
+                            lw += measureW(run.text, buildFont(run.style, baseFontSize)) + (run.style.code ? 4 : 0);
+                        }
+                        return Math.max(maxW, lw);
+                    };
+
+                    const colNatWidths = new Array(numCols).fill(baseFontSize * 2);
+                    for (let r = 0; r < blk.rows.length; r++) {
+                        for (let c = 0; c < numCols; c++) {
+                            const cell = blk.rows[r].cells[c];
+                            if (!cell) continue;
+                            const cw = measureSingleLineW(cell.runs) + cellPadX * 2;
+                            if (cw > colNatWidths[c]) colNatWidths[c] = cw;
+                        }
+                    }
+
+                    const totalNatW = colNatWidths.reduce((s, v) => s + v, 0);
+                    let colWidths, tableW;
+                    if (totalNatW <= maxWidth) {
+                        colWidths = colNatWidths;
+                        tableW = totalNatW;
+                    } else {
+                        tableW = maxWidth;
+                        const minColW = Math.min(maxWidth / numCols, Math.max(baseFontSize * 2.2, cellPadX * 2 + baseFontSize));
+                        const remW = Math.max(0, maxWidth - minColW * numCols);
+                        const ex = colNatWidths.map(v => Math.max(0, v - minColW));
+                        const totEx = ex.reduce((s, v) => s + v, 0);
+                        colWidths = colNatWidths.map((_, c) => minColW + (totEx > 0 ? remW * (ex[c] / totEx) : remW / numCols));
+                    }
+
+                    let tableX = leftX;
+                    if (textAlign === 'center') tableX = leftX + (maxWidth - tableW) / 2;
+                    else if (textAlign === 'right') tableX = leftX + (maxWidth - tableW);
+
+                    let curRowY = y;
+                    for (let r = 0; r < blk.rows.length; r++) {
+                        const row = blk.rows[r];
+                        const rowCellsLines = [];
+                        let maxLines = 1;
+                        for (let c = 0; c < numCols; c++) {
+                            const cell = row.cells[c];
+                            const innerCellW = Math.max(8, colWidths[c] - cellPadX * 2);
+                            const lines = cell ? wrapRuns(cell.runs, innerCellW, baseFontSize) : [{ segments: [], totalWidth: 0 }];
+                            rowCellsLines.push(lines);
+                            if (lines.length > maxLines) maxLines = lines.length;
+                        }
+                        const rowH = maxLines * cellLh + cellPadY * 2;
+                        let cellX = tableX;
+                        for (let c = 0; c < numCols; c++) {
+                            const cell = row.cells[c];
+                            const cellLines = rowCellsLines[c];
+                            if (cell && cellLines.length > 0) {
+                                const innerCellW = Math.max(8, colWidths[c] - cellPadX * 2);
+                                const cellStartY = curRowY + (rowH - cellLines.length * cellLh) / 2;
+                                emitWrappedLines(cellLines, cellX + cellPadX, innerCellW, cellStartY, cellLh, cell.align || 'left');
+                            }
+                            cellX += colWidths[c];
+                        }
+                        curRowY += rowH;
+                    }
+                    y = curRowY + paraGap;
+                } else if (blk.type === 'hr') {
+                    y += baseFontSize * 0.7 + paraGap;
+                }
+            }
+            return y;
+        };
+
+        walkBlocks(parsedBlocks, padX, Math.max(1, w - padX * 2), padY);
+        return chars;
+    }
+
+    measureSvgTextBoxCharLayout(el, content, isPureDisplayMath) {
+        const chars = [];
+        const w = Math.max(1, Math.round(el.width));
+        const h = Math.max(1, Math.round(el.height));
+        const fontSize = el.fontSize || 16;
+        const textAlign = el._liveTextAlign || el.textAlign || 'left';
+        const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const lh = fontSize * 1.45;
+        const em05 = fontSize * 0.5;
+        const em045 = fontSize * 0.45;
+        const em025 = fontSize * 0.25;
+        const em015 = fontSize * 0.15;
+        const indent = fontSize * 1.6;
+        const indentNested = fontSize * 1.25;
+        const justifyVal = textAlign === 'center' ? 'center' : (textAlign === 'right' ? 'flex-end' : 'flex-start');
+
+        let htmlContent = '';
+        if (isPureDisplayMath) {
+            const rawLatex = content.trim().substring(2, content.trim().length - 2).trim();
+            htmlContent = `<div class="pure-formula-container">${this.renderLatexSnippet(rawLatex, true)}</div>`;
+        } else {
+            htmlContent = this.processMarkdownWithMath(content);
+        }
+
+        const katexCSS = (window.flux && window.flux.katexBaseCSS) ? window.flux.katexBaseCSS : '';
+        const host = document.createElement('div');
+        host.style.cssText = `position:fixed;left:-99999px;top:-99999px;visibility:hidden;pointer-events:none;width:${w}px;height:${h}px;overflow:hidden;`;
+
+        const styleEl = document.createElement('style');
+        styleEl.textContent = `
+            ${katexCSS}
+            .flux-measure-root {
+                font-family: ${fontFamily};
+                font-size: ${fontSize}px;
+                line-height: ${lh}px;
+                text-align: ${textAlign};
+                width: ${w}px;
+                height: ${h}px;
+                overflow: hidden;
+                word-wrap: break-word;
+                overflow-wrap: break-word;
+                word-break: break-word;
+                box-sizing: border-box;
+                padding: 4px 8px;
+                letter-spacing: 0px;
+                word-spacing: 0px;
+                font-variant-ligatures: none;
+            }
+            .flux-measure-root p { margin: 0 0 ${em05}px 0; padding: 0; text-align: ${textAlign}; }
+            .flux-measure-root h1, .flux-measure-root h2, .flux-measure-root h3,
+            .flux-measure-root h4, .flux-measure-root h5, .flux-measure-root h6 {
+                margin: 0 0 ${em045}px 0; padding: 0; font-weight: 600;
+                line-height: ${fontSize * 1.25}px; text-align: ${textAlign};
+            }
+            .flux-measure-root h1 { font-size: ${fontSize * 1.5}px; }
+            .flux-measure-root h2 { font-size: ${fontSize * 1.3}px; }
+            .flux-measure-root h3 { font-size: ${fontSize * 1.1}px; }
+            .flux-measure-root ul, .flux-measure-root ol {
+                margin: 0 0 ${em05}px 0; padding: 0;
+                padding-left: ${textAlign === 'left' ? indent + 'px' : '0'};
+                text-align: ${textAlign};
+                ${textAlign !== 'left' ? 'list-style-position: inside;' : 'list-style-position: outside;'}
+            }
+            .flux-measure-root ul ul, .flux-measure-root ol ol,
+            .flux-measure-root ul ol, .flux-measure-root ol ul {
+                margin: ${em015}px 0;
+                padding-left: ${indentNested}px;
+            }
+            .flux-measure-root li { margin: 0 0 ${em025}px 0; padding: 0; line-height: ${lh}px; }
+            .flux-measure-root blockquote {
+                ${textAlign === 'right'
+                    ? 'border-right: 3px solid currentColor; padding-right: 10px; padding-left: 0;'
+                    : textAlign === 'center'
+                    ? 'border-left: 2px solid currentColor; border-right: 2px solid currentColor; padding: 0 10px;'
+                    : 'border-left: 3px solid currentColor; padding-left: 10px;'
+                }
+                margin: 0 0 ${em05}px 0; text-align: ${textAlign};
+            }
+            .flux-measure-root code { font-family: 'Courier New', Courier, monospace; font-size: ${fontSize * 0.9}px; padding: 2px 4px; }
+            .flux-measure-root pre { padding: 8px; margin: 0 0 ${em05}px 0; white-space: pre-wrap; word-break: break-word; text-align: left; }
+            .flux-measure-root hr { border: none; border-top: 1px solid currentColor; margin: ${em045}px 0; }
+            .flux-measure-root table { border-collapse: collapse; width: auto; max-width: 100%; margin: 0 ${textAlign === 'right' ? '0' : 'auto'} ${em05}px ${textAlign === 'left' ? '0' : 'auto'}; font-size: ${fontSize}px; line-height: ${lh}px; }
+            .flux-measure-root th, .flux-measure-root td { border: 1px solid currentColor; padding: ${Math.max(4, Math.round(fontSize * 0.35))}px ${Math.max(6, Math.round(fontSize * 0.55))}px; }
+            .flux-measure-root .pure-formula-container,
+            .flux-measure-root .katex-block-wrapper { display: flex; justify-content: ${justifyVal}; align-items: center; width: 100%; margin: ${em045}px 0; }
+            .flux-measure-root .katex-display { display: block; margin: ${em025}px 0; width: 100%; text-align: ${textAlign}; }
+            .flux-measure-root .katex { font-size: ${fontSize * 1.05}px; line-height: ${fontSize * 1.2}px; }
+            .flux-measure-root .katex .katex-html { line-height: ${fontSize * 1.2}px; }
+            .flux-measure-root .katex-mathml { display: none !important; }
+        `;
+
+        const root = document.createElement('div');
+        root.className = 'flux-measure-root';
+        root.innerHTML = htmlContent;
+        host.appendChild(styleEl);
+        host.appendChild(root);
+        document.body.appendChild(host);
+
+        try {
+            const rootRect = root.getBoundingClientRect();
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+            const range = document.createRange();
+            let node;
+            let lineIdx = 0;
+            let prevMidY = null;
+            let prevLineH = lh;
+
+            while ((node = walker.nextNode())) {
+                if (!node.nodeValue || !node.parentElement) continue;
+                if (node.parentElement.closest('.katex-mathml')) continue;
+                const val = node.nodeValue;
+                for (let i = 0; i < val.length; i++) {
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    const rects = range.getClientRects();
+                    for (let r = 0; r < rects.length; r++) {
+                        const rect = rects[r];
+                        if (rect.width < 0.2 || rect.height < 0.2) continue;
+                        const rx = rect.left - rootRect.left;
+                        const ry = rect.top - rootRect.top;
+                        if (rx > w || ry > h || rx + rect.width < 0 || ry + rect.height < 0) continue;
+
+                        const midY = ry + rect.height / 2;
+                        if (prevMidY !== null && Math.abs(midY - prevMidY) > Math.max(prevLineH, rect.height) * 0.65) {
+                            lineIdx++;
+                            prevMidY = midY;
+                            prevLineH = rect.height;
+                        } else if (prevMidY === null) {
+                            prevMidY = midY;
+                            prevLineH = rect.height;
+                        }
+
+                        chars.push({
+                            x: el.x + Math.max(0, rx),
+                            y: el.y + Math.max(0, ry),
+                            width: rect.width,
+                            height: rect.height,
+                            lineIdx
+                        });
+                    }
+                }
+            }
+        } finally {
+            host.remove();
+        }
+        return chars;
+    }
+
+    findNearestCharIndex(chars, worldPt, maxDistWorld = Infinity) {
+        if (!chars || chars.length === 0 || !worldPt) return -1;
+        let bestIdx = -1;
+        let bestOnLine = false;
+        let bestDy = Infinity;
+        let bestDist = Infinity;
+
+        for (let i = 0; i < chars.length; i++) {
+            const c = chars[i];
+            const dx = worldPt.x < c.x ? (c.x - worldPt.x) : (worldPt.x > c.x + c.width ? (worldPt.x - (c.x + c.width)) : 0);
+            const dy = worldPt.y < c.y ? (c.y - worldPt.y) : (worldPt.y > c.y + c.height ? (worldPt.y - (c.y + c.height)) : 0);
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxDistWorld) continue;
+
+            const onLine = dy <= 2;
+            if (onLine && !bestOnLine) {
+                bestOnLine = true;
+                bestDy = dy;
+                bestDist = dist;
+                bestIdx = i;
+            } else if (onLine === bestOnLine) {
+                if (dy + 1 < bestDy || (Math.abs(dy - bestDy) <= 1 && dist < bestDist)) {
+                    bestDy = dy;
+                    bestDist = dist;
+                    bestIdx = i;
+                }
+            }
+        }
+        return bestIdx;
+    }
+
+    computeTextHighlightRects(chars, startIdx, endIdx) {
+        if (!chars || chars.length === 0 || startIdx < 0 || endIdx < 0) return [];
+        const lo = Math.min(startIdx, endIdx);
+        const hi = Math.max(startIdx, endIdx);
+        const lines = new Map();
+
+        for (let i = lo; i <= hi; i++) {
+            const c = chars[i];
+            let arr = lines.get(c.lineIdx);
+            if (!arr) {
+                arr = [];
+                lines.set(c.lineIdx, arr);
+            }
+            arr.push(c);
+        }
+
+        const result = [];
+        for (const arr of lines.values()) {
+            arr.sort((a, b) => a.x - b.x);
+            let acc = { x: arr[0].x, y: arr[0].y, width: arr[0].width, height: arr[0].height };
+            for (let k = 1; k < arr.length; k++) {
+                const next = arr[k];
+                const gap = next.x - (acc.x + acc.width);
+                const maxGap = Math.max(acc.height, next.height) * 2.5;
+                if (gap <= maxGap) {
+                    const minX = Math.min(acc.x, next.x);
+                    const minY = Math.min(acc.y, next.y);
+                    const maxX = Math.max(acc.x + acc.width, next.x + next.width);
+                    const maxY = Math.max(acc.y + acc.height, next.y + next.height);
+                    acc = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+                } else {
+                    result.push(acc);
+                    acc = { x: next.x, y: next.y, width: next.width, height: next.height };
+                }
+            }
+            result.push(acc);
+        }
+        return result;
+    }
+
     updateHighlightDraft(currentWorld) {
         const draft = this.interaction.highlightDraft;
         if (!draft || !currentWorld) return;
+
+        if (draft.highlightMode === 'text') {
+            if (!draft.charLayout || draft.charLayout.length === 0) return;
+            const endIdx = this.findNearestCharIndex(draft.charLayout, currentWorld);
+            if (endIdx !== -1) {
+                draft.endIdx = endIdx;
+                draft.rects = this.computeTextHighlightRects(draft.charLayout, draft.startIdx, draft.endIdx);
+            }
+            return;
+        }
 
         if (draft.highlightMode === 'line') {
             const h = Math.max(4, draft.lineHeight || 24);
@@ -1432,9 +2181,36 @@ class FluxWhiteboard {
         }
 
         const minDragWorld = 2 / Math.max(0.1, this.view.scale);
-        let created = null;
-        if (draft && draft.width > minDragWorld && (draft.highlightMode === 'line' || draft.height > minDragWorld)) {
-            created = {
+        if (draft && draft.highlightMode === 'text') {
+            const rects = Array.isArray(draft.rects) ? draft.rects : [];
+            const createdList = [];
+            for (let i = 0; i < rects.length; i++) {
+                const r = rects[i];
+                if (r.width > minDragWorld && r.height > 0.5) {
+                    const hl = {
+                        id: this.generateElementId(),
+                        type: 'highlight',
+                        highlightMode: 'text',
+                        x: r.x,
+                        y: r.y,
+                        width: r.width,
+                        height: r.height,
+                        color: draft.color,
+                        isAutoColor: !!draft.isAutoColor,
+                        opacity: draft.opacity
+                    };
+                    this.elements.push(hl);
+                    hl._zIndex = this.elements.length - 1;
+                    this.updateElementInBlocks(hl);
+                    createdList.push(hl);
+                }
+            }
+            if (createdList.length > 0) {
+                this.recordAdd(createdList);
+                this.invalidateStaticLayer();
+            }
+        } else if (draft && draft.width > minDragWorld && (draft.highlightMode === 'line' || draft.height > minDragWorld)) {
+            const created = {
                 id: this.generateElementId(),
                 type: 'highlight',
                 highlightMode: draft.highlightMode === 'line' ? 'line' : 'rect',
@@ -2553,11 +3329,28 @@ class FluxWhiteboard {
 
             // In Pen mode with Palm Rejection active: single touch never draws ink,
             // but deliberate dragging (>= 10px) smoothly pans the view between writing strokes!
+            // When Hold-to-Select is active, also allow resizing/moving selected items or holding still to select.
             if (tool === 'pen' && this.isPalmRejectionActiveForPen()) {
                 if (Date.now() - this.interaction.lastPenActivityTime < 120) {
                     return;
                 }
                 this.focusCanvas();
+
+                if (this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
+                    const pos = this.getPointerPos(e);
+                    const mouse = this.screenToWorld(pos.x, pos.y);
+                    const hitHandle = this.interaction.selectedElements.some(el =>
+                        !el.locked && this.getElementHandles(el).some(h =>
+                            Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold
+                        )
+                    );
+                    const hitSelected = this.interaction.selectedElements.some(el => !el.locked && this.isPointInElement(mouse, el));
+                    if (hitHandle || hitSelected) {
+                        this.handlePrimaryPointerDown(e);
+                        return;
+                    }
+                }
+
                 this.interaction.pendingTouchPan = {
                     pointerId: e.pointerId,
                     startX: e.clientX,
@@ -2566,6 +3359,11 @@ class FluxWhiteboard {
                     lastY: e.clientY,
                     activated: false
                 };
+                if (this.config.longPressSelectEnabled) {
+                    const pos = this.getPointerPos(e);
+                    const mouse = this.screenToWorld(pos.x, pos.y);
+                    this.startLongPressWatch(e, mouse);
+                }
                 return;
             }
 
@@ -2748,101 +3546,78 @@ class FluxWhiteboard {
 
         // 4. PEN TOOL
         if (tool === 'pen') {
-            this.interaction.selectedElements = [];
-
-            // 4A. PEN STROKE ERASER MODE (Erase entire stroke on contact)
-            if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
-                this.interaction.pendingErasedItems = [];
-                this.interaction.isErasingPath = true;
-                this.interaction.hasErasedDuringDrag = false;
-                this.interaction.activeDrawPointerId = e.pointerId;
-                this.interaction.activeDrawPointerType = pType;
-                this.interaction.isTouchStrokeTentative = (pType === 'touch');
-                this.interaction.touchStrokeStartTime = Date.now();
-                this.interaction.prevEraserWorld = { x: mouse.x, y: mouse.y };
-                this.interaction.eraserCursorWorld = { x: mouse.x, y: mouse.y };
-                document.body.classList.add('is-drawing');
-
-                if (this.erasePenStrokesAlongSegment(mouse, mouse)) {
-                    this.interaction.hasErasedDuringDrag = true;
-                    this.invalidateStaticLayer();
+            if (this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
+                // Allow double-click/tap editing on text/formula blocks
+                const now = Date.now();
+                if (now - this.interaction.lastClickTime < 300) {
+                    for (let i = this.elements.length - 1; i >= 0; i--) {
+                        const el = this.elements[i];
+                        if (this.isPointInElement(mouse, el) && el.type === 'text') {
+                            this.interaction.lastClickTime = 0;
+                            this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
+                            return;
+                        }
+                    }
                 }
-                this.render();
-                if (window.flux) window.flux.updateEditBar();
-                return;
-            }
+                this.interaction.lastClickTime = now;
 
-            const isLight = this.themeColors.isLight;
+                // Allow resizing handles of currently selected elements
+                for (const el of this.interaction.selectedElements) {
+                    if (el.locked) continue;
+                    const handles = this.getElementHandles(el);
+                    for (let i = 0; i < handles.length; i++) {
+                        const h = handles[i];
+                        if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
+                            this.interaction.isDraggingHandle = true;
+                            this.interaction.activePrimaryPointerId = e.pointerId;
+                            this.interaction.draggedElement = el;
+                            this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
+                            this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                            this.interaction.pendingModifyElements = [el];
+                            this.interaction.hasMovedDuringDrag = false;
+                            this.interaction.initialWidth = el.width || 0;
+                            this.interaction.initialHeight = el.height || 0;
+                            this.interaction.aspectRatio = (el.width / el.height) || 1;
+                            this.interaction.initialFontSize = el.fontSize || 16;
+                            return;
+                        }
+                    }
+                }
 
-            if (window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
-                const fState = window.flux.state;
-                const hlColor = fState.highlighterIsAuto
-                    ? (isLight ? '#1a1a1d' : '#ffffff')
-                    : (fState.highlighterColor || '#facc15');
-                const hlAuto = !!fState.highlighterIsAuto;
-                const hlOpacity = (typeof fState.highlighterOpacity === 'number' && Number.isFinite(fState.highlighterOpacity))
-                    ? Math.min(1, Math.max(0.05, fState.highlighterOpacity))
-                    : 0.4;
-                const hlMode = fState.highlighterMode === 'line' ? 'line' : 'rect';
-                const hlHeight = Math.max(4, fState.highlighterHeight || 24);
+                // Allow dragging an already-selected unlocked element
+                const hitSelected = [...this.interaction.selectedElements]
+                    .reverse()
+                    .find(el => this.isPointInElement(mouse, el));
+                if (hitSelected && !hitSelected.locked) {
+                    const linkHit = this.getLinkHit(mouse);
+                    if (linkHit) {
+                        this.interaction.pendingLinkHit = linkHit;
+                        this.interaction.pendingLinkDownClient = { x: e.clientX, y: e.clientY };
+                    }
+                    this.interaction.isDraggingElements = true;
+                    this.interaction.activePrimaryPointerId = e.pointerId;
+                    this.interaction.dragLastWorldPos = mouse;
+                    this.interaction.pendingModifyBefore = null;
+                    this.interaction.pendingModifyElements = null;
+                    this.interaction.hasMovedDuringDrag = false;
+                    this.render();
+                    return;
+                }
 
-                this.interaction.isDrawingHighlight = true;
-                this.interaction.activeDrawPointerId = e.pointerId;
-                this.interaction.activeDrawPointerType = pType;
-                this.interaction.isTouchStrokeTentative = (pType === 'touch');
-                this.interaction.touchStrokeStartTime = Date.now();
-                this.interaction.highlightDraft = {
-                    highlightMode: hlMode,
-                    startX: mouse.x,
-                    startY: mouse.y,
-                    lineHeight: hlHeight,
-                    x: mouse.x,
-                    y: hlMode === 'line' ? (mouse.y - hlHeight / 2) : mouse.y,
-                    width: 0,
-                    height: hlMode === 'line' ? hlHeight : 0,
-                    color: hlColor,
-                    isAutoColor: hlAuto,
-                    opacity: hlOpacity
+                // Tapping outside deselects, holding selects/marquees, dragging immediately deselects & draws
+                this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.pendingDeselectDraw = {
+                    pointerId: e.pointerId,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    startWorld: { x: mouse.x, y: mouse.y },
+                    pType
                 };
-                document.body.classList.add('is-drawing');
-                this.render();
-                window.flux.updateEditBar();
+                this.startLongPressWatch(e, mouse);
                 return;
             }
 
-            let penColor = isLight ? '#1a1a1d' : '#ffffff';
-            let isAuto = true;
-            let strokeWidth = 3;
-            let dashStyle = 'solid';
-            let penOpacity = 1;
-
-            if (window.flux && window.flux.state) {
-                if (window.flux.state.penIsAuto) {
-                    penColor = isLight ? '#1a1a1d' : '#ffffff';
-                    isAuto = true;
-                } else if (window.flux.state.penColor) {
-                    penColor = window.flux.state.penColor;
-                    isAuto = false;
-                }
-                if (window.flux.state.penWidth) strokeWidth = window.flux.state.penWidth;
-                if (window.flux.state.penDashStyle) dashStyle = window.flux.state.penDashStyle;
-                if (typeof window.flux.state.penOpacity === 'number') penOpacity = window.flux.state.penOpacity;
-            }
-
-            this.startPath(penColor, isAuto, strokeWidth, dashStyle, penOpacity);
-            this.interaction.activeDrawPointerId = e.pointerId;
-            this.interaction.activeDrawPointerType = pType;
-            this.interaction.isTouchStrokeTentative = (pType === 'touch');
-            this.interaction.touchStrokeStartTime = Date.now();
-            const firstPt = { x: mouse.x, y: mouse.y };
-            this.interaction.draggedElement.points.push(firstPt);
-            this.expandPenBounds(this.interaction.draggedElement, firstPt);
-            this.updateElementInBlocks(this.interaction.draggedElement, true);
-            if (penOpacity >= 0.999 && dashStyle === 'solid') {
-                this.initActiveStrokeBuffer(this.interaction.draggedElement);
-            }
-            this.render();
-            if (window.flux) window.flux.updateEditBar();
+            this.startPenToolActionAt(mouse, e, pType, !!this.config.longPressSelectEnabled);
             return;
         }
 
@@ -2991,6 +3766,7 @@ class FluxWhiteboard {
                     if (moved < 10) {
                         return;
                     }
+                    this.clearLongPress();
                     panState.activated = true;
                     this.canvas.classList.add('panning');
                 }
@@ -3010,6 +3786,35 @@ class FluxWhiteboard {
             }
 
             if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
+        }
+
+        // Cancel Hold-to-Select watch as soon as any active pen/highlighter/eraser/pan pointer moves beyond 8px
+        if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId && !this.interaction.longPress.triggered) {
+            const lp = this.interaction.longPress;
+            const moved = Math.hypot(e.clientX - lp.startClientX, e.clientY - lp.startClientY);
+            if (moved > 8) {
+                this.clearLongPress();
+                if (this.interaction.pendingDeselectDraw && e.pointerId === this.interaction.pendingDeselectDraw.pointerId) {
+                    const pending = this.interaction.pendingDeselectDraw;
+                    this.interaction.pendingDeselectDraw = null;
+                    this.interaction.activePrimaryPointerId = null;
+                    this.startPenToolActionAt(pending.startWorld, e, pending.pType, false);
+                } else if (!this.interaction.isDrawingPath && !this.interaction.isDrawingHighlight && !this.interaction.isErasingPath) {
+                    const activeTool = window.flux ? window.flux.state.activeTool : 'select';
+                    if (activeTool === 'pan') {
+                        this.interaction.isPanning = true;
+                        this.interaction.lastMouseX = lp.startClientX;
+                        this.interaction.lastMouseY = lp.startClientY;
+                        this.canvas.classList.add('panning');
+                    } else {
+                        this.interaction.activePrimaryPointerId = null;
+                        this.render();
+                        return;
+                    }
+                }
+            } else if (!this.interaction.isDrawingPath && !this.interaction.isDrawingHighlight && !this.interaction.isErasingPath) {
+                return;
+            }
         }
 
         // 1A. STROKE ERASER (High-frequency coalesced events so fast swipes never miss a stroke)
@@ -3099,21 +3904,6 @@ class FluxWhiteboard {
             if (movedDist > 6) {
                 this.interaction.pendingLinkHit = null;
                 this.interaction.pendingLinkDownClient = null;
-            }
-        }
-
-        // 1D. LONG-PRESS HOLD WATCH (Hold to Select / Marquee)
-        if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId && !this.interaction.longPress.triggered) {
-            const lp = this.interaction.longPress;
-            const moved = Math.hypot(e.clientX - lp.startClientX, e.clientY - lp.startClientY);
-            if (moved > 8) {
-                this.clearLongPress();
-                this.interaction.isPanning = true;
-                this.interaction.lastMouseX = lp.startClientX;
-                this.interaction.lastMouseY = lp.startClientY;
-                this.canvas.classList.add('panning');
-            } else {
-                return;
             }
         }
 
@@ -3211,8 +4001,14 @@ class FluxWhiteboard {
                 }
             }
             if (!cursorSet && !this.interaction.isPanning) {
-                if (tool === 'pen' && window.flux && window.flux.state && (window.flux.state.penEraserActive || window.flux.state.penType === 'highlighter')) {
+                if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penEraserActive) {
                     this.canvas.style.cursor = 'crosshair';
+                } else if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
+                    if (window.flux.state.highlighterMode === 'text') {
+                        this.canvas.style.cursor = this.findTextBoxAtForHighlight(mouse) ? 'text' : 'default';
+                    } else {
+                        this.canvas.style.cursor = 'crosshair';
+                    }
                 } else {
                     this.canvas.style.cursor = (tool === 'pan') ? 'grab' : 'default';
                 }
@@ -3231,10 +4027,17 @@ class FluxWhiteboard {
 
         if (pType === 'touch' && this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
             const wasActivated = this.interaction.pendingTouchPan.activated;
+            this.clearLongPress();
             this.interaction.pendingTouchPan = null;
             this.canvas.classList.remove('panning');
             if (wasActivated && window.flux) {
                 window.flux.scheduleAutoSave();
+            } else if (!wasActivated && this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
+                this.interaction.selectedElements = [];
+                this.render();
+                if (window.flux) window.flux.updateEditBar();
+            } else {
+                this.render();
             }
             return;
         }
@@ -3266,6 +4069,7 @@ class FluxWhiteboard {
 
         // Finalize active pen/touch stroke eraser gesture
         if (this.interaction.isErasingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             const pos = this.getPointerPos(e);
             const worldPt = this.screenToWorld(pos.x, pos.y);
             const prevPt = this.interaction.prevEraserWorld || worldPt;
@@ -3298,12 +4102,14 @@ class FluxWhiteboard {
 
         // Finalize active pen/touch drawing stroke cleanly without cutting corners or tails
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             this.finalizePenStroke(e);
             return;
         }
 
         // Finalize active highlighter drag
         if (this.interaction.isDrawingHighlight && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             this.finalizeHighlightDraft(e);
             return;
         }
@@ -3314,6 +4120,7 @@ class FluxWhiteboard {
 
         if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId) {
             this.clearLongPress();
+            this.interaction.pendingDeselectDraw = null;
             const linkToOpen = this.interaction.pendingLinkHit;
             const linkDownClient = this.interaction.pendingLinkDownClient;
             this.interaction.activePrimaryPointerId = null;
@@ -3401,12 +4208,14 @@ class FluxWhiteboard {
         }
 
         if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+            this.clearLongPress();
             this.interaction.pendingTouchPan = null;
             this.canvas.classList.remove('panning');
         }
 
         // If OS palm rejection cancelled a touch stroke or erase, abort and restore cleanly
         if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             if (pType === 'touch') {
                 this.abortTentativeTouchStroke();
             } else {
@@ -3439,6 +4248,7 @@ class FluxWhiteboard {
 
         if (e.pointerId === this.interaction.activePrimaryPointerId) {
             this.clearLongPress();
+            this.interaction.pendingDeselectDraw = null;
             if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
                 this.recordModify(
                     this.interaction.pendingModifyBefore,
@@ -3514,6 +4324,158 @@ class FluxWhiteboard {
             ];
         }
         return [];
+    }
+
+    startPenToolActionAt(worldPt, e, pType, allowLongPress = false) {
+        this.interaction.selectedElements = [];
+
+        // 4A. PEN STROKE ERASER MODE (Erase entire stroke/highlight on contact)
+        if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
+            this.interaction.pendingErasedItems = [];
+            this.interaction.isErasingPath = true;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.activeDrawPointerId = e.pointerId;
+            this.interaction.activeDrawPointerType = pType;
+            this.interaction.isTouchStrokeTentative = (pType === 'touch');
+            this.interaction.touchStrokeStartTime = Date.now();
+            this.interaction.prevEraserWorld = { x: worldPt.x, y: worldPt.y };
+            this.interaction.eraserCursorWorld = { x: worldPt.x, y: worldPt.y };
+            document.body.classList.add('is-drawing');
+
+            if (this.erasePenStrokesAlongSegment(worldPt, worldPt)) {
+                this.interaction.hasErasedDuringDrag = true;
+                this.invalidateStaticLayer();
+            }
+            if (allowLongPress && !this.interaction.hasErasedDuringDrag) {
+                this.startLongPressWatch(e, worldPt);
+            }
+            this.render();
+            if (window.flux) window.flux.updateEditBar();
+            return;
+        }
+
+        const isLight = this.themeColors.isLight;
+
+        if (window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
+            const fState = window.flux.state;
+            const hlColor = fState.highlighterIsAuto
+                ? (isLight ? '#1a1a1d' : '#ffffff')
+                : (fState.highlighterColor || '#facc15');
+            const hlAuto = !!fState.highlighterIsAuto;
+            const hlOpacity = (typeof fState.highlighterOpacity === 'number' && Number.isFinite(fState.highlighterOpacity))
+                ? Math.min(1, Math.max(0.05, fState.highlighterOpacity))
+                : 0.4;
+            const hlMode = (fState.highlighterMode === 'line' || fState.highlighterMode === 'text')
+                ? fState.highlighterMode
+                : 'rect';
+            const hlHeight = Math.max(4, fState.highlighterHeight || 24);
+
+            if (hlMode === 'text') {
+                const targetTextBox = this.findTextBoxAtForHighlight(worldPt);
+                const charLayout = targetTextBox ? this.getTextBoxCharLayout(targetTextBox) : [];
+                const maxHitDist = targetTextBox ? Math.max(28, (targetTextBox.fontSize || 16) * 1.8) : 0;
+                const startIdx = (targetTextBox && charLayout.length > 0)
+                    ? this.findNearestCharIndex(charLayout, worldPt, maxHitDist)
+                    : -1;
+
+                if (!targetTextBox || startIdx === -1) {
+                    if (allowLongPress) {
+                        this.interaction.activePrimaryPointerId = e.pointerId;
+                        this.startLongPressWatch(e, worldPt);
+                    }
+                    return;
+                }
+
+                this.interaction.isDrawingHighlight = true;
+                this.interaction.activeDrawPointerId = e.pointerId;
+                this.interaction.activeDrawPointerType = pType;
+                this.interaction.isTouchStrokeTentative = (pType === 'touch');
+                this.interaction.touchStrokeStartTime = Date.now();
+                this.interaction.highlightDraft = {
+                    highlightMode: 'text',
+                    targetEl: targetTextBox,
+                    charLayout,
+                    startX: worldPt.x,
+                    startY: worldPt.y,
+                    startIdx,
+                    endIdx: startIdx,
+                    rects: [],
+                    color: hlColor,
+                    isAutoColor: hlAuto,
+                    opacity: hlOpacity
+                };
+                if (allowLongPress) {
+                    this.startLongPressWatch(e, worldPt);
+                }
+                document.body.classList.add('is-drawing');
+                this.render();
+                window.flux.updateEditBar();
+                return;
+            }
+
+            this.interaction.isDrawingHighlight = true;
+            this.interaction.activeDrawPointerId = e.pointerId;
+            this.interaction.activeDrawPointerType = pType;
+            this.interaction.isTouchStrokeTentative = (pType === 'touch');
+            this.interaction.touchStrokeStartTime = Date.now();
+            this.interaction.highlightDraft = {
+                highlightMode: hlMode,
+                startX: worldPt.x,
+                startY: worldPt.y,
+                lineHeight: hlHeight,
+                x: worldPt.x,
+                y: hlMode === 'line' ? (worldPt.y - hlHeight / 2) : worldPt.y,
+                width: 0,
+                height: hlMode === 'line' ? hlHeight : 0,
+                color: hlColor,
+                isAutoColor: hlAuto,
+                opacity: hlOpacity
+            };
+            if (allowLongPress) {
+                this.startLongPressWatch(e, worldPt);
+            }
+            document.body.classList.add('is-drawing');
+            this.render();
+            window.flux.updateEditBar();
+            return;
+        }
+
+        let penColor = isLight ? '#1a1a1d' : '#ffffff';
+        let isAuto = true;
+        let strokeWidth = 3;
+        let dashStyle = 'solid';
+        let penOpacity = 1;
+
+        if (window.flux && window.flux.state) {
+            if (window.flux.state.penIsAuto) {
+                penColor = isLight ? '#1a1a1d' : '#ffffff';
+                isAuto = true;
+            } else if (window.flux.state.penColor) {
+                penColor = window.flux.state.penColor;
+                isAuto = false;
+            }
+            if (window.flux.state.penWidth) strokeWidth = window.flux.state.penWidth;
+            if (window.flux.state.penDashStyle) dashStyle = window.flux.state.penDashStyle;
+            if (typeof window.flux.state.penOpacity === 'number') penOpacity = window.flux.state.penOpacity;
+        }
+
+        this.startPath(penColor, isAuto, strokeWidth, dashStyle, penOpacity);
+        this.interaction.activeDrawPointerId = e.pointerId;
+        this.interaction.activeDrawPointerType = pType;
+        this.interaction.isTouchStrokeTentative = (pType === 'touch');
+        this.interaction.touchStrokeStartTime = Date.now();
+        const firstPt = { x: worldPt.x, y: worldPt.y };
+        this.interaction.draggedElement.points.push(firstPt);
+        this.expandPenBounds(this.interaction.draggedElement, firstPt);
+        this.updateElementInBlocks(this.interaction.draggedElement, true);
+        if (penOpacity >= 0.999 && dashStyle === 'solid') {
+            this.initActiveStrokeBuffer(this.interaction.draggedElement);
+        }
+        if (allowLongPress) {
+            this.startLongPressWatch(e, worldPt);
+        }
+        this.render();
+        if (window.flux) window.flux.updateEditBar();
     }
 
     resizeElement(el, handleIdx, mouse) {
@@ -3923,30 +4885,39 @@ class FluxWhiteboard {
         // 2B. Render active highlighter live preview
         if (this.interaction.isDrawingHighlight && this.interaction.highlightDraft) {
             const draft = this.interaction.highlightDraft;
-            if (draft.width > 0 && draft.height > 0) {
-                const sPos = this.worldToScreen(draft.x, draft.y);
-                const sW = draft.width * this.view.scale;
-                const sH = draft.height * this.view.scale;
-                const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
-                const fillColor = draft.isAutoColor ? autoColor : (draft.color || '#facc15');
-                const radius = Math.min(6 * this.view.scale, sW * 0.2, sH * 0.2);
+            const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+            const fillColor = draft.isAutoColor ? autoColor : (draft.color || '#facc15');
 
+            const previewRects = (draft.highlightMode === 'text')
+                ? (Array.isArray(draft.rects) ? draft.rects : [])
+                : ((draft.width > 0 && draft.height > 0) ? [draft] : []);
+
+            if (previewRects.length > 0) {
                 this.ctx.save();
-                this.ctx.beginPath();
-                if (typeof this.ctx.roundRect === 'function' && radius > 0.5) {
-                    this.ctx.roundRect(sPos.x, sPos.y, sW, sH, radius);
-                } else {
-                    this.ctx.rect(sPos.x, sPos.y, sW, sH);
-                }
-                this.ctx.globalAlpha = draft.opacity;
-                this.ctx.fillStyle = fillColor;
-                this.ctx.fill();
+                for (let i = 0; i < previewRects.length; i++) {
+                    const pr = previewRects[i];
+                    if (pr.width <= 0 || pr.height <= 0) continue;
+                    const sPos = this.worldToScreen(pr.x, pr.y);
+                    const sW = pr.width * this.view.scale;
+                    const sH = pr.height * this.view.scale;
+                    const radius = Math.min(6 * this.view.scale, sW * 0.2, sH * 0.2);
 
-                this.ctx.globalAlpha = Math.min(1, draft.opacity + 0.35);
-                this.ctx.strokeStyle = fillColor;
-                this.ctx.lineWidth = 1;
-                this.ctx.setLineDash([4, 4]);
-                this.ctx.stroke();
+                    this.ctx.beginPath();
+                    if (typeof this.ctx.roundRect === 'function' && radius > 0.5) {
+                        this.ctx.roundRect(sPos.x, sPos.y, sW, sH, radius);
+                    } else {
+                        this.ctx.rect(sPos.x, sPos.y, sW, sH);
+                    }
+                    this.ctx.globalAlpha = draft.opacity;
+                    this.ctx.fillStyle = fillColor;
+                    this.ctx.fill();
+
+                    this.ctx.globalAlpha = Math.min(1, draft.opacity + 0.35);
+                    this.ctx.strokeStyle = fillColor;
+                    this.ctx.lineWidth = 1;
+                    this.ctx.setLineDash([4, 4]);
+                    this.ctx.stroke();
+                }
                 this.ctx.restore();
             }
         }
@@ -3955,8 +4926,8 @@ class FluxWhiteboard {
         if (this.interaction.longPress && !this.interaction.longPress.triggered) {
             const lp = this.interaction.longPress;
             const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 110) {
-                const progress = Math.min(1, (elapsed - 110) / Math.max(1, lp.delay - 110));
+            if (elapsed >= 140) {
+                const progress = Math.min(1, (elapsed - 140) / Math.max(1, lp.delay - 140));
                 const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
                 const radius = 22;
                 this.ctx.save();
