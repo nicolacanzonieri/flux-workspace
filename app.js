@@ -1359,7 +1359,7 @@ class FluxApp {
             this.state.highlighterOpacity = Math.min(1, Math.max(0.05, savedHighlighterOpacity));
         }
         const savedHighlighterMode = localStorage.getItem('flux-highlighter-mode');
-        this.setHighlighterMode(savedHighlighterMode === 'line' ? 'line' : 'rect', true);
+        this.setHighlighterMode((savedHighlighterMode === 'line' || savedHighlighterMode === 'text') ? savedHighlighterMode : 'rect', true);
         const savedHighlighterHeight = parseInt(localStorage.getItem('flux-highlighter-height'), 10);
         if (Number.isFinite(savedHighlighterHeight)) {
             this.state.highlighterHeight = Math.min(120, Math.max(4, savedHighlighterHeight));
@@ -2570,7 +2570,7 @@ class FluxApp {
     }
 
     setHighlighterMode(mode, skipRefresh = false) {
-        const valid = mode === 'line' ? 'line' : 'rect';
+        const valid = (mode === 'line' || mode === 'text') ? mode : 'rect';
         this.state.highlighterMode = valid;
         if (!skipRefresh) {
             localStorage.setItem('flux-highlighter-mode', valid);

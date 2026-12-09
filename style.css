@@ -3497,6 +3497,13 @@ body.light-mode #btn-export-pdf {
     cursor: crosshair !important;
 }
 
+.pdf-container.tool-highlight.hl-mode-text,
+.pdf-container.tool-highlight.hl-mode-text .pdf-canvas-wrapper,
+.pdf-container.tool-highlight.hl-mode-text #pdf-render-canvas,
+.pdf-container.tool-highlight.hl-mode-text #pdf-annotation-layer {
+    cursor: text !important;
+}
+
 .pdf-container.tool-comment,
 .pdf-container.tool-comment .pdf-canvas-wrapper,
 .pdf-container.tool-comment #pdf-render-canvas,
@@ -3933,6 +3940,24 @@ body.light-mode #btn-export-pdf {
     pointer-events: none;
     z-index: 5;
 }
+.pdf-text-highlight-preview {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 19;
+}
+
+.pdf-text-highlight-preview-rect {
+    position: absolute;
+    border-radius: 3px;
+    border: 1px dashed transparent;
+    pointer-events: none;
+    box-sizing: border-box;
+}
+
 #pdf-selection-box {
     position: absolute; display: none; pointer-events: none; z-index: 20;
 }
