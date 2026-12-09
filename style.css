@@ -1094,7 +1094,7 @@ body.light-mode .timer-item.status-running {
     flex-direction: column;
     overflow-x: hidden;
     overflow-y: auto;
-    max-height: calc(100vh - 220px);
+    max-height: 100%;
 }
 
 .edit-toolbar.pen-pos-left .toolbar-divider,
@@ -1108,6 +1108,13 @@ body.light-mode .timer-item.status-running {
 .edit-toolbar.pen-pos-right .edit-group {
     flex-direction: column;
     padding: 6px 0;
+}
+
+.edit-toolbar.pen-pos-left .edit-group .nav-separator,
+.edit-toolbar.pen-pos-right .edit-group .nav-separator {
+    width: 16px !important;
+    height: 1px !important;
+    margin: 4px 0 !important;
 }
 
 .toolbar-scroll-container { display: flex; align-items: center; gap: 4px; width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
