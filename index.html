@@ -988,7 +988,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Board</span>
-                            <span class="settings-cat-desc">Grid, selection mode, and measurement units</span>
+                            <span class="settings-cat-desc">Grid, hold gestures, and measurement units</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -1240,6 +1240,34 @@
                                 <button type="button" class="margin-mode-btn lp-indicator-btn" data-lp-indicator="instant">Instant</button>
                             </div>
                             <p class="description" style="margin-top: 0; margin-bottom: 0;">Choose whether the circular hold indicator is hidden, fades in smoothly, or appears immediately.</p>
+                        </div>
+                        <div class="modal-divider"></div>
+                        <div class="setting-row" style="margin-bottom: 8px;">
+                            <label for="hold-straighten-toggle">Hold to Straighten</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="hold-straighten-toggle">
+                                <label for="hold-straighten-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Hold still at the end of a pen stroke to automatically snap it into a straight line.</p>
+                        <div id="hold-straighten-delay-controls" class="hidden" style="margin-top: 12px;">
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Hold Duration</span>
+                                <span id="hold-straighten-delay-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">500ms</span>
+                            </div>
+                            <div class="stroke-controls" style="gap: 12px;">
+                                <div class="numeric-input-group">
+                                    <button type="button" id="btn-hold-straighten-delay-minus" class="step-btn">−</button>
+                                    <input type="number" id="input-hold-straighten-delay-number" min="200" max="1200" step="50" value="500">
+                                    <button type="button" id="btn-hold-straighten-delay-plus" class="step-btn">+</button>
+                                </div>
+                                <div class="slider-group">
+                                    <input type="range" id="input-hold-straighten-delay-slider" min="200" max="1200" step="50" value="500">
+                                </div>
+                            </div>
                         </div>
                     </div>
 

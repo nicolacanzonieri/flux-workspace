@@ -1206,10 +1206,12 @@ body.light-mode .timer-item.status-running {
 #input-grid-spacing-number,
 #input-grid-opacity-number,
 #input-long-press-delay-number,
+#input-hold-straighten-delay-number,
 #input-pdf-nav-delay-number { width: 80px; background: transparent; border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-primary); font-size: 1.2rem; padding: 10px; text-align: center; font-family: monospace; }
 #top-margin-controls.hidden,
 #grid-settings-controls.hidden,
 #long-press-delay-controls.hidden,
+#hold-straighten-delay-controls.hidden,
 #syntax-highlight-row-group.hidden { display: none !important; }
 .slider-group { width: 100%; padding: 0 10px; }
 .slider-group input[type="range"] { width: 100%; height: 6px; }

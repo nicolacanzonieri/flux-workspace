@@ -428,6 +428,13 @@ class FluxApp {
             btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
             btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
             longPressIndicatorBtns: document.querySelectorAll('.lp-indicator-btn'),
+            holdStraightenToggle: document.getElementById('hold-straighten-toggle'),
+            holdStraightenDelayControls: document.getElementById('hold-straighten-delay-controls'),
+            holdStraightenDelayValue: document.getElementById('hold-straighten-delay-value'),
+            holdStraightenDelaySlider: document.getElementById('input-hold-straighten-delay-slider'),
+            holdStraightenDelayNumber: document.getElementById('input-hold-straighten-delay-number'),
+            btnHoldStraightenDelayMinus: document.getElementById('btn-hold-straighten-delay-minus'),
+            btnHoldStraightenDelayPlus: document.getElementById('btn-hold-straighten-delay-plus'),
             pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
             pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
             pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
@@ -559,6 +566,8 @@ class FluxApp {
             longPressSelectEnabled: false,
             longPressDelay: 450,
             longPressIndicatorMode: 'fade',
+            holdStraightenEnabled: false,
+            holdStraightenDelay: 500,
             pdfNavDelaySec: 3,
             pdfToolbarPosition: 'bottom',
             markdownEditorEnabled: false,
@@ -1323,6 +1332,12 @@ class FluxApp {
 
         const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
         this.setLongPressSelectEnabled(savedLongPressSelect, false);
+
+        const savedHoldStraightenDelay = parseInt(localStorage.getItem('flux-hold-straighten-delay'), 10);
+        this.setHoldStraightenDelay(Number.isFinite(savedHoldStraightenDelay) ? savedHoldStraightenDelay : 500);
+
+        const savedHoldStraighten = localStorage.getItem('flux-hold-straighten') === 'true';
+        this.setHoldStraightenEnabled(savedHoldStraighten, false);
 
         const savedPdfNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
         this.setPdfNavDelay(Number.isFinite(savedPdfNavDelay) ? savedPdfNavDelay : 3);
@@ -2296,6 +2311,38 @@ class FluxApp {
                 btn.addEventListener('click', () => {
                     this.setLongPressIndicatorMode(btn.getAttribute('data-lp-indicator'));
                 });
+            });
+        }
+
+        if (this.dom.holdStraightenToggle) {
+            this.dom.holdStraightenToggle.addEventListener('change', e => {
+                this.setHoldStraightenEnabled(e.target.checked);
+            });
+        }
+
+        if (this.dom.holdStraightenDelaySlider) {
+            this.dom.holdStraightenDelaySlider.addEventListener('input', e => {
+                this.setHoldStraightenDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.holdStraightenDelayNumber) {
+            this.dom.holdStraightenDelayNumber.addEventListener('change', e => {
+                this.setHoldStraightenDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.btnHoldStraightenDelayMinus) {
+            this.dom.btnHoldStraightenDelayMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
+                this.setHoldStraightenDelay(current - 50);
+            });
+        }
+
+        if (this.dom.btnHoldStraightenDelayPlus) {
+            this.dom.btnHoldStraightenDelayPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
+                this.setHoldStraightenDelay(current + 50);
             });
         }
 
@@ -3748,6 +3795,39 @@ class FluxApp {
         }
         if (this.whiteboard) {
             this.whiteboard.setLongPressIndicatorMode(valid);
+        }
+    }
+
+    setHoldStraightenEnabled(enabled, persist = true) {
+        const isEnabled = !!enabled;
+        this.state.holdStraightenEnabled = isEnabled;
+        if (persist) {
+            localStorage.setItem('flux-hold-straighten', isEnabled ? 'true' : 'false');
+        }
+        if (this.dom.holdStraightenToggle) {
+            this.dom.holdStraightenToggle.checked = isEnabled;
+        }
+        if (this.dom.holdStraightenDelayControls) {
+            this.dom.holdStraightenDelayControls.classList.toggle('hidden', !isEnabled);
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setHoldStraightenEnabled(isEnabled);
+        }
+    }
+
+    setHoldStraightenDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        const clamped = Math.min(1200, Math.max(200, Number.isFinite(parsed) ? parsed : 500));
+        const snapped = Math.round(clamped / 50) * 50;
+        this.state.holdStraightenDelay = snapped;
+        localStorage.setItem('flux-hold-straighten-delay', snapped);
+
+        if (this.dom.holdStraightenDelayNumber) this.dom.holdStraightenDelayNumber.value = snapped;
+        if (this.dom.holdStraightenDelaySlider) this.dom.holdStraightenDelaySlider.value = snapped;
+        if (this.dom.holdStraightenDelayValue) this.dom.holdStraightenDelayValue.textContent = `${snapped}ms`;
+
+        if (this.whiteboard) {
+            this.whiteboard.setHoldStraightenDelay(snapped);
         }
     }
 
