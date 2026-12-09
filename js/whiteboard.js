@@ -76,6 +76,7 @@ class FluxWhiteboard {
             selectionBox: null, 
             pendingTapElement: null,
             longPress: null,
+            pendingDeselectDraw: null,
             selectedElements: [],
             draggedElement: null, 
             draggedHandle: null, 
@@ -660,7 +661,7 @@ class FluxWhiteboard {
         const tickRing = () => {
             if (this.interaction.longPress !== lp || lp.triggered) return;
             const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 110) {
+            if (elapsed >= 140) {
                 this.requestRender();
             }
             if (elapsed < lp.delay) {
@@ -687,8 +688,48 @@ class FluxWhiteboard {
 
         this.interaction.pendingLinkHit = null;
         this.interaction.pendingLinkDownClient = null;
+        this.interaction.pendingTouchPan = null;
+        this.interaction.pendingDeselectDraw = null;
         this.interaction.isPanning = false;
         this.canvas.classList.remove('panning');
+
+        // Cleanly cancel any tentative stroke/highlight/eraser created while waiting for hold
+        if (this.interaction.isDrawingPath) {
+            const drawnEl = this.interaction.draggedElement;
+            if (drawnEl) {
+                const idx = this.elements.indexOf(drawnEl);
+                if (idx !== -1) this.elements.splice(idx, 1);
+                this.removeElementFromBlocks(drawnEl);
+                this.updateZIndices();
+            }
+            this.interaction.isDrawingPath = false;
+            this.interaction.draggedElement = null;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.resetActiveStrokeBuffer();
+            this.invalidateStaticLayer();
+        }
+        if (this.interaction.isDrawingHighlight) {
+            this.interaction.isDrawingHighlight = false;
+            this.interaction.highlightDraft = null;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.isTouchStrokeTentative = false;
+        }
+        if (this.interaction.isErasingPath) {
+            this.interaction.isErasingPath = false;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.prevEraserWorld = null;
+            this.interaction.eraserCursorWorld = null;
+            this.interaction.activeDrawPointerId = null;
+            this.interaction.activeDrawPointerType = null;
+            this.interaction.isTouchStrokeTentative = false;
+            this.interaction.pendingErasedItems = [];
+        }
+        document.body.classList.remove('is-drawing');
+
+        this.interaction.activePrimaryPointerId = lp.pointerId;
 
         if (navigator.vibrate) {
             try { navigator.vibrate(14); } catch (_) {}
@@ -877,6 +918,7 @@ class FluxWhiteboard {
         this.interaction.activeDrawPointerType = null;
         this.interaction.activePrimaryPointerId = null;
         this.interaction.pendingTouchPan = null;
+        this.interaction.pendingDeselectDraw = null;
         this.interaction.isTouchStrokeTentative = false;
         if (this._zoomEndTimer) {
             clearTimeout(this._zoomEndTimer);
@@ -3287,11 +3329,28 @@ class FluxWhiteboard {
 
             // In Pen mode with Palm Rejection active: single touch never draws ink,
             // but deliberate dragging (>= 10px) smoothly pans the view between writing strokes!
+            // When Hold-to-Select is active, also allow resizing/moving selected items or holding still to select.
             if (tool === 'pen' && this.isPalmRejectionActiveForPen()) {
                 if (Date.now() - this.interaction.lastPenActivityTime < 120) {
                     return;
                 }
                 this.focusCanvas();
+
+                if (this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
+                    const pos = this.getPointerPos(e);
+                    const mouse = this.screenToWorld(pos.x, pos.y);
+                    const hitHandle = this.interaction.selectedElements.some(el =>
+                        !el.locked && this.getElementHandles(el).some(h =>
+                            Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold
+                        )
+                    );
+                    const hitSelected = this.interaction.selectedElements.some(el => !el.locked && this.isPointInElement(mouse, el));
+                    if (hitHandle || hitSelected) {
+                        this.handlePrimaryPointerDown(e);
+                        return;
+                    }
+                }
+
                 this.interaction.pendingTouchPan = {
                     pointerId: e.pointerId,
                     startX: e.clientX,
@@ -3300,6 +3359,11 @@ class FluxWhiteboard {
                     lastY: e.clientY,
                     activated: false
                 };
+                if (this.config.longPressSelectEnabled) {
+                    const pos = this.getPointerPos(e);
+                    const mouse = this.screenToWorld(pos.x, pos.y);
+                    this.startLongPressWatch(e, mouse);
+                }
                 return;
             }
 
@@ -3482,142 +3546,78 @@ class FluxWhiteboard {
 
         // 4. PEN TOOL
         if (tool === 'pen') {
-            this.interaction.selectedElements = [];
-
-            // 4A. PEN STROKE ERASER MODE (Erase entire stroke on contact)
-            if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
-                this.interaction.pendingErasedItems = [];
-                this.interaction.isErasingPath = true;
-                this.interaction.hasErasedDuringDrag = false;
-                this.interaction.activeDrawPointerId = e.pointerId;
-                this.interaction.activeDrawPointerType = pType;
-                this.interaction.isTouchStrokeTentative = (pType === 'touch');
-                this.interaction.touchStrokeStartTime = Date.now();
-                this.interaction.prevEraserWorld = { x: mouse.x, y: mouse.y };
-                this.interaction.eraserCursorWorld = { x: mouse.x, y: mouse.y };
-                document.body.classList.add('is-drawing');
-
-                if (this.erasePenStrokesAlongSegment(mouse, mouse)) {
-                    this.interaction.hasErasedDuringDrag = true;
-                    this.invalidateStaticLayer();
+            if (this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
+                // Allow double-click/tap editing on text/formula blocks
+                const now = Date.now();
+                if (now - this.interaction.lastClickTime < 300) {
+                    for (let i = this.elements.length - 1; i >= 0; i--) {
+                        const el = this.elements[i];
+                        if (this.isPointInElement(mouse, el) && el.type === 'text') {
+                            this.interaction.lastClickTime = 0;
+                            this.canvas.dispatchEvent(new CustomEvent('flux-doubleclick', { detail: { element: el } }));
+                            return;
+                        }
+                    }
                 }
-                this.render();
-                if (window.flux) window.flux.updateEditBar();
-                return;
-            }
+                this.interaction.lastClickTime = now;
 
-            const isLight = this.themeColors.isLight;
-
-            if (window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
-                const fState = window.flux.state;
-                const hlColor = fState.highlighterIsAuto
-                    ? (isLight ? '#1a1a1d' : '#ffffff')
-                    : (fState.highlighterColor || '#facc15');
-                const hlAuto = !!fState.highlighterIsAuto;
-                const hlOpacity = (typeof fState.highlighterOpacity === 'number' && Number.isFinite(fState.highlighterOpacity))
-                    ? Math.min(1, Math.max(0.05, fState.highlighterOpacity))
-                    : 0.4;
-                const hlMode = (fState.highlighterMode === 'line' || fState.highlighterMode === 'text')
-                    ? fState.highlighterMode
-                    : 'rect';
-                const hlHeight = Math.max(4, fState.highlighterHeight || 24);
-
-                if (hlMode === 'text') {
-                    const targetTextBox = this.findTextBoxAtForHighlight(mouse);
-                    if (!targetTextBox) {
-                        return;
+                // Allow resizing handles of currently selected elements
+                for (const el of this.interaction.selectedElements) {
+                    if (el.locked) continue;
+                    const handles = this.getElementHandles(el);
+                    for (let i = 0; i < handles.length; i++) {
+                        const h = handles[i];
+                        if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
+                            this.interaction.isDraggingHandle = true;
+                            this.interaction.activePrimaryPointerId = e.pointerId;
+                            this.interaction.draggedElement = el;
+                            this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
+                            this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                            this.interaction.pendingModifyElements = [el];
+                            this.interaction.hasMovedDuringDrag = false;
+                            this.interaction.initialWidth = el.width || 0;
+                            this.interaction.initialHeight = el.height || 0;
+                            this.interaction.aspectRatio = (el.width / el.height) || 1;
+                            this.interaction.initialFontSize = el.fontSize || 16;
+                            return;
+                        }
                     }
-                    const charLayout = this.getTextBoxCharLayout(targetTextBox);
-                    if (!charLayout || charLayout.length === 0) {
-                        return;
-                    }
-                    const maxHitDist = Math.max(28, (targetTextBox.fontSize || 16) * 1.8);
-                    const startIdx = this.findNearestCharIndex(charLayout, mouse, maxHitDist);
-                    if (startIdx === -1) {
-                        return;
-                    }
+                }
 
-                    this.interaction.isDrawingHighlight = true;
-                    this.interaction.activeDrawPointerId = e.pointerId;
-                    this.interaction.activeDrawPointerType = pType;
-                    this.interaction.isTouchStrokeTentative = (pType === 'touch');
-                    this.interaction.touchStrokeStartTime = Date.now();
-                    this.interaction.highlightDraft = {
-                        highlightMode: 'text',
-                        targetEl: targetTextBox,
-                        charLayout,
-                        startX: mouse.x,
-                        startY: mouse.y,
-                        startIdx,
-                        endIdx: startIdx,
-                        rects: [],
-                        color: hlColor,
-                        isAutoColor: hlAuto,
-                        opacity: hlOpacity
-                    };
-                    document.body.classList.add('is-drawing');
+                // Allow dragging an already-selected unlocked element
+                const hitSelected = [...this.interaction.selectedElements]
+                    .reverse()
+                    .find(el => this.isPointInElement(mouse, el));
+                if (hitSelected && !hitSelected.locked) {
+                    const linkHit = this.getLinkHit(mouse);
+                    if (linkHit) {
+                        this.interaction.pendingLinkHit = linkHit;
+                        this.interaction.pendingLinkDownClient = { x: e.clientX, y: e.clientY };
+                    }
+                    this.interaction.isDraggingElements = true;
+                    this.interaction.activePrimaryPointerId = e.pointerId;
+                    this.interaction.dragLastWorldPos = mouse;
+                    this.interaction.pendingModifyBefore = null;
+                    this.interaction.pendingModifyElements = null;
+                    this.interaction.hasMovedDuringDrag = false;
                     this.render();
-                    window.flux.updateEditBar();
                     return;
                 }
 
-                this.interaction.isDrawingHighlight = true;
-                this.interaction.activeDrawPointerId = e.pointerId;
-                this.interaction.activeDrawPointerType = pType;
-                this.interaction.isTouchStrokeTentative = (pType === 'touch');
-                this.interaction.touchStrokeStartTime = Date.now();
-                this.interaction.highlightDraft = {
-                    highlightMode: hlMode,
-                    startX: mouse.x,
-                    startY: mouse.y,
-                    lineHeight: hlHeight,
-                    x: mouse.x,
-                    y: hlMode === 'line' ? (mouse.y - hlHeight / 2) : mouse.y,
-                    width: 0,
-                    height: hlMode === 'line' ? hlHeight : 0,
-                    color: hlColor,
-                    isAutoColor: hlAuto,
-                    opacity: hlOpacity
+                // Tapping outside deselects, holding selects/marquees, dragging immediately deselects & draws
+                this.interaction.activePrimaryPointerId = e.pointerId;
+                this.interaction.pendingDeselectDraw = {
+                    pointerId: e.pointerId,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    startWorld: { x: mouse.x, y: mouse.y },
+                    pType
                 };
-                document.body.classList.add('is-drawing');
-                this.render();
-                window.flux.updateEditBar();
+                this.startLongPressWatch(e, mouse);
                 return;
             }
 
-            let penColor = isLight ? '#1a1a1d' : '#ffffff';
-            let isAuto = true;
-            let strokeWidth = 3;
-            let dashStyle = 'solid';
-            let penOpacity = 1;
-
-            if (window.flux && window.flux.state) {
-                if (window.flux.state.penIsAuto) {
-                    penColor = isLight ? '#1a1a1d' : '#ffffff';
-                    isAuto = true;
-                } else if (window.flux.state.penColor) {
-                    penColor = window.flux.state.penColor;
-                    isAuto = false;
-                }
-                if (window.flux.state.penWidth) strokeWidth = window.flux.state.penWidth;
-                if (window.flux.state.penDashStyle) dashStyle = window.flux.state.penDashStyle;
-                if (typeof window.flux.state.penOpacity === 'number') penOpacity = window.flux.state.penOpacity;
-            }
-
-            this.startPath(penColor, isAuto, strokeWidth, dashStyle, penOpacity);
-            this.interaction.activeDrawPointerId = e.pointerId;
-            this.interaction.activeDrawPointerType = pType;
-            this.interaction.isTouchStrokeTentative = (pType === 'touch');
-            this.interaction.touchStrokeStartTime = Date.now();
-            const firstPt = { x: mouse.x, y: mouse.y };
-            this.interaction.draggedElement.points.push(firstPt);
-            this.expandPenBounds(this.interaction.draggedElement, firstPt);
-            this.updateElementInBlocks(this.interaction.draggedElement, true);
-            if (penOpacity >= 0.999 && dashStyle === 'solid') {
-                this.initActiveStrokeBuffer(this.interaction.draggedElement);
-            }
-            this.render();
-            if (window.flux) window.flux.updateEditBar();
+            this.startPenToolActionAt(mouse, e, pType, !!this.config.longPressSelectEnabled);
             return;
         }
 
@@ -3766,6 +3766,7 @@ class FluxWhiteboard {
                     if (moved < 10) {
                         return;
                     }
+                    this.clearLongPress();
                     panState.activated = true;
                     this.canvas.classList.add('panning');
                 }
@@ -3785,6 +3786,35 @@ class FluxWhiteboard {
             }
 
             if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
+        }
+
+        // Cancel Hold-to-Select watch as soon as any active pen/highlighter/eraser/pan pointer moves beyond 8px
+        if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId && !this.interaction.longPress.triggered) {
+            const lp = this.interaction.longPress;
+            const moved = Math.hypot(e.clientX - lp.startClientX, e.clientY - lp.startClientY);
+            if (moved > 8) {
+                this.clearLongPress();
+                if (this.interaction.pendingDeselectDraw && e.pointerId === this.interaction.pendingDeselectDraw.pointerId) {
+                    const pending = this.interaction.pendingDeselectDraw;
+                    this.interaction.pendingDeselectDraw = null;
+                    this.interaction.activePrimaryPointerId = null;
+                    this.startPenToolActionAt(pending.startWorld, e, pending.pType, false);
+                } else if (!this.interaction.isDrawingPath && !this.interaction.isDrawingHighlight && !this.interaction.isErasingPath) {
+                    const activeTool = window.flux ? window.flux.state.activeTool : 'select';
+                    if (activeTool === 'pan') {
+                        this.interaction.isPanning = true;
+                        this.interaction.lastMouseX = lp.startClientX;
+                        this.interaction.lastMouseY = lp.startClientY;
+                        this.canvas.classList.add('panning');
+                    } else {
+                        this.interaction.activePrimaryPointerId = null;
+                        this.render();
+                        return;
+                    }
+                }
+            } else if (!this.interaction.isDrawingPath && !this.interaction.isDrawingHighlight && !this.interaction.isErasingPath) {
+                return;
+            }
         }
 
         // 1A. STROKE ERASER (High-frequency coalesced events so fast swipes never miss a stroke)
@@ -3874,21 +3904,6 @@ class FluxWhiteboard {
             if (movedDist > 6) {
                 this.interaction.pendingLinkHit = null;
                 this.interaction.pendingLinkDownClient = null;
-            }
-        }
-
-        // 1D. LONG-PRESS HOLD WATCH (Hold to Select / Marquee)
-        if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId && !this.interaction.longPress.triggered) {
-            const lp = this.interaction.longPress;
-            const moved = Math.hypot(e.clientX - lp.startClientX, e.clientY - lp.startClientY);
-            if (moved > 8) {
-                this.clearLongPress();
-                this.interaction.isPanning = true;
-                this.interaction.lastMouseX = lp.startClientX;
-                this.interaction.lastMouseY = lp.startClientY;
-                this.canvas.classList.add('panning');
-            } else {
-                return;
             }
         }
 
@@ -4012,10 +4027,17 @@ class FluxWhiteboard {
 
         if (pType === 'touch' && this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
             const wasActivated = this.interaction.pendingTouchPan.activated;
+            this.clearLongPress();
             this.interaction.pendingTouchPan = null;
             this.canvas.classList.remove('panning');
             if (wasActivated && window.flux) {
                 window.flux.scheduleAutoSave();
+            } else if (!wasActivated && this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
+                this.interaction.selectedElements = [];
+                this.render();
+                if (window.flux) window.flux.updateEditBar();
+            } else {
+                this.render();
             }
             return;
         }
@@ -4047,6 +4069,7 @@ class FluxWhiteboard {
 
         // Finalize active pen/touch stroke eraser gesture
         if (this.interaction.isErasingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             const pos = this.getPointerPos(e);
             const worldPt = this.screenToWorld(pos.x, pos.y);
             const prevPt = this.interaction.prevEraserWorld || worldPt;
@@ -4079,12 +4102,14 @@ class FluxWhiteboard {
 
         // Finalize active pen/touch drawing stroke cleanly without cutting corners or tails
         if (this.interaction.isDrawingPath && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             this.finalizePenStroke(e);
             return;
         }
 
         // Finalize active highlighter drag
         if (this.interaction.isDrawingHighlight && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             this.finalizeHighlightDraft(e);
             return;
         }
@@ -4095,6 +4120,7 @@ class FluxWhiteboard {
 
         if (this.interaction.longPress && e.pointerId === this.interaction.longPress.pointerId) {
             this.clearLongPress();
+            this.interaction.pendingDeselectDraw = null;
             const linkToOpen = this.interaction.pendingLinkHit;
             const linkDownClient = this.interaction.pendingLinkDownClient;
             this.interaction.activePrimaryPointerId = null;
@@ -4182,12 +4208,14 @@ class FluxWhiteboard {
         }
 
         if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+            this.clearLongPress();
             this.interaction.pendingTouchPan = null;
             this.canvas.classList.remove('panning');
         }
 
         // If OS palm rejection cancelled a touch stroke or erase, abort and restore cleanly
         if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && e.pointerId === this.interaction.activeDrawPointerId) {
+            this.clearLongPress();
             if (pType === 'touch') {
                 this.abortTentativeTouchStroke();
             } else {
@@ -4220,6 +4248,7 @@ class FluxWhiteboard {
 
         if (e.pointerId === this.interaction.activePrimaryPointerId) {
             this.clearLongPress();
+            this.interaction.pendingDeselectDraw = null;
             if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
                 this.recordModify(
                     this.interaction.pendingModifyBefore,
@@ -4295,6 +4324,158 @@ class FluxWhiteboard {
             ];
         }
         return [];
+    }
+
+    startPenToolActionAt(worldPt, e, pType, allowLongPress = false) {
+        this.interaction.selectedElements = [];
+
+        // 4A. PEN STROKE ERASER MODE (Erase entire stroke/highlight on contact)
+        if (window.flux && window.flux.state && window.flux.state.penEraserActive) {
+            this.interaction.pendingErasedItems = [];
+            this.interaction.isErasingPath = true;
+            this.interaction.hasErasedDuringDrag = false;
+            this.interaction.activeDrawPointerId = e.pointerId;
+            this.interaction.activeDrawPointerType = pType;
+            this.interaction.isTouchStrokeTentative = (pType === 'touch');
+            this.interaction.touchStrokeStartTime = Date.now();
+            this.interaction.prevEraserWorld = { x: worldPt.x, y: worldPt.y };
+            this.interaction.eraserCursorWorld = { x: worldPt.x, y: worldPt.y };
+            document.body.classList.add('is-drawing');
+
+            if (this.erasePenStrokesAlongSegment(worldPt, worldPt)) {
+                this.interaction.hasErasedDuringDrag = true;
+                this.invalidateStaticLayer();
+            }
+            if (allowLongPress && !this.interaction.hasErasedDuringDrag) {
+                this.startLongPressWatch(e, worldPt);
+            }
+            this.render();
+            if (window.flux) window.flux.updateEditBar();
+            return;
+        }
+
+        const isLight = this.themeColors.isLight;
+
+        if (window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
+            const fState = window.flux.state;
+            const hlColor = fState.highlighterIsAuto
+                ? (isLight ? '#1a1a1d' : '#ffffff')
+                : (fState.highlighterColor || '#facc15');
+            const hlAuto = !!fState.highlighterIsAuto;
+            const hlOpacity = (typeof fState.highlighterOpacity === 'number' && Number.isFinite(fState.highlighterOpacity))
+                ? Math.min(1, Math.max(0.05, fState.highlighterOpacity))
+                : 0.4;
+            const hlMode = (fState.highlighterMode === 'line' || fState.highlighterMode === 'text')
+                ? fState.highlighterMode
+                : 'rect';
+            const hlHeight = Math.max(4, fState.highlighterHeight || 24);
+
+            if (hlMode === 'text') {
+                const targetTextBox = this.findTextBoxAtForHighlight(worldPt);
+                const charLayout = targetTextBox ? this.getTextBoxCharLayout(targetTextBox) : [];
+                const maxHitDist = targetTextBox ? Math.max(28, (targetTextBox.fontSize || 16) * 1.8) : 0;
+                const startIdx = (targetTextBox && charLayout.length > 0)
+                    ? this.findNearestCharIndex(charLayout, worldPt, maxHitDist)
+                    : -1;
+
+                if (!targetTextBox || startIdx === -1) {
+                    if (allowLongPress) {
+                        this.interaction.activePrimaryPointerId = e.pointerId;
+                        this.startLongPressWatch(e, worldPt);
+                    }
+                    return;
+                }
+
+                this.interaction.isDrawingHighlight = true;
+                this.interaction.activeDrawPointerId = e.pointerId;
+                this.interaction.activeDrawPointerType = pType;
+                this.interaction.isTouchStrokeTentative = (pType === 'touch');
+                this.interaction.touchStrokeStartTime = Date.now();
+                this.interaction.highlightDraft = {
+                    highlightMode: 'text',
+                    targetEl: targetTextBox,
+                    charLayout,
+                    startX: worldPt.x,
+                    startY: worldPt.y,
+                    startIdx,
+                    endIdx: startIdx,
+                    rects: [],
+                    color: hlColor,
+                    isAutoColor: hlAuto,
+                    opacity: hlOpacity
+                };
+                if (allowLongPress) {
+                    this.startLongPressWatch(e, worldPt);
+                }
+                document.body.classList.add('is-drawing');
+                this.render();
+                window.flux.updateEditBar();
+                return;
+            }
+
+            this.interaction.isDrawingHighlight = true;
+            this.interaction.activeDrawPointerId = e.pointerId;
+            this.interaction.activeDrawPointerType = pType;
+            this.interaction.isTouchStrokeTentative = (pType === 'touch');
+            this.interaction.touchStrokeStartTime = Date.now();
+            this.interaction.highlightDraft = {
+                highlightMode: hlMode,
+                startX: worldPt.x,
+                startY: worldPt.y,
+                lineHeight: hlHeight,
+                x: worldPt.x,
+                y: hlMode === 'line' ? (worldPt.y - hlHeight / 2) : worldPt.y,
+                width: 0,
+                height: hlMode === 'line' ? hlHeight : 0,
+                color: hlColor,
+                isAutoColor: hlAuto,
+                opacity: hlOpacity
+            };
+            if (allowLongPress) {
+                this.startLongPressWatch(e, worldPt);
+            }
+            document.body.classList.add('is-drawing');
+            this.render();
+            window.flux.updateEditBar();
+            return;
+        }
+
+        let penColor = isLight ? '#1a1a1d' : '#ffffff';
+        let isAuto = true;
+        let strokeWidth = 3;
+        let dashStyle = 'solid';
+        let penOpacity = 1;
+
+        if (window.flux && window.flux.state) {
+            if (window.flux.state.penIsAuto) {
+                penColor = isLight ? '#1a1a1d' : '#ffffff';
+                isAuto = true;
+            } else if (window.flux.state.penColor) {
+                penColor = window.flux.state.penColor;
+                isAuto = false;
+            }
+            if (window.flux.state.penWidth) strokeWidth = window.flux.state.penWidth;
+            if (window.flux.state.penDashStyle) dashStyle = window.flux.state.penDashStyle;
+            if (typeof window.flux.state.penOpacity === 'number') penOpacity = window.flux.state.penOpacity;
+        }
+
+        this.startPath(penColor, isAuto, strokeWidth, dashStyle, penOpacity);
+        this.interaction.activeDrawPointerId = e.pointerId;
+        this.interaction.activeDrawPointerType = pType;
+        this.interaction.isTouchStrokeTentative = (pType === 'touch');
+        this.interaction.touchStrokeStartTime = Date.now();
+        const firstPt = { x: worldPt.x, y: worldPt.y };
+        this.interaction.draggedElement.points.push(firstPt);
+        this.expandPenBounds(this.interaction.draggedElement, firstPt);
+        this.updateElementInBlocks(this.interaction.draggedElement, true);
+        if (penOpacity >= 0.999 && dashStyle === 'solid') {
+            this.initActiveStrokeBuffer(this.interaction.draggedElement);
+        }
+        if (allowLongPress) {
+            this.startLongPressWatch(e, worldPt);
+        }
+        this.render();
+        if (window.flux) window.flux.updateEditBar();
     }
 
     resizeElement(el, handleIdx, mouse) {
@@ -4745,8 +4926,8 @@ class FluxWhiteboard {
         if (this.interaction.longPress && !this.interaction.longPress.triggered) {
             const lp = this.interaction.longPress;
             const elapsed = Date.now() - lp.startTime;
-            if (elapsed >= 110) {
-                const progress = Math.min(1, (elapsed - 110) / Math.max(1, lp.delay - 110));
+            if (elapsed >= 140) {
+                const progress = Math.min(1, (elapsed - 140) / Math.max(1, lp.delay - 140));
                 const sp = this.worldToScreen(lp.startWorld.x, lp.startWorld.y);
                 const radius = 22;
                 this.ctx.save();
