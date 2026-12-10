@@ -464,12 +464,7 @@
     <!-- === MARKDOWN EDITOR OVERLAY === -->
     <div id="markdown-editor-overlay" class="editor-overlay plain-text-mode hidden">
         <div class="editor-header">
-            <span class="editor-title" id="editor-overlay-title">Text Editor</span>
-            <button id="btn-cover-topbar-editor" class="icon-btn pdf-control-btn cover-topbar-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
-                </svg>
-            </button>
+            <button type="button" class="editor-title" id="editor-overlay-title" title="Editor Options">Text Editor</button>
             <div class="editor-header-actions">
                 <button id="btn-split-editor" class="icon-btn pdf-control-btn" title="Split Screen" aria-label="Split Screen">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1764,6 +1759,25 @@
             <button id="btn-pdf-next" class="pdf-nav-btn right" aria-label="Next Page">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right-icon lucide-arrow-right"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
+        </div>
+    </div>
+
+    <!-- === EDITOR OPTIONS MODAL === -->
+    <div id="editor-options-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal pdf-options-modal-content">
+            <div class="modal-header" style="margin-bottom: 14px;">
+                <h2 id="editor-options-title">Text Editor</h2>
+                <button id="btn-close-editor-options" class="close-btn">×</button>
+            </div>
+            <div class="image-source-options">
+                <button type="button" id="btn-cover-topbar-editor" class="flux-btn image-source-btn pdf-option-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                        <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
+                    </svg>
+                    <span class="label">Cover Top Bar</span>
+                    <span id="editor-cover-topbar-status" class="pdf-option-status">Off</span>
+                </button>
+            </div>
         </div>
     </div>
 

@@ -1313,8 +1313,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22p
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
 
 /* Constrain whiteboard tool modals to the active whiteboard area when PDF or Text Editor is split */
-body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 50% !important;
     right: 0 !important;
     width: 50% !important;
@@ -1323,8 +1323,8 @@ body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-moda
     height: 100% !important;
 }
 
-body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 50% !important;
     width: 50% !important;
@@ -1333,8 +1333,8 @@ body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mod
     height: 100% !important;
 }
 
-body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1343,8 +1343,8 @@ body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal
     height: 50% !important;
 }
 
-body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
+body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1354,7 +1354,7 @@ body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mo
 }
 
 /* When both PDF viewer and text editor occupy split halves, center generic modals over the full viewport */
-body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
     left: 0 !important;
     right: 0 !important;
     top: 0 !important;
@@ -1366,7 +1366,8 @@ body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-commen
 /* Constrain PDF-specific modals (comments, page jumps, document options) to the PDF viewer half */
 body.pdf-split-left #pdf-comment-modal,
 body.pdf-split-left #pdf-goto-modal,
-body.pdf-split-left #pdf-options-modal {
+body.pdf-split-left #pdf-options-modal,
+body.editor-split-left #editor-options-modal {
     left: 0 !important;
     right: 50% !important;
     width: 50% !important;
@@ -1377,7 +1378,8 @@ body.pdf-split-left #pdf-options-modal {
 
 body.pdf-split-right #pdf-comment-modal,
 body.pdf-split-right #pdf-goto-modal,
-body.pdf-split-right #pdf-options-modal {
+body.pdf-split-right #pdf-options-modal,
+body.editor-split-right #editor-options-modal {
     left: 50% !important;
     right: 0 !important;
     width: 50% !important;
@@ -1388,7 +1390,8 @@ body.pdf-split-right #pdf-options-modal {
 
 body.pdf-split-top #pdf-comment-modal,
 body.pdf-split-top #pdf-goto-modal,
-body.pdf-split-top #pdf-options-modal {
+body.pdf-split-top #pdf-options-modal,
+body.editor-split-top #editor-options-modal {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -1399,7 +1402,8 @@ body.pdf-split-top #pdf-options-modal {
 
 body.pdf-split-bottom #pdf-comment-modal,
 body.pdf-split-bottom #pdf-goto-modal,
-body.pdf-split-bottom #pdf-options-modal {
+body.pdf-split-bottom #pdf-options-modal,
+body.editor-split-bottom #editor-options-modal {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -2252,9 +2256,9 @@ body.pdf-split-bottom #formula-editor-overlay .editor-toolbar-bottom,
 }
 
 .editor-header {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    display: flex;
     align-items: center;
+    justify-content: space-between;
     padding: 10px 20px;
     border-bottom: 1px solid var(--border-color);
     background: var(--surface-color);
@@ -2271,16 +2275,37 @@ body.pdf-split-bottom #formula-editor-overlay .editor-toolbar-bottom,
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.cover-topbar-btn {
-    justify-self: center;
+button.editor-title {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 5px 10px;
+    margin: 0;
+    font-family: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
     touch-action: manipulation;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+button.editor-title:active {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--text-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+    button.editor-title:hover {
+        background: var(--btn-hover-bg);
+        border-color: var(--border-color);
+        color: var(--text-primary);
+    }
 }
 .editor-header-actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
-    justify-self: end;
+    margin-left: auto;
 }
 
 /* Markdown Toolbar Bottom */
@@ -3605,7 +3630,8 @@ body.light-mode #btn-export-pdf {
 
 #pdf-comment-modal,
 #pdf-goto-modal,
-#pdf-options-modal {
+#pdf-options-modal,
+#editor-options-modal {
     z-index: 9500 !important;
 }
 
