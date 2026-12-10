@@ -247,6 +247,11 @@ document.addEventListener('keydown', (e) => {
             app.closeEditorOptionsModal();
             return;
         }
+        if (app.isEditorHeadingsOpen && app.isEditorHeadingsOpen()) {
+            e.preventDefault();
+            app.closeEditorHeadingsPopover();
+            return;
+        }
         if (app.pdfViewer && app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden')) {
             e.preventDefault();
             app.pdfViewer.closePdfOptionsModal();

@@ -180,7 +180,8 @@ input, textarea, [contenteditable="true"] {
 .settings-scroll-area,
 .menu-container,
 .markdown-textarea,
-.pdf-comment-textarea {
+.pdf-comment-textarea,
+.editor-headings-list {
     touch-action: pan-y;
 }
 body { 
@@ -2587,6 +2588,8 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
     color: var(--text-primary);
 }
 
+#markdown-editor-overlay.plain-text-mode #btn-editor-headings,
+#markdown-editor-overlay.plain-text-mode #editor-headings-popover,
 #markdown-editor-overlay.plain-text-mode .md-btn:not(.md-align-btn),
 #markdown-editor-overlay.plain-text-mode .md-separator {
     display: none;
@@ -2594,6 +2597,156 @@ body.syntax-highlight-off .md-textarea-overlay::selection {
 
 #markdown-editor-overlay.plain-text-mode .editor-toolbar-bottom {
     justify-content: center;
+}
+
+/* Markdown Headings Index Popover */
+.editor-headings-popover {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 20;
+    width: min(290px, calc(100% - 28px));
+    max-height: calc(100% - 20px);
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(28px);
+    backdrop-filter: blur(28px);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform-origin: top right;
+    transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), visibility 0.2s;
+}
+
+.editor-headings-popover.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.94) translateY(-6px);
+}
+
+.editor-headings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.editor-headings-count {
+    font-family: monospace;
+    font-size: 0.72rem;
+    color: var(--accent-color);
+}
+
+.editor-headings-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.editor-headings-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.editor-headings-list::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 10px;
+}
+
+.editor-heading-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    touch-action: pan-y;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    font-family: inherit;
+    line-height: 1.3;
+}
+
+.editor-heading-item.level-1 {
+    padding-left: 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.editor-heading-item.level-2 {
+    padding-left: 22px;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.editor-heading-item.level-3 {
+    padding-left: 34px;
+    font-size: 0.82rem;
+    font-weight: 400;
+    color: var(--text-secondary);
+}
+
+.editor-heading-item:active,
+.editor-heading-item.active {
+    background: var(--btn-hover-bg);
+    color: var(--accent-color);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .editor-heading-item:hover {
+        background: var(--btn-hover-bg);
+    }
+    .editor-heading-item.level-3:hover {
+        color: var(--text-primary);
+    }
+    .editor-heading-item.active:hover {
+        color: var(--accent-color);
+    }
+}
+
+.editor-heading-badge {
+    font-family: monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent-color);
+    opacity: 0.8;
+    flex-shrink: 0;
+}
+
+.editor-heading-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.editor-headings-empty {
+    padding: 18px 12px;
+    text-align: center;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    opacity: 0.7;
+    font-style: italic;
 }
 
 /* === 10. PDF VIEWER OVERLAY === */

@@ -379,6 +379,10 @@ class FluxApp {
             btnCloseEditorOptions: document.getElementById('btn-close-editor-options'),
             editorCoverTopbarStatus: document.getElementById('editor-cover-topbar-status'),
             btnCoverTopbarEditor: document.getElementById('btn-cover-topbar-editor'),
+            btnEditorHeadings: document.getElementById('btn-editor-headings'),
+            editorHeadingsPopover: document.getElementById('editor-headings-popover'),
+            editorHeadingsCount: document.getElementById('editor-headings-count'),
+            editorHeadingsList: document.getElementById('editor-headings-list'),
             btnSplitEditor: document.getElementById('btn-split-editor'),
             btnFullscreenEditor: document.getElementById('btn-fullscreen-editor'),
             btnCloseEditor: document.getElementById('btn-close-editor'),
@@ -1691,6 +1695,9 @@ class FluxApp {
             if (this.dom.topNav && !this.dom.topNav.contains(e.target)) {
                 this.closeTopNavMenu();
             }
+            if (this.isEditorHeadingsOpen() && !e.target.closest('#editor-headings-popover, #btn-editor-headings')) {
+                this.closeEditorHeadingsPopover();
+            }
         });
         this.dom.libPopup.addEventListener('click', (e) => e.stopPropagation());
         if (this.dom.canvas) {
@@ -1960,6 +1967,18 @@ class FluxApp {
                 this.closeEditorOptionsModal();
             });
         }
+        if (this.dom.btnEditorHeadings) {
+            this.dom.btnEditorHeadings.addEventListener('mousedown', (e) => e.preventDefault());
+            this.dom.btnEditorHeadings.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleEditorHeadingsPopover();
+            });
+        }
+        if (this.dom.editorHeadingsPopover) {
+            ['pointerdown', 'mousedown', 'click'].forEach(evt => {
+                this.dom.editorHeadingsPopover.addEventListener(evt, (e) => e.stopPropagation());
+            });
+        }
         if (this.dom.btnSplitEditor) {
             this.dom.btnSplitEditor.addEventListener('mousedown', (e) => e.preventDefault());
             this.dom.btnSplitEditor.addEventListener('click', (e) => {
@@ -1976,9 +1995,15 @@ class FluxApp {
         }
         this.dom.btnCloseEditor.addEventListener('click', () => this.saveAndCloseMarkdownEditor());
         if (this.dom.mdInput) {
+            this.dom.mdInput.addEventListener('pointerdown', () => {
+                this.closeEditorHeadingsPopover();
+            });
             this.dom.mdInput.addEventListener('input', () => {
                 this.updateMarkdownHighlight();
                 this.updateMarkdownToolbarState();
+                if (this.isEditorHeadingsOpen()) {
+                    this.renderEditorHeadingsList();
+                }
                 this.scheduleLiveTextPreview();
                 this.scheduleRuntimeSnapshot(1000);
             });
@@ -3894,6 +3919,9 @@ class FluxApp {
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.toggle('plain-text-mode', !isEnabled);
         }
+        if (!isEnabled) {
+            this.closeEditorHeadingsPopover();
+        }
         if (this.dom.editorTitle) {
             this.dom.editorTitle.textContent = isEnabled ? 'Markdown Editor' : 'Text Editor';
         }
@@ -4280,6 +4308,208 @@ class FluxApp {
         }
     }
 
+    isEditorHeadingsOpen() {
+        return !!(this.dom.editorHeadingsPopover && !this.dom.editorHeadingsPopover.classList.contains('hidden'));
+    }
+
+    toggleEditorHeadingsPopover() {
+        if (!this.state.markdownEditorEnabled) return;
+        if (this.isEditorHeadingsOpen()) {
+            this.closeEditorHeadingsPopover();
+        } else {
+            this.openEditorHeadingsPopover();
+        }
+    }
+
+    openEditorHeadingsPopover() {
+        if (!this.dom.editorHeadingsPopover || !this.state.markdownEditorEnabled) return;
+        this.renderEditorHeadingsList();
+        this.dom.editorHeadingsPopover.classList.remove('hidden');
+        if (this.dom.btnEditorHeadings) {
+            this.dom.btnEditorHeadings.classList.add('active');
+        }
+    }
+
+    closeEditorHeadingsPopover() {
+        if (this.dom.editorHeadingsPopover) {
+            this.dom.editorHeadingsPopover.classList.add('hidden');
+        }
+        if (this.dom.btnEditorHeadings) {
+            this.dom.btnEditorHeadings.classList.remove('active');
+        }
+    }
+
+    parseMarkdownHeadings(text) {
+        if (!text) return [];
+        const headings = [];
+        let fenceChar = null;
+        let fenceLen = 0;
+        let pos = 0;
+
+        while (pos <= text.length) {
+            const nlIdx = text.indexOf('\n', pos);
+            const lineEnd = nlIdx === -1 ? text.length : nlIdx;
+            let line = text.slice(pos, lineEnd);
+            if (line.endsWith('\r')) {
+                line = line.slice(0, -1);
+            }
+
+            if (fenceChar) {
+                const closeFenceRx = new RegExp(`^[ \\t]{0,3}${fenceChar}{${fenceLen},}[ \\t]*$`);
+                if (closeFenceRx.test(line)) {
+                    fenceChar = null;
+                    fenceLen = 0;
+                }
+            } else {
+                const openFenceMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})([^`]*)$/);
+                if (openFenceMatch && !(openFenceMatch[1][0] === '`' && openFenceMatch[2].includes('`'))) {
+                    fenceChar = openFenceMatch[1][0];
+                    fenceLen = openFenceMatch[1].length;
+                } else {
+                    const headingMatch = line.match(/^([ \t]{0,3})(#{1,3})(?:[ \t]+(.*)|[ \t]*)$/);
+                    if (headingMatch) {
+                        const level = headingMatch[2].length;
+                        const prefixMatch = line.match(/^[ \t]{0,3}#{1,3}[ \t]*/);
+                        const textStart = pos + (prefixMatch ? prefixMatch[0].length : 0);
+                        const rawTitle = (headingMatch[3] || '').replace(/[ \t]+#+[ \t]*$/, '').trim();
+                        if (rawTitle.length > 0) {
+                            headings.push({
+                                level,
+                                title: rawTitle,
+                                lineStart: pos,
+                                textStart,
+                                lineEnd
+                            });
+                        }
+                    }
+                }
+            }
+
+            if (nlIdx === -1) break;
+            pos = nlIdx + 1;
+        }
+
+        return headings;
+    }
+
+    renderEditorHeadingsList() {
+        if (!this.dom.editorHeadingsList || !this.dom.mdInput) return;
+        const text = this.dom.mdInput.value || '';
+        const headings = this.parseMarkdownHeadings(text);
+        const caret = this.dom.mdInput.selectionStart || 0;
+
+        if (this.dom.editorHeadingsCount) {
+            this.dom.editorHeadingsCount.textContent = headings.length > 0 ? String(headings.length) : '';
+        }
+
+        this.dom.editorHeadingsList.innerHTML = '';
+        if (headings.length === 0) {
+            this.dom.editorHeadingsList.innerHTML = '<div class="editor-headings-empty">No headings (H1–H3) found</div>';
+            return;
+        }
+
+        let activeIndex = -1;
+        for (let i = 0; i < headings.length; i++) {
+            if (headings[i].lineStart <= caret) {
+                activeIndex = i;
+            } else {
+                break;
+            }
+        }
+
+        headings.forEach((h, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `editor-heading-item level-${h.level}${idx === activeIndex ? ' active' : ''}`;
+            btn.title = h.title;
+            btn.innerHTML = `<span class="editor-heading-badge">H${h.level}</span><span class="editor-heading-text">${this.escapeHtml(h.title)}</span>`;
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.jumpToEditorHeading(h);
+            });
+            this.dom.editorHeadingsList.appendChild(btn);
+        });
+    }
+
+    measureTextareaOffsetTop(textarea, charIndex) {
+        if (!textarea || !textarea.parentElement) return 0;
+        const cs = window.getComputedStyle(textarea);
+        const mirror = document.createElement('div');
+        mirror.setAttribute('aria-hidden', 'true');
+
+        const props = [
+            'boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+            'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+            'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight',
+            'letterSpacing', 'wordSpacing', 'fontVariantLigatures', 'fontKerning',
+            'tabSize', 'MozTabSize', 'textAlign', 'whiteSpace', 'wordBreak',
+            'overflowWrap', 'wordWrap'
+        ];
+        props.forEach(p => {
+            if (cs[p] !== undefined) mirror.style[p] = cs[p];
+        });
+
+        mirror.style.position = 'absolute';
+        mirror.style.top = '0';
+        mirror.style.left = '-99999px';
+        mirror.style.width = `${textarea.clientWidth}px`;
+        mirror.style.height = 'auto';
+        mirror.style.overflow = 'hidden';
+        mirror.style.visibility = 'hidden';
+        mirror.style.pointerEvents = 'none';
+
+        const text = textarea.value || '';
+        const clampedIdx = Math.max(0, Math.min(text.length, charIndex));
+        mirror.appendChild(document.createTextNode(text.slice(0, clampedIdx)));
+
+        const marker = document.createElement('span');
+        marker.textContent = '\u200b';
+        mirror.appendChild(marker);
+
+        mirror.appendChild(document.createTextNode(text.slice(clampedIdx) || '\u200b'));
+        textarea.parentElement.appendChild(mirror);
+
+        let topOffset = 0;
+        try {
+            const padTop = parseFloat(cs.paddingTop) || 0;
+            topOffset = Math.max(0, marker.offsetTop - padTop);
+        } finally {
+            mirror.remove();
+        }
+        return topOffset;
+    }
+
+    jumpToEditorHeading(heading) {
+        const ta = this.dom.mdInput;
+        if (!ta || !heading) return;
+
+        const targetPos = Math.max(0, Math.min(ta.value.length, heading.textStart));
+        this.closeEditorHeadingsPopover();
+
+        try {
+            ta.focus({ preventScroll: true });
+        } catch (_) {
+            ta.focus();
+        }
+        ta.setSelectionRange(targetPos, targetPos);
+
+        const applyScroll = () => {
+            const rawTop = this.measureTextareaOffsetTop(ta, targetPos);
+            const maxScroll = Math.max(0, ta.scrollHeight - ta.clientHeight);
+            ta.scrollTop = Math.max(0, Math.min(maxScroll, rawTop));
+            this.syncMarkdownBackdropScroll();
+        };
+
+        applyScroll();
+        this.updateMarkdownToolbarState();
+        this.scheduleEditorKeyboardSync();
+
+        requestAnimationFrame(applyScroll);
+        setTimeout(applyScroll, 140);
+        this.scheduleRuntimeSnapshot(1000);
+    }
+
     toggleEditorCoverTopbar() {
         this.setEditorCoverTopbar(!this.state.editorCoverTopbar, true);
     }
@@ -4359,6 +4589,7 @@ class FluxApp {
         if (this.dom.editorTitle) {
             this.dom.editorTitle.textContent = isMdEnabled ? 'Markdown Editor' : 'Text Editor';
         }
+        this.closeEditorHeadingsPopover();
         this.dom.editorOverlay.classList.toggle('plain-text-mode', !isMdEnabled);
 
         if (this.dom.editorOverlay.parentElement !== document.body) {
@@ -4435,6 +4666,7 @@ class FluxApp {
             }
         }
         this.closeEditorOptionsModal();
+        this.closeEditorHeadingsPopover();
         this.state.lastEditorSplitMode = this.state.editorSplitMode || null;
         this.state.editingElementId = null;
         this.dom.editorOverlay.classList.remove('split-focused');
@@ -7121,6 +7353,7 @@ class FluxApp {
             this.whiteboard.setLiveEditingElement(null);
         }
         this.closeEditorOptionsModal();
+        this.closeEditorHeadingsPopover();
         this.setEditorSplitMode(null, true);
         this.state.lastEditorSplitMode = null;
         if (this.dom.editorOverlay) this.dom.editorOverlay.classList.add('hidden');
