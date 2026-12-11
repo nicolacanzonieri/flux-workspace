@@ -47,8 +47,8 @@
     <!-- PDF.js for document rendering -->
     <script src="lib/pdfjs/pdf.min.js"></script>
     <script>
-        // Configure the PDF worker source relative to index.html
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
+        // Configure the PDF worker source with a canonical URL so Service Worker cache matching is deterministic
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('lib/pdfjs/pdf.worker.min.js', window.location.href).href;
     </script>
     
     <!-- PDF-Lib for saving annotated PDFs -->

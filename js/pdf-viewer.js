@@ -1146,6 +1146,7 @@ class FluxPdfViewer {
             if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
 
             let docParams = null;
+            let blobAssetFallback = null;
 
             // Load directly from binary IndexedDB if assetId exists
             if (element.assetId) {
@@ -1154,6 +1155,7 @@ class FluxPdfViewer {
                     const asset = await db.getAsset(element.assetId);
                     if (asset) {
                         if (asset instanceof Blob) {
+                            blobAssetFallback = asset;
                             if (this.currentBlobUrl) {
                                 URL.revokeObjectURL(this.currentBlobUrl);
                             }
@@ -1196,13 +1198,30 @@ class FluxPdfViewer {
             }
 
             if (window.location.protocol.startsWith('http')) {
-                docParams.cMapUrl = 'lib/pdfjs/cmaps/';
+                docParams.cMapUrl = new URL('lib/pdfjs/cmaps/', window.location.href).href;
                 docParams.cMapPacked = true;
             }
 
-            const loadingTask = pdfjsLib.getDocument(docParams);
+            let loadingTask = pdfjsLib.getDocument(docParams);
             this.loadingTask = loadingTask;
-            const loadedDoc = await loadingTask.promise;
+            let loadedDoc;
+            try {
+                loadedDoc = await loadingTask.promise;
+            } catch (blobLoadErr) {
+                if (blobAssetFallback && this.elementId === element.id) {
+                    const fallbackBuf = await blobAssetFallback.arrayBuffer();
+                    const fallbackParams = { data: new Uint8Array(fallbackBuf) };
+                    if (docParams.cMapUrl) {
+                        fallbackParams.cMapUrl = docParams.cMapUrl;
+                        fallbackParams.cMapPacked = true;
+                    }
+                    loadingTask = pdfjsLib.getDocument(fallbackParams);
+                    this.loadingTask = loadingTask;
+                    loadedDoc = await loadingTask.promise;
+                } else {
+                    throw blobLoadErr;
+                }
+            }
             if (this.loadingTask === loadingTask) this.loadingTask = null;
 
             // If closed or switched to another document while loading, clean up immediately

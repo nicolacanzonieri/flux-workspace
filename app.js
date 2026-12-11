@@ -7484,7 +7484,17 @@ class FluxApp {
 // Register PWA Service Worker
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js')
-        .then(() => console.log('Flux Service Worker Registered'))
+        .then((reg) => {
+            console.log('Flux Service Worker Registered');
+            if (navigator.onLine) {
+                navigator.serviceWorker.ready.then((readyReg) => {
+                    const worker = readyReg.active || reg.active;
+                    if (worker) {
+                        worker.postMessage({ action: 'verifyCache' });
+                    }
+                }).catch(() => {});
+            }
+        })
         .catch(err => console.error('Flux Service Worker Failed:', err));
 }
 
