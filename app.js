@@ -4701,9 +4701,48 @@ class FluxApp {
         return count;
     }
 
+    findUnclosedInlineOpenPos(beforeLine, prefix, suffix) {
+        if (!beforeLine) return -1;
+        if (prefix !== suffix) {
+            const lastOpen = beforeLine.lastIndexOf(prefix);
+            const lastClose = beforeLine.lastIndexOf(suffix);
+            return lastOpen > lastClose ? lastOpen : -1;
+        }
+
+        const isSingleStarOrDollar = (prefix === '*' || prefix === '$');
+        const ch = prefix[0];
+        let openIdx = -1;
+        let i = 0;
+
+        while (i < beforeLine.length) {
+            if (beforeLine[i] === '\\') {
+                i += 2;
+                continue;
+            }
+            if (isSingleStarOrDollar) {
+                if (beforeLine[i] === ch) {
+                    let run = 0;
+                    while (beforeLine[i + run] === ch) run++;
+                    if (run % 2 === 1) {
+                        openIdx = openIdx === -1 ? (i + run - 1) : -1;
+                    }
+                    i += run;
+                    continue;
+                }
+                i++;
+            } else if (beforeLine.startsWith(prefix, i)) {
+                openIdx = openIdx === -1 ? i : -1;
+                i += prefix.length;
+            } else {
+                i++;
+            }
+        }
+        return openIdx;
+    }
+
     isInlineStyleActive(text, start, end, styleKey) {
         const selected = text.slice(start, end);
-        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        const lineStart = start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : 0;
         const lineEndRaw = text.indexOf('\n', end);
         const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
 
@@ -4761,9 +4800,9 @@ class FluxApp {
         if (start === end) {
             const beforeOnLine = text.slice(lineStart, start);
             const afterOnLine = text.slice(start, lineEnd);
-            const openIdx = beforeOnLine.lastIndexOf(prefix);
+            const openIdx = this.findUnclosedInlineOpenPos(beforeOnLine, prefix, suffix);
             const closeIdx = afterOnLine.indexOf(suffix);
-            if (openIdx !== -1 && closeIdx !== -1 && !beforeOnLine.slice(openIdx + prefix.length).includes(suffix)) {
+            if (openIdx !== -1 && closeIdx !== -1) {
                 return true;
             }
         }
@@ -4799,34 +4838,22 @@ class FluxApp {
                 }
             }
 
-            // 1b. Cursor is inside an open inline block on the same line right before closing suffix (e.g. **hello|**) -> jump past suffix
-            const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+            // 1b. Cursor is inside an open inline block on the same line -> jump past closing suffix
+            const lineStart = start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : 0;
             const lineEndRaw = text.indexOf('\n', start);
             const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
             const beforeLine = text.slice(lineStart, start);
             const afterLine = text.slice(start, lineEnd);
 
-            if (afterLine.startsWith(suffix)) {
-                let matchesExit = true;
-                if (isStarOrDollar) {
-                    const rightCount = this.countTrailingSameChar(text, markerChar, start);
-                    matchesExit = markerLen === 1 ? (rightCount % 2 === 1) : (rightCount >= 2);
-                }
-                if (matchesExit) {
-                    input.setSelectionRange(start + suffix.length, start + suffix.length);
-                    return;
-                }
-            }
-
-            // Or cursor is somewhere inside an open block on the same line -> insert closing suffix or exit if no text?
-            // If there is text between opening prefix and cursor, and closing suffix is later on the line, jump past closing suffix
-            const openPos = beforeLine.lastIndexOf(prefix);
+            const openPos = this.findUnclosedInlineOpenPos(beforeLine, prefix, suffix);
             const closePos = afterLine.indexOf(suffix);
-            if (openPos !== -1 && closePos !== -1 && !beforeLine.slice(openPos + prefix.length).includes(suffix)) {
+            if (openPos !== -1 && closePos !== -1) {
                 let isInside = true;
                 if (isStarOrDollar && markerLen === 1) {
-                    const beforeMarkerCount = this.countLeadingSameChar(text, markerChar, lineStart + openPos + 1);
-                    if (beforeMarkerCount >= 2 && (beforeMarkerCount % 2 === 0)) isInside = false;
+                    const rightCount = this.countTrailingSameChar(text, markerChar, start + closePos);
+                    if (closePos === 0 && rightCount >= 2 && (rightCount % 2 === 0)) {
+                        isInside = false;
+                    }
                 }
                 if (isInside) {
                     const exitPos = start + closePos + suffix.length;
@@ -4936,7 +4963,7 @@ class FluxApp {
     }
 
     getSelectedLineRange(text, selStart, selEnd) {
-        const lineStart = text.lastIndexOf('\n', selStart - 1) + 1;
+        const lineStart = selStart > 0 ? text.lastIndexOf('\n', selStart - 1) + 1 : 0;
         const effectiveEnd = (selEnd > selStart && text[selEnd - 1] === '\n') ? selEnd - 1 : selEnd;
         const nextNl = text.indexOf('\n', effectiveEnd);
         const lineEnd = nextNl === -1 ? text.length : nextNl;
@@ -5110,7 +5137,7 @@ class FluxApp {
             return;
         }
 
-        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        const lineStart = start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : 0;
         const isAtLineStart = start === lineStart || text.slice(lineStart, start).trim() === '';
         const prefix = isAtLineStart ? '```\n' : '\n```\n';
         const suffix = '\n```';
