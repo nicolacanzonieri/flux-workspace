@@ -22,27 +22,8 @@ class FluxTimerManager {
         this.keepAliveAudio = null;
         this.alarmAudio = null;
 
-        this.dom = {
-            libBtn: document.getElementById('btn-library-toggle'),
-            list: document.getElementById('library-timer-list'),
-            bgToggle: document.getElementById('timer-bg-keepalive'),
-            presetBtns: document.querySelectorAll('.timer-preset-chip'),
-            btnNewTimer: document.getElementById('btn-lib-new-timer'),
-
-            modal: document.getElementById('timer-create-modal'),
-            btnCloseModal: document.getElementById('btn-close-timer-modal'),
-            inputName: document.getElementById('input-timer-name'),
-            inputHours: document.getElementById('input-timer-hours'),
-            inputMinutes: document.getElementById('input-timer-minutes'),
-            inputSeconds: document.getElementById('input-timer-seconds'),
-            btnConfirmCreate: document.getElementById('btn-confirm-create-timer'),
-
-            alarmBanner: document.getElementById('timer-alarm-banner'),
-            alarmTitle: document.getElementById('timer-alarm-title'),
-            alarmSub: document.getElementById('timer-alarm-sub'),
-            btnAlarmStop: document.getElementById('btn-timer-alarm-stop'),
-            btnAlarmPlus1: document.getElementById('btn-timer-alarm-plus1')
-        };
+        this.ui = new FluxTimersUI();
+        this.dom = this.ui.dom;
 
         this.initAudioAssets();
         this.loadTimers();
@@ -179,8 +160,8 @@ class FluxTimerManager {
     }
 
     bindEvents() {
+        this.ui.setKeepAliveChecked(this.bgKeepAlive);
         if (this.dom.bgToggle) {
-            this.dom.bgToggle.checked = this.bgKeepAlive;
             this.dom.bgToggle.addEventListener('change', (e) => {
                 this.bgKeepAlive = !!e.target.checked;
                 localStorage.setItem(this.BG_AUDIO_KEY, this.bgKeepAlive ? 'true' : 'false');
@@ -256,28 +237,20 @@ class FluxTimerManager {
         window.addEventListener('pageshow', onWake);
     }
 
+    isCreateModalOpen() {
+        return this.ui.isCreateModalOpen();
+    }
+
     openCreateModal() {
-        if (!this.dom.modal) return;
-        if (this.dom.inputName) this.dom.inputName.value = '';
-        if (this.dom.inputHours) this.dom.inputHours.value = '0';
-        if (this.dom.inputMinutes) this.dom.inputMinutes.value = '25';
-        if (this.dom.inputSeconds) this.dom.inputSeconds.value = '0';
-        this.dom.modal.classList.remove('hidden');
-        setTimeout(() => {
-            if (this.dom.inputName) this.dom.inputName.focus();
-        }, 60);
+        this.ui.openCreateModal();
     }
 
     closeCreateModal() {
-        if (this.dom.modal) {
-            this.dom.modal.classList.add('hidden');
-        }
+        this.ui.closeCreateModal();
     }
 
     submitCreateModal() {
-        const hrs = Math.max(0, Math.min(23, parseInt(this.dom.inputHours && this.dom.inputHours.value, 10) || 0));
-        const mins = Math.max(0, Math.min(59, parseInt(this.dom.inputMinutes && this.dom.inputMinutes.value, 10) || 0));
-        const secs = Math.max(0, Math.min(59, parseInt(this.dom.inputSeconds && this.dom.inputSeconds.value, 10) || 0));
+        const { hrs, mins, secs, name: rawName } = this.ui.readCreateModalValues();
         const totalMs = ((hrs * 3600) + (mins * 60) + secs) * 1000;
 
         if (totalMs <= 0) {
@@ -287,7 +260,6 @@ class FluxTimerManager {
             return;
         }
 
-        const rawName = this.dom.inputName ? this.dom.inputName.value.trim() : '';
         const name = rawName || `Timer ${this.timers.length + 1}`;
 
         this.unlockAudioFromGesture();
@@ -672,31 +644,12 @@ class FluxTimerManager {
     }
 
     updateLibraryBadge() {
-        if (!this.dom.libBtn) return;
-        const hasRunning = this.hasRunningTimers();
-        const hasRinging = this.hasRingingTimers();
-        this.dom.libBtn.classList.toggle('has-running-timer', hasRunning && !hasRinging);
-        this.dom.libBtn.classList.toggle('has-ringing-timer', hasRinging);
+        this.ui.updateLibraryBadge(this.hasRunningTimers(), this.hasRingingTimers());
     }
 
     updateAlarmBanner() {
-        if (!this.dom.alarmBanner) return;
         const ringing = this.timers.filter(t => t.status === 'ringing');
-        if (ringing.length === 0) {
-            this.dom.alarmBanner.classList.add('hidden');
-            return;
-        }
-        if (this.dom.alarmTitle) {
-            this.dom.alarmTitle.textContent = ringing.length === 1
-                ? ringing[0].name
-                : `${ringing.length} Timers Complete`;
-        }
-        if (this.dom.alarmSub) {
-            this.dom.alarmSub.textContent = ringing.length === 1
-                ? `${this.formatDuration(ringing[0].durationMs)} finished`
-                : ringing.map(t => t.name).join(', ');
-        }
-        this.dom.alarmBanner.classList.remove('hidden');
+        this.ui.updateAlarmBanner(ringing, (ms) => this.formatDuration(ms));
     }
 
     formatDuration(ms) {
@@ -717,88 +670,20 @@ class FluxTimerManager {
     }
 
     updateTickDOM() {
-        if (!this.dom.list) return;
-        const rows = this.dom.list.querySelectorAll('.timer-item[data-timer-id]');
-        rows.forEach(row => {
-            const id = row.getAttribute('data-timer-id');
-            const t = this.timers.find(item => item.id === id);
-            if (!t) return;
-            const timeEl = row.querySelector('.timer-countdown');
-            const barEl = row.querySelector('.timer-progress-fill');
-            if (timeEl) {
-                timeEl.textContent = this.formatDuration(t.remainingMs);
-            }
-            if (barEl) {
-                const pct = t.durationMs > 0 ? Math.max(0, Math.min(100, (t.remainingMs / t.durationMs) * 100)) : 0;
-                barEl.style.width = `${pct}%`;
-            }
-        });
+        this.ui.updateTickDOM(this.timers, (ms) => this.formatDuration(ms));
     }
 
     render() {
-        if (!this.dom.list) return;
-        this.dom.list.innerHTML = '';
-
-        if (this.timers.length === 0) {
-            const emptyEl = window.fluxUI
-                ? window.fluxUI.createTemplate('emptyState', { message: 'No timers yet. Tap a preset or + New Timer.' })
-                : null;
-            if (emptyEl) this.dom.list.appendChild(emptyEl);
-            else this.dom.list.innerHTML = '<div class="empty-state">No timers yet. Tap a preset or + New Timer.</div>';
-            this.updateLibraryBadge();
-            return;
-        }
-
-        this.timers.forEach(t => {
-            const pct = t.durationMs > 0 ? Math.max(0, Math.min(100, (t.remainingMs / t.durationMs) * 100)) : 0;
-            const formattedRemaining = this.formatDuration(t.remainingMs);
-            const item = window.fluxUI.createTemplate('timerItem', {
-                timer: t,
-                formattedRemaining,
-                pct
-            });
-
-            const toggleBtn = item.querySelector('[data-flux-action="toggle"], .timer-play-btn');
-            if (toggleBtn) {
-                toggleBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    if (t.status === 'ringing') {
-                        this.stopAllAlarms();
-                    } else if (t.status === 'running') {
-                        this.pauseTimer(t.id);
-                    } else {
-                        this.startTimer(t.id);
-                    }
-                });
-            }
-
-            const resetBtn = item.querySelector('[data-flux-action="reset"], .timer-reset-btn');
-            if (resetBtn) {
-                resetBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    this.resetTimer(t.id);
-                });
-            }
-
-            const renameBtn = item.querySelector('[data-flux-action="rename"], .rename');
-            if (renameBtn) {
-                renameBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    this.renameTimer(t.id);
-                });
-            }
-
-            const deleteBtn = item.querySelector('[data-flux-action="delete"], .delete');
-            if (deleteBtn) {
-                deleteBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    this.deleteTimer(t.id);
-                });
-            }
-
-            this.dom.list.appendChild(item);
+        this.ui.renderList(this.timers, (ms) => this.formatDuration(ms), {
+            onToggle: (t) => {
+                if (t.status === 'ringing') this.stopAllAlarms();
+                else if (t.status === 'running') this.pauseTimer(t.id);
+                else this.startTimer(t.id);
+            },
+            onReset: (t) => this.resetTimer(t.id),
+            onRename: (t) => this.renameTimer(t.id),
+            onDelete: (t) => this.deleteTimer(t.id)
         });
-
         this.updateLibraryBadge();
     }
 }

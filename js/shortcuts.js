@@ -35,7 +35,10 @@ document.addEventListener('keydown', (e) => {
 
     // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U) ---
     // These specific shortcuts must work EVEN IF the user is typing in a textarea.
-    if (isCmdOrCtrl && !e.shiftKey && app.state.markdownEditorEnabled && !app.dom.editorOverlay.classList.contains('hidden') && document.activeElement === app.dom.mdInput) {
+    const isMdOpen = app.isMarkdownEditorOpen ? app.isMarkdownEditorOpen() : !app.dom.editorOverlay.classList.contains('hidden');
+    const isFormulaOpen = app.isFormulaEditorOpen ? app.isFormulaEditorOpen() : !app.dom.formulaOverlay.classList.contains('hidden');
+
+    if (isCmdOrCtrl && !e.shiftKey && app.state.markdownEditorEnabled && isMdOpen && document.activeElement === app.dom.mdInput) {
         const k = e.key.toLowerCase();
         if (k === 'b') {
             e.preventDefault();
@@ -56,19 +59,19 @@ document.addEventListener('keydown', (e) => {
 
     if (isCmdOrCtrl && e.key === 'Enter') {
         // Case A: PDF Comment Modal is open (highest modal layer)
-        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isCommentModalOpen && app.pdfViewer.isCommentModalOpen()) {
             e.preventDefault();
             app.pdfViewer.saveCommentModal();
             return;
         }
         // Case B: Markdown Editor is open
-        if (!app.dom.editorOverlay.classList.contains('hidden')) {
+        if (isMdOpen) {
             e.preventDefault();
             app.saveAndCloseMarkdownEditor();
             return;
         }
         // Case C: Formula/LaTeX Editor is open
-        if (!app.dom.formulaOverlay.classList.contains('hidden')) {
+        if (isFormulaOpen) {
             e.preventDefault();
             app.saveAndCloseFormulaEditor();
             return;
@@ -77,7 +80,7 @@ document.addEventListener('keydown', (e) => {
 
     // --- 2. GLOBAL SYSTEM SHORTCUTS ---
 
-    const isPdfOpen = app.pdfViewer && !app.pdfViewer.dom.overlay.classList.contains('hidden');
+    const isPdfOpen = !!(app.pdfViewer && (app.pdfViewer.isOpen ? app.pdfViewer.isOpen() : !app.pdfViewer.dom.overlay.classList.contains('hidden')));
 
     // Undo (Cmd/Ctrl + Z)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
@@ -153,10 +156,7 @@ document.addEventListener('keydown', (e) => {
     if (isCmdOrCtrl && (e.key === 'l' || e.key === 'L')) {
         e.preventDefault(); // Prevent browser location bar focus
         if (app.state.boardActive && !isTyping) {
-            app.dom.libPopup.classList.toggle('hidden');
-            if (!app.dom.libPopup.classList.contains('hidden')) {
-                app.switchLibraryView(app.state.libraryMode || 'boards');
-            }
+            if (app.toggleLibrary) app.toggleLibrary();
         }
         return;
     }
@@ -175,8 +175,8 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
         
         if (app.pdfViewer && (app.pdfViewer.pdfDoc || app.pdfViewer.elementId)) {
-            const isFullOpen = !app.pdfViewer.dom.overlay.classList.contains('hidden');
-            const isMinimized = !app.pdfViewer.dom.pill.classList.contains('hidden');
+            const isFullOpen = app.pdfViewer.isOpen ? app.pdfViewer.isOpen() : !app.pdfViewer.dom.overlay.classList.contains('hidden');
+            const isMinimized = app.pdfViewer.isMinimized ? app.pdfViewer.isMinimized() : !app.pdfViewer.dom.pill.classList.contains('hidden');
             
             if (isFullOpen) {
                 app.pdfViewer.minimize();
@@ -188,11 +188,7 @@ document.addEventListener('keydown', (e) => {
     }
     
     // --- 3. PDF VIEWER CONTEXT SHORTCUTS ---
-    const isPdfModalOpen = app.pdfViewer && (
-        (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) ||
-        (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) ||
-        (app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden'))
-    );
+    const isPdfModalOpen = !!(app.pdfViewer && (app.pdfViewer.isAnyModalOpen ? app.pdfViewer.isAnyModalOpen() : false));
 
     const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
 
@@ -227,22 +223,22 @@ document.addEventListener('keydown', (e) => {
 
     // Escape key: Deselect current tool, close comment modal, or close viewer
     if (e.key === 'Escape') {
-        if (app.dom.linkConfirmModal && !app.dom.linkConfirmModal.classList.contains('hidden')) {
+        if (app.isLinkConfirmOpen && app.isLinkConfirmOpen()) {
             e.preventDefault();
             app.closeLinkConfirmModal();
             return;
         }
-        if (window.fluxTimers && window.fluxTimers.dom.modal && !window.fluxTimers.dom.modal.classList.contains('hidden')) {
+        if (window.fluxTimers && window.fluxTimers.isCreateModalOpen && window.fluxTimers.isCreateModalOpen()) {
             e.preventDefault();
             window.fluxTimers.closeCreateModal();
             return;
         }
-        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isCommentModalOpen && app.pdfViewer.isCommentModalOpen()) {
             e.preventDefault();
             app.pdfViewer.closeCommentModal();
             return;
         }
-        if (app.dom.editorOptionsModal && !app.dom.editorOptionsModal.classList.contains('hidden')) {
+        if (app.isEditorOptionsOpen && app.isEditorOptionsOpen()) {
             e.preventDefault();
             app.closeEditorOptionsModal();
             return;
@@ -252,14 +248,14 @@ document.addEventListener('keydown', (e) => {
             app.closeEditorHeadingsPopover();
             return;
         }
-        if (app.pdfViewer && app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isOptionsModalOpen && app.pdfViewer.isOptionsModalOpen()) {
             e.preventDefault();
             app.pdfViewer.closePdfOptionsModal();
             return;
         }
-        if (app.pdfViewer && app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isGotoModalOpen && app.pdfViewer.isGotoModalOpen()) {
             e.preventDefault();
-            app.pdfViewer.dom.gotoModal.classList.add('hidden');
+            app.pdfViewer.ui.closeGotoModal();
             return;
         }
         if (isPdfFocused) {
@@ -282,11 +278,9 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.close();
             return;
         } else if (app.state.boardActive && !isTyping) {
-            if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
+            if (app.hasSelection && app.hasSelection()) {
                 e.preventDefault();
-                app.whiteboard.interaction.selectedElements = [];
-                app.whiteboard.render();
-                app.updateEditBar();
+                app.clearSelection();
                 return;
             }
             const defaultTool = app.state.longPressSelectEnabled ? 'pan' : 'select';
