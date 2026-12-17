@@ -1,0 +1,187 @@
+/* 
+ * FLUX WORKSPACE - DESIGN TOKENS (DEFAULT / DARK)
+ * ===============================================
+ * Central source of truth for colors, surfaces, glass/blur effects,
+ * typography, radii, shadows, z-index layers, and syntax highlighting.
+ * Custom themes and UI skins override these variables without touching
+ * structural CSS or application logic.
+ */
+
+:root {
+    /* Core Surface & Text Colors */
+    --bg-color: #0f0f11;
+    --surface-color: #1a1a1d;
+    --modal-bg: rgba(30, 30, 35, 0.95);
+    --text-primary: #ffffff;
+    --text-secondary: #b1b1b1;
+
+    /* Brand & Semantic Accents */
+    --accent-color: #00d2ff;
+    --accent-glow: rgba(0, 210, 255, 0.4);
+    --accent-contrast: #000000;
+    --danger-color: #ff4757;
+    --danger-glow: rgba(255, 71, 87, 0.4);
+    --danger-bg: rgba(255, 71, 87, 0.14);
+    --danger-hover-bg: rgba(255, 71, 87, 0.1);
+    --danger-border-soft: rgba(255, 71, 87, 0.3);
+    --warning-color: #f59e0b;
+
+    /* Borders & Interactive Chrome */
+    --border-color: rgba(255, 255, 255, 0.1);
+    --btn-hover-bg: rgba(0, 210, 255, 0.08);
+    --tool-hover-bg: rgba(255, 255, 255, 0.05);
+    --glass-bg: rgba(25, 25, 30, 0.65);
+    --glass-bg-coarse: rgba(25, 25, 30, 0.88);
+    --drawing-toolbar-bg: rgba(26, 26, 29, 0.94);
+    --backdrop-overlay-bg: rgba(0, 0, 0, 0.65);
+    --selection-bg: rgba(0, 210, 255, 0.28);
+
+    /* Canvas Grid Tokens */
+    --grid-dot-color: rgba(255, 255, 255, 0.30);
+    --grid-line-color: rgba(255, 255, 255, 0.14);
+
+    /* Switch / Toggle Tokens */
+    --toggle-track-bg: #2a2a2e;
+    --toggle-knob-bg: #ffffff;
+
+    /* Markdown Syntax Highlight Tokens */
+    --md-hl-heading: #00d2ff;
+    --md-hl-bold: #ffa502;
+    --md-hl-italic: #c084fc;
+    --md-hl-underline: #2ed573;
+    --md-hl-formula: #ff6b9d;
+    --md-hl-bold-italic: #ff9f43;
+    --md-hl-code: #94a3b8;
+    --md-hl-strike: #94a3b8;
+    --md-hl-quote: #64748b;
+    --md-hl-hr: #00d2ff;
+    --md-hl-link: #38bdf8;
+    --md-hl-table-pipe: #00d2ff;
+    --md-hl-table-sep: #64748b;
+
+    /* PDF Viewer Control & Annotation Tokens */
+    --pdf-close-color: #ff4757;
+    --pdf-close-bg: rgba(255, 71, 87, 0.12);
+    --pdf-close-border: rgba(255, 71, 87, 0.35);
+    --pdf-close-hover-color: #ff6b81;
+    --pdf-close-hover-bg: rgba(255, 71, 87, 0.25);
+    --pdf-close-hover-border: #ff4757;
+
+    --pdf-min-color: #f59e0b;
+    --pdf-min-bg: rgba(245, 158, 11, 0.12);
+    --pdf-min-border: rgba(245, 158, 11, 0.35);
+    --pdf-min-hover-color: #fbbf24;
+    --pdf-min-hover-bg: rgba(245, 158, 11, 0.25);
+    --pdf-min-hover-border: #f59e0b;
+
+    --pdf-export-color: #00d2ff;
+    --pdf-export-bg: rgba(0, 210, 255, 0.12);
+    --pdf-export-border: rgba(0, 210, 255, 0.35);
+    --pdf-export-hover-color: #38bdf8;
+    --pdf-export-hover-bg: rgba(0, 210, 255, 0.25);
+    --pdf-export-hover-border: #00d2ff;
+
+    --pdf-comment-marker-bg: #0284c7;
+    --pdf-comment-marker-hover-bg: #38bdf8;
+    --pdf-search-match-bg: rgba(250, 204, 21, 0.42);
+    --pdf-search-match-border: rgba(202, 138, 4, 0.7);
+    --pdf-search-match-active-bg: rgba(255, 130, 0, 0.52);
+    --pdf-search-match-active-border: #ff6b00;
+
+    /* Typography */
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: 'Fira Code', 'Courier New', Courier, monospace;
+    --font-ui-mono: monospace;
+
+    /* Radii */
+    --radius-pill: 50px;
+    --radius-dock: 100px;
+    --radius-modal: 28px;
+    --radius-popup: 24px;
+    --radius-panel: 20px;
+    --radius-btn: 18px;
+    --radius-card: 16px;
+    --radius-sm-card: 14px;
+    --radius-control: 12px;
+    --radius-sm: 10px;
+    --radius-xs: 8px;
+
+    /* Blur Levels */
+    --blur-nav: 16px;
+    --blur-toolbar: 20px;
+    --blur-modal: 30px;
+    --blur-popover: 28px;
+    --blur-backdrop: 8px;
+    --blur-coarse-bar: 8px;
+    --blur-coarse-popup: 12px;
+
+    /* Shadows */
+    --shadow-nav: 0 8px 32px rgba(0, 0, 0, 0.2);
+    --shadow-toolbar: 0 10px 40px rgba(0, 0, 0, 0.4);
+    --shadow-edit-bar: 0 10px 30px rgba(0, 0, 0, 0.3);
+    --shadow-modal: 0 30px 60px rgba(0, 0, 0, 0.6);
+    --shadow-popup: 0 20px 50px rgba(0, 0, 0, 0.4);
+    --shadow-split: 0 12px 35px rgba(0, 0, 0, 0.35);
+    --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.45);
+    --shadow-btn: 0 4px 20px rgba(0, 0, 0, 0.15);
+
+    /* Z-Index Scale */
+    --z-menu: 10;
+    --z-toolbar: 100;
+    --z-edit-bar: 110;
+    --z-editor: 1000;
+    --z-editor-split: 1500;
+    --z-pdf-viewer: 2000;
+    --z-split-active: 2500;
+    --z-top-nav: 6000;
+    --z-cover-topbar: 6500;
+    --z-editor-kb: 6550;
+    --z-library-popup: 7000;
+    --z-top-nav-expanded: 7500;
+    --z-modal: 8000;
+    --z-pdf-modal: 9500;
+    --z-settings-modal: 9600;
+    --z-alarm-banner: 9700;
+    --z-splash: 9999;
+    --z-toast: 9999;
+
+    /* Environment Safe Areas */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+
+    /* Interface Top Margin Customization */
+    --custom-top-offset: 30px;
+    --effective-top-offset: 0px;
+
+    /* Mobile Virtual Keyboard Viewport Offsets */
+    --kb-inset: 0px;
+    --kb-top-offset: 0px;
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Orientation modes when top margin is active */
+body.top-margin-active.margin-mode-both {
+    --effective-top-offset: var(--custom-top-offset, 30px);
+}
+
+@media (orientation: portrait) {
+    body.top-margin-active.margin-mode-portrait {
+        --effective-top-offset: var(--custom-top-offset, 30px);
+    }
+    body.top-margin-active.margin-mode-landscape {
+        --effective-top-offset: 0px;
+    }
+}
+
+@media (orientation: landscape) {
+    body.top-margin-active.margin-mode-landscape {
+        --effective-top-offset: var(--custom-top-offset, 30px);
+    }
+    body.top-margin-active.margin-mode-portrait {
+        --effective-top-offset: 0px;
+    }
+}

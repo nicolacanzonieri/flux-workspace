@@ -1,0 +1,59 @@
+/* 
+ * FLUX WORKSPACE - LIGHT THEME OVERRIDES
+ * ======================================
+ */
+
+body.light-mode {
+    --bg-color: #f0f2f5;
+    --surface-color: #ffffff;
+    --modal-bg: rgba(255, 255, 255, 0.95);
+    --text-primary: #1a1a1d;
+    --text-secondary: #666666;
+    --accent-color: #007aff;
+    --accent-glow: rgba(0, 122, 255, 0.2);
+    --border-color: rgba(0, 0, 0, 0.1);
+    --btn-hover-bg: rgba(0, 122, 255, 0.08);
+    --grid-dot-color: rgba(0, 0, 0, 0.24);
+    --grid-line-color: rgba(0, 0, 0, 0.12);
+    --glass-bg: rgba(255, 255, 255, 0.65);
+    --glass-bg-coarse: rgba(255, 255, 255, 0.88);
+    --drawing-toolbar-bg: rgba(255, 255, 255, 0.94);
+    --selection-bg: rgba(0, 122, 255, 0.24);
+
+    /* Markdown Syntax Highlight Tokens (Light Mode) */
+    --md-hl-heading: #0066cc;
+    --md-hl-bold: #d95f02;
+    --md-hl-italic: #7c3aed;
+    --md-hl-underline: #15803d;
+    --md-hl-formula: #db2777;
+    --md-hl-bold-italic: #c2410c;
+    --md-hl-code: #64748b;
+    --md-hl-strike: #64748b;
+    --md-hl-quote: #6b7280;
+    --md-hl-hr: #0066cc;
+    --md-hl-link: #0284c7;
+    --md-hl-table-pipe: #0066cc;
+    --md-hl-table-sep: #6b7280;
+
+    /* PDF Viewer Control Tokens (Light Mode) */
+    --pdf-close-color: #e03131;
+    --pdf-close-bg: rgba(224, 49, 49, 0.1);
+    --pdf-close-border: rgba(224, 49, 49, 0.35);
+    --pdf-close-hover-color: #c92a2a;
+    --pdf-close-hover-bg: rgba(224, 49, 49, 0.2);
+    --pdf-close-hover-border: #e03131;
+
+    --pdf-min-color: #d97706;
+    --pdf-min-bg: rgba(217, 119, 6, 0.1);
+    --pdf-min-border: rgba(217, 119, 6, 0.35);
+    --pdf-min-hover-color: #b45309;
+    --pdf-min-hover-bg: rgba(217, 119, 6, 0.2);
+    --pdf-min-hover-border: #d97706;
+
+    --pdf-export-color: #007aff;
+    --pdf-export-bg: rgba(0, 122, 255, 0.1);
+    --pdf-export-border: rgba(0, 122, 255, 0.35);
+    --pdf-export-hover-color: #0056b3;
+    --pdf-export-hover-bg: rgba(0, 122, 255, 0.2);
+    --pdf-export-hover-border: #007aff;
+}

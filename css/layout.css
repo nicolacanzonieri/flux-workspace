@@ -1,0 +1,434 @@
+/* 
+ * FLUX WORKSPACE - TOP NAVIGATION, APP SHELL & HOME MENU
+ * ======================================================
+ */
+
+/* Right Navigation (Settings, Home, Save) */
+.top-nav {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px);
+    right: calc(var(--safe-right) + 15px);
+    z-index: var(--z-top-nav);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--blur-nav));
+    backdrop-filter: blur(var(--blur-nav));
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-pill);
+    padding: 3px;
+    box-shadow: var(--shadow-nav);
+    transition: all 0.5s var(--ease-out);
+    gap: 0;
+    height: 42px;
+    box-sizing: border-box;
+    transform: translateZ(0);
+}
+
+.nav-separator {
+    width: 1px;
+    height: 16px;
+    background: var(--border-color);
+    margin: 0 3px;
+    opacity: 0.5;
+    transition: opacity 0.3s, width 0.4s var(--ease-out);
+    flex-shrink: 0;
+}
+
+/* Collapsible Buttons Animation Logic */
+.home-btn,
+.gemini-nav-btn,
+#btn-save-project {
+    width: 36px;
+    opacity: 1;
+    overflow: hidden;
+    transition: width 0.5s var(--ease-out), opacity 0.3s, margin 0.5s var(--ease-out);
+}
+
+.home-btn.hidden,
+.gemini-nav-btn.hidden,
+#btn-save-project.hidden {
+    width: 0 !important;
+    opacity: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none;
+    border: none;
+}
+
+.home-btn.hidden + .nav-separator,
+.gemini-nav-btn.hidden + .nav-separator,
+#btn-save-project.hidden + .nav-separator {
+    width: 0 !important;
+    margin: 0 !important;
+    opacity: 0 !important;
+}
+
+.gemini-nav-btn {
+    color: var(--text-secondary);
+    transition: color 0.3s ease, background 0.3s ease, border-color 0.3s ease;
+}
+
+.gemini-nav-btn svg {
+    color: currentColor;
+    fill: currentColor;
+    transition: color 0.3s ease;
+}
+
+.gemini-nav-btn:hover {
+    color: var(--accent-color);
+    background: var(--btn-hover-bg);
+}
+
+/* Left Navigation (Library) */
+.top-left-nav {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px);
+    left: calc(var(--safe-left) + 15px);
+    z-index: var(--z-top-nav);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--blur-nav));
+    backdrop-filter: blur(var(--blur-nav));
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-pill);
+    padding: 3px;
+    box-shadow: var(--shadow-nav);
+    transition: transform 0.5s var(--ease-out), opacity 0.4s;
+    transform: translateZ(0);
+    height: 42px;
+    box-sizing: border-box;
+    gap: 0;
+}
+.top-left-nav.hidden { transform: translateX(-20px); opacity: 0; pointer-events: none; }
+
+.top-left-nav .icon-btn { border: none; background: transparent; }
+
+/* Top Nav Compact Sizing for Buttons and Icons */
+.top-nav .icon-btn,
+.top-left-nav .icon-btn {
+    width: 36px;
+    height: 36px;
+}
+.top-nav .icon-btn svg,
+.top-left-nav .icon-btn svg,
+.top-nav .icon-svg,
+.top-left-nav .icon-svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* Standard Circular Icon Button */
+.icon-btn {
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    cursor: pointer;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    color: var(--text-secondary);
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+    .icon-btn:hover { color: var(--text-primary); background: var(--btn-hover-bg); border-color: var(--accent-color); }
+}
+.top-nav .icon-btn { border: none; background: transparent; }
+
+/* Mobile Top Nav Collapsible Controls */
+.top-nav-toggle-btn,
+.top-nav-toggle-sep {
+    display: none !important;
+}
+
+#icon-top-nav-close,
+.top-nav:not(.expanded) #icon-top-nav-close {
+    display: none !important;
+}
+
+.top-nav.expanded #icon-top-nav-menu {
+    display: none !important;
+}
+
+.top-nav.expanded #icon-top-nav-close {
+    display: block !important;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+    body.board-active .top-nav {
+        transition: left 0.35s var(--ease-out),
+                    right 0.35s var(--ease-out),
+                    width 0.35s var(--ease-out),
+                    background 0.3s ease,
+                    box-shadow 0.3s ease;
+    }
+
+    /* Collapsed into a single circular button */
+    body.board-active .top-nav:not(.expanded) {
+        width: 42px;
+        min-width: 42px;
+        height: 42px;
+        padding: 3px;
+        border-radius: 50%;
+        justify-content: center;
+        overflow: hidden;
+    }
+
+    /* Hide standard buttons and separators when collapsed */
+    body.board-active .top-nav:not(.expanded) > button:not(.top-nav-toggle-btn),
+    body.board-active .top-nav:not(.expanded) > .nav-separator {
+        display: none !important;
+    }
+
+    body.board-active .top-nav .top-nav-toggle-btn {
+        display: flex !important;
+        width: 36px;
+        height: 36px;
+    }
+
+    /* Expanded: extends across the top bar and covers all other elements */
+    body.board-active .top-nav.expanded {
+        left: calc(var(--safe-left) + 15px) !important;
+        right: calc(var(--safe-right) + 15px) !important;
+        width: auto !important;
+        max-width: none !important;
+        z-index: var(--z-top-nav-expanded) !important;
+        justify-content: space-evenly !important;
+        background: var(--modal-bg) !important;
+        -webkit-backdrop-filter: blur(25px);
+        backdrop-filter: blur(25px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    body.board-active .top-nav.expanded .top-nav-toggle-sep {
+        display: block !important;
+    }
+
+    body.board-active .top-nav.expanded > .hidden,
+    body.board-active .top-nav.expanded > .hidden + .nav-separator {
+        display: none !important;
+    }
+
+    body.board-active .top-nav.expanded > .icon-btn:not(.hidden) {
+        flex: 0 0 36px;
+        width: 36px;
+        min-width: 36px;
+        max-width: 36px;
+    }
+
+    body.board-active .top-nav:not(.expanded) #icon-top-nav-close {
+        display: none !important;
+    }
+
+    body.board-active .top-nav:not(.expanded) #icon-top-nav-menu {
+        display: block !important;
+    }
+
+    body.board-active .top-nav.expanded #icon-top-nav-menu {
+        display: none !important;
+    }
+
+    body.board-active .top-nav.expanded #icon-top-nav-close {
+        display: block !important;
+    }
+
+    body.top-bars-swapped.board-active .top-nav:not(.expanded) {
+        left: calc(var(--safe-left) + 15px);
+        right: auto;
+    }
+
+    body.top-bars-swapped.board-active .top-nav.expanded {
+        flex-direction: row-reverse;
+    }
+}
+
+/* Swapped Top Navigation Layout */
+body.top-bars-swapped .top-nav {
+    left: calc(var(--safe-left) + 15px);
+    right: auto;
+}
+
+body.top-bars-swapped .top-left-nav {
+    left: auto;
+    right: calc(var(--safe-right) + 15px);
+}
+
+body.top-bars-swapped .top-left-nav.hidden {
+    transform: translateX(20px);
+}
+
+body.top-bars-swapped .library-popup {
+    left: auto;
+    right: 0;
+    transform-origin: top right;
+}
+
+.icon-wrapper { display: flex; justify-content: center; align-items: center; pointer-events: none; transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.settings-btn:hover .icon-wrapper { transform: rotate(90deg); }
+
+.history-pill {
+    display: flex;
+    align-items: center;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    height: 36px;
+}
+
+.history-btn {
+    width: 36px !important;
+    height: 36px !important;
+    border: none !important;
+    background: transparent !important;
+}
+
+.history-btn:disabled {
+    opacity: 0.2;
+    cursor: not-allowed;
+    filter: grayscale(1);
+}
+
+.history-pill .nav-separator { height: 16px; margin: 0 3px; }
+
+/* App Main Shell & Home Menu */
+#app {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px));
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: auto;
+    opacity: 0;
+    transition: opacity 1s ease-in;
+}
+#app.visible {
+    opacity: 1;
+}
+
+.menu-container {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    width: 90%;
+    max-width: 480px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: var(--z-menu);
+    -webkit-user-select: none;
+    user-select: none;
+    transition: opacity 0.5s ease, transform 0.8s var(--ease-out), visibility 0.5s;
+}
+.menu-container.hidden { opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, -40%); }
+
+.app-title { font-weight: 200; font-size: 4.5rem; letter-spacing: -3px; margin: 0; transition: all 1.2s var(--ease-out); opacity: 0; }
+.app-title.initial-center { transform: translateY(40px); }
+.app-title:not(.initial-center) { transform: translateY(-20px); }
+.app-title.fade-in { opacity: 1; }
+.app-subtitle { color: var(--text-secondary); font-size: 0.9rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 50px; margin-top: 5px; opacity: 0.8; }
+.fade-content { width: 100%; transition: opacity 1s ease, transform 1s var(--ease-out); }
+.fade-content.invisible { opacity: 0; transform: translateY(15px); }
+.fade-content.fade-in { opacity: 1; transform: translateY(0); }
+.action-buttons { display: flex; flex-direction: column; gap: 18px; width: 100%; }
+
+.flux-btn {
+    position: relative;
+    width: 100%;
+    min-height: 64px;
+    flex-shrink: 0;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 20px 32px;
+    border-radius: var(--radius-btn);
+    font-size: 1.15rem;
+    cursor: pointer;
+    transition: all 0.3s var(--ease-out);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    -webkit-backdrop-filter: blur(var(--blur-nav));
+    backdrop-filter: blur(var(--blur-nav));
+    box-shadow: var(--shadow-btn);
+    transform: translateZ(0);
+}
+.flux-btn:not(.danger-btn):hover { background: var(--btn-hover-bg); border-color: var(--accent-color); box-shadow: 0 0 30px var(--accent-glow); transform: translateY(-3px); }
+.flux-btn:active { transform: scale(0.97) translateY(0); }
+.flux-btn.danger-btn { border-color: var(--danger-border-soft); color: var(--danger-color); }
+.flux-btn.danger-btn:hover { background: var(--danger-hover-bg); border-color: var(--danger-color); box-shadow: 0 0 30px var(--danger-glow); transform: translateY(-3px); }
+#btn-continue { border-color: var(--accent-color); background: var(--btn-hover-bg); }
+#btn-continue.hidden { display: none !important; }
+
+/* Compact Home Menu for Landscape / Short Viewports */
+@media (max-height: 540px) {
+    .menu-container {
+        padding: 12px 20px;
+        max-height: 100%;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+    .menu-container::-webkit-scrollbar {
+        display: none;
+    }
+    .app-title {
+        font-size: 2.8rem;
+        letter-spacing: -2px;
+        line-height: 1.05;
+    }
+    .app-title.initial-center {
+        transform: translateY(20px);
+    }
+    .app-title:not(.initial-center) {
+        transform: translateY(-4px);
+    }
+    .app-subtitle {
+        font-size: 0.78rem;
+        margin-top: 2px;
+        margin-bottom: 18px;
+    }
+    .action-buttons {
+        gap: 10px;
+    }
+    .menu-container .flux-btn {
+        min-height: 46px;
+        padding: 10px 18px;
+        border-radius: var(--radius-sm-card);
+        font-size: 0.95rem;
+        gap: 10px;
+    }
+    .menu-container .flux-btn .icon-svg {
+        width: 18px;
+        height: 18px;
+    }
+}
+
+@media (max-height: 540px) and (min-width: 480px) {
+    .menu-container {
+        max-width: min(560px, calc(100% - var(--safe-left) - var(--safe-right) - 24px));
+    }
+    .action-buttons {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+    #btn-continue {
+        grid-column: 1 / -1;
+    }
+}
