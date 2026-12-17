@@ -400,6 +400,8 @@ class FluxApp {
             btnCloseShapes: document.getElementById('btn-close-shapes'),
             
             themeModeBtns: document.querySelectorAll('.theme-mode-btn'),
+            uiStyleGroup: document.getElementById('ui-style-group'),
+            uiStyleSelector: document.getElementById('ui-style-selector'),
             topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
             topMarginToggle: document.getElementById('top-margin-toggle'),
             topMarginControls: document.getElementById('top-margin-controls'),
@@ -1263,10 +1265,29 @@ class FluxApp {
         }
     }
 
+    getAutoColor() {
+        if (window.fluxTheme) return window.fluxTheme.getAutoColor();
+        return document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff';
+    }
+
     loadSettings() {
-        this._systemThemeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-        const t = localStorage.getItem('flux-theme') || 'dark';
-        this.setThemeMode(t, false, true);
+        if (window.fluxTheme) {
+            window.fluxTheme.init();
+            this.state.themeMode = window.fluxTheme.getMode();
+            window.fluxTheme.onChange(({ mode, isLight, reason }) => {
+                this.state.themeMode = mode;
+                this.syncThemeModeButtons(mode);
+                this.syncUIStyleButtons();
+                if (reason === 'system' || reason === 'style') {
+                    this.applyTheme(isLight);
+                }
+            });
+            this.setThemeMode(this.state.themeMode, false, true);
+            this.renderUIStyleSelector();
+        } else {
+            const t = localStorage.getItem('flux-theme') || 'dark';
+            this.setThemeMode(t, false, true);
+        }
 
         const savedTopBarLayout = localStorage.getItem('flux-top-bar-layout') || 'default';
         this.setTopBarLayout(savedTopBarLayout, false);
@@ -2177,25 +2198,6 @@ class FluxApp {
             });
         }
 
-        const handleSystemThemeChange = () => {
-            if (this.state.themeMode === 'system') {
-                this.applyTheme(this.resolveIsLightTheme('system'));
-            }
-        };
-        if (this._systemThemeMedia) {
-            if (typeof this._systemThemeMedia.addEventListener === 'function') {
-                this._systemThemeMedia.addEventListener('change', handleSystemThemeChange);
-            } else if (typeof this._systemThemeMedia.addListener === 'function') {
-                this._systemThemeMedia.addListener(handleSystemThemeChange);
-            }
-        }
-        window.addEventListener('focus', handleSystemThemeChange);
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
-                handleSystemThemeChange();
-            }
-        });
-
         if (this.dom.topMarginToggle) {
             this.dom.topMarginToggle.addEventListener('change', e => {
                 this.setTopMarginEnabled(e.target.checked);
@@ -2528,7 +2530,7 @@ class FluxApp {
 
         this.dom.shapeOptBtns.forEach(btn => btn.addEventListener('click', () => {
             const type = btn.getAttribute('data-shape');
-            this.whiteboard.addShape(type, document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff');
+            this.whiteboard.addShape(type, this.getAutoColor());
             this.dom.shapesModal.classList.add('hidden'); this.selectTool('select');
         }));
 
@@ -3194,8 +3196,7 @@ class FluxApp {
 
     addPastedText(text) {
         if (!this.whiteboard || !text || !text.trim()) return false;
-        const isL = document.body.classList.contains('light-mode');
-        this.whiteboard.addTextWithContent(text, isL ? '#1a1a1d' : '#ffffff');
+        this.whiteboard.addTextWithContent(text, this.getAutoColor());
         this.selectTool('select');
         this.scheduleAutoSave();
         this.showToast("Text pasted");
@@ -5353,8 +5354,7 @@ class FluxApp {
 
     createFormulaAction() {
         if (this.whiteboard) {
-            const isL = document.body.classList.contains('light-mode');
-            this.whiteboard.addFormula(isL ? '#1a1a1d' : '#ffffff');
+            this.whiteboard.addFormula(this.getAutoColor());
             this.openFormulaEditor();
         }
     }
@@ -5601,7 +5601,7 @@ class FluxApp {
             this.updateSelectedProperty(el => {
                 if (this.state.pickingMode === 'stroke') {
                     if (isAuto) {
-                        el.color = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff';
+                        el.color = this.getAutoColor();
                         el.isAutoColor = true;
                     } else {
                         el.color = color;
@@ -5620,7 +5620,7 @@ class FluxApp {
                     }
                 } else {
                     if (color === 'auto') {
-                        el.fillColor = document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff';
+                        el.fillColor = this.getAutoColor();
                         el.isAutoFill = true;
                     } else {
                         el.fillColor = color;
@@ -6371,9 +6371,8 @@ class FluxApp {
 
     createLineAction() {
         if(this.whiteboard){
-            const isL = document.body.classList.contains('light-mode');
             this.whiteboard.addLine(
-                isL ? '#1a1a1d' : '#ffffff', 
+                this.getAutoColor(), 
                 !!this.state.lineSnapActive, 
                 !!this.state.lineEndpointSnapActive
             );
@@ -6383,8 +6382,7 @@ class FluxApp {
     
     createTextAction() { 
         if(this.whiteboard){ 
-            const isL = document.body.classList.contains('light-mode'); 
-            this.whiteboard.addText(isL ? '#1a1a1d' : '#ffffff'); 
+            this.whiteboard.addText(this.getAutoColor()); 
             this.selectTool('select'); 
         } 
     }
@@ -7122,8 +7120,7 @@ class FluxApp {
 
     syncProjectThemeColors(project) {
         if (!project || !project.boards) return;
-        const isL = document.body.classList.contains('light-mode');
-        const autoColor = isL ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.getAutoColor();
         project.boards.forEach(board => {
             if (board.elements) {
                 board.elements.forEach(el => {
@@ -7139,29 +7136,66 @@ class FluxApp {
     }
 
     resolveIsLightTheme(mode) {
-        if (mode === 'light') return true;
-        if (mode === 'system') {
-            return !!(this._systemThemeMedia && this._systemThemeMedia.matches);
+        if (window.fluxTheme) return window.fluxTheme.resolveIsLight(mode);
+        return mode === 'light';
+    }
+
+    syncThemeModeButtons(mode) {
+        if (this.dom.themeModeBtns) {
+            this.dom.themeModeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-theme-mode') === mode);
+            });
         }
-        return false;
+    }
+
+    renderUIStyleSelector() {
+        if (!this.dom.uiStyleGroup || !this.dom.uiStyleSelector || !window.fluxTheme) return;
+        const styles = window.fluxTheme.getRegisteredStyles();
+        if (styles.length <= 1) {
+            this.dom.uiStyleGroup.classList.add('hidden');
+            return;
+        }
+        this.dom.uiStyleGroup.classList.remove('hidden');
+        this.dom.uiStyleSelector.innerHTML = '';
+        const activeStyle = window.fluxTheme.getActiveStyle();
+        styles.forEach(style => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `margin-mode-btn ui-style-btn${activeStyle && activeStyle.id === style.id ? ' active' : ''}`;
+            btn.setAttribute('data-ui-style', style.id);
+            btn.textContent = style.label;
+            if (style.description) btn.title = style.description;
+            btn.addEventListener('click', () => {
+                window.fluxTheme.setStyle(style.id, true);
+            });
+            this.dom.uiStyleSelector.appendChild(btn);
+        });
+    }
+
+    syncUIStyleButtons() {
+        if (!this.dom.uiStyleSelector || !window.fluxTheme) return;
+        const activeStyle = window.fluxTheme.getActiveStyle();
+        const activeId = activeStyle ? activeStyle.id : 'default';
+        this.dom.uiStyleSelector.querySelectorAll('.ui-style-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-ui-style') === activeId);
+        });
     }
 
     setThemeMode(mode, persist = true, isInitialLoad = false) {
         const validMode = (mode === 'light' || mode === 'system') ? mode : 'dark';
         this.state.themeMode = validMode;
-        if (persist) {
-            localStorage.setItem('flux-theme', validMode);
-        }
-        if (this.dom.themeModeBtns) {
-            this.dom.themeModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-theme-mode') === validMode);
-            });
-        }
-        const isLight = this.resolveIsLightTheme(validMode);
-        if (isInitialLoad) {
+        this.syncThemeModeButtons(validMode);
+
+        let isLight;
+        if (window.fluxTheme) {
+            isLight = window.fluxTheme.setMode(validMode, persist, true);
+        } else {
+            isLight = validMode === 'light';
+            if (persist) localStorage.setItem('flux-theme', validMode);
             document.body.classList.toggle('light-mode', isLight);
-            const metaTheme = document.querySelector('meta[name="theme-color"]');
-            if (metaTheme) metaTheme.setAttribute('content', isLight ? '#f0f2f5' : '#0f0f11');
+        }
+
+        if (isInitialLoad) {
             if (this.whiteboard && this.whiteboard.refreshThemeColors) {
                 this.whiteboard.refreshThemeColors();
             }
@@ -7171,11 +7205,13 @@ class FluxApp {
     }
 
     applyTheme(isL) {
-        document.body.classList.toggle('light-mode', isL);
-        const metaTheme = document.querySelector('meta[name="theme-color"]');
-        if (metaTheme) metaTheme.setAttribute('content', isL ? '#f0f2f5' : '#0f0f11');
+        if (window.fluxTheme) {
+            window.fluxTheme.applyThemeDOM(isL);
+        } else {
+            document.body.classList.toggle('light-mode', isL);
+        }
 
-        const autoColor = isL ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.getAutoColor();
 
         // 1. Update active whiteboard
         if (this.whiteboard) {

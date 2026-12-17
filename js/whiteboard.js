@@ -190,15 +190,48 @@ class FluxWhiteboard {
             dpr: 1
         };
 
-        // Cached CSS theme colors (refreshed on init and theme toggle)
-        this.themeColors = {
-            isLight: false,
-            bg: '#0f0f11',
-            gridDot: 'rgba(255, 255, 255, 0.30)',
-            gridLine: 'rgba(255, 255, 255, 0.14)',
-            accent: '#00d2ff',
-            surface: '#1a1a1d'
-        };
+        // Cached design tokens from Theme Bridge (refreshed on init and theme/style switch)
+        this.themeColors = window.fluxTheme
+            ? window.fluxTheme.getTokens()
+            : {
+                isLight: false,
+                bg: '#0f0f11',
+                surface: '#1a1a1d',
+                textPrimary: '#ffffff',
+                textSecondary: '#b1b1b1',
+                accent: '#00d2ff',
+                danger: '#ff4757',
+                gridDot: 'rgba(255, 255, 255, 0.30)',
+                gridLine: 'rgba(255, 255, 255, 0.14)',
+                gridRgb: '255, 255, 255',
+                autoColor: '#ffffff',
+                selectionColor: '#00d2ff',
+                selectionGlow: 'rgba(0, 210, 255, 0.55)',
+                lockedColor: '#ffa502',
+                lockedGlow: 'rgba(255, 165, 2, 0.55)',
+                linkColor: '#38bdf8',
+                snapFill: 'rgba(0, 210, 255, 0.25)',
+                snapStroke: '#00d2ff',
+                eraserFill: 'rgba(255, 71, 87, 0.14)',
+                eraserStroke: 'rgba(255, 71, 87, 0.8)',
+                lpTrack: 'rgba(255, 255, 255, 0.16)',
+                hudBg: 'rgba(22, 22, 26, 0.88)',
+                hudBorder: 'rgba(255, 255, 255, 0.1)',
+                hudText: '#f0f3f6',
+                hudMuted: '#8b949e',
+                hudAccent: '#58a6ff',
+                hudDotActive: '#2da44e',
+                hudDotIdle: '#6e7781',
+                badgeBg: 'rgba(22, 22, 26, 0.92)',
+                blockFill: 'rgba(0, 210, 255, 0.04)',
+                blockBorder: 'rgba(0, 210, 255, 0.4)',
+                blockEmptyBorder: 'rgba(255, 255, 255, 0.04)',
+                pdfCardBorder: 'rgba(255, 255, 255, 0.18)',
+                pdfCardBtnBorder: 'rgba(255, 255, 255, 0.3)',
+                pdfCardRadius: 18,
+                noteFont: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+                noteMonoFont: '"Courier New", Courier, monospace'
+            };
         this.refreshThemeColors();
 
         // The core data model
@@ -1132,8 +1165,7 @@ class FluxWhiteboard {
         }
         this.interaction.isZooming = false;
         this.releaseAllElementBitmaps();
-        const isLight = this.themeColors.isLight;
-        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
         const seenIds = new Set();
 
         this.elements = (state.elements || []).map(el => {
@@ -2886,7 +2918,7 @@ class FluxWhiteboard {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         
-        const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
         const newPDF = {
             id: this.generateElementId(),
             type: 'pdf',
@@ -2922,8 +2954,7 @@ class FluxWhiteboard {
         if (!rawElements || rawElements.length === 0) return;
 
         const newSelected = [];
-        const isLight = this.themeColors.isLight;
-        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
 
         // Calculate bounding box of source elements
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -3067,26 +3098,35 @@ class FluxWhiteboard {
     }
 
     refreshThemeColors() {
-        const styles = getComputedStyle(document.body);
-        this.themeColors = {
-            isLight: document.body.classList.contains('light-mode'),
-            bg: styles.getPropertyValue('--bg-color').trim() || '#0f0f11',
-            gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.30)',
-            gridLine: styles.getPropertyValue('--grid-line-color').trim() || 'rgba(255, 255, 255, 0.14)',
-            accent: styles.getPropertyValue('--accent-color').trim() || '#00d2ff',
-            surface: styles.getPropertyValue('--surface-color').trim() || '#1a1a1d'
-        };
+        if (window.fluxTheme) {
+            this.themeColors = window.fluxTheme.refreshTokens();
+        } else {
+            const styles = getComputedStyle(document.body);
+            const isLight = document.body.classList.contains('light-mode');
+            this.themeColors = {
+                ...this.themeColors,
+                isLight,
+                bg: styles.getPropertyValue('--bg-color').trim() || '#0f0f11',
+                surface: styles.getPropertyValue('--surface-color').trim() || '#1a1a1d',
+                textPrimary: styles.getPropertyValue('--text-primary').trim() || (isLight ? '#1a1a1d' : '#ffffff'),
+                textSecondary: styles.getPropertyValue('--text-secondary').trim() || (isLight ? '#666666' : '#b1b1b1'),
+                accent: styles.getPropertyValue('--accent-color').trim() || '#00d2ff',
+                autoColor: styles.getPropertyValue('--canvas-auto-color').trim() || (isLight ? '#1a1a1d' : '#ffffff'),
+                gridDot: styles.getPropertyValue('--grid-dot-color').trim() || 'rgba(255, 255, 255, 0.30)',
+                gridLine: styles.getPropertyValue('--grid-line-color').trim() || 'rgba(255, 255, 255, 0.14)'
+            };
+        }
         if (this.staticCanvas) this.invalidateStaticLayer();
         return this.themeColors;
     }
 
     /**
      * @method updateThemeColors
-     * @description Switches auto-colored elements between light/dark values and refreshes cached theme colors.
+     * @description Refreshes cached theme tokens and updates auto-colored elements.
      */
-    updateThemeColors(isLightMode) {
+    updateThemeColors() {
         this.refreshThemeColors();
-        const newColor = isLightMode ? '#1a1a1d' : '#ffffff';
+        const newColor = this.themeColors.autoColor;
         this.elements.forEach(el => { 
             if (el.isAutoColor) el.color = newColor; 
             if (el.isAutoFill) el.fillColor = newColor; 
@@ -4486,12 +4526,12 @@ class FluxWhiteboard {
             return;
         }
 
-        const isLight = this.themeColors.isLight;
+        const autoColor = this.themeColors.autoColor;
 
         if (window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
             const fState = window.flux.state;
             const hlColor = fState.highlighterIsAuto
-                ? (isLight ? '#1a1a1d' : '#ffffff')
+                ? autoColor
                 : (fState.highlighterColor || '#facc15');
             const hlAuto = !!fState.highlighterIsAuto;
             const hlOpacity = (typeof fState.highlighterOpacity === 'number' && Number.isFinite(fState.highlighterOpacity))
@@ -4572,7 +4612,7 @@ class FluxWhiteboard {
             return;
         }
 
-        let penColor = isLight ? '#1a1a1d' : '#ffffff';
+        let penColor = autoColor;
         let isAuto = true;
         let strokeWidth = 3;
         let dashStyle = 'solid';
@@ -4580,7 +4620,7 @@ class FluxWhiteboard {
 
         if (window.flux && window.flux.state) {
             if (window.flux.state.penIsAuto) {
-                penColor = isLight ? '#1a1a1d' : '#ffffff';
+                penColor = autoColor;
                 isAuto = true;
             } else if (window.flux.state.penColor) {
                 penColor = window.flux.state.penColor;
@@ -5018,7 +5058,7 @@ class FluxWhiteboard {
         // 2B. Render active highlighter live preview
         if (this.interaction.isDrawingHighlight && this.interaction.highlightDraft) {
             const draft = this.interaction.highlightDraft;
-            const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+            const autoColor = this.themeColors.autoColor;
             const fillColor = draft.isAutoColor ? autoColor : (draft.color || '#facc15');
 
             const previewRects = (draft.highlightMode === 'text')
@@ -5077,7 +5117,7 @@ class FluxWhiteboard {
                     this.ctx.globalAlpha = alpha;
                     this.ctx.beginPath();
                     this.ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
-                    this.ctx.strokeStyle = this.themeColors.isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)';
+                    this.ctx.strokeStyle = this.themeColors.lpTrack;
                     this.ctx.lineWidth = 3;
                     this.ctx.stroke();
 
@@ -5103,9 +5143,9 @@ class FluxWhiteboard {
             this.ctx.save();
             this.ctx.beginPath();
             this.ctx.arc(sp.x, sp.y, 8, 0, Math.PI * 2);
-            this.ctx.fillStyle = 'rgba(0, 210, 255, 0.25)';
+            this.ctx.fillStyle = this.themeColors.snapFill;
             this.ctx.fill();
-            this.ctx.strokeStyle = '#00d2ff';
+            this.ctx.strokeStyle = this.themeColors.snapStroke;
             this.ctx.lineWidth = 2;
             this.ctx.stroke();
             this.ctx.restore();
@@ -5117,9 +5157,9 @@ class FluxWhiteboard {
             this.ctx.save();
             this.ctx.beginPath();
             this.ctx.arc(ep.x, ep.y, 12, 0, Math.PI * 2);
-            this.ctx.fillStyle = 'rgba(255, 71, 87, 0.14)';
+            this.ctx.fillStyle = this.themeColors.eraserFill;
             this.ctx.fill();
-            this.ctx.strokeStyle = 'rgba(255, 71, 87, 0.8)';
+            this.ctx.strokeStyle = this.themeColors.eraserStroke;
             this.ctx.lineWidth = 1.5;
             this.ctx.stroke();
             this.ctx.restore();
@@ -5135,7 +5175,7 @@ class FluxWhiteboard {
     drawIncrementalPenStroke(el) {
         if (!el || !el.points || el.points.length === 0) return;
         const pts = el.points;
-        const autoColor = this.themeColors.isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
         const strokeColor = el.isAutoColor ? autoColor : (el.color || autoColor);
         const lineW = (el.strokeWidth || el.width || 3) * this.view.scale;
 
@@ -5246,7 +5286,7 @@ class FluxWhiteboard {
             ? this.config.gridOpacities[gridStyle]
             : defaultOpacity;
         const alpha = Math.min(1, Math.max(0.05, opacityPct / 100));
-        const rgb = this.themeColors.isLight ? '0, 0, 0' : '255, 255, 255';
+        const rgb = this.themeColors.gridRgb || (this.themeColors.isLight ? '0, 0, 0' : '255, 255, 255');
         const activeColor = `rgba(${rgb}, ${alpha})`;
         const cache = this._gridPatternCache;
 
@@ -5360,7 +5400,6 @@ class FluxWhiteboard {
     drawBlockBorders(activeBlocks, visibleBounds) {
         if (!this.config.showBlockBorders) return;
 
-        const isLight = this.themeColors.isLight;
         const bs = this.config.blockSize;
         const activeMap = new Map();
         for (let i = 0; i < activeBlocks.length; i++) {
@@ -5380,21 +5419,21 @@ class FluxWhiteboard {
                 const sH = bs * this.view.scale;
 
                 if (block && block.elements && block.elements.size > 0) {
-                    this.ctx.fillStyle = isLight ? 'rgba(0, 122, 255, 0.03)' : 'rgba(0, 210, 255, 0.04)';
+                    this.ctx.fillStyle = this.themeColors.blockFill;
                     this.ctx.fillRect(screenPos.x, screenPos.y, sW, sH);
 
-                    this.ctx.strokeStyle = isLight ? 'rgba(0, 122, 255, 0.4)' : 'rgba(0, 210, 255, 0.4)';
+                    this.ctx.strokeStyle = this.themeColors.blockBorder;
                     this.ctx.lineWidth = 1.5;
                     this.ctx.setLineDash([5, 5]);
                     this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
 
                     this.ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
-                    this.ctx.fillStyle = isLight ? '#007aff' : '#00d2ff';
+                    this.ctx.fillStyle = this.themeColors.selectionColor;
                     const count = block.elements.size;
                     const label = `[ ${bx},${by} ]  ·  ${count} ${count === 1 ? 'item' : 'items'}`;
                     this.ctx.fillText(label, screenPos.x + 8, screenPos.y + 16);
                 } else {
-                    this.ctx.strokeStyle = isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.04)';
+                    this.ctx.strokeStyle = this.themeColors.blockEmptyBorder;
                     this.ctx.lineWidth = 1;
                     this.ctx.setLineDash([3, 6]);
                     this.ctx.strokeRect(screenPos.x, screenPos.y, sW, sH);
@@ -5406,13 +5445,12 @@ class FluxWhiteboard {
     }
 
     drawBlockHUD(activeCount, inactiveCount, emptyCount) {
-        const isLight = this.themeColors.isLight;
-        const bg = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(22, 22, 26, 0.88)';
-        const border = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.1)';
-        const textMain = isLight ? '#1f2328' : '#f0f3f6';
-        const textMuted = isLight ? '#656d76' : '#8b949e';
-        const accent = isLight ? '#0969da' : '#58a6ff';
-        const dotColor = activeCount > 0 ? '#2da44e' : '#6e7781';
+        const bg = this.themeColors.hudBg;
+        const border = this.themeColors.hudBorder;
+        const textMain = this.themeColors.hudText;
+        const textMuted = this.themeColors.hudMuted;
+        const accent = this.themeColors.hudAccent;
+        const dotColor = activeCount > 0 ? this.themeColors.hudDotActive : this.themeColors.hudDotIdle;
 
         const renderedEl = this.metrics.renderedElements;
         const culledEl = this.metrics.culledElements;
@@ -5526,8 +5564,7 @@ class FluxWhiteboard {
     renderSingleElement(el, isLowDetail, isSelected) {
         this.ctx.save();
         
-        const isLight = this.themeColors.isLight;
-        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
         const elOpacity = (typeof el.opacity === 'number' && Number.isFinite(el.opacity))
             ? Math.min(1, Math.max(0.05, el.opacity))
             : 1;
@@ -5567,12 +5604,8 @@ class FluxWhiteboard {
                 if (isSelected) {
                     this.ctx.save();
                     this.ctx.globalAlpha = 1;
-                    const glowColor = el.locked
-                        ? (isLight ? '#e67e00' : '#ffa502')
-                        : (isLight ? '#007aff' : '#00d2ff');
-                    this.ctx.strokeStyle = el.locked
-                        ? (isLight ? 'rgba(230, 126, 0, 0.5)' : 'rgba(255, 165, 2, 0.55)')
-                        : (isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)');
+                    const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+                    this.ctx.strokeStyle = el.locked ? this.themeColors.lockedGlow : this.themeColors.selectionGlow;
                     this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
                     this.ctx.shadowColor = glowColor;
                     this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
@@ -5621,12 +5654,8 @@ class FluxWhiteboard {
                         if (isSelected) {
                             this.ctx.save();
                             this.ctx.globalAlpha = 1;
-                            const glowColor = el.locked
-                                ? (isLight ? '#e67e00' : '#ffa502')
-                                : (isLight ? '#007aff' : '#00d2ff');
-                            this.ctx.fillStyle = el.locked
-                                ? (isLight ? 'rgba(230, 126, 0, 0.5)' : 'rgba(255, 165, 2, 0.55)')
-                                : (isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)');
+                            const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+                            this.ctx.fillStyle = el.locked ? this.themeColors.lockedGlow : this.themeColors.selectionGlow;
                             this.ctx.shadowColor = glowColor;
                             this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
                             this.ctx.beginPath();
@@ -5644,12 +5673,8 @@ class FluxWhiteboard {
                         if (isSelected) {
                             this.ctx.save();
                             this.ctx.globalAlpha = 1;
-                            const glowColor = el.locked
-                                ? (isLight ? '#e67e00' : '#ffa502')
-                                : (isLight ? '#007aff' : '#00d2ff');
-                            this.ctx.strokeStyle = el.locked
-                                ? (isLight ? 'rgba(230, 126, 0, 0.5)' : 'rgba(255, 165, 2, 0.55)')
-                                : (isLight ? 'rgba(0, 122, 255, 0.45)' : 'rgba(0, 210, 255, 0.55)');
+                            const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+                            this.ctx.strokeStyle = el.locked ? this.themeColors.lockedGlow : this.themeColors.selectionGlow;
                             this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
                             this.ctx.shadowColor = glowColor;
                             this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
@@ -5677,17 +5702,15 @@ class FluxWhiteboard {
             if (isLowDetail && (el.type === 'text' || el.type === 'pdf' || el.type === 'image')) {
                 if (el.type === 'pdf') {
                     const isAutoBorder = (el.isAutoColor !== false && !el.color) || !!el.isAutoColor;
-                    const borderColor = isAutoBorder
-                        ? (isLight ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.18)')
-                        : el.color;
-                    this.ctx.fillStyle = this.themeColors.surface || (isLight ? '#ffffff' : '#1a1a1d');
+                    const borderColor = isAutoBorder ? this.themeColors.pdfCardBorder : el.color;
+                    this.ctx.fillStyle = this.themeColors.surface;
                     this.ctx.globalAlpha = elOpacity;
                     this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
                     this.ctx.lineWidth = isAutoBorder ? 1 : 2;
                     this.ctx.strokeStyle = borderColor;
                     this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
                 } else {
-                    const placeholderColor = el.color || (isLight ? '#999999' : '#555555');
+                    const placeholderColor = el.color || this.themeColors.textSecondary;
                     this.ctx.fillStyle = placeholderColor;
                     this.ctx.globalAlpha = 0.15 * elOpacity;
                     this.ctx.fillRect(sPos.x, sPos.y, sW, sH);
@@ -6091,8 +6114,8 @@ class FluxWhiteboard {
             this.ctx.save();
             this.ctx.globalAlpha = 1;
             const isLocked = !!el.locked;
-            const accent = this.themeColors.accent;
-            const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
+            const accent = this.themeColors.selectionColor;
+            const lockedColor = this.themeColors.lockedColor;
             this.ctx.lineWidth = 1;
             this.ctx.strokeStyle = isLocked ? lockedColor : accent;
             this.ctx.setLineDash(isLocked ? [2, 4] : [5, 5]);
@@ -6117,17 +6140,15 @@ class FluxWhiteboard {
         if (el.isRendering) return;
         el.isRendering = true;
 
-        const fontFamily = "Arial, Helvetica, sans-serif";
-        const isLight = this.themeColors.isLight;
+        const fontFamily = this.themeColors.noteFont || "Arial, Helvetica, sans-serif";
         
-        // Colors derived from main CSS logic but inline for SVG
-        const bgColor = this.themeColors.surface || (isLight ? "#ffffff" : "#1a1a1d");
+        // Colors & radii derived from Theme Bridge design tokens
+        const bgColor = this.themeColors.surface;
         const isAutoBorder = (el.isAutoColor !== false && !el.color) || !!el.isAutoColor;
-        const borderColor = isAutoBorder
-            ? (isLight ? "rgba(0, 0, 0, 0.14)" : "rgba(255, 255, 255, 0.16)")
-            : el.color;
-        const textColor = isLight ? "#1a1a1d" : "#ffffff";
-        const btnColor = isLight ? "#1a1a1d" : "#ffffff";
+        const borderColor = isAutoBorder ? this.themeColors.pdfCardBorder : el.color;
+        const textColor = this.themeColors.textPrimary || this.themeColors.autoColor;
+        const btnColor = textColor;
+        const btnBorderColor = this.themeColors.pdfCardBtnBorder;
         
         // Dynamic scaling of UI elements inside SVG based on size
         const baseWidth = 310;
@@ -6140,7 +6161,7 @@ class FluxWhiteboard {
         const gap = 14 * scale;
         const iconSize = 32 * scale;
         const iconWrapperSize = 40 * scale;
-        const borderRadius = 18 * scale;
+        const borderRadius = (this.themeColors.pdfCardRadius || 18) * scale;
         const btnPaddingY = 6 * scale;
         const btnPaddingX = 16 * scale;
         const btnBorderRadius = 8 * scale;
@@ -6202,7 +6223,7 @@ class FluxWhiteboard {
                         }
                         .btn {
                             background: transparent; color: ${btnColor};
-                            border: ${borderWidth}px solid ${isLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.3)'};
+                            border: ${borderWidth}px solid ${btnBorderColor};
                             border-radius: ${btnBorderRadius}px; padding: ${btnPaddingY}px ${btnPaddingX}px;
                             font-size: ${btnFontSize}px; font-weight: 600; text-transform: uppercase;
                             letter-spacing: ${0.6 * scale}px; width: fit-content;
@@ -6462,7 +6483,7 @@ class FluxWhiteboard {
             return window.katex.renderToString(cleanTex, {
                 displayMode: displayMode,
                 throwOnError: false,
-                errorColor: '#ff4757',
+                errorColor: (this.themeColors && this.themeColors.danger) || '#ff4757',
                 strict: false,
                 trust: true,
                 macros: FluxWhiteboard.KATEX_MACROS
@@ -6623,11 +6644,10 @@ class FluxWhiteboard {
 
         const textAlign = el._liveTextAlign || el.textAlign || 'left';
         const baseFontSize = el.fontSize || 16;
-        const isLight = this.themeColors.isLight;
-        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
 
-        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const sansFont = this.themeColors.noteFont || '"Helvetica Neue", Helvetica, Arial, sans-serif';
         const font = `${baseFontSize}px ${sansFont}`;
 
         const w = Math.max(1, Math.round(el.width));
@@ -6961,13 +6981,12 @@ class FluxWhiteboard {
 
         const textAlign = el._liveTextAlign || el.textAlign || 'left';
         const baseFontSize = el.fontSize || 16;
-        const isLight = document.body.classList.contains('light-mode');
-        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
-        const linkColor = el.isAutoColor ? (isLight ? '#0284c7' : '#38bdf8') : color;
+        const linkColor = el.isAutoColor ? this.themeColors.linkColor : color;
 
-        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-        const monoFont = '"Courier New", Courier, monospace';
+        const sansFont = this.themeColors.noteFont || '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const monoFont = this.themeColors.noteMonoFont || '"Courier New", Courier, monospace';
 
         const w = Math.max(1, Math.round(el.width));
         const h = Math.max(1, Math.round(el.height));
@@ -7739,11 +7758,10 @@ class FluxWhiteboard {
 
         const textAlign = el._liveTextAlign || el.textAlign || 'left';
         const fontSize = el.fontSize || 16;
-        const isLight = this.themeColors.isLight;
-        const autoColor = isLight ? '#1a1a1d' : '#ffffff';
+        const autoColor = this.themeColors.autoColor;
         const color = el.isAutoColor ? autoColor : (el.color || autoColor);
-        const linkColor = el.isAutoColor ? (isLight ? '#0284c7' : '#38bdf8') : color;
-        const fontFamily = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+        const linkColor = el.isAutoColor ? this.themeColors.linkColor : color;
+        const fontFamily = this.themeColors.noteFont || '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
         let htmlContent = "";
 
@@ -7989,7 +8007,7 @@ class FluxWhiteboard {
                         .katex .katex-html {
                             line-height: ${fontSize * 1.2}px !important;
                         }
-                        .katex-error { color: #ff4757 !important; }
+                        .katex-error { color: ${this.themeColors.danger || '#ff4757'} !important; }
                         .katex-mathml { display: none !important; }
                     </style>
                 </head>
@@ -8097,8 +8115,8 @@ class FluxWhiteboard {
         this.ctx.save();
         this.ctx.globalAlpha = 1;
         const isLocked = !!(el && el.locked);
-        const accent = this.themeColors.accent;
-        const lockedColor = this.themeColors.isLight ? '#e67e00' : '#ffa502';
+        const accent = this.themeColors.selectionColor;
+        const lockedColor = this.themeColors.lockedColor;
         this.ctx.lineWidth = 1;
         this.ctx.strokeStyle = isLocked ? lockedColor : accent;
         this.ctx.setLineDash(isLocked ? [2, 4] : [5, 5]);
@@ -8133,7 +8151,6 @@ class FluxWhiteboard {
         const dpr = window.devicePixelRatio || 1;
         const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth || window.innerWidth;
         const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight || window.innerHeight;
-        const isLight = this.themeColors.isLight;
 
         this.ctx.save();
         this.ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
@@ -8153,7 +8170,7 @@ class FluxWhiteboard {
         bx = Math.max(8, Math.min(logicalW - boxW - 8, bx));
         by = Math.max(8, Math.min(logicalH - boxH - 8, by));
 
-        this.ctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(22, 22, 26, 0.92)';
+        this.ctx.fillStyle = this.themeColors.badgeBg;
         this.ctx.strokeStyle = this.themeColors.accent;
         this.ctx.lineWidth = 1;
         this.ctx.beginPath();
@@ -8165,7 +8182,7 @@ class FluxWhiteboard {
         this.ctx.fill();
         this.ctx.stroke();
 
-        this.ctx.fillStyle = isLight ? '#1a1a1d' : '#ffffff';
+        this.ctx.fillStyle = this.themeColors.textPrimary || this.themeColors.autoColor;
         this.ctx.textAlign = 'center';
         this.ctx.textBaseline = 'middle';
         this.ctx.fillText(label, bx + boxW / 2, by + boxH / 2 + 0.5);

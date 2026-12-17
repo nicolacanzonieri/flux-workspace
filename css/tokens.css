@@ -36,9 +36,38 @@
     --backdrop-overlay-bg: rgba(0, 0, 0, 0.65);
     --selection-bg: rgba(0, 210, 255, 0.28);
 
-    /* Canvas Grid Tokens */
+    /* Canvas Grid & Whiteboard Engine Tokens */
     --grid-dot-color: rgba(255, 255, 255, 0.30);
     --grid-line-color: rgba(255, 255, 255, 0.14);
+    --canvas-grid-rgb: 255, 255, 255;
+    --canvas-auto-color: #ffffff;
+    --canvas-selection-color: #00d2ff;
+    --canvas-selection-glow: rgba(0, 210, 255, 0.55);
+    --canvas-locked-color: #ffa502;
+    --canvas-locked-glow: rgba(255, 165, 2, 0.55);
+    --canvas-link-color: #38bdf8;
+    --canvas-snap-fill: rgba(0, 210, 255, 0.25);
+    --canvas-snap-stroke: #00d2ff;
+    --canvas-eraser-fill: rgba(255, 71, 87, 0.14);
+    --canvas-eraser-stroke: rgba(255, 71, 87, 0.8);
+    --canvas-lp-track: rgba(255, 255, 255, 0.16);
+    --canvas-hud-bg: rgba(22, 22, 26, 0.88);
+    --canvas-hud-border: rgba(255, 255, 255, 0.1);
+    --canvas-hud-text: #f0f3f6;
+    --canvas-hud-muted: #8b949e;
+    --canvas-hud-accent: #58a6ff;
+    --canvas-hud-dot-active: #2da44e;
+    --canvas-hud-dot-idle: #6e7781;
+    --canvas-badge-bg: rgba(22, 22, 26, 0.92);
+    --canvas-block-fill: rgba(0, 210, 255, 0.04);
+    --canvas-block-border: rgba(0, 210, 255, 0.4);
+    --canvas-block-empty-border: rgba(255, 255, 255, 0.04);
+    --canvas-pdf-card-border: rgba(255, 255, 255, 0.18);
+    --canvas-pdf-card-btn-border: rgba(255, 255, 255, 0.3);
+    --canvas-pdf-card-radius: 18;
+    --canvas-note-font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --canvas-note-mono-font: "Courier New", Courier, monospace;
+    --meta-theme-color: #0f0f11;
 
     /* Switch / Toggle Tokens */
     --toggle-track-bg: #2a2a2e;

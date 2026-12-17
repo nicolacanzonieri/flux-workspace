@@ -20,6 +20,30 @@ body.light-mode {
     --drawing-toolbar-bg: rgba(255, 255, 255, 0.94);
     --selection-bg: rgba(0, 122, 255, 0.24);
 
+    /* Canvas & Whiteboard Engine Tokens (Light Mode) */
+    --canvas-grid-rgb: 0, 0, 0;
+    --canvas-auto-color: #1a1a1d;
+    --canvas-selection-color: #007aff;
+    --canvas-selection-glow: rgba(0, 122, 255, 0.45);
+    --canvas-locked-color: #e67e00;
+    --canvas-locked-glow: rgba(230, 126, 0, 0.5);
+    --canvas-link-color: #0284c7;
+    --canvas-snap-fill: rgba(0, 122, 255, 0.22);
+    --canvas-snap-stroke: #007aff;
+    --canvas-lp-track: rgba(0, 0, 0, 0.14);
+    --canvas-hud-bg: rgba(255, 255, 255, 0.88);
+    --canvas-hud-border: rgba(0, 0, 0, 0.08);
+    --canvas-hud-text: #1f2328;
+    --canvas-hud-muted: #656d76;
+    --canvas-hud-accent: #0969da;
+    --canvas-badge-bg: rgba(255, 255, 255, 0.94);
+    --canvas-block-fill: rgba(0, 122, 255, 0.03);
+    --canvas-block-border: rgba(0, 122, 255, 0.4);
+    --canvas-block-empty-border: rgba(0, 0, 0, 0.05);
+    --canvas-pdf-card-border: rgba(0, 0, 0, 0.16);
+    --canvas-pdf-card-btn-border: rgba(0, 0, 0, 0.3);
+    --meta-theme-color: #f0f2f5;
+
     /* Markdown Syntax Highlight Tokens (Light Mode) */
     --md-hl-heading: #0066cc;
     --md-hl-bold: #d95f02;
