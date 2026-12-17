@@ -1,0 +1,150 @@
+/* 
+ * FLUX WORKSPACE - "FLUX ORANGE" UI STYLE PRESET
+ * ==============================================
+ * Supports both Dark and White (Light) modes with warm orange accents.
+ * Ready for custom button shapes and structural layout overrides.
+ */
+
+/* === DARK MODE (DEFAULT FOR FLUX ORANGE) === */
+body[data-flux-style="orange"] {
+    --bg-color: #111010;
+    --surface-color: #1b1918;
+    --modal-bg: rgba(27, 25, 24, 0.96);
+    --text-primary: #ffffff;
+    --text-secondary: #b8b2ad;
+
+    --accent-color: #ff7a18;
+    --accent-glow: rgba(255, 122, 24, 0.35);
+    --accent-contrast: #120b05;
+
+    --border-color: rgba(255, 255, 255, 0.11);
+    --btn-hover-bg: rgba(255, 122, 24, 0.12);
+    --tool-hover-bg: rgba(255, 122, 24, 0.06);
+    --glass-bg: rgba(27, 25, 24, 0.72);
+    --glass-bg-coarse: rgba(27, 25, 24, 0.90);
+    --drawing-toolbar-bg: rgba(27, 25, 24, 0.95);
+    --selection-bg: rgba(255, 122, 24, 0.28);
+
+    --grid-dot-color: rgba(255, 255, 255, 0.28);
+    --grid-line-color: rgba(255, 255, 255, 0.13);
+    --canvas-grid-rgb: 255, 255, 255;
+    --canvas-auto-color: #ffffff;
+    --canvas-selection-color: #ff7a18;
+    --canvas-selection-glow: rgba(255, 122, 24, 0.50);
+    --canvas-locked-color: #fbbf24;
+    --canvas-locked-glow: rgba(251, 191, 36, 0.50);
+    --canvas-link-color: #ff9f43;
+    --canvas-snap-fill: rgba(255, 122, 24, 0.24);
+    --canvas-snap-stroke: #ff7a18;
+    --canvas-hud-bg: rgba(24, 22, 20, 0.90);
+    --canvas-hud-border: rgba(255, 122, 24, 0.22);
+    --canvas-hud-text: #f5f2ef;
+    --canvas-hud-muted: #9e968f;
+    --canvas-hud-accent: #ff8c38;
+    --canvas-badge-bg: rgba(24, 22, 20, 0.94);
+    --canvas-block-fill: rgba(255, 122, 24, 0.04);
+    --canvas-block-border: rgba(255, 122, 24, 0.42);
+    --canvas-block-empty-border: rgba(255, 255, 255, 0.04);
+    --meta-theme-color: #111010;
+
+    --md-hl-heading: #ff8c38;
+    --md-hl-hr: #ff8c38;
+    --md-hl-link: #ffa35c;
+    --md-hl-table-pipe: #ff8c38;
+
+    --pdf-export-color: #ff8c38;
+    --pdf-export-bg: rgba(255, 122, 24, 0.14);
+    --pdf-export-border: rgba(255, 122, 24, 0.38);
+    --pdf-export-hover-color: #ffa35c;
+    --pdf-export-hover-bg: rgba(255, 122, 24, 0.26);
+    --pdf-export-hover-border: #ff7a18;
+    --pdf-comment-marker-bg: #ea580c;
+    --pdf-comment-marker-hover-bg: #fb923c;
+}
+
+/* === WHITE / LIGHT MODE FOR FLUX ORANGE === */
+body.light-mode[data-flux-style="orange"] {
+    --bg-color: #f7f6f4;
+    --surface-color: #ffffff;
+    --modal-bg: rgba(255, 255, 255, 0.96);
+    --text-primary: #1a1817;
+    --text-secondary: #68625d;
+
+    --accent-color: #ea580c;
+    --accent-glow: rgba(234, 88, 12, 0.24);
+    --accent-contrast: #ffffff;
+
+    --border-color: rgba(26, 24, 23, 0.11);
+    --btn-hover-bg: rgba(234, 88, 12, 0.09);
+    --tool-hover-bg: rgba(234, 88, 12, 0.06);
+    --glass-bg: rgba(255, 255, 255, 0.78);
+    --glass-bg-coarse: rgba(255, 255, 255, 0.92);
+    --drawing-toolbar-bg: rgba(255, 255, 255, 0.96);
+    --selection-bg: rgba(234, 88, 12, 0.22);
+
+    --grid-dot-color: rgba(0, 0, 0, 0.22);
+    --grid-line-color: rgba(0, 0, 0, 0.11);
+    --canvas-grid-rgb: 0, 0, 0;
+    --canvas-auto-color: #1a1817;
+    --canvas-selection-color: #ea580c;
+    --canvas-selection-glow: rgba(234, 88, 12, 0.40);
+    --canvas-locked-color: #b45309;
+    --canvas-locked-glow: rgba(180, 83, 9, 0.42);
+    --canvas-link-color: #c2410c;
+    --canvas-snap-fill: rgba(234, 88, 12, 0.20);
+    --canvas-snap-stroke: #ea580c;
+    --canvas-lp-track: rgba(0, 0, 0, 0.14);
+    --canvas-hud-bg: rgba(255, 255, 255, 0.92);
+    --canvas-hud-border: rgba(234, 88, 12, 0.18);
+    --canvas-hud-text: #1a1817;
+    --canvas-hud-muted: #68625d;
+    --canvas-hud-accent: #ea580c;
+    --canvas-badge-bg: rgba(255, 255, 255, 0.95);
+    --canvas-block-fill: rgba(234, 88, 12, 0.03);
+    --canvas-block-border: rgba(234, 88, 12, 0.40);
+    --canvas-block-empty-border: rgba(0, 0, 0, 0.05);
+    --canvas-pdf-card-border: rgba(26, 24, 23, 0.15);
+    --canvas-pdf-card-btn-border: rgba(26, 24, 23, 0.28);
+    --meta-theme-color: #f7f6f4;
+
+    --md-hl-heading: #ea580c;
+    --md-hl-hr: #ea580c;
+    --md-hl-link: #c2410c;
+    --md-hl-table-pipe: #ea580c;
+
+    --pdf-export-color: #ea580c;
+    --pdf-export-bg: rgba(234, 88, 12, 0.10);
+    --pdf-export-border: rgba(234, 88, 12, 0.35);
+    --pdf-export-hover-color: #c2410c;
+    --pdf-export-hover-bg: rgba(234, 88, 12, 0.20);
+    --pdf-export-hover-border: #ea580c;
+    --pdf-comment-marker-bg: #ea580c;
+    --pdf-comment-marker-hover-bg: #f97316;
+}
+
+/* === ACCENT-ALIGNED COMPONENT DETAILS === */
+body[data-flux-style="orange"] .timer-item.status-running {
+    border-color: rgba(255, 122, 24, 0.34);
+}
+
+body.light-mode[data-flux-style="orange"] .timer-item.status-running {
+    border-color: rgba(234, 88, 12, 0.28);
+}
+
+body[data-flux-style="orange"] #pdf-resize-box {
+    background: rgba(255, 122, 24, 0.08);
+}
+
+body[data-flux-style="orange"] #pdf-resize-box.move-mode {
+    background: rgba(255, 122, 24, 0.14);
+}
+
+body[data-flux-style="orange"] .pdf-container.tool-select .pdf-text-layer ::selection,
+body[data-flux-style="orange"] .pdf-container.tool-select .pdf-text-layer::selection {
+    background: rgba(255, 122, 24, 0.30) !important;
+}
+
+body[data-flux-style="orange"] .pdf-container.tool-select .pdf-text-layer ::-moz-selection,
+body[data-flux-style="orange"] .pdf-container.tool-select .pdf-text-layer::-moz-selection {
+    background: rgba(255, 122, 24, 0.30) !important;
+}

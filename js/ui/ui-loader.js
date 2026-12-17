@@ -159,6 +159,13 @@ class FluxUILoader {
             description: 'High-density compact toolbars and controls',
             cssHref: 'css/themes/compact-pro.css'
         });
+
+        this.registerPreset({
+            id: 'orange',
+            label: 'Flux Orange',
+            description: 'White or dark workspace with warm orange accents',
+            cssHref: 'css/themes/flux-orange.css'
+        });
     }
 }
 

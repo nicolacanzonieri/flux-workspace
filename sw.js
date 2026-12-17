@@ -6,7 +6,7 @@
  * Uses a pure "Cache-First" strategy; updates are delivered via CACHE_NAME versioning.
  */
 
-const CACHE_NAME = 'flux-core-v148';
+const CACHE_NAME = 'flux-core-v149';
 
 const CORE_ASSETS = [
     './',
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
     './css/themes/light.css',
     './css/themes/minimal-crisp.css',
     './css/themes/compact-pro.css',
+    './css/themes/flux-orange.css',
     './css/base.css',
     './css/layout.css',
     './css/components/library.css',
