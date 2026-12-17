@@ -286,239 +286,8 @@ window.FluxDB = FluxDB;
  */
 class FluxApp {
     constructor() {
-        const byRole = (role, fallback) => window.fluxUI
-            ? window.fluxUI.byRole(role, fallback)
-            : document.querySelector(fallback);
-
-        // Cache DOM elements via declarative role contract (with ID/selector fallbacks)
-        this.dom = {
-            splash: byRole('splash', '#splash-screen'),
-            app: byRole('app', '#app'),
-            menu: byRole('home-menu', '#home-menu'),
-            mainTitle: byRole('main-title', '#main-title'),
-            menuContent: byRole('menu-content', '#menu-content'),
-            canvas: byRole('canvas', '#flux-canvas'),
-            toolbar: byRole('toolbar', '#toolbar'),
-            editBar: byRole('edit-bar', '#edit-bar'),
-            
-            // Buttons
-            btnContinue: document.getElementById('btn-continue'),
-            btnNew: document.getElementById('btn-new-board'),
-            btnOpen: document.getElementById('btn-open-file'),
-            btnSettings: document.getElementById('btn-settings-toggle'),
-            topNav: document.querySelector('.top-nav'),
-            btnTopNavToggle: document.getElementById('btn-top-nav-toggle'),
-            btnHome: document.getElementById('btn-home'),
-            btnGeminiToggle: document.getElementById('btn-gemini-toggle'),
-            btnSave: document.getElementById('btn-save-project'),
-            btnGlobalCopy: document.getElementById('btn-global-copy'),
-            btnGlobalPaste: document.getElementById('btn-global-paste'),
-            
-            // Library UI
-            libNav: document.querySelector('.top-left-nav'),
-            btnLibToggle: document.getElementById('btn-library-toggle'),
-            libPopup: document.getElementById('library-popup'),
-            libBoardList: document.getElementById('library-board-list'),
-            btnLibNewBoard: document.getElementById('btn-lib-new-board'),
-            
-            // Library Mode Switching
-            btnLibTabBoards: document.getElementById('btn-lib-tab-boards'),
-            btnLibTabScenes: document.getElementById('btn-lib-tab-scenes'),
-            btnLibTabPdfs: document.getElementById('btn-lib-tab-pdfs'),
-            btnLibTabTimers: document.getElementById('btn-lib-tab-timers'),
-            libViewBoards: document.getElementById('lib-view-boards'),
-            libViewScenes: document.getElementById('lib-view-scenes'),
-            libViewPdfs: document.getElementById('lib-view-pdfs'),
-            libViewTimers: document.getElementById('lib-view-timers'),
-            libSceneList: document.getElementById('library-scene-list'),
-            libPdfList: document.getElementById('library-pdf-list'),
-            libFooterBoards: document.getElementById('lib-footer-boards'),
-            libFooterScenes: document.getElementById('lib-footer-scenes'),
-            libFooterTimers: document.getElementById('lib-footer-timers'),
-            btnLibNewScene: document.getElementById('btn-lib-new-scene'),
-            libTitle: document.getElementById('library-title'),
-
-            // Update Modal
-            updateModal: document.getElementById('update-modal'),
-            btnCloseUpdateModal: document.getElementById('btn-close-update-modal'),
-            btnUpdateLater: document.getElementById('btn-update-later'),
-            btnUpdateConfirm: document.getElementById('btn-update-confirm'),
-
-            // External Link Confirm Modal
-            linkConfirmModal: document.getElementById('link-confirm-modal'),
-            linkConfirmUrl: document.getElementById('link-confirm-url'),
-            btnCloseLinkModal: document.getElementById('btn-close-link-modal'),
-            btnCancelOpenLink: document.getElementById('btn-cancel-open-link'),
-            btnConfirmOpenLink: document.getElementById('btn-confirm-open-link'),
-
-            // Modals & Tools
-            btnCloseSettings: document.getElementById('btn-close-settings'),
-            btnSettingsBack: document.getElementById('btn-settings-back'),
-            settingsTitle: document.getElementById('settings-modal-title'),
-            settingsScrollArea: document.getElementById('settings-scroll-area'),
-            settingsPageHome: document.getElementById('settings-page-home'),
-            settingsPageDetail: document.getElementById('settings-page-detail'),
-            settingsCategoryBtns: document.querySelectorAll('.settings-category-btn'),
-            settingsSections: document.querySelectorAll('#settings-page-detail .setting-section'),
-            btnHardReset: document.getElementById('btn-hard-reset'),
-            btnSoftUpdate: document.getElementById('btn-soft-update'),
-            toolBtns: document.querySelectorAll('.bottom-toolbar .tool-btn'),
-            
-            settingsModal: document.getElementById('settings-modal'),
-            colorModal: document.getElementById('color-modal'),
-            strokeModal: document.getElementById('stroke-modal'),
-            shapesModal: document.getElementById('shapes-modal'),
-            imageModal: document.getElementById('image-modal'),
-            btnCloseImage: document.getElementById('btn-close-image'),
-            btnImageClipboard: document.getElementById('btn-image-clipboard'),
-            btnImageFile: document.getElementById('btn-image-file'),
-            
-            // Markdown / Plain Text Editor
-            editorOverlay: document.getElementById('markdown-editor-overlay'),
-            editorTitle: document.getElementById('editor-overlay-title'),
-            mdInput: document.getElementById('md-input'),
-            mdHighlightBackdrop: document.getElementById('md-highlight-backdrop'),
-            editorOptionsModal: document.getElementById('editor-options-modal'),
-            editorOptionsTitle: document.getElementById('editor-options-title'),
-            btnCloseEditorOptions: document.getElementById('btn-close-editor-options'),
-            editorCoverTopbarStatus: document.getElementById('editor-cover-topbar-status'),
-            btnCoverTopbarEditor: document.getElementById('btn-cover-topbar-editor'),
-            btnEditorHeadings: document.getElementById('btn-editor-headings'),
-            editorHeadingsPopover: document.getElementById('editor-headings-popover'),
-            editorHeadingsCount: document.getElementById('editor-headings-count'),
-            editorHeadingsList: document.getElementById('editor-headings-list'),
-            btnSplitEditor: document.getElementById('btn-split-editor'),
-            btnFullscreenEditor: document.getElementById('btn-fullscreen-editor'),
-            btnCloseEditor: document.getElementById('btn-close-editor'),
-            mdBtns: document.querySelectorAll('.md-btn'), 
-
-            // Formula Editor
-            formulaOverlay: document.getElementById('formula-editor-overlay'),
-            formulaInput: document.getElementById('formula-input'),
-            btnCloseFormula: document.getElementById('btn-close-formula'),
-            latexBtns: document.querySelectorAll('.latex-btn'),
-
-            // Property Controls
-            btnCloseColor: document.getElementById('btn-close-color'),
-            btnCloseStroke: document.getElementById('btn-close-stroke'),
-            btnCloseShapes: document.getElementById('btn-close-shapes'),
-            
-            themeModeBtns: document.querySelectorAll('.theme-mode-btn'),
-            uiStyleGroup: document.getElementById('ui-style-group'),
-            uiStyleSelector: document.getElementById('ui-style-selector'),
-            topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
-            topMarginToggle: document.getElementById('top-margin-toggle'),
-            topMarginControls: document.getElementById('top-margin-controls'),
-            topMarginValue: document.getElementById('top-margin-value'),
-            topMarginSlider: document.getElementById('input-top-margin-slider'),
-            topMarginNumber: document.getElementById('input-top-margin-number'),
-            btnTopMarginMinus: document.getElementById('btn-top-margin-minus'),
-            btnTopMarginPlus: document.getElementById('btn-top-margin-plus'),
-            topMarginModeBtns: document.querySelectorAll('.margin-mode-btn'),
-            geminiBtnToggle: document.getElementById('gemini-btn-toggle'),
-            gridToggle: document.getElementById('grid-toggle'),
-            gridSettingsControls: document.getElementById('grid-settings-controls'),
-            gridStyleBtns: document.querySelectorAll('.grid-style-btn'),
-            gridSpacingLabel: document.getElementById('grid-spacing-label'),
-            gridSpacingValue: document.getElementById('grid-spacing-value'),
-            gridSpacingDesc: document.getElementById('grid-spacing-desc'),
-            gridSpacingSlider: document.getElementById('input-grid-spacing-slider'),
-            gridSpacingNumber: document.getElementById('input-grid-spacing-number'),
-            btnGridSpacingMinus: document.getElementById('btn-grid-spacing-minus'),
-            btnGridSpacingPlus: document.getElementById('btn-grid-spacing-plus'),
-            gridOpacityLabel: document.getElementById('grid-opacity-label'),
-            gridOpacityValue: document.getElementById('grid-opacity-value'),
-            gridOpacitySlider: document.getElementById('input-grid-opacity-slider'),
-            gridOpacityNumber: document.getElementById('input-grid-opacity-number'),
-            btnGridOpacityMinus: document.getElementById('btn-grid-opacity-minus'),
-            btnGridOpacityPlus: document.getElementById('btn-grid-opacity-plus'),
-            measurementUnitValue: document.getElementById('measurement-unit-value'),
-            unitModeBtns: document.querySelectorAll('.unit-mode-btn'),
-            longPressSelectToggle: document.getElementById('long-press-select-toggle'),
-            longPressDelayControls: document.getElementById('long-press-delay-controls'),
-            longPressDelayValue: document.getElementById('long-press-delay-value'),
-            longPressDelaySlider: document.getElementById('input-long-press-delay-slider'),
-            longPressDelayNumber: document.getElementById('input-long-press-delay-number'),
-            btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
-            btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
-            longPressIndicatorBtns: document.querySelectorAll('.lp-indicator-btn'),
-            holdStraightenToggle: document.getElementById('hold-straighten-toggle'),
-            holdStraightenDelayControls: document.getElementById('hold-straighten-delay-controls'),
-            holdStraightenDelayValue: document.getElementById('hold-straighten-delay-value'),
-            holdStraightenDelaySlider: document.getElementById('input-hold-straighten-delay-slider'),
-            holdStraightenDelayNumber: document.getElementById('input-hold-straighten-delay-number'),
-            btnHoldStraightenDelayMinus: document.getElementById('btn-hold-straighten-delay-minus'),
-            btnHoldStraightenDelayPlus: document.getElementById('btn-hold-straighten-delay-plus'),
-            pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
-            pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
-            pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
-            btnPdfNavDelayMinus: document.getElementById('btn-pdf-nav-delay-minus'),
-            btnPdfNavDelayPlus: document.getElementById('btn-pdf-nav-delay-plus'),
-            pdfToolbarPosBtns: document.querySelectorAll('.pdf-toolbar-pos-btn'),
-            markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
-            syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
-            syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
-            blockGridToggle: document.getElementById('block-grid-toggle'),
-            fileInput: document.getElementById('file-input'),
-            imageInput: document.getElementById('image-input'),
-            pdfInput: document.getElementById('pdf-input'),
-
-            btnColorPicker: document.getElementById('btn-color-picker'),
-            btnFillPicker: document.getElementById('btn-fill-picker'),
-            btnStrokePicker: document.getElementById('btn-stroke-picker'),
-            colorDots: document.querySelectorAll('#color-modal .color-dot'),
-            colorOptEmpty: document.getElementById('color-opt-empty'),
-            colorPagesScroller: document.getElementById('color-pages-scroller'),
-            colorPageDots: document.querySelectorAll('#color-modal .color-page-dot'),
-            colorOpacitySection: document.getElementById('color-opacity-section'),
-            colorOpacitySlider: document.getElementById('input-color-opacity-slider'),
-            colorOpacityValue: document.getElementById('color-opacity-value'),
-            colorSpectrumPad: document.getElementById('color-spectrum-pad'),
-            colorSpectrumThumb: document.getElementById('color-spectrum-thumb'),
-            colorHueBar: document.getElementById('color-hue-bar'),
-            colorHueThumb: document.getElementById('color-hue-thumb'),
-            colorCustomPreview: document.getElementById('color-custom-preview'),
-            inputCustomHex: document.getElementById('input-custom-hex'),
-            btnApplyCustomColor: document.getElementById('btn-apply-custom-color'),
-            shapeOptBtns: document.querySelectorAll('.shape-opt-btn'),
-            
-            strokeSlider: document.getElementById('input-stroke-slider'),
-            strokeNumber: document.getElementById('input-stroke-number'),
-            btnStrokeMinus: document.getElementById('btn-stroke-minus'),
-            btnStrokePlus: document.getElementById('btn-stroke-plus'),
-
-            // Contextual Buttons
-            groupTextActions: document.getElementById('group-text-actions'),
-            dividerTextActions: document.getElementById('divider-text-actions'),
-            btnEditText: document.getElementById('btn-edit-text'),
-            btnTextSizeUp: document.getElementById('btn-text-size-up'),
-            btnTextSizeDown: document.getElementById('btn-text-size-down'),
-            btnAlignLeft: document.getElementById('btn-text-align-left'),
-            btnAlignCenter: document.getElementById('btn-text-align-center'),
-            btnAlignRight: document.getElementById('btn-text-align-right'),
-            mdAlignBtns: document.querySelectorAll('.md-align-btn'),
-
-            styleBtns: document.querySelectorAll('[data-style]'),
-            arrowBtns: document.querySelectorAll('[data-arrow]'),
-            btnLineSnap: document.getElementById('btn-line-snap'),
-            btnLineEndpointSnap: document.getElementById('btn-line-endpoint-snap'),
-            btnPenType: document.getElementById('btn-pen-type'),
-            penTypeModal: document.getElementById('pen-type-modal'),
-            btnClosePenType: document.getElementById('btn-close-pen-type'),
-            penTypeBtns: document.querySelectorAll('.pen-type-opt-btn'),
-            wbHlModeBtns: document.querySelectorAll('[data-wb-hl-mode]'),
-            btnPenEraser: document.getElementById('btn-pen-eraser'),
-            btnPenToolbarPos: document.getElementById('btn-pen-toolbar-pos'),
-            penPositionModal: document.getElementById('pen-position-modal'),
-            btnClosePenPos: document.getElementById('btn-close-pen-pos'),
-            penPosBtns: document.querySelectorAll('.pen-pos-opt-btn'),
-            palmModeBtns: document.querySelectorAll('.palm-mode-btn'),
-            btnLock: document.getElementById('btn-lock'),
-            btnDuplicate: document.getElementById('btn-duplicate'),
-            btnDelete: document.getElementById('btn-delete'),
-            btnUndo: document.getElementById('btn-undo'),
-            btnRedo: document.getElementById('btn-redo')
-        };
+        this.ui = new FluxAppUI(this);
+        this.dom = this.ui.dom;
         
         // App Internal State
         this.state = { 
@@ -598,12 +367,6 @@ class FluxApp {
             boards: []
         };
 
-        this.dom.btnUndo = document.getElementById('btn-undo');
-        this.dom.btnRedo = document.getElementById('btn-redo');
-
-        this.dom.lodSlider = document.getElementById('input-lod-threshold');
-        this.dom.lodValueDisplay = document.getElementById('lod-value');
-        
         this.RAM_SNAPSHOT_KEY = 'flux_ram_snapshot';
         this.savedProject = null;
         this.autoSaveTimeout = null;
@@ -869,31 +632,7 @@ class FluxApp {
      * @description Orchestrates the startup animation sequence.
      */
     async revealApplication(skipHomeAnimation = false) {
-        this.dom.app.classList.remove('hidden'); 
-        this.dom.app.classList.add('visible');
-
-        if (skipHomeAnimation) {
-            this.dom.mainTitle.classList.remove('initial-center');
-            this.dom.mainTitle.classList.add('fade-in');
-            this.dom.menuContent.classList.remove('invisible');
-            this.dom.menuContent.classList.add('fade-in');
-            this.dom.splash.classList.add('fast-fade-out');
-            requestAnimationFrame(() => {
-                this.dom.splash.classList.add('fade-out');
-            });
-            this.state.isReady = true;
-            return;
-        }
-
-        await new Promise(r => setTimeout(r, 500)); 
-        this.dom.mainTitle.classList.add('fade-in');
-        await new Promise(r => setTimeout(r, 800)); 
-        this.dom.splash.classList.add('fade-out');
-        await new Promise(r => setTimeout(r, 600)); 
-        this.dom.mainTitle.classList.remove('initial-center');
-        await new Promise(r => setTimeout(r, 400)); 
-        this.dom.menuContent.classList.remove('invisible');
-        this.dom.menuContent.classList.add('fade-in'); 
+        await this.ui.revealApplication(skipHomeAnimation);
         this.state.isReady = true;
     }
 
@@ -1461,19 +1200,18 @@ class FluxApp {
 
     syncHistoryUI() {
         const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
-        if (isPdfOpen && !this.pdfViewer.isSplit()) {
-            this.dom.btnUndo.disabled = this.pdfViewer.state.undoStack.length === 0;
-            this.dom.btnRedo.disabled = this.pdfViewer.state.redoStack.length === 0;
-            return;
-        }
-        if (isPdfOpen && this.pdfViewer.isSplit() && this.pdfViewer.state.lastInteracted === 'pdf') {
-            this.dom.btnUndo.disabled = this.pdfViewer.state.undoStack.length === 0;
-            this.dom.btnRedo.disabled = this.pdfViewer.state.redoStack.length === 0;
+        if (isPdfOpen && (!this.pdfViewer.isSplit() || this.pdfViewer.state.lastInteracted === 'pdf')) {
+            this.ui.setHistoryButtonsState(
+                this.pdfViewer.state.undoStack.length > 0,
+                this.pdfViewer.state.redoStack.length > 0
+            );
             return;
         }
         if (!this.whiteboard) return;
-        this.dom.btnUndo.disabled = this.whiteboard.history.undoStack.length === 0;
-        this.dom.btnRedo.disabled = this.whiteboard.history.redoStack.length === 0;
+        this.ui.setHistoryButtonsState(
+            this.whiteboard.history.undoStack.length > 0,
+            this.whiteboard.history.redoStack.length > 0
+        );
     }
 
     /**
@@ -2707,11 +2445,7 @@ class FluxApp {
         if (this.whiteboard) {
             this.whiteboard.setPalmRejectionMode(valid);
         }
-        if (this.dom.palmModeBtns) {
-            this.dom.palmModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-palm-mode') === valid);
-            });
-        }
+        this.ui.setPalmRejectionUI(valid);
         this.updateEditBar();
     }
 
@@ -2724,16 +2458,7 @@ class FluxApp {
                 this.state.penEraserActive = false;
             }
         }
-        if (this.dom.penTypeBtns) {
-            this.dom.penTypeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-pen-type') === valid);
-            });
-        }
-        if (this.dom.btnPenType) {
-            const iconKey = valid === 'highlighter' ? 'highlighter' : 'pen';
-            if (window.fluxUI) this.dom.btnPenType.innerHTML = window.fluxUI.icon(iconKey);
-            this.dom.btnPenType.title = valid === 'highlighter' ? 'Pen Type: Highlighter' : 'Pen Type: Pen';
-        }
+        this.ui.setPenTypeUI(valid);
         if (!skipRefresh) {
             this.updateEditBar();
             this.scheduleRuntimeSnapshot(1000);
@@ -2746,11 +2471,7 @@ class FluxApp {
         if (!skipRefresh) {
             localStorage.setItem('flux-highlighter-mode', valid);
         }
-        if (this.dom.wbHlModeBtns) {
-            this.dom.wbHlModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-wb-hl-mode') === valid);
-            });
-        }
+        this.ui.setHighlighterModeUI(valid);
         if (!skipRefresh) {
             this.updateEditBar();
             this.scheduleRuntimeSnapshot(1000);
@@ -2783,12 +2504,7 @@ class FluxApp {
     }
 
     syncPenPositionModalUI(ctxKey) {
-        const activePos = this.getToolbarPositionForContext(ctxKey);
-        if (this.dom.penPosBtns) {
-            this.dom.penPosBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-pen-pos') === activePos);
-            });
-        }
+        this.ui.syncPenPositionModalUI(this.getToolbarPositionForContext(ctxKey));
     }
 
     setToolbarPositionForContext(ctxKey, pos) {
@@ -2950,34 +2666,19 @@ class FluxApp {
     }
 
     toggleTopNavMenu(forceState) {
-        if (!this.dom.topNav) return;
-        this.dom.libPopup.classList.add('hidden');
-        const shouldExpand = (typeof forceState === 'boolean') 
-            ? forceState 
-            : !this.dom.topNav.classList.contains('expanded');
-        this.dom.topNav.classList.toggle('expanded', shouldExpand);
+        this.ui.toggleTopNavMenu(forceState);
     }
 
     closeTopNavMenu() {
-        if (this.dom.topNav && this.dom.topNav.classList.contains('expanded')) {
-            this.dom.topNav.classList.remove('expanded');
-        }
+        this.ui.closeTopNavMenu();
     }
 
     loadProjectAndStart(animate = true) {
-        this.dom.menu.classList.add('hidden');
-        this.dom.canvas.classList.remove('hidden');
-        this.dom.toolbar.classList.remove('hidden');
-        this.dom.btnHome.classList.remove('hidden');
-        this.dom.btnSave.classList.remove('hidden');
-        this.dom.libNav.classList.remove('hidden');
-        
         this.state.boardActive = true;
+        this.ui.showBoardShell();
         this.syncGeminiButtonVisibility();
-        document.body.classList.add('board-active');
-        this.closeTopNavMenu();
         this.renderLibrary();
-        
+
         const targetBoardId = (this.project.activeBoardId && this.project.boards.some(b => b.id === this.project.activeBoardId))
             ? this.project.activeBoardId
             : (this.project.boards.length > 0 ? this.project.boards[0].id : null);
@@ -2985,7 +2686,7 @@ class FluxApp {
         if (targetBoardId) {
             this.switchToBoard(targetBoardId, false);
         }
-        if(this.whiteboard) this.whiteboard.resize();
+        if (this.whiteboard) this.whiteboard.resize();
         if (animate) {
             this.playBoardEntranceSequence();
         }
@@ -3733,36 +3434,18 @@ class FluxApp {
     }
 
     syncGeminiButtonVisibility() {
-        if (!this.dom.btnGeminiToggle) return;
-        const shouldShow = !!(this.state.boardActive && this.state.geminiButtonEnabled);
-        this.dom.btnGeminiToggle.classList.toggle('hidden', !shouldShow);
+        this.ui.syncGeminiButtonVisibility(this.state.boardActive, this.state.geminiButtonEnabled);
     }
 
     showSettingsHome() {
         this._activeSettingsSection = null;
-        if (this.dom.settingsPageHome) this.dom.settingsPageHome.classList.remove('hidden');
-        if (this.dom.settingsPageDetail) this.dom.settingsPageDetail.classList.add('hidden');
-        if (this.dom.btnSettingsBack) this.dom.btnSettingsBack.classList.add('hidden');
-        if (this.dom.settingsTitle) this.dom.settingsTitle.textContent = 'Settings';
-        if (this.dom.settingsSections) {
-            this.dom.settingsSections.forEach(sec => sec.classList.add('hidden'));
-        }
-        if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
+        this.ui.showSettingsHome();
     }
 
     openSettingsSection(sectionKey, title) {
         if (!sectionKey) return;
         this._activeSettingsSection = sectionKey;
-        if (this.dom.settingsPageHome) this.dom.settingsPageHome.classList.add('hidden');
-        if (this.dom.settingsPageDetail) this.dom.settingsPageDetail.classList.remove('hidden');
-        if (this.dom.btnSettingsBack) this.dom.btnSettingsBack.classList.remove('hidden');
-        if (this.dom.settingsTitle) this.dom.settingsTitle.textContent = title || 'Settings';
-        if (this.dom.settingsSections) {
-            this.dom.settingsSections.forEach(sec => {
-                sec.classList.toggle('hidden', sec.getAttribute('data-settings-section') !== sectionKey);
-            });
-        }
-        if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
+        this.ui.openSettingsSection(sectionKey, title);
     }
 
     setMeasurementUnit(unitKey) {
@@ -3773,14 +3456,7 @@ class FluxApp {
         this.state.measurementUnit = valid;
         localStorage.setItem('flux-measurement-unit', valid);
 
-        if (this.dom.unitModeBtns) {
-            this.dom.unitModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-unit') === valid);
-            });
-        }
-        if (this.dom.measurementUnitValue && unitMap && unitMap[valid]) {
-            this.dom.measurementUnitValue.textContent = `${unitMap[valid].name} (${unitMap[valid].label})`;
-        }
+        this.ui.setMeasurementUnitUI(valid, unitMap);
         if (this.whiteboard) {
             this.whiteboard.setMeasurementUnit(valid);
         }
@@ -3792,17 +3468,7 @@ class FluxApp {
         if (persist) {
             localStorage.setItem('flux-long-press-select', isEnabled ? 'true' : 'false');
         }
-        if (this.dom.longPressSelectToggle) {
-            this.dom.longPressSelectToggle.checked = isEnabled;
-        }
-        if (this.dom.longPressDelayControls) {
-            this.dom.longPressDelayControls.classList.toggle('hidden', !isEnabled);
-        }
-
-        const selectToolBtn = document.querySelector('.bottom-toolbar .tool-btn[data-tool="select"]');
-        if (selectToolBtn) {
-            selectToolBtn.classList.toggle('hidden', isEnabled);
-        }
+        this.ui.setLongPressSelectUI(isEnabled);
 
         if (this.whiteboard) {
             this.whiteboard.setLongPressSelectEnabled(isEnabled);
@@ -3820,10 +3486,7 @@ class FluxApp {
         this.state.longPressDelay = snapped;
         localStorage.setItem('flux-long-press-delay', snapped);
 
-        if (this.dom.longPressDelayNumber) this.dom.longPressDelayNumber.value = snapped;
-        if (this.dom.longPressDelaySlider) this.dom.longPressDelaySlider.value = snapped;
-        if (this.dom.longPressDelayValue) this.dom.longPressDelayValue.textContent = `${snapped}ms`;
-
+        this.ui.setLongPressDelayUI(snapped);
         if (this.whiteboard) {
             this.whiteboard.setLongPressDelay(snapped);
         }
@@ -3835,11 +3498,7 @@ class FluxApp {
         if (persist) {
             localStorage.setItem('flux-long-press-indicator', valid);
         }
-        if (this.dom.longPressIndicatorBtns) {
-            this.dom.longPressIndicatorBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-lp-indicator') === valid);
-            });
-        }
+        this.ui.setLongPressIndicatorUI(valid);
         if (this.whiteboard) {
             this.whiteboard.setLongPressIndicatorMode(valid);
         }
@@ -3851,12 +3510,7 @@ class FluxApp {
         if (persist) {
             localStorage.setItem('flux-hold-straighten', isEnabled ? 'true' : 'false');
         }
-        if (this.dom.holdStraightenToggle) {
-            this.dom.holdStraightenToggle.checked = isEnabled;
-        }
-        if (this.dom.holdStraightenDelayControls) {
-            this.dom.holdStraightenDelayControls.classList.toggle('hidden', !isEnabled);
-        }
+        this.ui.setHoldStraightenUI(isEnabled);
         if (this.whiteboard) {
             this.whiteboard.setHoldStraightenEnabled(isEnabled);
         }
@@ -3869,10 +3523,7 @@ class FluxApp {
         this.state.holdStraightenDelay = snapped;
         localStorage.setItem('flux-hold-straighten-delay', snapped);
 
-        if (this.dom.holdStraightenDelayNumber) this.dom.holdStraightenDelayNumber.value = snapped;
-        if (this.dom.holdStraightenDelaySlider) this.dom.holdStraightenDelaySlider.value = snapped;
-        if (this.dom.holdStraightenDelayValue) this.dom.holdStraightenDelayValue.textContent = `${snapped}ms`;
-
+        this.ui.setHoldStraightenDelayUI(snapped);
         if (this.whiteboard) {
             this.whiteboard.setHoldStraightenDelay(snapped);
         }
@@ -3884,12 +3535,7 @@ class FluxApp {
         this.state.pdfNavDelaySec = clamped;
         localStorage.setItem('flux-pdf-nav-delay', clamped);
 
-        if (this.dom.pdfNavDelayNumber) this.dom.pdfNavDelayNumber.value = clamped;
-        if (this.dom.pdfNavDelaySlider) this.dom.pdfNavDelaySlider.value = clamped;
-        if (this.dom.pdfNavDelayValue) {
-            this.dom.pdfNavDelayValue.textContent = clamped === 0 ? 'Always Visible' : `${clamped}s`;
-        }
-
+        this.ui.setPdfNavDelayUI(clamped);
         if (this.pdfViewer && this.pdfViewer.setNavArrowsDelay) {
             this.pdfViewer.setNavArrowsDelay(clamped);
         }
@@ -3900,12 +3546,7 @@ class FluxApp {
         this.state.pdfToolbarPosition = valid;
         localStorage.setItem('flux-pdf-toolbar-pos', valid);
 
-        if (this.dom.pdfToolbarPosBtns) {
-            this.dom.pdfToolbarPosBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-pdf-toolbar-pos') === valid);
-            });
-        }
-
+        this.ui.setPdfToolbarPositionUI(valid);
         if (this.pdfViewer && this.pdfViewer.setToolbarPosition) {
             this.pdfViewer.setToolbarPosition(valid);
         }
@@ -3914,29 +3555,14 @@ class FluxApp {
     setMarkdownEditorEnabled(enabled) {
         const isEnabled = !!enabled;
         this.state.markdownEditorEnabled = isEnabled;
-        if (this.dom.markdownEditorToggle) {
-            this.dom.markdownEditorToggle.checked = isEnabled;
-        }
-        if (this.dom.syntaxHighlightGroup) {
-            this.dom.syntaxHighlightGroup.classList.toggle('hidden', !isEnabled);
-        }
-        if (this.dom.editorOverlay) {
-            this.dom.editorOverlay.classList.toggle('plain-text-mode', !isEnabled);
-        }
         if (!isEnabled) {
             this.closeEditorHeadingsPopover();
         }
-        if (this.dom.editorTitle) {
-            this.dom.editorTitle.textContent = isEnabled ? 'Markdown Editor' : 'Text Editor';
-        }
-        if (this.dom.editorOptionsTitle) {
-            this.dom.editorOptionsTitle.textContent = isEnabled ? 'Markdown Editor' : 'Text Editor';
-        }
-        if (this.dom.mdInput) {
-            this.dom.mdInput.placeholder = isEnabled
-                ? ((this.whiteboard && this.whiteboard.constructor.DEFAULT_TEXT_PLACEHOLDER) || "# New Text\nType **Markdown** or $LaTeX$ here...")
-                : ((this.whiteboard && this.whiteboard.constructor.DEFAULT_PLAIN_PLACEHOLDER) || "New Text\nType here...");
-        }
+        const placeholderText = isEnabled
+            ? ((this.whiteboard && this.whiteboard.constructor.DEFAULT_TEXT_PLACEHOLDER) || "# New Text\nType **Markdown** or $LaTeX$ here...")
+            : ((this.whiteboard && this.whiteboard.constructor.DEFAULT_PLAIN_PLACEHOLDER) || "New Text\nType here...");
+
+        this.ui.setMarkdownEditorUI(isEnabled, placeholderText);
         localStorage.setItem('flux-markdown-editor', isEnabled ? 'true' : 'false');
         this.updateMarkdownHighlight();
         if (this.whiteboard) {
@@ -3953,10 +3579,7 @@ class FluxApp {
     setSyntaxHighlightEnabled(enabled) {
         const isEnabled = !!enabled;
         this.state.syntaxHighlightEnabled = isEnabled;
-        if (this.dom.syntaxHighlightToggle) {
-            this.dom.syntaxHighlightToggle.checked = isEnabled;
-        }
-        document.body.classList.toggle('syntax-highlight-off', !isEnabled);
+        this.ui.setSyntaxHighlightUI(isEnabled);
         localStorage.setItem('flux-syntax-highlight', isEnabled ? 'true' : 'false');
         this.updateMarkdownHighlight();
     }
@@ -5468,63 +5091,24 @@ class FluxApp {
     // --- UI HELPERS ---
 
     syncStrokeUI(v, min = 1, max = 50) {
-        const label = `${v}px`;
-        if (this.dom.btnStrokePicker.textContent.trim() !== label) {
-            this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">${label}</span>`;
-        }
-        this.dom.strokeSlider.min = min;
-        this.dom.strokeSlider.max = max;
-        this.dom.strokeNumber.min = min;
-        this.dom.strokeNumber.max = max;
-        this.dom.strokeSlider.value = v;
-        this.dom.strokeNumber.value = v;
+        this.ui.syncStrokeUI(v, min, max);
     }
+
     syncPickerButtonAppearance(btn, c, isA) {
-        if (!btn) return;
-        if (c === 'transparent') {
-            btn.className = 'color-dot transparent';
-            btn.style.background = '';
-        } else if (isA || c === 'auto' || !c) {
-            btn.className = 'color-dot auto';
-            btn.style.background = '';
-        } else {
-            btn.className = 'color-dot';
-            btn.style.background = c;
-        }
+        this.ui.syncPickerButtonAppearance(btn, c, isA);
     }
 
     scrollToColorPage(pageIdx = 0, smooth = false) {
-        const scroller = this.dom.colorPagesScroller;
-        if (!scroller) return;
-        const pageH = scroller.clientHeight || 204;
-        const targetTop = Math.max(0, pageIdx * pageH);
-        if (smooth && typeof scroller.scrollTo === 'function') {
-            scroller.scrollTo({ top: targetTop, behavior: 'smooth' });
-        } else {
-            scroller.scrollTop = targetTop;
-        }
-        if (this.dom.colorPageDots) {
-            this.dom.colorPageDots.forEach((dot, idx) => {
-                dot.classList.toggle('active', idx === pageIdx);
-            });
-        }
+        this.ui.scrollToColorPage(pageIdx, smooth);
     }
 
     syncColorPageDots() {
-        const scroller = this.dom.colorPagesScroller;
-        if (!scroller || !this.dom.colorPageDots) return;
-        const pageH = scroller.clientHeight || 204;
-        const activeIdx = Math.round(scroller.scrollTop / Math.max(1, pageH));
-        this.dom.colorPageDots.forEach((dot, idx) => {
-            dot.classList.toggle('active', idx === activeIdx);
-        });
+        this.ui.syncColorPageDots();
     }
 
     closeColorModal() {
         this.commitOpacityUndoSnapshot();
-        if (this.dom.colorModal) {
-            this.dom.colorModal.classList.add('hidden');
-        }
+        this.ui.closeColorModal();
     }
 
     handleColorOpacityInput(rawVal) {
@@ -5691,25 +5275,7 @@ class FluxApp {
         const s = this.state.spectrumS;
         const v = this.state.spectrumV;
         const hex = this.hsvToHex(h, s, v);
-        const pureHueCss = `hsl(${Math.round(h)}, 100%, 50%)`;
-
-        if (this.dom.colorSpectrumPad) {
-            this.dom.colorSpectrumPad.style.backgroundColor = pureHueCss;
-        }
-        if (this.dom.colorSpectrumThumb) {
-            this.dom.colorSpectrumThumb.style.left = `${(s * 100).toFixed(2)}%`;
-            this.dom.colorSpectrumThumb.style.top = `${((1 - v) * 100).toFixed(2)}%`;
-        }
-        if (this.dom.colorHueThumb) {
-            this.dom.colorHueThumb.style.left = `${((h / 360) * 100).toFixed(2)}%`;
-            this.dom.colorHueThumb.style.background = pureHueCss;
-        }
-        if (this.dom.colorCustomPreview) {
-            this.dom.colorCustomPreview.style.background = hex;
-        }
-        if (!skipHexInput && this.dom.inputCustomHex) {
-            this.dom.inputCustomHex.value = hex;
-        }
+        this.ui.updateSpectrumUI(h, s, v, hex, skipHexInput);
     }
 
     bindColorSpectrumEvents() {
@@ -5882,23 +5448,13 @@ class FluxApp {
             opacityPct = Math.min(100, Math.max(5, Math.round(toolOp * 100)));
         }
 
-        if (this.dom.colorOpacitySection) {
-            this.dom.colorOpacitySection.classList.toggle('hidden', mode !== 'stroke');
-        }
-        if (this.dom.colorOpacitySlider) {
-            this.dom.colorOpacitySlider.value = opacityPct;
-        }
-        if (this.dom.colorOpacityValue) {
-            this.dom.colorOpacityValue.textContent = isMixedOpacity ? 'Mixed' : `${opacityPct}%`;
-        }
-
-        this.dom.colorDots.forEach(dot => {
-            const dotColor = (dot.getAttribute('data-color') || '').toLowerCase();
-            const isActive = !isMixed && (
-                (targetAuto && dotColor === 'auto') ||
-                (!targetAuto && targetColor && dotColor === targetColor)
-            );
-            dot.classList.toggle('active', !!isActive);
+        this.ui.syncColorModalSelectionUI({
+            mode,
+            isMixed,
+            targetAuto,
+            targetColor,
+            opacityPct,
+            isMixedOpacity
         });
 
         if (!isMixed && !targetAuto && targetColor && targetColor !== 'transparent') {
@@ -5933,310 +5489,26 @@ class FluxApp {
     }
 
     updateEditBar() {
-        // If an editor is open (and not in standalone split mode) or PDF is open (and not in split mode), or both are open, hide the bar
         const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
         const isMdOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
         const isFormulaOpen = this.dom.formulaOverlay && !this.dom.formulaOverlay.classList.contains('hidden');
-        if (isFormulaOpen || (isMdOpen && !this.isEditorSplit()) || (isPdfOpen && !this.pdfViewer.isSplit()) || (isMdOpen && isPdfOpen)) { 
-            this.dom.editBar.classList.add('hidden'); 
-            return; 
+        if (isFormulaOpen || (isMdOpen && !this.isEditorSplit()) || (isPdfOpen && !this.pdfViewer.isSplit()) || (isMdOpen && isPdfOpen)) {
+            this.ui.hideEditBar();
+            return;
         }
 
-        if(!this.whiteboard) return;
+        if (!this.whiteboard) return;
         const sel = this.whiteboard.interaction.selectedElements;
-        const wasHidden = this.dom.editBar.classList.contains('hidden');
-        const scrollContainer = this.dom.editBar.querySelector('.toolbar-scroll-container');
-        if(sel.length > 0) {
+        if (sel.length > 0) {
             const ctxKey = this.getActiveEditBarContextKey();
-            const contextChanged = this._lastEditBarContextKey !== ctxKey;
-            this._lastEditBarContextKey = ctxKey;
             const pos = this.getToolbarPositionForContext(ctxKey);
-            this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
-            this.dom.editBar.classList.add(`pen-pos-${pos}`);
-            this.dom.editBar.classList.remove('hidden');
-            if ((wasHidden || contextChanged) && scrollContainer) {
-                scrollContainer.scrollLeft = 0;
-                scrollContainer.scrollTop = 0;
-            }
-
-            if (this.dom.btnLock) {
-                const allLocked = sel.every(el => !!el.locked);
-                this.dom.btnLock.classList.toggle('active', allLocked);
-                this.dom.btnLock.title = allLocked ? 'Unlock' : 'Lock';
-                if (window.fluxUI) {
-                    this.dom.btnLock.innerHTML = window.fluxUI.icon(allLocked ? 'lock' : 'unlock');
-                }
-            }
-            const isSingle = sel.length === 1;
-            const allText = sel.every(el => el.type === 'text');
-            const allLines = sel.every(el => el.type === 'line');
-            const shapes = sel.filter(el => el.type === 'shape');
-            const hasShapes = shapes.length > 0;
-            const strokeElements = sel.filter(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
-            const hasStroke = strokeElements.length > 0;
-            const allLineHighlights = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
-            const colorable = sel.filter(el => el.type !== 'image');
-
-            // Show/Hide groups based on selected element types
-            this.dom.dividerTextActions.style.display = allText ? 'block' : 'none';
-            this.dom.groupTextActions.style.display = allText ? 'flex' : 'none';
-            if (this.dom.btnEditText) {
-                this.dom.btnEditText.style.display = (isSingle && allText) ? 'flex' : 'none';
-            }
-
-            if (allText) {
-                const firstAlign = sel[0].textAlign || 'left';
-                const sameAlign = sel.every(el => (el.textAlign || 'left') === firstAlign);
-                if (this.dom.btnAlignLeft) this.dom.btnAlignLeft.classList.toggle('active', sameAlign && firstAlign === 'left');
-                if (this.dom.btnAlignCenter) this.dom.btnAlignCenter.classList.toggle('active', sameAlign && firstAlign === 'center');
-                if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', sameAlign && firstAlign === 'right');
-            }
-
-            document.getElementById('divider-stroke').style.display = (hasStroke || allLineHighlights) ? 'block' : 'none';
-            document.getElementById('group-stroke').style.display = (hasStroke || allLineHighlights) ? 'flex' : 'none';
-            document.getElementById('divider-style').style.display = hasStroke ? 'block' : 'none';
-            document.getElementById('group-style').style.display = hasStroke ? 'flex' : 'none';
-            document.getElementById('divider-arrows').style.display = allLines ? 'block' : 'none';
-            document.getElementById('group-arrows').style.display = allLines ? 'flex' : 'none';
-
-            if (allLines) {
-                const allArrowStart = sel.every(el => !!el.arrowStart);
-                const allArrowEnd = sel.every(el => !!el.arrowEnd);
-                this.dom.arrowBtns.forEach(b => {
-                    const t = b.getAttribute('data-arrow');
-                    if (t === 'start') b.classList.toggle('active', allArrowStart);
-                    if (t === 'end') b.classList.toggle('active', allArrowEnd);
-                });
-            } else {
-                this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
-            }
-
-            const dividerPenType = document.getElementById('divider-pen-type');
-            const groupPenType = document.getElementById('group-pen-type');
-            if (dividerPenType) dividerPenType.style.display = 'none';
-            if (groupPenType) groupPenType.style.display = 'none';
-
-            const dividerHlMode = document.getElementById('divider-highlighter-mode');
-            const groupHlMode = document.getElementById('group-highlighter-mode');
-            if (dividerHlMode) dividerHlMode.style.display = 'none';
-            if (groupHlMode) groupHlMode.style.display = 'none';
-
-            const dividerPenEraser = document.getElementById('divider-pen-eraser');
-            const groupPenEraser = document.getElementById('group-pen-eraser');
-            if (dividerPenEraser) dividerPenEraser.style.display = 'none';
-            if (groupPenEraser) groupPenEraser.style.display = 'none';
-
-            const dividerPenPos = document.getElementById('divider-pen-pos');
-            const groupPenPos = document.getElementById('group-pen-pos');
-            if (dividerPenPos) dividerPenPos.style.display = 'block';
-            if (groupPenPos) groupPenPos.style.display = 'flex';
-
-            const dividerLineSnap = document.getElementById('divider-line-snap');
-            const groupLineSnap = document.getElementById('group-line-snap');
-            if (dividerLineSnap) dividerLineSnap.style.display = allLines ? 'block' : 'none';
-            if (groupLineSnap) groupLineSnap.style.display = allLines ? 'flex' : 'none';
-            if (allLines && this.dom.btnLineSnap) {
-                this.dom.btnLineSnap.classList.toggle('active', sel.every(el => !!el.snapAngle));
-            }
-            if (allLines && this.dom.btnLineEndpointSnap) {
-                this.dom.btnLineEndpointSnap.classList.toggle('active', sel.every(el => !!el.snapEndpoints));
-            }
-
-            this.dom.btnFillPicker.style.display = hasShapes ? 'flex' : 'none';
-            this.dom.colorOptEmpty.style.display = hasShapes ? 'flex' : 'none';
-
-            if (hasStroke) {
-                this.dom.btnStrokePicker.title = 'Change thickness';
-                const getStrokeWidth = el => el.type === 'shape' ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
-                const firstSw = getStrokeWidth(strokeElements[0]);
-                const sameSw = strokeElements.every(el => getStrokeWidth(el) === firstSw);
-                if (sameSw) {
-                    this.syncStrokeUI(firstSw, 1, 50);
-                } else {
-                    if (this.dom.btnStrokePicker.textContent.trim() !== '—') {
-                        this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">—</span>`;
-                    }
-                    this.dom.strokeSlider.min = 1;
-                    this.dom.strokeSlider.max = 50;
-                    this.dom.strokeNumber.min = 1;
-                    this.dom.strokeNumber.max = 50;
-                    this.dom.strokeSlider.value = firstSw;
-                    this.dom.strokeNumber.value = firstSw;
-                }
-
-                const firstStyle = strokeElements[0].dashStyle || 'solid';
-                const sameStyle = strokeElements.every(el => (el.dashStyle || 'solid') === firstStyle);
-                this.dom.styleBtns.forEach(b => b.classList.toggle('active', sameStyle && b.getAttribute('data-style') === firstStyle));
-            } else if (allLineHighlights) {
-                this.dom.btnStrokePicker.title = 'Change height';
-                const getH = el => Math.min(120, Math.max(4, Math.round(el.height || 24)));
-                const firstH = getH(sel[0]);
-                const sameH = sel.every(el => getH(el) === firstH);
-                if (sameH) {
-                    this.syncStrokeUI(firstH, 4, 120);
-                } else {
-                    if (this.dom.btnStrokePicker.textContent.trim() !== '—') {
-                        this.dom.btnStrokePicker.innerHTML = `<span style="pointer-events: none;">—</span>`;
-                    }
-                    this.dom.strokeSlider.min = 4;
-                    this.dom.strokeSlider.max = 120;
-                    this.dom.strokeNumber.min = 4;
-                    this.dom.strokeNumber.max = 120;
-                    this.dom.strokeSlider.value = firstH;
-                    this.dom.strokeNumber.value = firstH;
-                }
-            }
-
-            if (hasShapes) {
-                const firstShape = shapes[0];
-                const allSameAutoFill = shapes.every(el => !!el.isAutoFill);
-                const allSameFill = !firstShape.isAutoFill && shapes.every(el => !el.isAutoFill && (el.fillColor || 'transparent').toLowerCase() === (firstShape.fillColor || 'transparent').toLowerCase());
-                if (allSameAutoFill) {
-                    this.syncPickerButtonAppearance(this.dom.btnFillPicker, firstShape.fillColor, true);
-                } else if (allSameFill) {
-                    this.syncPickerButtonAppearance(this.dom.btnFillPicker, firstShape.fillColor || 'transparent', false);
-                } else {
-                    this.dom.btnFillPicker.className = 'color-dot mixed';
-                    this.dom.btnFillPicker.style.background = '';
-                }
-            }
-
-            const colorGroup = this.dom.btnColorPicker ? this.dom.btnColorPicker.parentElement : null;
-            if (colorable.length > 0) {
-                if (colorGroup) colorGroup.style.display = 'flex';
-                this.dom.btnColorPicker.style.display = 'flex';
-                const allPdf = colorable.length === sel.length && sel.every(el => el.type === 'pdf');
-                const allHighlights = colorable.length === sel.length && sel.every(el => el.type === 'highlight');
-                this.dom.btnColorPicker.title = allPdf ? 'Border Color' : (allHighlights ? 'Highlight Color' : 'Color');
-                const isElAutoColor = (el) => !!el.isAutoColor || (el.type === 'pdf' && el.isAutoColor === undefined && !el.color);
-                const firstColorEl = colorable[0];
-                const allSameAutoColor = colorable.every(el => isElAutoColor(el));
-                const allSameColor = !isElAutoColor(firstColorEl) && colorable.every(el => !isElAutoColor(el) && (el.color || '').toLowerCase() === (firstColorEl.color || '').toLowerCase());
-                if (allSameAutoColor) {
-                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, true);
-                } else if (allSameColor) {
-                    this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, false);
-                } else {
-                    this.dom.btnColorPicker.className = 'color-dot mixed';
-                    this.dom.btnColorPicker.style.background = '';
-                }
-            } else {
-                this.dom.btnColorPicker.style.display = 'none';
-                if (colorGroup && !hasShapes) {
-                    colorGroup.style.display = 'none';
-                }
-            }
-
-            const hasAnyBeforeActions = (colorable.length > 0 || hasShapes || allText || hasStroke || allLineHighlights || allLines);
-            const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
-            if (actionsParent) {
-                actionsParent.style.display = 'flex';
-                if (actionsParent.previousElementSibling && actionsParent.previousElementSibling.classList.contains('toolbar-divider')) {
-                    actionsParent.previousElementSibling.style.display = hasAnyBeforeActions ? 'block' : 'none';
-                }
-            }
+            this.ui.updateEditBarForSelection(sel, ctxKey, pos);
         } else if (this.state.activeTool === 'pen') {
-            const contextChanged = this._lastEditBarContextKey !== 'drawing';
-            this._lastEditBarContextKey = 'drawing';
             const pos = this.getToolbarPositionForContext('drawing');
-            this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
-            this.dom.editBar.classList.add(`pen-pos-${pos}`);
-            this.dom.editBar.classList.remove('hidden');
-            if ((wasHidden || contextChanged) && scrollContainer) {
-                scrollContainer.scrollLeft = 0;
-                scrollContainer.scrollTop = 0;
-            }
-
-            const colorGroup = this.dom.btnColorPicker ? this.dom.btnColorPicker.parentElement : null;
-            if (colorGroup) colorGroup.style.display = 'flex';
-
-            this.dom.dividerTextActions.style.display = 'none';
-            this.dom.groupTextActions.style.display = 'none';
-
-            const isHighlighter = this.state.penType === 'highlighter';
-            const hlMode = this.state.highlighterMode || 'rect';
-            const showHeightControl = !isHighlighter || hlMode === 'line';
-
-            document.getElementById('divider-stroke').style.display = showHeightControl ? 'block' : 'none';
-            document.getElementById('group-stroke').style.display = showHeightControl ? 'flex' : 'none';
-            if (isHighlighter) {
-                this.syncStrokeUI(this.state.highlighterHeight || 24, 4, 120);
-                this.dom.btnStrokePicker.title = 'Change height';
-            } else {
-                this.syncStrokeUI(this.state.penWidth || 3, 1, 50);
-                this.dom.btnStrokePicker.title = 'Change thickness';
-            }
-
-            const dividerPenType = document.getElementById('divider-pen-type');
-            const groupPenType = document.getElementById('group-pen-type');
-            if (dividerPenType) dividerPenType.style.display = 'block';
-            if (groupPenType) groupPenType.style.display = 'flex';
-
-            const dividerHlMode = document.getElementById('divider-highlighter-mode');
-            const groupHlMode = document.getElementById('group-highlighter-mode');
-            if (isHighlighter) {
-                document.getElementById('divider-style').style.display = 'none';
-                document.getElementById('group-style').style.display = 'none';
-                if (dividerHlMode) dividerHlMode.style.display = 'block';
-                if (groupHlMode) groupHlMode.style.display = 'flex';
-                if (this.dom.wbHlModeBtns) {
-                    this.dom.wbHlModeBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-wb-hl-mode') === hlMode));
-                }
-            } else {
-                document.getElementById('divider-style').style.display = 'block';
-                document.getElementById('group-style').style.display = 'flex';
-                const currentStyle = this.state.penDashStyle || 'solid';
-                this.dom.styleBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-style') === currentStyle));
-                if (dividerHlMode) dividerHlMode.style.display = 'none';
-                if (groupHlMode) groupHlMode.style.display = 'none';
-            }
-
-            document.getElementById('divider-arrows').style.display = 'none';
-            document.getElementById('group-arrows').style.display = 'none';
-            this.dom.arrowBtns.forEach(b => b.classList.remove('active'));
-
-            const dividerLineSnap = document.getElementById('divider-line-snap');
-            const groupLineSnap = document.getElementById('group-line-snap');
-            if (dividerLineSnap) dividerLineSnap.style.display = 'none';
-            if (groupLineSnap) groupLineSnap.style.display = 'none';
-
-            const dividerPenEraser = document.getElementById('divider-pen-eraser');
-            const groupPenEraser = document.getElementById('group-pen-eraser');
-            if (dividerPenEraser) dividerPenEraser.style.display = 'block';
-            if (groupPenEraser) groupPenEraser.style.display = 'flex';
-            if (this.dom.btnPenEraser) {
-                const eraserOn = !!this.state.penEraserActive;
-                this.dom.btnPenEraser.classList.toggle('active', eraserOn);
-                this.dom.btnPenEraser.title = eraserOn
-                    ? (isHighlighter ? 'Stroke Eraser Active (Tap to return to Highlighter)' : 'Stroke Eraser Active (Tap to return to Pen)')
-                    : 'Stroke Eraser (Tap or drag over strokes to erase)';
-            }
-
-            const dividerPenPos = document.getElementById('divider-pen-pos');
-            const groupPenPos = document.getElementById('group-pen-pos');
-            if (dividerPenPos) dividerPenPos.style.display = 'block';
-            if (groupPenPos) groupPenPos.style.display = 'flex';
-
-            this.dom.btnFillPicker.style.display = 'none';
-            this.dom.colorOptEmpty.style.display = 'none';
-
-            this.dom.btnColorPicker.style.display = 'flex';
-            this.dom.btnColorPicker.title = isHighlighter ? 'Highlighter Color' : 'Color';
-            if (isHighlighter) {
-                this.syncPickerButtonAppearance(this.dom.btnColorPicker, this.state.highlighterColor, this.state.highlighterIsAuto);
-            } else {
-                this.syncPickerButtonAppearance(this.dom.btnColorPicker, this.state.penColor, this.state.penIsAuto);
-            }
-
-            if (this.dom.btnEditText) this.dom.btnEditText.style.display = 'flex';
-            const actionsParent = this.dom.btnDuplicate ? this.dom.btnDuplicate.parentElement : (this.dom.btnLock ? this.dom.btnLock.parentElement : null);
-            if (actionsParent) {
-                actionsParent.style.display = 'none';
-                if (actionsParent.previousElementSibling && actionsParent.previousElementSibling.classList.contains('toolbar-divider')) {
-                    actionsParent.previousElementSibling.style.display = 'none';
-                }
-            }
-        } else this.dom.editBar.classList.add('hidden');
+            this.ui.updateEditBarForDrawing(this.state, pos);
+        } else {
+            this.ui.hideEditBar();
+        }
     }
 
     // --- TOOL ACTIONS ---
@@ -6244,21 +5516,7 @@ class FluxApp {
     // --- COPY & PASTE SYSTEM ---
 
     showToast(message) {
-        let toast = document.getElementById('flux-toast');
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'flux-toast';
-            toast.className = 'flux-toast';
-            document.body.appendChild(toast);
-        }
-        toast.textContent = message;
-        toast.classList.remove('show');
-        void toast.offsetWidth; // Force reflow
-        toast.classList.add('show');
-        clearTimeout(this._toastTimer);
-        this._toastTimer = setTimeout(() => {
-            toast.classList.remove('show');
-        }, 2200);
+        this.ui.showToast(message);
     }
 
     async copySelectedElements() {
@@ -6731,7 +5989,7 @@ class FluxApp {
             this.state.penEraserActive = false;
         }
         this.state.activeTool = finalTool; 
-        this.dom.toolBtns.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-tool') === finalTool));
+        this.ui.syncSelectedToolUI(finalTool);
         if (this.whiteboard) {
             if (finalTool !== 'select' && !keepSel) {
                 this.whiteboard.interaction.selectedElements = [];
@@ -6824,33 +6082,22 @@ class FluxApp {
     }
 
     showUpdateModal() {
-        if (this.dom.updateModal) {
-            this.dom.updateModal.classList.remove('hidden');
-        }
+        this.ui.showUpdateModal();
     }
 
     dismissUpdateModal() {
-        if (this.dom.updateModal) {
-            this.dom.updateModal.classList.add('hidden');
-        }
+        this.ui.dismissUpdateModal();
     }
 
     requestOpenLink(url) {
         if (!url) return;
         this.pendingExternalUrl = url;
-        if (this.dom.linkConfirmUrl) {
-            this.dom.linkConfirmUrl.textContent = url;
-        }
-        if (this.dom.linkConfirmModal) {
-            this.dom.linkConfirmModal.classList.remove('hidden');
-        }
+        this.ui.openLinkConfirmModal(url);
     }
 
     closeLinkConfirmModal() {
         this.pendingExternalUrl = null;
-        if (this.dom.linkConfirmModal) {
-            this.dom.linkConfirmModal.classList.add('hidden');
-        }
+        this.ui.closeLinkConfirmModal();
     }
 
     async applyStartupUpdate() {
@@ -6946,25 +6193,14 @@ class FluxApp {
     setTopBarLayout(layout, persist = true) {
         const validLayout = layout === 'swapped' ? 'swapped' : 'default';
         this.state.topBarLayout = validLayout;
-        document.body.classList.toggle('top-bars-swapped', validLayout === 'swapped');
-        if (this.dom.topBarLayoutBtns) {
-            this.dom.topBarLayoutBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-top-bar-layout') === validLayout);
-            });
-        }
+        this.ui.setTopBarLayoutUI(validLayout);
         if (persist) {
             localStorage.setItem('flux-top-bar-layout', validLayout);
         }
     }
 
     setTopMarginEnabled(enabled) {
-        if (enabled) {
-            document.body.classList.add('top-margin-active');
-            if (this.dom.topMarginControls) this.dom.topMarginControls.classList.remove('hidden');
-        } else {
-            document.body.classList.remove('top-margin-active');
-            if (this.dom.topMarginControls) this.dom.topMarginControls.classList.add('hidden');
-        }
+        this.ui.setTopMarginEnabledUI(enabled);
         localStorage.setItem('flux-top-margin-enabled', enabled ? 'true' : 'false');
         this.refreshViewportAfterMarginChange();
     }
@@ -6972,25 +6208,14 @@ class FluxApp {
     setTopMarginMode(mode) {
         const validMode = (mode === 'landscape' || mode === 'both') ? mode : 'portrait';
         this.state.topMarginMode = validMode;
-        document.body.classList.remove('margin-mode-portrait', 'margin-mode-landscape', 'margin-mode-both');
-        document.body.classList.add(`margin-mode-${validMode}`);
-        if (this.dom.topMarginModeBtns) {
-            this.dom.topMarginModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-mode') === validMode);
-            });
-        }
+        this.ui.setTopMarginModeUI(validMode);
         localStorage.setItem('flux-top-margin-mode', validMode);
         this.refreshViewportAfterMarginChange();
     }
 
     setGridEnabled(enabled) {
         const isEnabled = !!enabled;
-        if (this.dom.gridToggle) {
-            this.dom.gridToggle.checked = isEnabled;
-        }
-        if (this.dom.gridSettingsControls) {
-            this.dom.gridSettingsControls.classList.toggle('hidden', !isEnabled);
-        }
+        this.ui.setGridEnabledUI(isEnabled);
         localStorage.setItem('flux-grid', isEnabled ? 'true' : 'false');
         if (this.whiteboard) {
             this.whiteboard.setGridEnabled(isEnabled);
@@ -7002,46 +6227,12 @@ class FluxApp {
         this.state.gridStyle = validStyle;
         localStorage.setItem('flux-grid-style', validStyle);
 
-        if (this.dom.gridStyleBtns) {
-            this.dom.gridStyleBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-grid-style') === validStyle);
-            });
-        }
-
-        const meta = {
-            dots: {
-                label: 'Dot Spacing',
-                desc: 'Adjust the distance between each dot on the board.',
-                visLabel: 'Dot Visibility'
-            },
-            squares: {
-                label: 'Square Size',
-                desc: 'Adjust the width and height of each square cell.',
-                visLabel: 'Square Visibility'
-            },
-            lines: {
-                label: 'Line Spacing',
-                desc: 'Adjust the vertical space between horizontal lines.',
-                visLabel: 'Line Visibility'
-            }
-        }[validStyle];
-
-        if (this.dom.gridSpacingLabel) this.dom.gridSpacingLabel.textContent = meta.label;
-        if (this.dom.gridSpacingDesc) this.dom.gridSpacingDesc.textContent = meta.desc;
-
         const spacing = this.state.gridSpacings[validStyle] || (validStyle === 'lines' ? 36 : 40);
-        if (this.dom.gridSpacingNumber) this.dom.gridSpacingNumber.value = spacing;
-        if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = spacing;
-        if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${spacing}px`;
-
         const opacity = (this.state.gridOpacities && this.state.gridOpacities[validStyle] !== undefined)
             ? this.state.gridOpacities[validStyle]
             : (validStyle === 'dots' ? 30 : 15);
-        if (this.dom.gridOpacityLabel) this.dom.gridOpacityLabel.textContent = meta.visLabel;
-        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = opacity;
-        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = opacity;
-        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${opacity}%`;
 
+        this.ui.setGridStyleUI(validStyle, spacing, opacity);
         if (this.whiteboard) {
             this.whiteboard.setGridStyle(validStyle);
         }
@@ -7056,10 +6247,7 @@ class FluxApp {
         this.state.gridSpacings[style] = num;
         localStorage.setItem(`flux-grid-gap-${style}`, num);
 
-        if (this.dom.gridSpacingNumber) this.dom.gridSpacingNumber.value = num;
-        if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = num;
-        if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${num}px`;
-
+        this.ui.setGridSpacingUI(num);
         if (this.whiteboard) {
             this.whiteboard.setGridSpacing(style, num);
         }
@@ -7074,10 +6262,7 @@ class FluxApp {
         this.state.gridOpacities[style] = num;
         localStorage.setItem(`flux-grid-opacity-${style}`, num);
 
-        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = num;
-        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = num;
-        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${num}%`;
-
+        this.ui.setGridOpacityUI(num);
         if (this.whiteboard) {
             this.whiteboard.setGridOpacity(style, num);
         }
@@ -7085,10 +6270,7 @@ class FluxApp {
 
     setTopMarginValue(val) {
         const num = Math.min(Math.max(parseInt(val, 10) || 0, 0), 250);
-        document.documentElement.style.setProperty('--custom-top-offset', `${num}px`);
-        if (this.dom.topMarginNumber) this.dom.topMarginNumber.value = num;
-        if (this.dom.topMarginSlider) this.dom.topMarginSlider.value = num;
-        if (this.dom.topMarginValue) this.dom.topMarginValue.textContent = `${num}px`;
+        this.ui.setTopMarginValueUI(num);
         localStorage.setItem('flux-top-margin-value', num);
         this.refreshViewportAfterMarginChange();
     }
@@ -7124,51 +6306,15 @@ class FluxApp {
     }
 
     syncThemeModeButtons(mode) {
-        if (this.dom.themeModeBtns) {
-            this.dom.themeModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-theme-mode') === mode);
-            });
-        }
+        this.ui.syncThemeModeButtons(mode);
     }
 
     renderUIStyleSelector() {
-        if (!this.dom.uiStyleGroup || !this.dom.uiStyleSelector || !window.fluxTheme) return;
-        const styles = window.fluxTheme.getRegisteredStyles();
-        if (styles.length <= 1) {
-            this.dom.uiStyleGroup.classList.add('hidden');
-            return;
-        }
-        this.dom.uiStyleGroup.classList.remove('hidden');
-        this.dom.uiStyleSelector.innerHTML = '';
-        const activeStyle = window.fluxTheme.getActiveStyle();
-        styles.forEach(style => {
-            const btn = window.fluxUI
-                ? window.fluxUI.createTemplate('uiStyleButton', {
-                    style,
-                    isActive: !!(activeStyle && activeStyle.id === style.id)
-                })
-                : document.createElement('button');
-            if (!window.fluxUI) {
-                btn.type = 'button';
-                btn.className = `margin-mode-btn ui-style-btn${activeStyle && activeStyle.id === style.id ? ' active' : ''}`;
-                btn.setAttribute('data-ui-style', style.id);
-                btn.textContent = style.label;
-                if (style.description) btn.title = style.description;
-            }
-            btn.addEventListener('click', () => {
-                window.fluxTheme.setStyle(style.id, true);
-            });
-            this.dom.uiStyleSelector.appendChild(btn);
-        });
+        this.ui.renderUIStyleSelector();
     }
 
     syncUIStyleButtons() {
-        if (!this.dom.uiStyleSelector || !window.fluxTheme) return;
-        const activeStyle = window.fluxTheme.getActiveStyle();
-        const activeId = activeStyle ? activeStyle.id : 'default';
-        this.dom.uiStyleSelector.querySelectorAll('.ui-style-btn').forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-ui-style') === activeId);
-        });
+        this.ui.syncUIStyleButtons();
     }
 
     setThemeMode(mode, persist = true, isInitialLoad = false) {
@@ -7241,102 +6387,15 @@ class FluxApp {
     }
 
     clearBoardEntranceAnimations() {
-        document.body.classList.remove('board-entrance-pending');
-        if (this._entranceTimer) {
-            clearTimeout(this._entranceTimer);
-            this._entranceTimer = null;
-        }
-        if (this._switchTimer) {
-            clearTimeout(this._switchTimer);
-            this._switchTimer = null;
-        }
-
-        [this.dom.canvas, this.dom.toolbar, this.dom.editBar, this.dom.libNav, this.dom.topNav].forEach(el => {
-            if (el) el.classList.remove('board-entering', 'board-switching');
-        });
-        if (this.dom.toolBtns) {
-            this.dom.toolBtns.forEach(btn => {
-                btn.style.removeProperty('--tool-delay');
-            });
-        }
-        if (this.dom.editBar) {
-            this.dom.editBar.querySelectorAll('.tool-btn, .color-dot').forEach(item => {
-                item.style.removeProperty('--tool-delay');
-            });
-        }
+        this.ui.clearBoardEntranceAnimations();
     }
 
     playBoardEntranceSequence() {
-        this.clearBoardEntranceAnimations();
-
-        const hasVisibleToolbar = this.dom.toolbar && !this.dom.toolbar.classList.contains('hidden');
-        const hasVisibleEditBar = this.dom.editBar && !this.dom.editBar.classList.contains('hidden');
-
-        if (hasVisibleToolbar && this.dom.toolBtns) {
-            let visibleIdx = 0;
-            this.dom.toolBtns.forEach((btn) => {
-                if (!btn.classList.contains('hidden')) {
-                    btn.style.setProperty('--tool-delay', `${540 + visibleIdx * 34}ms`);
-                    visibleIdx++;
-                }
-            });
-        }
-
-        if (hasVisibleEditBar) {
-            const editItems = Array.from(this.dom.editBar.querySelectorAll('.tool-btn, .color-dot')).filter(item => {
-                const group = item.closest('.edit-group');
-                if (group && getComputedStyle(group).display === 'none') return false;
-                return getComputedStyle(item).display !== 'none';
-            });
-            editItems.forEach((item, idx) => {
-                item.style.setProperty('--tool-delay', `${540 + idx * 34}ms`);
-            });
-        }
-
-        if (this.dom.canvas) void this.dom.canvas.offsetWidth;
-        if (hasVisibleToolbar) void this.dom.toolbar.offsetWidth;
-        if (hasVisibleEditBar) void this.dom.editBar.offsetWidth;
-        if (this.dom.libNav) void this.dom.libNav.offsetWidth;
-        if (this.dom.topNav) void this.dom.topNav.offsetWidth;
-
-        if (this.dom.canvas) this.dom.canvas.classList.add('board-entering');
-        if (hasVisibleToolbar) this.dom.toolbar.classList.add('board-entering');
-        if (hasVisibleEditBar) this.dom.editBar.classList.add('board-entering');
-        if (this.dom.libNav) this.dom.libNav.classList.add('board-entering');
-        if (this.dom.topNav) this.dom.topNav.classList.add('board-entering');
-
-        this._entranceTimer = setTimeout(() => {
-            if (this.dom.canvas) this.dom.canvas.classList.remove('board-entering');
-            if (this.dom.toolbar) this.dom.toolbar.classList.remove('board-entering');
-            if (this.dom.editBar) this.dom.editBar.classList.remove('board-entering');
-            if (this.dom.libNav) this.dom.libNav.classList.remove('board-entering');
-            if (this.dom.topNav) this.dom.topNav.classList.remove('board-entering');
-            if (this.dom.toolBtns) {
-                this.dom.toolBtns.forEach(btn => btn.style.removeProperty('--tool-delay'));
-            }
-            if (this.dom.editBar) {
-                this.dom.editBar.querySelectorAll('.tool-btn, .color-dot').forEach(item => {
-                    item.style.removeProperty('--tool-delay');
-                });
-            }
-            this._entranceTimer = null;
-        }, 1880);
+        this.ui.playBoardEntranceSequence();
     }
 
     playBoardSwitchAnimation() {
-        if (!this.dom.canvas || this.dom.canvas.classList.contains('board-entering')) return;
-        if (this._switchTimer) {
-            clearTimeout(this._switchTimer);
-            this._switchTimer = null;
-        }
-        this.dom.canvas.classList.remove('board-switching');
-        void this.dom.canvas.offsetWidth;
-        this.dom.canvas.classList.add('board-switching');
-
-        this._switchTimer = setTimeout(() => {
-            if (this.dom.canvas) this.dom.canvas.classList.remove('board-switching');
-            this._switchTimer = null;
-        }, 420);
+        this.ui.playBoardSwitchAnimation();
     }
 
     startNewBoard() {
@@ -7345,17 +6404,10 @@ class FluxApp {
         this._deletedBoardIds.clear();
         this.project = { name: "Untitled Project", boards: [] };
         this.addNewBoardToProject("Initial Board");
-        this.dom.menu.classList.add('hidden'); 
-        this.dom.canvas.classList.remove('hidden');
-        this.dom.toolbar.classList.remove('hidden'); 
-        this.dom.btnHome.classList.remove('hidden');
-        this.dom.btnSave.classList.remove('hidden'); 
-        this.dom.libNav.classList.remove('hidden');
-        if(this.whiteboard) this.whiteboard.resize();
-        this.state.boardActive = true; 
+        this.state.boardActive = true;
+        this.ui.showBoardShell();
+        if (this.whiteboard) this.whiteboard.resize();
         this.syncGeminiButtonVisibility();
-        document.body.classList.add('board-active');
-        this.closeTopNavMenu();
         this.renderLibrary();
         this.autoSaveProject(true);
         this.playBoardEntranceSequence();
@@ -7421,9 +6473,7 @@ class FluxApp {
         this._projectMetaDirty = false;
         this.project = { name: "Untitled Project", boards: [] };
         this.state.activeBoardId = null;
-        this.state.boardActive = false; 
-        document.body.classList.remove('board-active');
-        this.closeTopNavMenu();
+        this.state.boardActive = false;
 
         if (this.pdfViewer) {
             this.pdfViewer.close();
@@ -7433,14 +6483,7 @@ class FluxApp {
             this.whiteboard.clearBoard();
         }
 
-        this.dom.canvas.classList.add('hidden');
-        this.dom.toolbar.classList.add('hidden'); 
-        this.dom.editBar.classList.add('hidden'); 
-        this.dom.btnHome.classList.add('hidden');
-        if (this.dom.btnGeminiToggle) this.dom.btnGeminiToggle.classList.add('hidden');
-        this.dom.btnSave.classList.add('hidden'); 
-        this.dom.libNav.classList.add('hidden'); 
-        this.dom.menu.classList.remove('hidden'); 
+        this.ui.showHomeShell();
         this.renderLibrary();
 
         this.checkSavedProject();
