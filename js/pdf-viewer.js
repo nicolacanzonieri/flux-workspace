@@ -1398,18 +1398,8 @@ class FluxPdfViewer {
             ? (this.state.splitMode === 'top' || this.state.splitMode === 'bottom')
             : !isLandscape;
 
-        if (isVertical) {
-            this.dom.btnSplit.innerHTML = `
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="18" height="18" x="3" y="3" rx="2"/>
-                    <path d="M3 12h18"/>
-                </svg>`;
-        } else {
-            this.dom.btnSplit.innerHTML = `
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="18" height="18" x="3" y="3" rx="2"/>
-                    <path d="M12 3v18"/>
-                </svg>`;
+        if (window.fluxUI) {
+            this.dom.btnSplit.innerHTML = window.fluxUI.icon(isVertical ? 'splitVertical' : 'splitHorizontal');
         }
     }
 
@@ -2650,20 +2640,20 @@ class FluxPdfViewer {
 
                 this.dom.annotationLayer.appendChild(el);
             } else if (annot.type === 'comment') {
-                const marker = document.createElement('div');
-                marker.className = 'annotation-comment-marker';
-
                 const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+                const marker = window.fluxUI
+                    ? window.fluxUI.createTemplate('pdfCommentMarker', { annot, size: curSize })
+                    : document.createElement('div');
+                if (!window.fluxUI) {
+                    marker.className = 'annotation-comment-marker';
+                    marker.style.width = `${curSize}px`;
+                    marker.style.height = `${curSize}px`;
+                    marker.style.borderRadius = `${curSize / 2}px`;
+                    marker.title = annot.text || 'Comment';
+                    marker.dataset.id = annot.id;
+                }
                 marker.style.left = `${annot.x * currentW}px`;
                 marker.style.top = `${annot.y * currentH}px`;
-                marker.style.width = `${curSize}px`;
-                marker.style.height = `${curSize}px`;
-                marker.style.borderRadius = `${curSize / 2}px`;
-                marker.title = annot.text || 'Comment';
-                marker.dataset.id = annot.id;
-
-                const iconSize = Math.max(3, Math.round(curSize * 0.58));
-                marker.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>`;
 
                 marker.addEventListener('click', (e) => {
                     e.stopPropagation();

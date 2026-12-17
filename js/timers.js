@@ -740,77 +740,61 @@ class FluxTimerManager {
         this.dom.list.innerHTML = '';
 
         if (this.timers.length === 0) {
-            this.dom.list.innerHTML = '<div class="empty-state">No timers yet. Tap a preset or + New Timer.</div>';
+            const emptyEl = window.fluxUI
+                ? window.fluxUI.createTemplate('emptyState', { message: 'No timers yet. Tap a preset or + New Timer.' })
+                : null;
+            if (emptyEl) this.dom.list.appendChild(emptyEl);
+            else this.dom.list.innerHTML = '<div class="empty-state">No timers yet. Tap a preset or + New Timer.</div>';
             this.updateLibraryBadge();
             return;
         }
 
         this.timers.forEach(t => {
-            const item = document.createElement('div');
-            item.className = `library-item timer-item status-${t.status}`;
-            item.setAttribute('data-timer-id', t.id);
-
             const pct = t.durationMs > 0 ? Math.max(0, Math.min(100, (t.remainingMs / t.durationMs) * 100)) : 0;
-            const isRunning = t.status === 'running';
-            const isRinging = t.status === 'ringing';
-
-            const primaryBtnIcon = isRinging
-                ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`
-                : isRunning
-                    ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`
-                    : `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
-
-            item.innerHTML = `
-                <div class="timer-item-top">
-                    <div class="timer-item-meta">
-                        <span class="timer-name">${this.escapeHtml(t.name)}</span>
-                        <span class="timer-countdown">${this.formatDuration(t.remainingMs)}</span>
-                    </div>
-                    <div class="lib-actions timer-actions">
-                        <button type="button" class="lib-mini-btn timer-play-btn ${isRinging ? 'stop-ring' : (isRunning ? 'pause' : 'play')}" title="${isRinging ? 'Stop Alarm' : (isRunning ? 'Pause' : 'Start')}">
-                            ${primaryBtnIcon}
-                        </button>
-                        <button type="button" class="lib-mini-btn timer-reset-btn" title="Reset">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                        </button>
-                        <button type="button" class="lib-mini-btn rename" title="Rename">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
-                        </button>
-                        <button type="button" class="lib-mini-btn delete danger" title="Delete">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
-                        </button>
-                    </div>
-                </div>
-                <div class="timer-progress-track">
-                    <div class="timer-progress-fill" style="width: ${pct}%"></div>
-                </div>
-            `;
-
-            item.querySelector('.timer-play-btn').addEventListener('click', (e) => {
-                e.stopPropagation();
-                if (t.status === 'ringing') {
-                    this.stopAllAlarms();
-                } else if (t.status === 'running') {
-                    this.pauseTimer(t.id);
-                } else {
-                    this.startTimer(t.id);
-                }
+            const formattedRemaining = this.formatDuration(t.remainingMs);
+            const item = window.fluxUI.createTemplate('timerItem', {
+                timer: t,
+                formattedRemaining,
+                pct
             });
 
-            item.querySelector('.timer-reset-btn').addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.resetTimer(t.id);
-            });
+            const toggleBtn = item.querySelector('[data-flux-action="toggle"], .timer-play-btn');
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (t.status === 'ringing') {
+                        this.stopAllAlarms();
+                    } else if (t.status === 'running') {
+                        this.pauseTimer(t.id);
+                    } else {
+                        this.startTimer(t.id);
+                    }
+                });
+            }
 
-            item.querySelector('.rename').addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.renameTimer(t.id);
-            });
+            const resetBtn = item.querySelector('[data-flux-action="reset"], .timer-reset-btn');
+            if (resetBtn) {
+                resetBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.resetTimer(t.id);
+                });
+            }
 
-            item.querySelector('.delete').addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.deleteTimer(t.id);
-            });
+            const renameBtn = item.querySelector('[data-flux-action="rename"], .rename');
+            if (renameBtn) {
+                renameBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.renameTimer(t.id);
+                });
+            }
+
+            const deleteBtn = item.querySelector('[data-flux-action="delete"], .delete');
+            if (deleteBtn) {
+                deleteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.deleteTimer(t.id);
+                });
+            }
 
             this.dom.list.appendChild(item);
         });

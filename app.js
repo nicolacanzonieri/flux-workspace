@@ -286,16 +286,20 @@ window.FluxDB = FluxDB;
  */
 class FluxApp {
     constructor() {
-        // Cache DOM elements for performance
+        const byRole = (role, fallback) => window.fluxUI
+            ? window.fluxUI.byRole(role, fallback)
+            : document.querySelector(fallback);
+
+        // Cache DOM elements via declarative role contract (with ID/selector fallbacks)
         this.dom = {
-            splash: document.getElementById('splash-screen'),
-            app: document.getElementById('app'),
-            menu: document.getElementById('home-menu'),
-            mainTitle: document.getElementById('main-title'),
-            menuContent: document.getElementById('menu-content'),
-            canvas: document.getElementById('flux-canvas'),
-            toolbar: document.getElementById('toolbar'),
-            editBar: document.getElementById('edit-bar'),
+            splash: byRole('splash', '#splash-screen'),
+            app: byRole('app', '#app'),
+            menu: byRole('home-menu', '#home-menu'),
+            mainTitle: byRole('main-title', '#main-title'),
+            menuContent: byRole('menu-content', '#menu-content'),
+            canvas: byRole('canvas', '#flux-canvas'),
+            toolbar: byRole('toolbar', '#toolbar'),
+            editBar: byRole('edit-bar', '#edit-bar'),
             
             // Buttons
             btnContinue: document.getElementById('btn-continue'),
@@ -2726,9 +2730,8 @@ class FluxApp {
             });
         }
         if (this.dom.btnPenType) {
-            this.dom.btnPenType.innerHTML = valid === 'highlighter'
-                ? `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>`
-                : `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>`;
+            const iconKey = valid === 'highlighter' ? 'highlighter' : 'pen';
+            if (window.fluxUI) this.dom.btnPenType.innerHTML = window.fluxUI.icon(iconKey);
             this.dom.btnPenType.title = valid === 'highlighter' ? 'Pen Type: Highlighter' : 'Pen Type: Pen';
         }
         if (!skipRefresh) {
@@ -4133,18 +4136,8 @@ class FluxApp {
             ? (activeMode === 'top' || activeMode === 'bottom')
             : !isLandscape;
 
-        if (isVertical) {
-            this.dom.btnSplitEditor.innerHTML = `
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="18" height="18" x="3" y="3" rx="2"/>
-                    <path d="M3 12h18"/>
-                </svg>`;
-        } else {
-            this.dom.btnSplitEditor.innerHTML = `
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="18" height="18" x="3" y="3" rx="2"/>
-                    <path d="M12 3v18"/>
-                </svg>`;
+        if (window.fluxUI) {
+            this.dom.btnSplitEditor.innerHTML = window.fluxUI.icon(isVertical ? 'splitVertical' : 'splitHorizontal');
         }
     }
 
@@ -4405,7 +4398,11 @@ class FluxApp {
 
         this.dom.editorHeadingsList.innerHTML = '';
         if (headings.length === 0) {
-            this.dom.editorHeadingsList.innerHTML = '<div class="editor-headings-empty">No headings (H1–H3) found</div>';
+            const emptyEl = window.fluxUI
+                ? window.fluxUI.createTemplate('emptyState', { message: 'No headings (H1–H3) found', className: 'editor-headings-empty' })
+                : null;
+            if (emptyEl) this.dom.editorHeadingsList.appendChild(emptyEl);
+            else this.dom.editorHeadingsList.innerHTML = '<div class="editor-headings-empty">No headings (H1–H3) found</div>';
             return;
         }
 
@@ -4419,11 +4416,10 @@ class FluxApp {
         }
 
         headings.forEach((h, idx) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `editor-heading-item level-${h.level}${idx === activeIndex ? ' active' : ''}`;
-            btn.title = h.title;
-            btn.innerHTML = `<span class="editor-heading-badge">H${h.level}</span><span class="editor-heading-text">${this.escapeHtml(h.title)}</span>`;
+            const btn = window.fluxUI.createTemplate('editorHeadingItem', {
+                heading: h,
+                isActive: idx === activeIndex
+            });
             btn.addEventListener('mousedown', (e) => e.preventDefault());
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -5967,9 +5963,9 @@ class FluxApp {
                 const allLocked = sel.every(el => !!el.locked);
                 this.dom.btnLock.classList.toggle('active', allLocked);
                 this.dom.btnLock.title = allLocked ? 'Unlock' : 'Lock';
-                this.dom.btnLock.innerHTML = allLocked
-                    ? `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-icon lucide-lock"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
-                    : `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole-open-icon lucide-lock-open"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`;
+                if (window.fluxUI) {
+                    this.dom.btnLock.innerHTML = window.fluxUI.icon(allLocked ? 'lock' : 'unlock');
+                }
             }
             const isSingle = sel.length === 1;
             const allText = sel.every(el => el.type === 'text');
@@ -6396,73 +6392,66 @@ class FluxApp {
         this.project.boards.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
         this.project.boards.forEach((board) => {
-            const item = document.createElement('div');
             const isActive = this.state.activeBoardId === board.id;
-            item.className = `library-item ${isActive ? 'active' : ''}`;
-            
-            item.innerHTML = `
-                <div class="lib-item-info">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></svg>
-                    <span>${board.name}</span>
-                </div>
-                <div class="lib-actions">
-                    <button class="lib-mini-btn rename" title="Rename">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
-                    </button>
-                    <button class="lib-mini-btn delete danger" title="Delete">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
-                    </button>
-                </div>
-            `;
+            const item = window.fluxUI.createTemplate('libraryBoardItem', { board, isActive });
 
-            item.querySelector('.lib-item-info').addEventListener('click', () => { 
-                if (this.state.activeBoardId === board.id) {
-                    if (this.whiteboard) {
-                        this.whiteboard.centerOnElementsOrDefault();
-                        this.whiteboard.render();
-                        this.saveCurrentBoardState();
-                        this.scheduleAutoSave();
-                    }
-                } else {
-                    this.switchToBoard(board.id); 
-                }
-                this.dom.libPopup.classList.add('hidden'); 
-            });
-            
-            item.querySelector('.rename').addEventListener('click', (e) => {
-                e.stopPropagation();
-                const newName = prompt("Rename Board", board.name);
-                if(newName && newName.trim() !== "") { 
-                    board.name = newName.trim(); 
-                    this._dirtyBoardIds.add(board.id);
-                    this._projectMetaDirty = true;
-                    this.renderLibrary();
-                    this.autoSaveProject();
-                }
-            });
-            
-            item.querySelector('.delete').addEventListener('click', (e) => {
-                e.stopPropagation();
-                if(confirm(`Are you sure you want to delete "${board.name}"?`)) {
-                    this.project.boards = this.project.boards.filter(b => b.id !== board.id);
-                    this._deletedBoardIds.add(board.id);
-                    this._dirtyBoardIds.delete(board.id);
-                    this._projectMetaDirty = true;
-                    if (this.project.boards.length === 0) {
-                        FluxDB.clearProject();
-                        FluxDB.clearAllAssets();
-                        this.returnToHome();
-                    } else if(this.state.activeBoardId === board.id) {
-                        this.switchToBoard(this.project.boards[0].id);
-                        this.autoSaveProject();
-                        this.cleanupUnusedAssets();
+            const openTrigger = item.querySelector('[data-flux-action="open"], .lib-item-info');
+            if (openTrigger) {
+                openTrigger.addEventListener('click', () => {
+                    if (this.state.activeBoardId === board.id) {
+                        if (this.whiteboard) {
+                            this.whiteboard.centerOnElementsOrDefault();
+                            this.whiteboard.render();
+                            this.saveCurrentBoardState();
+                            this.scheduleAutoSave();
+                        }
                     } else {
+                        this.switchToBoard(board.id);
+                    }
+                    this.dom.libPopup.classList.add('hidden');
+                });
+            }
+
+            const renameBtn = item.querySelector('[data-flux-action="rename"], .rename');
+            if (renameBtn) {
+                renameBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const newName = prompt("Rename Board", board.name);
+                    if (newName && newName.trim() !== "") {
+                        board.name = newName.trim();
+                        this._dirtyBoardIds.add(board.id);
+                        this._projectMetaDirty = true;
                         this.renderLibrary();
                         this.autoSaveProject();
-                        this.cleanupUnusedAssets();
                     }
-                }
-            });
+                });
+            }
+
+            const deleteBtn = item.querySelector('[data-flux-action="delete"], .delete');
+            if (deleteBtn) {
+                deleteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (confirm(`Are you sure you want to delete "${board.name}"?`)) {
+                        this.project.boards = this.project.boards.filter(b => b.id !== board.id);
+                        this._deletedBoardIds.add(board.id);
+                        this._dirtyBoardIds.delete(board.id);
+                        this._projectMetaDirty = true;
+                        if (this.project.boards.length === 0) {
+                            FluxDB.clearProject();
+                            FluxDB.clearAllAssets();
+                            this.returnToHome();
+                        } else if (this.state.activeBoardId === board.id) {
+                            this.switchToBoard(this.project.boards[0].id);
+                            this.autoSaveProject();
+                            this.cleanupUnusedAssets();
+                        } else {
+                            this.renderLibrary();
+                            this.autoSaveProject();
+                            this.cleanupUnusedAssets();
+                        }
+                    }
+                });
+            }
 
             this.dom.libBoardList.appendChild(item);
         });
@@ -6561,7 +6550,11 @@ class FluxApp {
         if (!Array.isArray(board.scenes)) board.scenes = [];
 
         if (board.scenes.length === 0) {
-            this.dom.libSceneList.innerHTML = '<div class="empty-state">No scenes saved in this board</div>';
+            const emptyEl = window.fluxUI
+                ? window.fluxUI.createTemplate('emptyState', { message: 'No scenes saved in this board' })
+                : null;
+            if (emptyEl) this.dom.libSceneList.appendChild(emptyEl);
+            else this.dom.libSceneList.innerHTML = '<div class="empty-state">No scenes saved in this board</div>';
             return;
         }
 
@@ -6570,70 +6563,64 @@ class FluxApp {
         );
 
         sortedScenes.forEach((scene) => {
-            const item = document.createElement('div');
             const isActive = this.isSceneCurrentlyCentered(scene);
-            item.className = `library-item ${isActive ? 'active' : ''}`;
+            const scalePct = Math.round((scene.scale || 1) * 100);
+            const item = window.fluxUI.createTemplate('librarySceneItem', { scene, isActive, scalePct });
 
-            item.innerHTML = `
-                <div class="lib-item-info" title="${this.escapeHtml(scene.name)} (${Math.round((scene.scale || 1) * 100)}%)">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-                    <span>${this.escapeHtml(scene.name)}</span>
-                </div>
-                <div class="lib-actions">
-                    <button class="lib-mini-btn update-scene" title="Update to current view">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="M2 12h4"/><path d="M18 12h4"/></svg>
-                    </button>
-                    <button class="lib-mini-btn rename" title="Rename">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
-                    </button>
-                    <button class="lib-mini-btn delete danger" title="Delete">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
-                    </button>
-                </div>
-            `;
+            const openTrigger = item.querySelector('[data-flux-action="open"], .lib-item-info');
+            if (openTrigger) {
+                openTrigger.addEventListener('click', () => {
+                    if (this.whiteboard) {
+                        this.whiteboard.goToScene(scene);
+                        this.saveCurrentBoardState();
+                        this.scheduleAutoSave();
+                    }
+                    this.dom.libPopup.classList.add('hidden');
+                });
+            }
 
-            item.querySelector('.lib-item-info').addEventListener('click', () => {
-                if (this.whiteboard) {
-                    this.whiteboard.goToScene(scene);
-                    this.saveCurrentBoardState();
-                    this.scheduleAutoSave();
-                }
-                this.dom.libPopup.classList.add('hidden');
-            });
-
-            item.querySelector('.update-scene').addEventListener('click', (e) => {
-                e.stopPropagation();
-                if (!this.whiteboard) return;
-                const viewPos = this.whiteboard.captureViewportScene();
-                scene.centerX = viewPos.centerX;
-                scene.centerY = viewPos.centerY;
-                scene.scale = viewPos.scale;
-                this._dirtyBoardIds.add(board.id);
-                this.renderScenesLibrary();
-                this.autoSaveProject();
-                this.showToast(`Scene "${scene.name}" updated`);
-            });
-
-            item.querySelector('.rename').addEventListener('click', (e) => {
-                e.stopPropagation();
-                const newName = prompt("Rename Scene", scene.name);
-                if (newName && newName.trim() !== "") {
-                    scene.name = newName.trim();
+            const updateBtn = item.querySelector('[data-flux-action="update"], .update-scene');
+            if (updateBtn) {
+                updateBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!this.whiteboard) return;
+                    const viewPos = this.whiteboard.captureViewportScene();
+                    scene.centerX = viewPos.centerX;
+                    scene.centerY = viewPos.centerY;
+                    scene.scale = viewPos.scale;
                     this._dirtyBoardIds.add(board.id);
                     this.renderScenesLibrary();
                     this.autoSaveProject();
-                }
-            });
+                    this.showToast(`Scene "${scene.name}" updated`);
+                });
+            }
 
-            item.querySelector('.delete').addEventListener('click', (e) => {
-                e.stopPropagation();
-                if (confirm(`Are you sure you want to delete scene "${scene.name}"?`)) {
-                    board.scenes = board.scenes.filter(s => s.id !== scene.id);
-                    this._dirtyBoardIds.add(board.id);
-                    this.renderScenesLibrary();
-                    this.autoSaveProject();
-                }
-            });
+            const renameBtn = item.querySelector('[data-flux-action="rename"], .rename');
+            if (renameBtn) {
+                renameBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const newName = prompt("Rename Scene", scene.name);
+                    if (newName && newName.trim() !== "") {
+                        scene.name = newName.trim();
+                        this._dirtyBoardIds.add(board.id);
+                        this.renderScenesLibrary();
+                        this.autoSaveProject();
+                    }
+                });
+            }
+
+            const deleteBtn = item.querySelector('[data-flux-action="delete"], .delete');
+            if (deleteBtn) {
+                deleteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (confirm(`Are you sure you want to delete scene "${scene.name}"?`)) {
+                        board.scenes = board.scenes.filter(s => s.id !== scene.id);
+                        this._dirtyBoardIds.add(board.id);
+                        this.renderScenesLibrary();
+                        this.autoSaveProject();
+                    }
+                });
+            }
 
             this.dom.libSceneList.appendChild(item);
         });
@@ -6646,20 +6633,16 @@ class FluxApp {
         const pdfs = this.whiteboard.elements.filter(el => el.type === 'pdf');
         
         if (pdfs.length === 0) {
-            this.dom.libPdfList.innerHTML = '<div class="empty-state">No PDFs in this board</div>';
+            const emptyEl = window.fluxUI
+                ? window.fluxUI.createTemplate('emptyState', { message: 'No PDFs in this board' })
+                : null;
+            if (emptyEl) this.dom.libPdfList.appendChild(emptyEl);
+            else this.dom.libPdfList.innerHTML = '<div class="empty-state">No PDFs in this board</div>';
             return;
         }
 
         pdfs.forEach(pdf => {
-            const item = document.createElement('div');
-            item.className = 'library-item';
-            item.draggable = true;
-            item.innerHTML = `
-                <div class="lib-item-info">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text-icon lucide-file-text"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-                    <span>${pdf.name}</span>
-                </div>
-            `;
+            const item = window.fluxUI.createTemplate('libraryPdfItem', { pdf });
 
             // DRAG & DROP PDF Reordering
             item.addEventListener('dragstart', (e) => {
@@ -7159,12 +7142,19 @@ class FluxApp {
         this.dom.uiStyleSelector.innerHTML = '';
         const activeStyle = window.fluxTheme.getActiveStyle();
         styles.forEach(style => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `margin-mode-btn ui-style-btn${activeStyle && activeStyle.id === style.id ? ' active' : ''}`;
-            btn.setAttribute('data-ui-style', style.id);
-            btn.textContent = style.label;
-            if (style.description) btn.title = style.description;
+            const btn = window.fluxUI
+                ? window.fluxUI.createTemplate('uiStyleButton', {
+                    style,
+                    isActive: !!(activeStyle && activeStyle.id === style.id)
+                })
+                : document.createElement('button');
+            if (!window.fluxUI) {
+                btn.type = 'button';
+                btn.className = `margin-mode-btn ui-style-btn${activeStyle && activeStyle.id === style.id ? ' active' : ''}`;
+                btn.setAttribute('data-ui-style', style.id);
+                btn.textContent = style.label;
+                if (style.description) btn.title = style.description;
+            }
             btn.addEventListener('click', () => {
                 window.fluxTheme.setStyle(style.id, true);
             });

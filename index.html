@@ -74,10 +74,10 @@
         SPLASH SCREEN
         Black curtain that fades out once the app is initialized (app.js).
     -->
-    <div id="splash-screen"></div>
+    <div id="splash-screen" data-flux-region="splash" data-flux-role="splash"></div>
 
     <!-- === TOP NAVIGATION BAR (RIGHT) === -->
-    <div class="top-nav">
+    <div class="top-nav" data-flux-region="top-nav">
         <!-- Home Button: Returns to the main menu -->
         <button id="btn-home" class="icon-btn home-btn hidden" aria-label="Home">
             <div class="icon-wrapper">
@@ -136,7 +136,7 @@
     </div>
 
     <!-- === TOP LEFT NAVIGATION (LIBRARY) === -->
-    <div class="top-left-nav hidden">
+    <div class="top-left-nav hidden" data-flux-region="top-left-nav">
         <!-- Library Toggle -->
         <button id="btn-library-toggle" class="icon-btn library-btn" aria-label="Library">
             <div class="icon-wrapper">
@@ -157,7 +157,7 @@
         </div>
 
         <!-- LIBRARY POPUP WINDOW -->
-        <div id="library-popup" class="library-popup hidden">
+        <div id="library-popup" class="library-popup hidden" data-flux-region="library">
             <div class="library-header">
                 <h3 id="library-title">Library</h3>
                 <div class="library-header-actions">
@@ -240,12 +240,12 @@
         APP MAIN CONTAINER 
         Houses all UI elements. Toggled via .hidden class.
     -->
-    <main id="app" class="hidden">
+    <main id="app" class="hidden" data-flux-region="app" data-flux-role="app">
 
         <!-- === HOME MENU (Start Screen) === -->
-        <div id="home-menu" class="menu-container">
-            <h1 id="main-title" class="app-title initial-center">Flux</h1>
-            <div id="menu-content" class="fade-content invisible">
+        <div id="home-menu" class="menu-container" data-flux-region="home-menu" data-flux-role="home-menu">
+            <h1 id="main-title" class="app-title initial-center" data-flux-role="main-title">Flux</h1>
+            <div id="menu-content" class="fade-content invisible" data-flux-role="menu-content">
                 <p class="app-subtitle">Digital Workspace</p>
                 <div class="action-buttons">
                     <button id="btn-continue" class="flux-btn hidden">
@@ -273,7 +273,7 @@
         </div>
 
         <!-- === CONTEXTUAL EDIT BAR (Properties) === -->
-        <div id="edit-bar" class="edit-toolbar hidden">
+        <div id="edit-bar" class="edit-toolbar hidden" data-flux-region="edit-bar" data-flux-role="edit-bar">
             <div class="toolbar-scroll-container">
                 <!-- Color Controls -->
                 <div class="edit-group">
@@ -421,7 +421,7 @@
         </div>
 
         <!-- === MAIN TOOLBAR (Bottom) === -->
-        <div id="toolbar" class="bottom-toolbar hidden">
+        <div id="toolbar" class="bottom-toolbar hidden" data-flux-region="toolbar" data-flux-role="toolbar">
             <div class="toolbar-scroll-container">
                 <button class="tool-btn active" data-tool="select" title="Select">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>
@@ -463,7 +463,7 @@
         </div>
 
         <!-- === CANVAS ELEMENT === -->
-        <canvas id="flux-canvas" class="hidden" tabindex="-1"></canvas>
+        <canvas id="flux-canvas" class="hidden" tabindex="-1" data-flux-region="canvas" data-flux-role="canvas"></canvas>
         
         <!-- Hidden Inputs for Files -->
         <input type="file" id="image-input" accept="image/*" style="display: none;" />
@@ -471,7 +471,7 @@
     </main>
 
     <!-- === MARKDOWN EDITOR OVERLAY === -->
-    <div id="markdown-editor-overlay" class="editor-overlay plain-text-mode hidden">
+    <div id="markdown-editor-overlay" class="editor-overlay plain-text-mode hidden" data-flux-region="markdown-editor">
         <div class="editor-header">
             <button type="button" class="editor-title" id="editor-overlay-title" title="Editor Options">Text Editor</button>
             <div class="editor-header-actions">
@@ -578,7 +578,7 @@
     </div>
 
     <!-- === FORMULA EDITOR OVERLAY (LaTeX) === -->
-    <div id="formula-editor-overlay" class="editor-overlay hidden">
+    <div id="formula-editor-overlay" class="editor-overlay hidden" data-flux-region="formula-editor">
         <div class="editor-header">
             <span class="editor-title">LaTeX Equation Editor</span>
             <button id="btn-close-formula" class="icon-btn pdf-control-btn danger-hover editor-close-btn" title="Save & Close" aria-label="Save and Close">
@@ -1515,7 +1515,7 @@
     </div>
 
     <!-- === PDF MINIMIZED PILL === -->
-    <div id="pdf-minimized-pill" class="pdf-pill hidden">
+    <div id="pdf-minimized-pill" class="pdf-pill hidden" data-flux-region="pdf-pill">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text">
             <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/>
             <path d="M14 2v5a1 1 0 0 0 1 1h5"/>
@@ -1525,7 +1525,7 @@
     </div>
 
     <!-- === PDF VIEWER OVERLAY === -->
-    <div id="pdf-viewer-overlay" class="pdf-overlay hidden" tabindex="-1">
+    <div id="pdf-viewer-overlay" class="pdf-overlay hidden" tabindex="-1" data-flux-region="pdf-viewer">
         <div class="pdf-header">
             <div class="pdf-header-left">
                 <button type="button" id="pdf-viewer-title" class="pdf-title" title="Document Options">Document.pdf</button>
@@ -1873,6 +1873,8 @@
 
     <!-- Application Scripts -->
     <script src="js/ui/theme-manager.js"></script>
+    <script src="js/ui/icons.js"></script>
+    <script src="js/ui/ui-registry.js"></script>
     <script src="js/whiteboard.js"></script>
     <script src="js/pdf-viewer.js"></script>
     <script src="js/gemini-viewer.js"></script>
