@@ -242,6 +242,16 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.closeCommentModal();
             return;
         }
+        if (app.dom.editorOptionsModal && !app.dom.editorOptionsModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.closeEditorOptionsModal();
+            return;
+        }
+        if (app.isEditorHeadingsOpen && app.isEditorHeadingsOpen()) {
+            e.preventDefault();
+            app.closeEditorHeadingsPopover();
+            return;
+        }
         if (app.pdfViewer && app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden')) {
             e.preventDefault();
             app.pdfViewer.closePdfOptionsModal();

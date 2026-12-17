@@ -47,8 +47,8 @@
     <!-- PDF.js for document rendering -->
     <script src="lib/pdfjs/pdf.min.js"></script>
     <script>
-        // Configure the PDF worker source relative to index.html
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
+        // Configure the PDF worker source with a canonical URL so Service Worker cache matching is deterministic
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('lib/pdfjs/pdf.worker.min.js', window.location.href).href;
     </script>
     
     <!-- PDF-Lib for saving annotated PDFs -->
@@ -323,6 +323,13 @@
                 <!-- Highlighter Mode Controls (Highlighter only) -->
                 <div class="toolbar-divider" id="divider-highlighter-mode" style="display:none"></div>
                 <div class="edit-group" id="group-highlighter-mode" style="display:none">
+                    <button id="btn-wb-hl-text" class="tool-btn mini" data-wb-hl-mode="text" title="Text Highlight">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 19h16" stroke-width="3" opacity="0.45"/>
+                            <path d="M7.5 14.5 12 4l4.5 10.5"/>
+                            <path d="M9.2 11h5.6"/>
+                        </svg>
+                    </button>
                     <button id="btn-wb-hl-line" class="tool-btn mini" data-wb-hl-mode="line" title="Horizontal Line Highlight">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="9" width="18" height="6" rx="1.5" fill="currentColor" fill-opacity="0.25"/>
@@ -340,20 +347,6 @@
                 <div class="edit-group" id="group-pen-eraser" style="display:none">
                     <button id="btn-pen-eraser" class="tool-btn mini" title="Stroke Eraser (Tap or drag over strokes to erase)">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eraser-icon lucide-eraser"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
-                    </button>
-                </div>
-
-                <!-- Pen Toolbar Position Button (Pen only) -->
-                <div class="toolbar-divider" id="divider-pen-pos" style="display:none"></div>
-                <div class="edit-group" id="group-pen-pos" style="display:none">
-                    <button id="btn-pen-toolbar-pos" class="tool-btn mini" title="Move Drawing Toolbar">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="8" y="9.5" width="8" height="5" rx="2.5"/>
-                            <path d="M9.5 5.5 12 3l2.5 2.5"/>
-                            <path d="M9.5 18.5 12 21l2.5-2.5"/>
-                            <path d="M5.5 9.5 3 12l2.5 2.5"/>
-                            <path d="M18.5 9.5 21 12l-2.5 2.5"/>
-                        </svg>
                     </button>
                 </div>
 
@@ -401,6 +394,20 @@
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash2-icon lucide-trash-2"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                     </button>
                 </div>
+
+                <!-- Toolbar Position Button -->
+                <div class="toolbar-divider" id="divider-pen-pos"></div>
+                <div class="edit-group" id="group-pen-pos">
+                    <button id="btn-pen-toolbar-pos" class="tool-btn mini" title="Move Toolbar">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="8" y="9.5" width="8" height="5" rx="2.5"/>
+                            <path d="M9.5 5.5 12 3l2.5 2.5"/>
+                            <path d="M9.5 18.5 12 21l2.5-2.5"/>
+                            <path d="M5.5 9.5 3 12l2.5 2.5"/>
+                            <path d="M18.5 9.5 21 12l-2.5 2.5"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -426,9 +433,6 @@
                 <div class="toolbar-divider"></div>
                 <button class="tool-btn" data-tool="text" title="Text">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></svg>
-                </button>
-                <button class="tool-btn" data-tool="formula" title="Formula">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"/></svg>
                 </button>
                 <button class="tool-btn" data-tool="image" title="Image">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
@@ -460,13 +464,13 @@
     <!-- === MARKDOWN EDITOR OVERLAY === -->
     <div id="markdown-editor-overlay" class="editor-overlay plain-text-mode hidden">
         <div class="editor-header">
-            <span class="editor-title" id="editor-overlay-title">Text Editor</span>
-            <button id="btn-cover-topbar-editor" class="icon-btn pdf-control-btn cover-topbar-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
-                </svg>
-            </button>
+            <button type="button" class="editor-title" id="editor-overlay-title" title="Editor Options">Text Editor</button>
             <div class="editor-header-actions">
+                <button id="btn-editor-headings" class="icon-btn pdf-control-btn" title="Headings Index" aria-label="Headings Index">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12h-8"/><path d="M21 6H8"/><path d="M21 18h-8"/><path d="M3 6v4c0 1.1.9 2 2 2h3"/><path d="M3 10v6c0 1.1.9 2 2 2h3"/>
+                    </svg>
+                </button>
                 <button id="btn-split-editor" class="icon-btn pdf-control-btn" title="Split Screen" aria-label="Split Screen">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect width="18" height="18" x="3" y="3" rx="2"/>
@@ -489,6 +493,13 @@
         <div class="md-editor-body">
             <div id="md-highlight-backdrop" class="md-highlight-backdrop" aria-hidden="true"></div>
             <textarea id="md-input" class="markdown-textarea md-textarea-overlay" placeholder="New Text&#10;Type here..." spellcheck="false"></textarea>
+            <div id="editor-headings-popover" class="editor-headings-popover hidden" role="dialog" aria-label="Headings Index">
+                <div class="editor-headings-header">
+                    <span>Headings</span>
+                    <span id="editor-headings-count" class="editor-headings-count"></span>
+                </div>
+                <div id="editor-headings-list" class="editor-headings-list"></div>
+            </div>
         </div>
         <div class="editor-toolbar-bottom">
             <!-- 1. Inline Text Styles -->
@@ -973,7 +984,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Appearance</span>
-                            <span class="settings-cat-desc">Theme, top margin, Gemini button</span>
+                            <span class="settings-cat-desc">Theme, top margin, top bar layout, Gemini button</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -984,7 +995,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">Board</span>
-                            <span class="settings-cat-desc">Grid, selection mode, and measurement units</span>
+                            <span class="settings-cat-desc">Grid, hold gestures, and measurement units</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -1006,7 +1017,7 @@
                         </div>
                         <div class="settings-cat-text">
                             <span class="settings-cat-title">PDF Viewer</span>
-                            <span class="settings-cat-desc">Navigation arrows auto-hide delay</span>
+                            <span class="settings-cat-desc">Navigation arrows timeout and toolbar position</span>
                         </div>
                         <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
@@ -1112,6 +1123,14 @@
                             <p class="description" style="margin-top: 8px; margin-bottom: 0;">Adds customizable top spacing to avoid camera notches and status bars. May be necessary on iOS 27+ and iPadOS 26+.</p>
                         </div>
                         <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
+                            <label>Top Bar Layout</label>
+                        </div>
+                        <div class="margin-mode-selector">
+                            <button type="button" class="margin-mode-btn top-bar-layout-btn active" data-top-bar-layout="default">Library Left</button>
+                            <button type="button" class="margin-mode-btn top-bar-layout-btn" data-top-bar-layout="swapped">Library Right</button>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Choose whether Library &amp; Undo/Redo appear on the left and Home/Save/Settings on the right, or swapped.</p>
+                        <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
                             <label for="gemini-btn-toggle">Show Gemini Button</label>
                             <div class="toggle-wrapper">
                                 <input type="checkbox" id="gemini-btn-toggle" checked>
@@ -1121,7 +1140,7 @@
                                 </label>
                             </div>
                         </div>
-                        <p class="description" style="margin-bottom: 0;">Shows the Gemini quick-launch button in the top-right toolbar.</p>
+                        <p class="description" style="margin-bottom: 0;">Shows the Gemini quick-launch button in the top navigation bar.</p>
                     </div>
 
                     <div class="setting-section hidden" data-settings-section="board">
@@ -1219,6 +1238,43 @@
                                     <input type="range" id="input-long-press-delay-slider" min="150" max="1200" step="50" value="450">
                                 </div>
                             </div>
+                            <div class="setting-row" style="margin-top: 15px; margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Progress Ring</span>
+                            </div>
+                            <div class="margin-mode-selector" style="margin-bottom: 8px;">
+                                <button type="button" class="margin-mode-btn lp-indicator-btn" data-lp-indicator="none">Off</button>
+                                <button type="button" class="margin-mode-btn lp-indicator-btn active" data-lp-indicator="fade">Fade In</button>
+                                <button type="button" class="margin-mode-btn lp-indicator-btn" data-lp-indicator="instant">Instant</button>
+                            </div>
+                            <p class="description" style="margin-top: 0; margin-bottom: 0;">Choose whether the circular hold indicator is hidden, fades in smoothly, or appears immediately.</p>
+                        </div>
+                        <div class="modal-divider"></div>
+                        <div class="setting-row" style="margin-bottom: 8px;">
+                            <label for="hold-straighten-toggle">Hold to Straighten</label>
+                            <div class="toggle-wrapper">
+                                <input type="checkbox" id="hold-straighten-toggle">
+                                <label for="hold-straighten-toggle" class="grid-toggle-label">
+                                    <div class="grid-pattern"></div>
+                                    <div class="grid-knob"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Hold still at the end of a pen stroke to automatically snap it into a straight line.</p>
+                        <div id="hold-straighten-delay-controls" class="hidden" style="margin-top: 12px;">
+                            <div class="setting-row" style="margin-bottom: 8px;">
+                                <span class="description" style="margin: 0;">Hold Duration</span>
+                                <span id="hold-straighten-delay-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">500ms</span>
+                            </div>
+                            <div class="stroke-controls" style="gap: 12px;">
+                                <div class="numeric-input-group">
+                                    <button type="button" id="btn-hold-straighten-delay-minus" class="step-btn">−</button>
+                                    <input type="number" id="input-hold-straighten-delay-number" min="200" max="1200" step="50" value="500">
+                                    <button type="button" id="btn-hold-straighten-delay-plus" class="step-btn">+</button>
+                                </div>
+                                <div class="slider-group">
+                                    <input type="range" id="input-hold-straighten-delay-slider" min="200" max="1200" step="50" value="500">
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -1274,6 +1330,15 @@
                             </div>
                         </div>
                         <p class="description" style="margin-top: 10px; margin-bottom: 0;">Time in seconds before the previous/next page arrows fade out inside the PDF viewer. Set to 0s to keep them always visible.</p>
+                        <div class="modal-divider"></div>
+                        <div class="setting-row" style="margin-bottom: 8px;">
+                            <label>Toolbar Position</label>
+                        </div>
+                        <div class="margin-mode-selector">
+                            <button type="button" class="margin-mode-btn pdf-toolbar-pos-btn active" data-pdf-toolbar-pos="bottom">Bottom</button>
+                            <button type="button" class="margin-mode-btn pdf-toolbar-pos-btn" data-pdf-toolbar-pos="top">Top</button>
+                        </div>
+                        <p class="description" style="margin-bottom: 0;">Choose whether the PDF viewer annotation toolbar is docked at the bottom or top.</p>
                     </div>
 
                     <div class="setting-section hidden" data-settings-section="performance">
@@ -1642,6 +1707,13 @@
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-highlighter-icon lucide-highlighter"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
                 </button>
                 <div id="pdf-highlight-mode-section" class="pdf-highlight-mode-section hidden">
+                    <button id="btn-pdf-hl-text" class="pdf-highlight-subbtn" data-hl-mode="text" title="Text Highlight">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 19h16" stroke-width="3" opacity="0.45"/>
+                            <path d="M7.5 14.5 12 4l4.5 10.5"/>
+                            <path d="M9.2 11h5.6"/>
+                        </svg>
+                    </button>
                     <button id="btn-pdf-hl-line" class="pdf-highlight-subbtn" data-hl-mode="line" title="Line Highlight">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="9" width="18" height="6" rx="1.5" fill="currentColor" fill-opacity="0.25"/>
@@ -1684,6 +1756,7 @@
                 <div id="pdf-search-layer" class="pdf-search-layer"></div>
                 <div id="pdf-text-layer" class="pdf-text-layer"></div>
                 <div id="pdf-annotation-layer"></div>
+                <div id="pdf-text-highlight-preview" class="pdf-text-highlight-preview"></div>
                 <div id="pdf-selection-box"></div>
                 <div id="pdf-resize-box">
                     <div class="resize-handle nw" data-handle="nw"></div>
@@ -1698,6 +1771,25 @@
             <button id="btn-pdf-next" class="pdf-nav-btn right" aria-label="Next Page">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right-icon lucide-arrow-right"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
+        </div>
+    </div>
+
+    <!-- === EDITOR OPTIONS MODAL === -->
+    <div id="editor-options-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal pdf-options-modal-content">
+            <div class="modal-header" style="margin-bottom: 14px;">
+                <h2 id="editor-options-title">Text Editor</h2>
+                <button id="btn-close-editor-options" class="close-btn">×</button>
+            </div>
+            <div class="image-source-options">
+                <button type="button" id="btn-cover-topbar-editor" class="flux-btn image-source-btn pdf-option-btn" title="Cover Whiteboard Top Bar" aria-label="Cover Whiteboard Top Bar">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                        <circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>
+                    </svg>
+                    <span class="label">Cover Top Bar</span>
+                    <span id="editor-cover-topbar-status" class="pdf-option-status">Off</span>
+                </button>
+            </div>
         </div>
     </div>
 

@@ -374,7 +374,15 @@ class FluxApp {
             editorTitle: document.getElementById('editor-overlay-title'),
             mdInput: document.getElementById('md-input'),
             mdHighlightBackdrop: document.getElementById('md-highlight-backdrop'),
+            editorOptionsModal: document.getElementById('editor-options-modal'),
+            editorOptionsTitle: document.getElementById('editor-options-title'),
+            btnCloseEditorOptions: document.getElementById('btn-close-editor-options'),
+            editorCoverTopbarStatus: document.getElementById('editor-cover-topbar-status'),
             btnCoverTopbarEditor: document.getElementById('btn-cover-topbar-editor'),
+            btnEditorHeadings: document.getElementById('btn-editor-headings'),
+            editorHeadingsPopover: document.getElementById('editor-headings-popover'),
+            editorHeadingsCount: document.getElementById('editor-headings-count'),
+            editorHeadingsList: document.getElementById('editor-headings-list'),
             btnSplitEditor: document.getElementById('btn-split-editor'),
             btnFullscreenEditor: document.getElementById('btn-fullscreen-editor'),
             btnCloseEditor: document.getElementById('btn-close-editor'),
@@ -392,6 +400,7 @@ class FluxApp {
             btnCloseShapes: document.getElementById('btn-close-shapes'),
             
             themeModeBtns: document.querySelectorAll('.theme-mode-btn'),
+            topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
             topMarginToggle: document.getElementById('top-margin-toggle'),
             topMarginControls: document.getElementById('top-margin-controls'),
             topMarginValue: document.getElementById('top-margin-value'),
@@ -426,11 +435,20 @@ class FluxApp {
             longPressDelayNumber: document.getElementById('input-long-press-delay-number'),
             btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
             btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
+            longPressIndicatorBtns: document.querySelectorAll('.lp-indicator-btn'),
+            holdStraightenToggle: document.getElementById('hold-straighten-toggle'),
+            holdStraightenDelayControls: document.getElementById('hold-straighten-delay-controls'),
+            holdStraightenDelayValue: document.getElementById('hold-straighten-delay-value'),
+            holdStraightenDelaySlider: document.getElementById('input-hold-straighten-delay-slider'),
+            holdStraightenDelayNumber: document.getElementById('input-hold-straighten-delay-number'),
+            btnHoldStraightenDelayMinus: document.getElementById('btn-hold-straighten-delay-minus'),
+            btnHoldStraightenDelayPlus: document.getElementById('btn-hold-straighten-delay-plus'),
             pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
             pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
             pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
             btnPdfNavDelayMinus: document.getElementById('btn-pdf-nav-delay-minus'),
             btnPdfNavDelayPlus: document.getElementById('btn-pdf-nav-delay-plus'),
+            pdfToolbarPosBtns: document.querySelectorAll('.pdf-toolbar-pos-btn'),
             markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
             syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
             syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
@@ -525,7 +543,20 @@ class FluxApp {
             penDashStyle: 'solid',
             penEraserActive: false,
             penToolbarPosition: 'bottom',
+            editingToolbarPosKey: 'drawing',
+            toolbarPositions: {
+                drawing: 'bottom',
+                text: 'bottom',
+                line: 'bottom',
+                shape: 'bottom',
+                pen: 'bottom',
+                highlight: 'bottom',
+                image: 'bottom',
+                pdf: 'bottom',
+                mixed: 'bottom'
+            },
             themeMode: 'dark',
+            topBarLayout: 'default',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
             gridStyle: 'dots',
@@ -542,7 +573,11 @@ class FluxApp {
             measurementUnit: 'px',
             longPressSelectEnabled: false,
             longPressDelay: 450,
+            longPressIndicatorMode: 'fade',
+            holdStraightenEnabled: false,
+            holdStraightenDelay: 500,
             pdfNavDelaySec: 3,
+            pdfToolbarPosition: 'bottom',
             markdownEditorEnabled: false,
             syntaxHighlightEnabled: true,
             geminiButtonEnabled: true,
@@ -1233,6 +1268,9 @@ class FluxApp {
         const t = localStorage.getItem('flux-theme') || 'dark';
         this.setThemeMode(t, false, true);
 
+        const savedTopBarLayout = localStorage.getItem('flux-top-bar-layout') || 'default';
+        this.setTopBarLayout(savedTopBarLayout, false);
+
         const savedTopMargin = localStorage.getItem('flux-top-margin-enabled') ?? localStorage.getItem('flux-portrait-margin-enabled');
         const isMarginEnabled = savedTopMargin === 'true';
         if (this.dom.topMarginToggle) {
@@ -1297,11 +1335,23 @@ class FluxApp {
         const savedLongPressDelay = parseInt(localStorage.getItem('flux-long-press-delay'), 10);
         this.setLongPressDelay(Number.isFinite(savedLongPressDelay) ? savedLongPressDelay : 450);
 
+        const savedLongPressIndicator = localStorage.getItem('flux-long-press-indicator') || 'fade';
+        this.setLongPressIndicatorMode(savedLongPressIndicator, false);
+
         const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
         this.setLongPressSelectEnabled(savedLongPressSelect, false);
 
+        const savedHoldStraightenDelay = parseInt(localStorage.getItem('flux-hold-straighten-delay'), 10);
+        this.setHoldStraightenDelay(Number.isFinite(savedHoldStraightenDelay) ? savedHoldStraightenDelay : 500);
+
+        const savedHoldStraighten = localStorage.getItem('flux-hold-straighten') === 'true';
+        this.setHoldStraightenEnabled(savedHoldStraighten, false);
+
         const savedPdfNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
         this.setPdfNavDelay(Number.isFinite(savedPdfNavDelay) ? savedPdfNavDelay : 3);
+
+        const savedPdfToolbarPos = localStorage.getItem('flux-pdf-toolbar-pos') || 'bottom';
+        this.setPdfToolbarPosition(savedPdfToolbarPos);
 
         const savedMarkdownEditor = localStorage.getItem('flux-markdown-editor');
         this.setMarkdownEditorEnabled(savedMarkdownEditor === 'true');
@@ -1359,7 +1409,7 @@ class FluxApp {
             this.state.highlighterOpacity = Math.min(1, Math.max(0.05, savedHighlighterOpacity));
         }
         const savedHighlighterMode = localStorage.getItem('flux-highlighter-mode');
-        this.setHighlighterMode(savedHighlighterMode === 'line' ? 'line' : 'rect', true);
+        this.setHighlighterMode((savedHighlighterMode === 'line' || savedHighlighterMode === 'text') ? savedHighlighterMode : 'rect', true);
         const savedHighlighterHeight = parseInt(localStorage.getItem('flux-highlighter-height'), 10);
         if (Number.isFinite(savedHighlighterHeight)) {
             this.state.highlighterHeight = Math.min(120, Math.max(4, savedHighlighterHeight));
@@ -1374,8 +1424,14 @@ class FluxApp {
         }
         this.setPalmRejectionMode(savedPalmMode);
 
-        const savedPenPos = localStorage.getItem('flux-pen-toolbar-pos') || 'bottom';
-        this.setPenToolbarPosition(savedPenPos);
+        const validPos = (p) => (p === 'top' || p === 'left' || p === 'right') ? p : 'bottom';
+        const savedDrawingPos = validPos(localStorage.getItem('flux-pen-toolbar-pos'));
+        this.state.penToolbarPosition = savedDrawingPos;
+        this.state.toolbarPositions.drawing = savedDrawingPos;
+        ['text', 'line', 'shape', 'pen', 'highlight', 'image', 'pdf', 'mixed'].forEach(k => {
+            this.state.toolbarPositions[k] = validPos(localStorage.getItem(`flux-toolbar-pos-${k}`));
+        });
+        this.syncPenPositionModalUI(this.getActiveEditBarContextKey());
     }
 
     syncHistoryUI() {
@@ -1502,7 +1558,7 @@ class FluxApp {
 
             // Canvas and PDF stage manage their own touch prevention
             if (target === this.dom.canvas) return;
-            if (target.closest('.pdf-container') && !target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-comment-size-control, .pdf-highlight-color-control')) return;
+            if (target.closest('.pdf-container') && !target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control')) return;
             // Preserve native text editing & PDF text selection gestures
             if (target.closest('input, textarea, [contenteditable="true"], .pdf-text-layer')) return;
 
@@ -1638,6 +1694,9 @@ class FluxApp {
             this.dom.libPopup.classList.add('hidden');
             if (this.dom.topNav && !this.dom.topNav.contains(e.target)) {
                 this.closeTopNavMenu();
+            }
+            if (this.isEditorHeadingsOpen() && !e.target.closest('#editor-headings-popover, #btn-editor-headings')) {
+                this.closeEditorHeadingsPopover();
             }
         });
         this.dom.libPopup.addEventListener('click', (e) => e.stopPropagation());
@@ -1887,11 +1946,37 @@ class FluxApp {
             });
         });
 
+        if (this.dom.editorTitle) {
+            this.dom.editorTitle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.openEditorOptionsModal();
+            });
+        }
+        if (this.dom.btnCloseEditorOptions) {
+            this.dom.btnCloseEditorOptions.addEventListener('click', () => this.closeEditorOptionsModal());
+        }
+        if (this.dom.editorOptionsModal) {
+            this.dom.editorOptionsModal.addEventListener('click', (e) => {
+                if (e.target === this.dom.editorOptionsModal) this.closeEditorOptionsModal();
+            });
+        }
         if (this.dom.btnCoverTopbarEditor) {
-            this.dom.btnCoverTopbarEditor.addEventListener('mousedown', (e) => e.preventDefault());
             this.dom.btnCoverTopbarEditor.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.toggleEditorCoverTopbar();
+                this.closeEditorOptionsModal();
+            });
+        }
+        if (this.dom.btnEditorHeadings) {
+            this.dom.btnEditorHeadings.addEventListener('mousedown', (e) => e.preventDefault());
+            this.dom.btnEditorHeadings.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleEditorHeadingsPopover();
+            });
+        }
+        if (this.dom.editorHeadingsPopover) {
+            ['pointerdown', 'mousedown', 'click'].forEach(evt => {
+                this.dom.editorHeadingsPopover.addEventListener(evt, (e) => e.stopPropagation());
             });
         }
         if (this.dom.btnSplitEditor) {
@@ -1910,9 +1995,15 @@ class FluxApp {
         }
         this.dom.btnCloseEditor.addEventListener('click', () => this.saveAndCloseMarkdownEditor());
         if (this.dom.mdInput) {
+            this.dom.mdInput.addEventListener('pointerdown', () => {
+                this.closeEditorHeadingsPopover();
+            });
             this.dom.mdInput.addEventListener('input', () => {
                 this.updateMarkdownHighlight();
                 this.updateMarkdownToolbarState();
+                if (this.isEditorHeadingsOpen()) {
+                    this.renderEditorHeadingsList();
+                }
                 this.scheduleLiveTextPreview();
                 this.scheduleRuntimeSnapshot(1000);
             });
@@ -1937,6 +2028,21 @@ class FluxApp {
         }
         document.querySelectorAll('.editor-toolbar-bottom').forEach(bar => {
             bar.addEventListener('wheel', (e) => {
+                if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    bar.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+        });
+        document.querySelectorAll('.toolbar-scroll-container').forEach(bar => {
+            bar.addEventListener('wheel', (e) => {
+                const isVertical = bar.closest('.edit-toolbar.pen-pos-left, .edit-toolbar.pen-pos-right');
+                if (isVertical) {
+                    if (bar.scrollHeight > bar.clientHeight) {
+                        e.stopPropagation();
+                    }
+                    return;
+                }
                 if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
                     e.preventDefault();
                     bar.scrollLeft += e.deltaY;
@@ -2059,6 +2165,14 @@ class FluxApp {
             this.dom.themeModeBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
                     this.setThemeMode(btn.getAttribute('data-theme-mode'));
+                });
+            });
+        }
+
+        if (this.dom.topBarLayoutBtns) {
+            this.dom.topBarLayoutBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setTopBarLayout(btn.getAttribute('data-top-bar-layout'));
                 });
             });
         }
@@ -2235,6 +2349,46 @@ class FluxApp {
             });
         }
 
+        if (this.dom.longPressIndicatorBtns) {
+            this.dom.longPressIndicatorBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setLongPressIndicatorMode(btn.getAttribute('data-lp-indicator'));
+                });
+            });
+        }
+
+        if (this.dom.holdStraightenToggle) {
+            this.dom.holdStraightenToggle.addEventListener('change', e => {
+                this.setHoldStraightenEnabled(e.target.checked);
+            });
+        }
+
+        if (this.dom.holdStraightenDelaySlider) {
+            this.dom.holdStraightenDelaySlider.addEventListener('input', e => {
+                this.setHoldStraightenDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.holdStraightenDelayNumber) {
+            this.dom.holdStraightenDelayNumber.addEventListener('change', e => {
+                this.setHoldStraightenDelay(e.target.value);
+            });
+        }
+
+        if (this.dom.btnHoldStraightenDelayMinus) {
+            this.dom.btnHoldStraightenDelayMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
+                this.setHoldStraightenDelay(current - 50);
+            });
+        }
+
+        if (this.dom.btnHoldStraightenDelayPlus) {
+            this.dom.btnHoldStraightenDelayPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
+                this.setHoldStraightenDelay(current + 50);
+            });
+        }
+
         if (this.dom.pdfNavDelaySlider) {
             this.dom.pdfNavDelaySlider.addEventListener('input', e => {
                 this.setPdfNavDelay(e.target.value);
@@ -2258,6 +2412,14 @@ class FluxApp {
             this.dom.btnPdfNavDelayPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.pdfNavDelayNumber.value, 10);
                 this.setPdfNavDelay((Number.isFinite(current) ? current : 3) + 1);
+            });
+        }
+
+        if (this.dom.pdfToolbarPosBtns) {
+            this.dom.pdfToolbarPosBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setPdfToolbarPosition(btn.getAttribute('data-pdf-toolbar-pos'));
+                });
             });
         }
 
@@ -2476,6 +2638,9 @@ class FluxApp {
 
         if (this.dom.btnPenToolbarPos) {
             this.dom.btnPenToolbarPos.addEventListener('click', () => {
+                const ctxKey = this.getActiveEditBarContextKey();
+                this.state.editingToolbarPosKey = ctxKey;
+                this.syncPenPositionModalUI(ctxKey);
                 if (this.dom.penPositionModal) {
                     this.dom.penPositionModal.classList.remove('hidden');
                 }
@@ -2494,7 +2659,8 @@ class FluxApp {
             this.dom.penPosBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
                     const pos = btn.getAttribute('data-pen-pos');
-                    this.setPenToolbarPosition(pos);
+                    const ctxKey = this.state.editingToolbarPosKey || this.getActiveEditBarContextKey();
+                    this.setToolbarPositionForContext(ctxKey, pos);
                     if (this.dom.penPositionModal) {
                         this.dom.penPositionModal.classList.add('hidden');
                     }
@@ -2570,7 +2736,7 @@ class FluxApp {
     }
 
     setHighlighterMode(mode, skipRefresh = false) {
-        const valid = mode === 'line' ? 'line' : 'rect';
+        const valid = (mode === 'line' || mode === 'text') ? mode : 'rect';
         this.state.highlighterMode = valid;
         if (!skipRefresh) {
             localStorage.setItem('flux-highlighter-mode', valid);
@@ -2593,16 +2759,52 @@ class FluxApp {
         if (this.whiteboard) this.whiteboard.render();
     }
 
-    setPenToolbarPosition(pos) {
-        const valid = (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
-        this.state.penToolbarPosition = valid;
-        localStorage.setItem('flux-pen-toolbar-pos', valid);
+    getActiveEditBarContextKey() {
+        if (this.whiteboard && this.whiteboard.interaction.selectedElements.length > 0) {
+            const sel = this.whiteboard.interaction.selectedElements;
+            const firstType = sel[0].type;
+            if (firstType && sel.every(el => el.type === firstType)) {
+                return firstType;
+            }
+            return 'mixed';
+        }
+        return 'drawing';
+    }
+
+    getToolbarPositionForContext(ctxKey) {
+        const key = ctxKey || 'drawing';
+        const pos = this.state.toolbarPositions ? this.state.toolbarPositions[key] : null;
+        return (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
+    }
+
+    syncPenPositionModalUI(ctxKey) {
+        const activePos = this.getToolbarPositionForContext(ctxKey);
         if (this.dom.penPosBtns) {
             this.dom.penPosBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-pen-pos') === valid);
+                btn.classList.toggle('active', btn.getAttribute('data-pen-pos') === activePos);
             });
         }
+    }
+
+    setToolbarPositionForContext(ctxKey, pos) {
+        const key = ctxKey || 'drawing';
+        const valid = (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
+        if (!this.state.toolbarPositions) this.state.toolbarPositions = {};
+        this.state.toolbarPositions[key] = valid;
+
+        if (key === 'drawing') {
+            this.state.penToolbarPosition = valid;
+            localStorage.setItem('flux-pen-toolbar-pos', valid);
+        } else {
+            localStorage.setItem(`flux-toolbar-pos-${key}`, valid);
+        }
+
+        this.syncPenPositionModalUI(key);
         this.updateEditBar();
+    }
+
+    setPenToolbarPosition(pos) {
+        this.setToolbarPositionForContext('drawing', pos);
     }
 
     // --- FILE I/O ---
@@ -3623,6 +3825,55 @@ class FluxApp {
         }
     }
 
+    setLongPressIndicatorMode(mode, persist = true) {
+        const valid = (mode === 'none' || mode === 'instant') ? mode : 'fade';
+        this.state.longPressIndicatorMode = valid;
+        if (persist) {
+            localStorage.setItem('flux-long-press-indicator', valid);
+        }
+        if (this.dom.longPressIndicatorBtns) {
+            this.dom.longPressIndicatorBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-lp-indicator') === valid);
+            });
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setLongPressIndicatorMode(valid);
+        }
+    }
+
+    setHoldStraightenEnabled(enabled, persist = true) {
+        const isEnabled = !!enabled;
+        this.state.holdStraightenEnabled = isEnabled;
+        if (persist) {
+            localStorage.setItem('flux-hold-straighten', isEnabled ? 'true' : 'false');
+        }
+        if (this.dom.holdStraightenToggle) {
+            this.dom.holdStraightenToggle.checked = isEnabled;
+        }
+        if (this.dom.holdStraightenDelayControls) {
+            this.dom.holdStraightenDelayControls.classList.toggle('hidden', !isEnabled);
+        }
+        if (this.whiteboard) {
+            this.whiteboard.setHoldStraightenEnabled(isEnabled);
+        }
+    }
+
+    setHoldStraightenDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        const clamped = Math.min(1200, Math.max(200, Number.isFinite(parsed) ? parsed : 500));
+        const snapped = Math.round(clamped / 50) * 50;
+        this.state.holdStraightenDelay = snapped;
+        localStorage.setItem('flux-hold-straighten-delay', snapped);
+
+        if (this.dom.holdStraightenDelayNumber) this.dom.holdStraightenDelayNumber.value = snapped;
+        if (this.dom.holdStraightenDelaySlider) this.dom.holdStraightenDelaySlider.value = snapped;
+        if (this.dom.holdStraightenDelayValue) this.dom.holdStraightenDelayValue.textContent = `${snapped}ms`;
+
+        if (this.whiteboard) {
+            this.whiteboard.setHoldStraightenDelay(snapped);
+        }
+    }
+
     setPdfNavDelay(sec) {
         const parsed = parseInt(sec, 10);
         const clamped = Math.min(15, Math.max(0, Number.isFinite(parsed) ? parsed : 3));
@@ -3640,6 +3891,22 @@ class FluxApp {
         }
     }
 
+    setPdfToolbarPosition(pos) {
+        const valid = pos === 'top' ? 'top' : 'bottom';
+        this.state.pdfToolbarPosition = valid;
+        localStorage.setItem('flux-pdf-toolbar-pos', valid);
+
+        if (this.dom.pdfToolbarPosBtns) {
+            this.dom.pdfToolbarPosBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-pdf-toolbar-pos') === valid);
+            });
+        }
+
+        if (this.pdfViewer && this.pdfViewer.setToolbarPosition) {
+            this.pdfViewer.setToolbarPosition(valid);
+        }
+    }
+
     setMarkdownEditorEnabled(enabled) {
         const isEnabled = !!enabled;
         this.state.markdownEditorEnabled = isEnabled;
@@ -3652,8 +3919,14 @@ class FluxApp {
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.toggle('plain-text-mode', !isEnabled);
         }
+        if (!isEnabled) {
+            this.closeEditorHeadingsPopover();
+        }
         if (this.dom.editorTitle) {
             this.dom.editorTitle.textContent = isEnabled ? 'Markdown Editor' : 'Text Editor';
+        }
+        if (this.dom.editorOptionsTitle) {
+            this.dom.editorOptionsTitle.textContent = isEnabled ? 'Markdown Editor' : 'Text Editor';
         }
         if (this.dom.mdInput) {
             this.dom.mdInput.placeholder = isEnabled
@@ -4012,6 +4285,231 @@ class FluxApp {
         }
     }
 
+    openEditorOptionsModal() {
+        if (!this.dom.editorOptionsModal) return;
+        if (this.dom.editorOptionsModal.parentElement !== document.body) {
+            document.body.appendChild(this.dom.editorOptionsModal);
+        }
+        if (this.dom.editorOptionsTitle) {
+            this.dom.editorOptionsTitle.textContent = this.state.markdownEditorEnabled ? 'Markdown Editor' : 'Text Editor';
+        }
+        if (this.dom.btnCoverTopbarEditor) {
+            this.dom.btnCoverTopbarEditor.classList.toggle('active', !!this.state.editorCoverTopbar);
+        }
+        if (this.dom.editorCoverTopbarStatus) {
+            this.dom.editorCoverTopbarStatus.textContent = this.state.editorCoverTopbar ? 'On' : 'Off';
+        }
+        this.dom.editorOptionsModal.classList.remove('hidden');
+    }
+
+    closeEditorOptionsModal() {
+        if (this.dom.editorOptionsModal) {
+            this.dom.editorOptionsModal.classList.add('hidden');
+        }
+    }
+
+    isEditorHeadingsOpen() {
+        return !!(this.dom.editorHeadingsPopover && !this.dom.editorHeadingsPopover.classList.contains('hidden'));
+    }
+
+    toggleEditorHeadingsPopover() {
+        if (!this.state.markdownEditorEnabled) return;
+        if (this.isEditorHeadingsOpen()) {
+            this.closeEditorHeadingsPopover();
+        } else {
+            this.openEditorHeadingsPopover();
+        }
+    }
+
+    openEditorHeadingsPopover() {
+        if (!this.dom.editorHeadingsPopover || !this.state.markdownEditorEnabled) return;
+        this.renderEditorHeadingsList();
+        this.dom.editorHeadingsPopover.classList.remove('hidden');
+        if (this.dom.btnEditorHeadings) {
+            this.dom.btnEditorHeadings.classList.add('active');
+        }
+    }
+
+    closeEditorHeadingsPopover() {
+        if (this.dom.editorHeadingsPopover) {
+            this.dom.editorHeadingsPopover.classList.add('hidden');
+        }
+        if (this.dom.btnEditorHeadings) {
+            this.dom.btnEditorHeadings.classList.remove('active');
+        }
+    }
+
+    parseMarkdownHeadings(text) {
+        if (!text) return [];
+        const headings = [];
+        let fenceChar = null;
+        let fenceLen = 0;
+        let pos = 0;
+
+        while (pos <= text.length) {
+            const nlIdx = text.indexOf('\n', pos);
+            const lineEnd = nlIdx === -1 ? text.length : nlIdx;
+            let line = text.slice(pos, lineEnd);
+            if (line.endsWith('\r')) {
+                line = line.slice(0, -1);
+            }
+
+            if (fenceChar) {
+                const closeFenceRx = new RegExp(`^[ \\t]{0,3}${fenceChar}{${fenceLen},}[ \\t]*$`);
+                if (closeFenceRx.test(line)) {
+                    fenceChar = null;
+                    fenceLen = 0;
+                }
+            } else {
+                const openFenceMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})([^`]*)$/);
+                if (openFenceMatch && !(openFenceMatch[1][0] === '`' && openFenceMatch[2].includes('`'))) {
+                    fenceChar = openFenceMatch[1][0];
+                    fenceLen = openFenceMatch[1].length;
+                } else {
+                    const headingMatch = line.match(/^([ \t]{0,3})(#{1,3})(?:[ \t]+(.*)|[ \t]*)$/);
+                    if (headingMatch) {
+                        const level = headingMatch[2].length;
+                        const prefixMatch = line.match(/^[ \t]{0,3}#{1,3}[ \t]*/);
+                        const textStart = pos + (prefixMatch ? prefixMatch[0].length : 0);
+                        const rawTitle = (headingMatch[3] || '').replace(/[ \t]+#+[ \t]*$/, '').trim();
+                        if (rawTitle.length > 0) {
+                            headings.push({
+                                level,
+                                title: rawTitle,
+                                lineStart: pos,
+                                textStart,
+                                lineEnd
+                            });
+                        }
+                    }
+                }
+            }
+
+            if (nlIdx === -1) break;
+            pos = nlIdx + 1;
+        }
+
+        return headings;
+    }
+
+    renderEditorHeadingsList() {
+        if (!this.dom.editorHeadingsList || !this.dom.mdInput) return;
+        const text = this.dom.mdInput.value || '';
+        const headings = this.parseMarkdownHeadings(text);
+        const caret = this.dom.mdInput.selectionStart || 0;
+
+        if (this.dom.editorHeadingsCount) {
+            this.dom.editorHeadingsCount.textContent = headings.length > 0 ? String(headings.length) : '';
+        }
+
+        this.dom.editorHeadingsList.innerHTML = '';
+        if (headings.length === 0) {
+            this.dom.editorHeadingsList.innerHTML = '<div class="editor-headings-empty">No headings (H1–H3) found</div>';
+            return;
+        }
+
+        let activeIndex = -1;
+        for (let i = 0; i < headings.length; i++) {
+            if (headings[i].lineStart <= caret) {
+                activeIndex = i;
+            } else {
+                break;
+            }
+        }
+
+        headings.forEach((h, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `editor-heading-item level-${h.level}${idx === activeIndex ? ' active' : ''}`;
+            btn.title = h.title;
+            btn.innerHTML = `<span class="editor-heading-badge">H${h.level}</span><span class="editor-heading-text">${this.escapeHtml(h.title)}</span>`;
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.jumpToEditorHeading(h);
+            });
+            this.dom.editorHeadingsList.appendChild(btn);
+        });
+    }
+
+    measureTextareaOffsetTop(textarea, charIndex) {
+        if (!textarea || !textarea.parentElement) return 0;
+        const cs = window.getComputedStyle(textarea);
+        const mirror = document.createElement('div');
+        mirror.setAttribute('aria-hidden', 'true');
+
+        const props = [
+            'boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+            'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+            'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight',
+            'letterSpacing', 'wordSpacing', 'fontVariantLigatures', 'fontKerning',
+            'tabSize', 'MozTabSize', 'textAlign', 'whiteSpace', 'wordBreak',
+            'overflowWrap', 'wordWrap'
+        ];
+        props.forEach(p => {
+            if (cs[p] !== undefined) mirror.style[p] = cs[p];
+        });
+
+        mirror.style.position = 'absolute';
+        mirror.style.top = '0';
+        mirror.style.left = '-99999px';
+        mirror.style.width = `${textarea.clientWidth}px`;
+        mirror.style.height = 'auto';
+        mirror.style.overflow = 'hidden';
+        mirror.style.visibility = 'hidden';
+        mirror.style.pointerEvents = 'none';
+
+        const text = textarea.value || '';
+        const clampedIdx = Math.max(0, Math.min(text.length, charIndex));
+        mirror.appendChild(document.createTextNode(text.slice(0, clampedIdx)));
+
+        const marker = document.createElement('span');
+        marker.textContent = '\u200b';
+        mirror.appendChild(marker);
+
+        mirror.appendChild(document.createTextNode(text.slice(clampedIdx) || '\u200b'));
+        textarea.parentElement.appendChild(mirror);
+
+        let topOffset = 0;
+        try {
+            const padTop = parseFloat(cs.paddingTop) || 0;
+            topOffset = Math.max(0, marker.offsetTop - padTop);
+        } finally {
+            mirror.remove();
+        }
+        return topOffset;
+    }
+
+    jumpToEditorHeading(heading) {
+        const ta = this.dom.mdInput;
+        if (!ta || !heading) return;
+
+        const targetPos = Math.max(0, Math.min(ta.value.length, heading.textStart));
+        this.closeEditorHeadingsPopover();
+
+        try {
+            ta.focus({ preventScroll: true });
+        } catch (_) {
+            ta.focus();
+        }
+        ta.setSelectionRange(targetPos, targetPos);
+
+        const applyScroll = () => {
+            const rawTop = this.measureTextareaOffsetTop(ta, targetPos);
+            const maxScroll = Math.max(0, ta.scrollHeight - ta.clientHeight);
+            ta.scrollTop = Math.max(0, Math.min(maxScroll, rawTop));
+            this.syncMarkdownBackdropScroll();
+        };
+
+        applyScroll();
+        this.updateMarkdownToolbarState();
+        this.scheduleEditorKeyboardSync();
+
+        requestAnimationFrame(applyScroll);
+        setTimeout(applyScroll, 140);
+        this.scheduleRuntimeSnapshot(1000);
+    }
+
     toggleEditorCoverTopbar() {
         this.setEditorCoverTopbar(!this.state.editorCoverTopbar, true);
     }
@@ -4027,6 +4525,9 @@ class FluxApp {
         }
         if (this.dom.btnCoverTopbarEditor) {
             this.dom.btnCoverTopbarEditor.classList.toggle('active', active);
+        }
+        if (this.dom.editorCoverTopbarStatus) {
+            this.dom.editorCoverTopbarStatus.textContent = active ? 'On' : 'Off';
         }
         this.updateEditorKeyboardViewport();
         requestAnimationFrame(() => this.syncMarkdownBackdropScroll());
@@ -4088,6 +4589,7 @@ class FluxApp {
         if (this.dom.editorTitle) {
             this.dom.editorTitle.textContent = isMdEnabled ? 'Markdown Editor' : 'Text Editor';
         }
+        this.closeEditorHeadingsPopover();
         this.dom.editorOverlay.classList.toggle('plain-text-mode', !isMdEnabled);
 
         if (this.dom.editorOverlay.parentElement !== document.body) {
@@ -4163,6 +4665,8 @@ class FluxApp {
                 this.whiteboard.render(); 
             }
         }
+        this.closeEditorOptionsModal();
+        this.closeEditorHeadingsPopover();
         this.state.lastEditorSplitMode = this.state.editorSplitMode || null;
         this.state.editingElementId = null;
         this.dom.editorOverlay.classList.remove('split-focused');
@@ -4197,9 +4701,48 @@ class FluxApp {
         return count;
     }
 
+    findUnclosedInlineOpenPos(beforeLine, prefix, suffix) {
+        if (!beforeLine) return -1;
+        if (prefix !== suffix) {
+            const lastOpen = beforeLine.lastIndexOf(prefix);
+            const lastClose = beforeLine.lastIndexOf(suffix);
+            return lastOpen > lastClose ? lastOpen : -1;
+        }
+
+        const isSingleStarOrDollar = (prefix === '*' || prefix === '$');
+        const ch = prefix[0];
+        let openIdx = -1;
+        let i = 0;
+
+        while (i < beforeLine.length) {
+            if (beforeLine[i] === '\\') {
+                i += 2;
+                continue;
+            }
+            if (isSingleStarOrDollar) {
+                if (beforeLine[i] === ch) {
+                    let run = 0;
+                    while (beforeLine[i + run] === ch) run++;
+                    if (run % 2 === 1) {
+                        openIdx = openIdx === -1 ? (i + run - 1) : -1;
+                    }
+                    i += run;
+                    continue;
+                }
+                i++;
+            } else if (beforeLine.startsWith(prefix, i)) {
+                openIdx = openIdx === -1 ? i : -1;
+                i += prefix.length;
+            } else {
+                i++;
+            }
+        }
+        return openIdx;
+    }
+
     isInlineStyleActive(text, start, end, styleKey) {
         const selected = text.slice(start, end);
-        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        const lineStart = start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : 0;
         const lineEndRaw = text.indexOf('\n', end);
         const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
 
@@ -4257,9 +4800,9 @@ class FluxApp {
         if (start === end) {
             const beforeOnLine = text.slice(lineStart, start);
             const afterOnLine = text.slice(start, lineEnd);
-            const openIdx = beforeOnLine.lastIndexOf(prefix);
+            const openIdx = this.findUnclosedInlineOpenPos(beforeOnLine, prefix, suffix);
             const closeIdx = afterOnLine.indexOf(suffix);
-            if (openIdx !== -1 && closeIdx !== -1 && !beforeOnLine.slice(openIdx + prefix.length).includes(suffix)) {
+            if (openIdx !== -1 && closeIdx !== -1) {
                 return true;
             }
         }
@@ -4295,34 +4838,22 @@ class FluxApp {
                 }
             }
 
-            // 1b. Cursor is inside an open inline block on the same line right before closing suffix (e.g. **hello|**) -> jump past suffix
-            const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+            // 1b. Cursor is inside an open inline block on the same line -> jump past closing suffix
+            const lineStart = start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : 0;
             const lineEndRaw = text.indexOf('\n', start);
             const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
             const beforeLine = text.slice(lineStart, start);
             const afterLine = text.slice(start, lineEnd);
 
-            if (afterLine.startsWith(suffix)) {
-                let matchesExit = true;
-                if (isStarOrDollar) {
-                    const rightCount = this.countTrailingSameChar(text, markerChar, start);
-                    matchesExit = markerLen === 1 ? (rightCount % 2 === 1) : (rightCount >= 2);
-                }
-                if (matchesExit) {
-                    input.setSelectionRange(start + suffix.length, start + suffix.length);
-                    return;
-                }
-            }
-
-            // Or cursor is somewhere inside an open block on the same line -> insert closing suffix or exit if no text?
-            // If there is text between opening prefix and cursor, and closing suffix is later on the line, jump past closing suffix
-            const openPos = beforeLine.lastIndexOf(prefix);
+            const openPos = this.findUnclosedInlineOpenPos(beforeLine, prefix, suffix);
             const closePos = afterLine.indexOf(suffix);
-            if (openPos !== -1 && closePos !== -1 && !beforeLine.slice(openPos + prefix.length).includes(suffix)) {
+            if (openPos !== -1 && closePos !== -1) {
                 let isInside = true;
                 if (isStarOrDollar && markerLen === 1) {
-                    const beforeMarkerCount = this.countLeadingSameChar(text, markerChar, lineStart + openPos + 1);
-                    if (beforeMarkerCount >= 2 && (beforeMarkerCount % 2 === 0)) isInside = false;
+                    const rightCount = this.countTrailingSameChar(text, markerChar, start + closePos);
+                    if (closePos === 0 && rightCount >= 2 && (rightCount % 2 === 0)) {
+                        isInside = false;
+                    }
                 }
                 if (isInside) {
                     const exitPos = start + closePos + suffix.length;
@@ -4432,7 +4963,7 @@ class FluxApp {
     }
 
     getSelectedLineRange(text, selStart, selEnd) {
-        const lineStart = text.lastIndexOf('\n', selStart - 1) + 1;
+        const lineStart = selStart > 0 ? text.lastIndexOf('\n', selStart - 1) + 1 : 0;
         const effectiveEnd = (selEnd > selStart && text[selEnd - 1] === '\n') ? selEnd - 1 : selEnd;
         const nextNl = text.indexOf('\n', effectiveEnd);
         const lineEnd = nextNl === -1 ? text.length : nextNl;
@@ -4606,7 +5137,7 @@ class FluxApp {
             return;
         }
 
-        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        const lineStart = start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : 0;
         const isAtLineStart = start === lineStart || text.slice(lineStart, start).trim() === '';
         const prefix = isAtLineStart ? '```\n' : '\n```\n';
         const suffix = '\n```';
@@ -5420,9 +5951,17 @@ class FluxApp {
         const wasHidden = this.dom.editBar.classList.contains('hidden');
         const scrollContainer = this.dom.editBar.querySelector('.toolbar-scroll-container');
         if(sel.length > 0) {
+            const ctxKey = this.getActiveEditBarContextKey();
+            const contextChanged = this._lastEditBarContextKey !== ctxKey;
+            this._lastEditBarContextKey = ctxKey;
+            const pos = this.getToolbarPositionForContext(ctxKey);
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
+            this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
-            if (wasHidden && scrollContainer) scrollContainer.scrollLeft = 0;
+            if ((wasHidden || contextChanged) && scrollContainer) {
+                scrollContainer.scrollLeft = 0;
+                scrollContainer.scrollTop = 0;
+            }
 
             if (this.dom.btnLock) {
                 const allLocked = sel.every(el => !!el.locked);
@@ -5493,8 +6032,8 @@ class FluxApp {
 
             const dividerPenPos = document.getElementById('divider-pen-pos');
             const groupPenPos = document.getElementById('group-pen-pos');
-            if (dividerPenPos) dividerPenPos.style.display = 'none';
-            if (groupPenPos) groupPenPos.style.display = 'none';
+            if (dividerPenPos) dividerPenPos.style.display = 'block';
+            if (groupPenPos) groupPenPos.style.display = 'flex';
 
             const dividerLineSnap = document.getElementById('divider-line-snap');
             const groupLineSnap = document.getElementById('group-line-snap');
@@ -5601,11 +6140,16 @@ class FluxApp {
                 }
             }
         } else if (this.state.activeTool === 'pen') {
-            const pos = this.state.penToolbarPosition || 'bottom';
+            const contextChanged = this._lastEditBarContextKey !== 'drawing';
+            this._lastEditBarContextKey = 'drawing';
+            const pos = this.getToolbarPositionForContext('drawing');
             this.dom.editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
             this.dom.editBar.classList.add(`pen-pos-${pos}`);
             this.dom.editBar.classList.remove('hidden');
-            if (wasHidden && scrollContainer) scrollContainer.scrollLeft = 0;
+            if ((wasHidden || contextChanged) && scrollContainer) {
+                scrollContainer.scrollLeft = 0;
+                scrollContainer.scrollTop = 0;
+            }
 
             const colorGroup = this.dom.btnColorPicker ? this.dom.btnColorPicker.parentElement : null;
             if (colorGroup) colorGroup.style.display = 'flex';
@@ -6418,6 +6962,20 @@ class FluxApp {
         }
     }
 
+    setTopBarLayout(layout, persist = true) {
+        const validLayout = layout === 'swapped' ? 'swapped' : 'default';
+        this.state.topBarLayout = validLayout;
+        document.body.classList.toggle('top-bars-swapped', validLayout === 'swapped');
+        if (this.dom.topBarLayoutBtns) {
+            this.dom.topBarLayoutBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-top-bar-layout') === validLayout);
+            });
+        }
+        if (persist) {
+            localStorage.setItem('flux-top-bar-layout', validLayout);
+        }
+    }
+
     setTopMarginEnabled(enabled) {
         if (enabled) {
             document.body.classList.add('top-margin-active');
@@ -6821,6 +7379,8 @@ class FluxApp {
         if (this.whiteboard) {
             this.whiteboard.setLiveEditingElement(null);
         }
+        this.closeEditorOptionsModal();
+        this.closeEditorHeadingsPopover();
         this.setEditorSplitMode(null, true);
         this.state.lastEditorSplitMode = null;
         if (this.dom.editorOverlay) this.dom.editorOverlay.classList.add('hidden');
@@ -6951,7 +7511,17 @@ class FluxApp {
 // Register PWA Service Worker
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js')
-        .then(() => console.log('Flux Service Worker Registered'))
+        .then((reg) => {
+            console.log('Flux Service Worker Registered');
+            if (navigator.onLine) {
+                navigator.serviceWorker.ready.then((readyReg) => {
+                    const worker = readyReg.active || reg.active;
+                    if (worker) {
+                        worker.postMessage({ action: 'verifyCache' });
+                    }
+                }).catch(() => {});
+            }
+        })
         .catch(err => console.error('Flux Service Worker Failed:', err));
 }
 
