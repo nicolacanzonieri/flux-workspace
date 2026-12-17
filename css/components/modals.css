@@ -891,6 +891,13 @@ body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-mod
     width: 100%;
     margin-bottom: 15px;
 }
+#ui-style-selector {
+    flex-wrap: wrap;
+}
+.ui-style-btn {
+    min-width: calc(33.333% - 6px);
+    white-space: nowrap;
+}
 .unit-mode-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);

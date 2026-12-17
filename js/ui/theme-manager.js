@@ -71,8 +71,12 @@ class FluxThemeManager {
         const savedMode = localStorage.getItem(this.THEME_MODE_KEY) || 'dark';
         this.mode = (savedMode === 'light' || savedMode === 'system') ? savedMode : 'dark';
 
-        this.applyStyleAttributes();
         this.applyThemeDOM(this.resolveIsLight(this.mode));
+        if (this.activeStyleId !== 'default') {
+            this.setStyle(this.activeStyleId, false, true, true);
+        } else {
+            this.applyStyleAttributes();
+        }
         return this.tokens;
     }
 
@@ -114,7 +118,7 @@ class FluxThemeManager {
         return nextIsLight;
     }
 
-    setStyle(styleId, persist = true, silent = false) {
+    setStyle(styleId, persist = true, silent = false, isInitial = false) {
         const targetId = this.styles.has(styleId) ? styleId : 'default';
         this.activeStyleId = targetId;
         if (persist) {
@@ -124,35 +128,32 @@ class FluxThemeManager {
         const styleDef = this.getActiveStyle();
         this.applyStyleAttributes();
 
+        const notify = () => {
+            this.refreshTokens();
+            this.updateMetaThemeColor();
+            if (!silent || isInitial) {
+                this.emitChange({ reason: 'style', persist, isInitial });
+            }
+        };
+
         const existingLink = document.getElementById('flux-custom-style-link');
         if (styleDef && styleDef.cssHref) {
             const linkEl = existingLink || document.createElement('link');
             linkEl.id = 'flux-custom-style-link';
             linkEl.rel = 'stylesheet';
-            linkEl.onload = () => {
-                this.refreshTokens();
-                this.updateMetaThemeColor();
-                if (!silent) this.emitChange({ reason: 'style', persist });
-            };
-            linkEl.onerror = () => {
-                this.refreshTokens();
-                if (!silent) this.emitChange({ reason: 'style', persist });
-            };
+            linkEl.onload = () => notify();
+            linkEl.onerror = () => notify();
             if (!existingLink) {
                 document.head.appendChild(linkEl);
             }
             if (linkEl.getAttribute('href') === styleDef.cssHref) {
-                this.refreshTokens();
-                this.updateMetaThemeColor();
-                if (!silent) this.emitChange({ reason: 'style', persist });
+                notify();
             } else {
                 linkEl.setAttribute('href', styleDef.cssHref);
             }
         } else {
             if (existingLink) existingLink.remove();
-            this.refreshTokens();
-            this.updateMetaThemeColor();
-            if (!silent) this.emitChange({ reason: 'style', persist });
+            notify();
         }
     }
 

@@ -1011,14 +1011,22 @@ class FluxApp {
         if (window.fluxTheme) {
             window.fluxTheme.init();
             this.state.themeMode = window.fluxTheme.getMode();
-            window.fluxTheme.onChange(({ mode, isLight, reason }) => {
+            window.fluxTheme.onChange(({ mode, isLight, reason, isInitial }) => {
                 this.state.themeMode = mode;
                 this.syncThemeModeButtons(mode);
                 this.syncUIStyleButtons();
-                if (reason === 'system' || reason === 'style') {
+                if (reason === 'style' && isInitial) {
+                    if (this.whiteboard && this.whiteboard.refreshThemeColors) {
+                        this.whiteboard.refreshThemeColors();
+                        this.whiteboard.render();
+                    }
+                } else if (reason === 'system' || reason === 'style') {
                     this.applyTheme(isLight);
                 }
             });
+            if (window.fluxUILoader) {
+                window.fluxUILoader.applyPresetOverrides(window.fluxTheme.activeStyleId, { refreshViews: false });
+            }
             this.setThemeMode(this.state.themeMode, false, true);
             this.renderUIStyleSelector();
         } else {

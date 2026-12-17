@@ -1,0 +1,124 @@
+/* 
+ * FLUX WORKSPACE - "COMPACT PRO" UI STYLE PRESET
+ * ===============================================
+ * High-density floating chrome with smaller toolbars, tighter padding,
+ * and an emerald-slate accent palette tailored for smaller screens.
+ */
+
+body[data-flux-style="compact"] {
+    --bg-color: #0d1012;
+    --surface-color: #151a1e;
+    --modal-bg: rgba(21, 26, 30, 0.96);
+    --text-primary: #edf2f4;
+    --text-secondary: #9aa5b1;
+
+    --accent-color: #2ed573;
+    --accent-glow: rgba(46, 213, 115, 0.30);
+    --accent-contrast: #07190e;
+
+    --border-color: rgba(255, 255, 255, 0.11);
+    --btn-hover-bg: rgba(46, 213, 115, 0.10);
+    --glass-bg: rgba(21, 26, 30, 0.78);
+    --glass-bg-coarse: rgba(21, 26, 30, 0.92);
+    --drawing-toolbar-bg: rgba(21, 26, 30, 0.96);
+    --selection-bg: rgba(46, 213, 115, 0.24);
+
+    --radius-pill: 18px;
+    --radius-dock: 22px;
+    --radius-modal: 20px;
+    --radius-popup: 18px;
+    --radius-panel: 16px;
+    --radius-btn: 14px;
+    --radius-card: 12px;
+    --radius-sm-card: 10px;
+    --radius-control: 10px;
+
+    --canvas-selection-color: #2ed573;
+    --canvas-selection-glow: rgba(46, 213, 115, 0.40);
+    --canvas-snap-fill: rgba(46, 213, 115, 0.22);
+    --canvas-snap-stroke: #2ed573;
+    --canvas-block-fill: rgba(46, 213, 115, 0.04);
+    --canvas-block-border: rgba(46, 213, 115, 0.4);
+    --canvas-pdf-card-radius: 14;
+    --meta-theme-color: #0d1012;
+}
+
+body.light-mode[data-flux-style="compact"] {
+    --bg-color: #eef2f3;
+    --surface-color: #ffffff;
+    --modal-bg: rgba(255, 255, 255, 0.96);
+    --text-primary: #141a1f;
+    --text-secondary: #5c6773;
+
+    --accent-color: #16a34a;
+    --accent-glow: rgba(22, 163, 74, 0.20);
+    --accent-contrast: #ffffff;
+
+    --border-color: rgba(15, 23, 42, 0.11);
+    --btn-hover-bg: rgba(22, 163, 74, 0.09);
+    --glass-bg: rgba(255, 255, 255, 0.78);
+    --glass-bg-coarse: rgba(255, 255, 255, 0.92);
+    --drawing-toolbar-bg: rgba(255, 255, 255, 0.96);
+    --selection-bg: rgba(22, 163, 74, 0.22);
+
+    --canvas-auto-color: #141a1f;
+    --canvas-selection-color: #16a34a;
+    --canvas-selection-glow: rgba(22, 163, 74, 0.35);
+    --canvas-snap-fill: rgba(22, 163, 74, 0.18);
+    --canvas-snap-stroke: #16a34a;
+    --canvas-block-fill: rgba(22, 163, 74, 0.03);
+    --canvas-block-border: rgba(22, 163, 74, 0.4);
+    --meta-theme-color: #eef2f3;
+}
+
+/* Compact Sizing Overrides */
+body[data-flux-style="compact"] .top-nav,
+body[data-flux-style="compact"] .top-left-nav,
+body[data-flux-style="compact"] .pdf-pill {
+    height: 36px;
+    padding: 2px;
+}
+
+body[data-flux-style="compact"] .top-nav .icon-btn,
+body[data-flux-style="compact"] .top-left-nav .icon-btn,
+body[data-flux-style="compact"] .history-pill,
+body[data-flux-style="compact"] .history-btn {
+    width: 32px !important;
+    height: 32px !important;
+}
+
+body[data-flux-style="compact"] .bottom-toolbar {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    padding: 4px;
+}
+
+body[data-flux-style="compact"] .bottom-toolbar .tool-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+}
+
+body[data-flux-style="compact"] .bottom-toolbar .icon-svg {
+    width: 19px;
+    height: 19px;
+}
+
+body[data-flux-style="compact"] .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    padding: 5px;
+}
+
+body[data-flux-style="compact"] .edit-toolbar .tool-btn.mini,
+body[data-flux-style="compact"] .edit-toolbar .tool-btn.action {
+    width: 32px;
+    height: 32px;
+}
+
+body[data-flux-style="compact"] .edit-toolbar .color-dot {
+    width: 24px;
+    height: 24px;
+}
+
+body[data-flux-style="compact"] .modal-content {
+    padding: 22px;
+}
