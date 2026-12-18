@@ -897,21 +897,6 @@ body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-mod
     margin-bottom: 4px;
 }
 
-.ui-style-launcher-icon {
-    background: var(--glass-bg);
-    border: 1px solid var(--border-color);
-}
-
-.ui-style-launcher-swatch {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--surface-color) 48%, var(--accent-color) 52%);
-    border: 1.5px solid var(--border-color);
-    box-shadow: 0 0 10px var(--accent-glow);
-    display: block;
-}
-
 /* Dedicated UI Style Picker Grid & Preview Cards */
 .ui-style-cards-grid {
     display: grid;

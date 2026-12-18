@@ -137,7 +137,6 @@ class FluxAppUI {
             uiStyleGroup: document.getElementById('ui-style-group'),
             btnOpenUiStyle: document.getElementById('btn-open-ui-style'),
             uiStyleCurrentLabel: document.getElementById('ui-style-current-label'),
-            uiStyleCurrentSwatch: document.getElementById('ui-style-current-swatch'),
             uiStyleSelector: document.getElementById('ui-style-selector'),
             topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
             topMarginToggle: document.getElementById('top-margin-toggle'),
@@ -576,19 +575,10 @@ class FluxAppUI {
         this.syncUIStyleLauncher(activeStyle, isLight);
     }
 
-    syncUIStyleLauncher(activeStyle, isLight) {
+    syncUIStyleLauncher(activeStyle) {
         if (!activeStyle) return;
         if (this.dom.uiStyleCurrentLabel) {
             this.dom.uiStyleCurrentLabel.textContent = activeStyle.label;
-        }
-        if (this.dom.uiStyleCurrentSwatch) {
-            const polarity = isLight ? 'light' : 'dark';
-            const pv = activeStyle.preview && activeStyle.preview[polarity];
-            if (pv) {
-                this.dom.uiStyleCurrentSwatch.style.background = `linear-gradient(135deg, ${pv.surface} 48%, ${pv.accent} 52%)`;
-            } else {
-                this.dom.uiStyleCurrentSwatch.style.background = '';
-            }
         }
     }
 
