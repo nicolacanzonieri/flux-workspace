@@ -382,6 +382,7 @@ class FluxApp {
         this._beforeUnloadResetTimer = null;
         this._preserveSnapshotOnUnload = false;
         this._activeSettingsSection = null;
+        this._settingsStack = [];
         this._opacityUndoSnapshot = null;
         this._opacityUndoTargets = null;
         this.pendingExternalUrl = null;
@@ -1014,7 +1015,11 @@ class FluxApp {
             window.fluxTheme.onChange(({ mode, isLight, reason, isInitial }) => {
                 this.state.themeMode = mode;
                 this.syncThemeModeButtons(mode);
-                this.syncUIStyleButtons();
+                if (reason === 'mode' || reason === 'system') {
+                    this.renderUIStyleSelector();
+                } else {
+                    this.syncUIStyleButtons();
+                }
                 if (reason === 'style' && isInitial) {
                     if (this.whiteboard && this.whiteboard.refreshThemeColors) {
                         this.whiteboard.refreshThemeColors();
@@ -1550,14 +1555,20 @@ class FluxApp {
             this.dom.settingsModal.classList.remove('hidden');
         });
         if (this.dom.btnSettingsBack) {
-            this.dom.btnSettingsBack.addEventListener('click', () => this.showSettingsHome());
+            this.dom.btnSettingsBack.addEventListener('click', () => this.goBackSettings());
+        }
+        if (this.dom.btnOpenUiStyle) {
+            this.dom.btnOpenUiStyle.addEventListener('click', () => {
+                this.openSettingsSection('ui-style', 'UI Style', true);
+            });
         }
         if (this.dom.settingsCategoryBtns) {
             this.dom.settingsCategoryBtns.forEach(btn => {
+                if (btn === this.dom.btnOpenUiStyle) return;
                 btn.addEventListener('click', () => {
                     const target = btn.getAttribute('data-target');
                     const title = btn.getAttribute('data-title');
-                    this.openSettingsSection(target, title);
+                    this.openSettingsSection(target, title, false);
                 });
             });
         }
@@ -3470,13 +3481,42 @@ class FluxApp {
 
     showSettingsHome() {
         this._activeSettingsSection = null;
+        this._settingsStack = [];
         this.ui.showSettingsHome();
     }
 
-    openSettingsSection(sectionKey, title) {
+    openSettingsSection(sectionKey, title, pushToStack = false) {
         if (!sectionKey) return;
+        const resolvedTitle = title || (sectionKey === 'ui-style' ? 'UI Style' : 'Settings');
+        if (pushToStack) {
+            if (this._settingsStack.length === 0 && sectionKey === 'ui-style') {
+                this._settingsStack.push({ key: 'appearance', title: 'Appearance' });
+            }
+            const top = this._settingsStack[this._settingsStack.length - 1];
+            if (!top || top.key !== sectionKey) {
+                this._settingsStack.push({ key: sectionKey, title: resolvedTitle });
+            }
+        } else {
+            this._settingsStack = sectionKey === 'ui-style'
+                ? [{ key: 'appearance', title: 'Appearance' }, { key: 'ui-style', title: resolvedTitle }]
+                : [{ key: sectionKey, title: resolvedTitle }];
+        }
         this._activeSettingsSection = sectionKey;
-        this.ui.openSettingsSection(sectionKey, title);
+        if (sectionKey === 'ui-style') {
+            this.renderUIStyleSelector();
+        }
+        this.ui.openSettingsSection(sectionKey, resolvedTitle);
+    }
+
+    goBackSettings() {
+        if (this._settingsStack.length > 1) {
+            this._settingsStack.pop();
+            const parent = this._settingsStack[this._settingsStack.length - 1];
+            this._activeSettingsSection = parent.key;
+            this.ui.openSettingsSection(parent.key, parent.title);
+        } else {
+            this.showSettingsHome();
+        }
     }
 
     setMeasurementUnit(unitKey) {
@@ -6132,8 +6172,10 @@ class FluxApp {
             if (this.whiteboard && this.whiteboard.refreshThemeColors) {
                 this.whiteboard.refreshThemeColors();
             }
+            this.renderUIStyleSelector();
         } else {
             this.applyTheme(isLight);
+            this.renderUIStyleSelector();
         }
     }
 

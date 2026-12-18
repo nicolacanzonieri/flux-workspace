@@ -1097,10 +1097,16 @@
                             </button>
                         </div>
                         <div id="ui-style-group" class="hidden" style="margin-top: 15px;">
-                            <div class="setting-row" style="margin-bottom: 8px;">
-                                <label>UI Style</label>
-                            </div>
-                            <div id="ui-style-selector" class="margin-mode-selector"></div>
+                            <button type="button" id="btn-open-ui-style" class="settings-category-btn ui-style-launcher-btn">
+                                <div class="settings-cat-icon ui-style-launcher-icon">
+                                    <span id="ui-style-current-swatch" class="ui-style-launcher-swatch"></span>
+                                </div>
+                                <div class="settings-cat-text">
+                                    <span class="settings-cat-title">UI Style</span>
+                                    <span id="ui-style-current-label" class="settings-cat-desc">Flux Glass</span>
+                                </div>
+                                <svg class="settings-cat-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                            </button>
                         </div>
                         <div class="setting-row" style="margin-top: 15px;">
                             <label for="top-margin-toggle">Interface Top Margin</label>
@@ -1156,6 +1162,11 @@
                             </div>
                         </div>
                         <p class="description" style="margin-bottom: 0;">Shows the Gemini quick-launch button in the top navigation bar.</p>
+                    </div>
+
+                    <div class="setting-section hidden" data-settings-section="ui-style">
+                        <p class="description" style="margin-bottom: 16px;">Choose the visual style for Flux. Each style adapts seamlessly to Dark, Light, and System modes.</p>
+                        <div id="ui-style-selector" class="ui-style-cards-grid"></div>
                     </div>
 
                     <div class="setting-section hidden" data-settings-section="board">

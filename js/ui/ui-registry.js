@@ -169,13 +169,47 @@ const FluxUIRegistry = {
             return marker;
         },
 
-        uiStyleButton({ style, isActive }) {
+        uiStyleButton({ style, isActive, isLight, ui }) {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = `margin-mode-btn ui-style-btn${isActive ? ' active' : ''}`;
+            btn.className = `ui-style-card${isActive ? ' active' : ''}`;
             btn.setAttribute('data-ui-style', style.id);
-            btn.textContent = style.label;
             if (style.description) btn.title = style.description;
+
+            const polarityKey = isLight ? 'light' : 'dark';
+            const fallbackPv = isLight
+                ? { bg: '#f0f2f5', surface: '#ffffff', accent: '#007aff', text: '#1a1a1d', border: 'rgba(0,0,0,0.12)', grid: 'rgba(0,0,0,0.18)', radius: '10px', pillRadius: '99px' }
+                : { bg: '#0f0f11', surface: '#1a1a1d', accent: '#00d2ff', text: '#ffffff', border: 'rgba(255,255,255,0.14)', grid: 'rgba(255,255,255,0.22)', radius: '10px', pillRadius: '99px' };
+            const pv = (style.preview && style.preview[polarityKey]) ? style.preview[polarityKey] : fallbackPv;
+
+            const pvVars = `--pv-bg:${pv.bg};--pv-surface:${pv.surface};--pv-accent:${pv.accent};--pv-text:${pv.text};--pv-border:${pv.border};--pv-grid:${pv.grid};--pv-radius:${pv.radius};--pv-pill-radius:${pv.pillRadius};`;
+
+            btn.innerHTML = `
+                <div class="ui-style-card-preview" style="${pvVars}">
+                    <div class="ui-style-pv-top">
+                        <span class="ui-style-pv-pill"></span>
+                        <span class="ui-style-pv-pill accent"></span>
+                    </div>
+                    <div class="ui-style-pv-card">
+                        <span class="ui-style-pv-dot"></span>
+                        <span class="ui-style-pv-line"></span>
+                    </div>
+                    <div class="ui-style-pv-dock">
+                        <span></span>
+                        <span class="active"></span>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="ui-style-card-info">
+                    <div class="ui-style-card-header">
+                        <span class="ui-style-card-title">${ui.escapeHtml(style.label)}</span>
+                        <span class="ui-style-card-check" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </span>
+                    </div>
+                    ${style.description ? `<span class="ui-style-card-desc">${ui.escapeHtml(style.description)}</span>` : ''}
+                </div>
+            `;
             return btn;
         }
     },

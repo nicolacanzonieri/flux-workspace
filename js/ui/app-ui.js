@@ -135,6 +135,9 @@ class FluxAppUI {
 
             themeModeBtns: document.querySelectorAll('.theme-mode-btn'),
             uiStyleGroup: document.getElementById('ui-style-group'),
+            btnOpenUiStyle: document.getElementById('btn-open-ui-style'),
+            uiStyleCurrentLabel: document.getElementById('ui-style-current-label'),
+            uiStyleCurrentSwatch: document.getElementById('ui-style-current-swatch'),
             uiStyleSelector: document.getElementById('ui-style-selector'),
             topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
             topMarginToggle: document.getElementById('top-margin-toggle'),
@@ -547,16 +550,19 @@ class FluxAppUI {
         this.dom.uiStyleGroup.classList.remove('hidden');
         this.dom.uiStyleSelector.innerHTML = '';
         const activeStyle = window.fluxTheme.getActiveStyle();
+        const isLight = !!window.fluxTheme.isLight;
+
         styles.forEach(style => {
             const btn = window.fluxUI
                 ? window.fluxUI.createTemplate('uiStyleButton', {
                     style,
-                    isActive: !!(activeStyle && activeStyle.id === style.id)
+                    isActive: !!(activeStyle && activeStyle.id === style.id),
+                    isLight
                 })
                 : document.createElement('button');
             if (!window.fluxUI) {
                 btn.type = 'button';
-                btn.className = `margin-mode-btn ui-style-btn${activeStyle && activeStyle.id === style.id ? ' active' : ''}`;
+                btn.className = `ui-style-card${activeStyle && activeStyle.id === style.id ? ' active' : ''}`;
                 btn.setAttribute('data-ui-style', style.id);
                 btn.textContent = style.label;
                 if (style.description) btn.title = style.description;
@@ -566,15 +572,35 @@ class FluxAppUI {
             });
             this.dom.uiStyleSelector.appendChild(btn);
         });
+
+        this.syncUIStyleLauncher(activeStyle, isLight);
+    }
+
+    syncUIStyleLauncher(activeStyle, isLight) {
+        if (!activeStyle) return;
+        if (this.dom.uiStyleCurrentLabel) {
+            this.dom.uiStyleCurrentLabel.textContent = activeStyle.label;
+        }
+        if (this.dom.uiStyleCurrentSwatch) {
+            const polarity = isLight ? 'light' : 'dark';
+            const pv = activeStyle.preview && activeStyle.preview[polarity];
+            if (pv) {
+                this.dom.uiStyleCurrentSwatch.style.background = `linear-gradient(135deg, ${pv.surface} 48%, ${pv.accent} 52%)`;
+            } else {
+                this.dom.uiStyleCurrentSwatch.style.background = '';
+            }
+        }
     }
 
     syncUIStyleButtons() {
         if (!this.dom.uiStyleSelector || !window.fluxTheme) return;
         const activeStyle = window.fluxTheme.getActiveStyle();
         const activeId = activeStyle ? activeStyle.id : 'default';
-        this.dom.uiStyleSelector.querySelectorAll('.ui-style-btn').forEach(btn => {
+        const isLight = !!window.fluxTheme.isLight;
+        this.dom.uiStyleSelector.querySelectorAll('[data-ui-style]').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-ui-style') === activeId);
         });
+        this.syncUIStyleLauncher(activeStyle, isLight);
     }
 
     setTopBarLayoutUI(validLayout) {

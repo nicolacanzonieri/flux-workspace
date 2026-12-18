@@ -24,7 +24,11 @@ class FluxThemeManager {
             id: 'default',
             label: 'Flux Glass',
             description: 'Default translucent glassmorphic interface',
-            cssHref: null
+            cssHref: null,
+            preview: {
+                dark: { bg: '#0f0f11', surface: '#1a1a1d', accent: '#00d2ff', text: '#ffffff', border: 'rgba(255,255,255,0.14)', grid: 'rgba(255,255,255,0.22)', radius: '12px', pillRadius: '99px' },
+                light: { bg: '#f0f2f5', surface: '#ffffff', accent: '#007aff', text: '#1a1a1d', border: 'rgba(0,0,0,0.12)', grid: 'rgba(0,0,0,0.18)', radius: '12px', pillRadius: '99px' }
+            }
         });
 
         this.bindSystemListeners();
@@ -37,7 +41,8 @@ class FluxThemeManager {
             label: styleDef.label || styleDef.id,
             description: styleDef.description || '',
             cssHref: styleDef.cssHref || null,
-            className: styleDef.className || null
+            className: styleDef.className || null,
+            preview: styleDef.preview || null
         });
     }
 
