@@ -79,12 +79,34 @@ body[data-flux-style="compact"] .pdf-pill {
     padding: 2px;
 }
 
-body[data-flux-style="compact"] .top-nav .icon-btn,
-body[data-flux-style="compact"] .top-left-nav .icon-btn,
-body[data-flux-style="compact"] .history-pill,
+body[data-flux-style="compact"] .top-nav .icon-btn:not(.hidden),
+body[data-flux-style="compact"] .top-left-nav .icon-btn:not(.hidden) {
+    width: 32px;
+    height: 32px;
+}
+
+body[data-flux-style="compact"] .history-pill {
+    height: 32px;
+}
+
 body[data-flux-style="compact"] .history-btn {
     width: 32px !important;
     height: 32px !important;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+    body.board-active[data-flux-style="compact"] .top-nav:not(.expanded) {
+        width: 36px;
+        min-width: 36px;
+        height: 36px;
+        padding: 2px;
+    }
+    body.board-active[data-flux-style="compact"] .top-nav.expanded > .icon-btn:not(.hidden) {
+        flex: 0 0 32px;
+        width: 32px;
+        min-width: 32px;
+        max-width: 32px;
+    }
 }
 
 body[data-flux-style="compact"] .bottom-toolbar {
