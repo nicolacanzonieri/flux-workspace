@@ -749,6 +749,7 @@ class FluxWhiteboard {
             { x: startPt.x, y: startPt.y },
             { x: endPt.x, y: endPt.y }
         ];
+        el._path2d = null;
         this.updateElementInBlocks(el);
         this.resetActiveStrokeBuffer();
 
@@ -1390,6 +1391,7 @@ class FluxWhiteboard {
         delete copy.isLoadingImg;
         delete copy._bounds;
         delete copy._zIndex;
+        delete copy._path2d;
         delete copy._parsedBlocks;
         delete copy._parsedContentKey;
         delete copy._linkRegions;
@@ -1542,6 +1544,7 @@ class FluxWhiteboard {
         }
 
         if (added) {
+            el._path2d = null;
             this.updateElementInBlocks(el, true);
         }
         return added;
@@ -1579,6 +1582,7 @@ class FluxWhiteboard {
                     this.updateElementInBlocks(drawnEl);
                 }
             }
+            drawnEl._path2d = null;
             this.recordAdd([drawnEl]);
         }
 
@@ -2985,6 +2989,7 @@ class FluxWhiteboard {
             const clone = JSON.parse(JSON.stringify(raw));
             delete clone._bounds;
             delete clone._zIndex;
+            delete clone._path2d;
             clone.id = this.generateElementId();
             clone.locked = false;
 
@@ -4023,6 +4028,7 @@ class FluxWhiteboard {
                 const el = this.interaction.draggedElement;
                 if (el && el.points && el.points.length >= 2) {
                     el.points[1] = { x: worldPt.x, y: worldPt.y };
+                    el._path2d = null;
                     this.updateElementInBlocks(el);
                     this.requestRender();
                 }
@@ -4130,7 +4136,7 @@ class FluxWhiteboard {
 
             movable.forEach(el => {
                 if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
-                else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); }
+                else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); el._path2d = null; }
                 else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') { el.x += dx; el.y += dy; }
                 this.updateElementInBlocks(el);
             });
@@ -5695,24 +5701,55 @@ class FluxWhiteboard {
                         this.ctx.fill();
                     } else {
                         const step = isLowDetail ? 3 : 1;
-                        if (showIndividualSelection) {
+                        const worldPath = (!isLowDetail && step === 1) ? this.getPenWorldPath2D(el) : null;
+
+                        if (worldPath) {
                             this.ctx.save();
-                            const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
-                            this.ctx.shadowBlur = 0;
-                            this.ctx.globalAlpha = 0.25;
-                            this.ctx.strokeStyle = glowColor;
-                            this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
-                            this.ctx.setLineDash([]);
+                            this.ctx.translate(this.view.offsetX, this.view.offsetY);
+                            this.ctx.scale(this.view.scale, this.view.scale);
+                            this.ctx.lineCap = 'round';
+                            this.ctx.lineJoin = 'round';
+
+                            if (showIndividualSelection) {
+                                this.ctx.save();
+                                const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+                                this.ctx.shadowBlur = 0;
+                                this.ctx.globalAlpha = 0.25;
+                                this.ctx.strokeStyle = glowColor;
+                                this.ctx.lineWidth = strokeVal + (9 / Math.sqrt(this.view.scale));
+                                this.ctx.setLineDash([]);
+                                this.ctx.stroke(worldPath);
+                                this.ctx.restore();
+                            }
+
+                            this.ctx.globalAlpha = elOpacity;
+                            this.ctx.strokeStyle = strokeColor;
+                            this.ctx.lineWidth = strokeVal;
+                            if (el.dashStyle === 'dashed') this.ctx.setLineDash([15, 10]);
+                            else if (el.dashStyle === 'dotted') this.ctx.setLineDash([2, 8]);
+                            else this.ctx.setLineDash([]);
+                            this.ctx.stroke(worldPath);
+                            this.ctx.restore();
+                        } else {
+                            if (showIndividualSelection) {
+                                this.ctx.save();
+                                const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+                                this.ctx.shadowBlur = 0;
+                                this.ctx.globalAlpha = 0.25;
+                                this.ctx.strokeStyle = glowColor;
+                                this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
+                                this.ctx.setLineDash([]);
+                                this.ctx.beginPath();
+                                this.buildSmoothPenPath(el.points, step);
+                                this.ctx.stroke();
+                                this.ctx.restore();
+                            }
+
+                            this.ctx.globalAlpha = elOpacity;
                             this.ctx.beginPath();
                             this.buildSmoothPenPath(el.points, step);
                             this.ctx.stroke();
-                            this.ctx.restore();
                         }
-
-                        this.ctx.globalAlpha = elOpacity;
-                        this.ctx.beginPath();
-                        this.buildSmoothPenPath(el.points, step);
-                        this.ctx.stroke();
                     }
                 }
             }
@@ -8302,31 +8339,61 @@ class FluxWhiteboard {
         this.ctx.stroke(); 
     }
     
+    getPenWorldPath2D(el) {
+        if (!el || !el.points || el.points.length < 2 || typeof Path2D === 'undefined') return null;
+        if (el._path2d) return el._path2d;
+
+        const pts = el.points;
+        const len = pts.length;
+        const path = new Path2D();
+        path.moveTo(pts[0].x, pts[0].y);
+
+        if (len === 2) {
+            path.lineTo(pts[1].x, pts[1].y);
+        } else {
+            for (let i = 1; i < len - 1; i++) {
+                const curr = pts[i];
+                const next = pts[i + 1];
+                path.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+            }
+            const last = pts[len - 1];
+            path.lineTo(last.x, last.y);
+        }
+
+        el._path2d = path;
+        return path;
+    }
+
     buildSmoothPenPath(points, step = 1) {
         if (!points || points.length === 0) return;
-        const s0 = this.worldToScreen(points[0].x, points[0].y);
-        this.ctx.moveTo(s0.x, s0.y);
+        const scale = this.view.scale;
+        const ox = this.view.offsetX;
+        const oy = this.view.offsetY;
+        const len = points.length;
 
-        if (points.length === 2 || step > 1) {
-            for (let i = step; i < points.length; i += step) {
-                const sp = this.worldToScreen(points[i].x, points[i].y);
-                this.ctx.lineTo(sp.x, sp.y);
+        this.ctx.moveTo(points[0].x * scale + ox, points[0].y * scale + oy);
+
+        if (len === 2 || step > 1) {
+            for (let i = step; i < len; i += step) {
+                this.ctx.lineTo(points[i].x * scale + ox, points[i].y * scale + oy);
             }
-            const sLast = this.worldToScreen(points[points.length - 1].x, points[points.length - 1].y);
-            this.ctx.lineTo(sLast.x, sLast.y);
+            const last = points[len - 1];
+            this.ctx.lineTo(last.x * scale + ox, last.y * scale + oy);
             return;
         }
 
         // Quadratic Bezier smoothing through midpoints for fluid, natural handwriting
-        for (let i = 1; i < points.length - 1; i++) {
-            const pCurr = this.worldToScreen(points[i].x, points[i].y);
-            const pNext = this.worldToScreen(points[i + 1].x, points[i + 1].y);
-            const midX = (pCurr.x + pNext.x) / 2;
-            const midY = (pCurr.y + pNext.y) / 2;
-            this.ctx.quadraticCurveTo(pCurr.x, pCurr.y, midX, midY);
+        for (let i = 1; i < len - 1; i++) {
+            const curr = points[i];
+            const next = points[i + 1];
+            const cx = curr.x * scale + ox;
+            const cy = curr.y * scale + oy;
+            const midX = (cx + (next.x * scale + ox)) * 0.5;
+            const midY = (cy + (next.y * scale + oy)) * 0.5;
+            this.ctx.quadraticCurveTo(cx, cy, midX, midY);
         }
-        const sLast = this.worldToScreen(points[points.length - 1].x, points[points.length - 1].y);
-        this.ctx.lineTo(sLast.x, sLast.y);
+        const last = points[len - 1];
+        this.ctx.lineTo(last.x * scale + ox, last.y * scale + oy);
     }
 
     segmentsIntersect(a1, a2, b1, b2) {
