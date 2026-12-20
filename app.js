@@ -674,6 +674,7 @@ class FluxApp {
         this.ui = new FluxAppUI(this);
         this.dom = this.ui.dom;
         this.editorUI = new FluxEditorUI(this.dom);
+        this.onboarding = typeof FluxOnboarding !== 'undefined' ? new FluxOnboarding(this) : null;
         this.fs = typeof FluxFileSystem !== 'undefined' ? new FluxFileSystem(this) : null;
         this.fsUI = (typeof FluxFileSystemUI !== 'undefined' && this.fs) ? new FluxFileSystemUI(this, this.fs) : null;
         
@@ -731,9 +732,9 @@ class FluxApp {
                 lines: 36
             },
             gridOpacities: {
-                dots: 30,
-                squares: 15,
-                lines: 15
+                dots: 10,
+                squares: 10,
+                lines: 10
             },
             measurementUnit: 'px',
             longPressSelectEnabled: false,
@@ -836,6 +837,8 @@ class FluxApp {
             this.fsUI.render();
         }
 
+        const needsOnboarding = !!(this.onboarding && localStorage.getItem('flux-onboarding-completed') !== 'true');
+
         if (canRestoreRuntime) {
             document.body.classList.add('board-entrance-pending');
             await this.restoreFromRuntimeSnapshot(ramSnapshot);
@@ -847,6 +850,57 @@ class FluxApp {
                     document.body.classList.remove('board-entrance-pending');
                 }
             }, 120);
+        } else if (needsOnboarding) {
+            document.body.classList.add('onboarding-active');
+            if (this.dom.topNav) this.dom.topNav.classList.add('hidden');
+            if (this.dom.menu) this.dom.menu.classList.add('hidden');
+
+            this.dom.app.classList.remove('hidden');
+            this.dom.app.classList.add('visible');
+            this.state.isReady = true;
+
+            this.onboarding.open(() => {
+                try {
+                    localStorage.setItem('flux-onboarding-completed', 'true');
+                } catch (_) {}
+
+                document.body.classList.remove('onboarding-active');
+                if (this.dom.topNav) this.dom.topNav.classList.remove('hidden');
+                if (this.dom.menu) this.dom.menu.classList.remove('hidden');
+
+                if (this.dom.mainTitle) {
+                    this.dom.mainTitle.classList.add('initial-center');
+                    this.dom.mainTitle.classList.remove('fade-in');
+                }
+                if (this.dom.menuContent) {
+                    this.dom.menuContent.classList.add('invisible');
+                    this.dom.menuContent.classList.remove('fade-in');
+                }
+
+                requestAnimationFrame(() => {
+                    if (this.dom.mainTitle) {
+                        this.dom.mainTitle.classList.add('fade-in');
+                        setTimeout(() => {
+                            if (this.dom.mainTitle) {
+                                this.dom.mainTitle.classList.remove('initial-center');
+                            }
+                            setTimeout(() => {
+                                if (this.dom.menuContent) {
+                                    this.dom.menuContent.classList.remove('invisible');
+                                    this.dom.menuContent.classList.add('fade-in');
+                                }
+                            }, 280);
+                        }, 180);
+                    }
+                });
+            });
+
+            if (this.dom.splash) {
+                this.dom.splash.classList.add('fast-fade-out');
+                requestAnimationFrame(() => {
+                    this.dom.splash.classList.add('fade-out');
+                });
+            }
         } else {
             this.revealApplication(false);
         }
@@ -1615,7 +1669,7 @@ class FluxApp {
         }
 
         const savedMarginVal = localStorage.getItem('flux-top-margin-value') ?? localStorage.getItem('flux-portrait-margin-value');
-        const marginVal = savedMarginVal !== null ? parseInt(savedMarginVal, 10) : 30;
+        const marginVal = savedMarginVal !== null ? parseInt(savedMarginVal, 10) : 0;
         this.setTopMarginValue(marginVal);
 
         const savedMarginMode = localStorage.getItem('flux-top-margin-mode') || 'portrait';
@@ -1650,9 +1704,9 @@ class FluxApp {
             return Number.isFinite(parsed) ? Math.min(Math.max(parsed, 5), 100) : fallback;
         };
         this.state.gridOpacities = {
-            dots: parseGridOpacity('flux-grid-opacity-dots', 30),
-            squares: parseGridOpacity('flux-grid-opacity-squares', 15),
-            lines: parseGridOpacity('flux-grid-opacity-lines', 15)
+            dots: parseGridOpacity('flux-grid-opacity-dots', 10),
+            squares: parseGridOpacity('flux-grid-opacity-squares', 10),
+            lines: parseGridOpacity('flux-grid-opacity-lines', 10)
         };
         if (this.whiteboard) {
             this.whiteboard.setGridOpacity('dots', this.state.gridOpacities.dots);
@@ -2641,14 +2695,14 @@ class FluxApp {
 
         if (this.dom.btnGridOpacityMinus) {
             this.dom.btnGridOpacityMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 30;
+                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 10;
                 this.setGridOpacity(current - 5);
             });
         }
 
         if (this.dom.btnGridOpacityPlus) {
             this.dom.btnGridOpacityPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 30;
+                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 10;
                 this.setGridOpacity(current + 5);
             });
         }
@@ -4278,7 +4332,7 @@ class FluxApp {
         const spacing = (this.state.gridSpacings && this.state.gridSpacings[gStyle]) || (gStyle === 'lines' ? 36 : 40);
         const opacity = (this.state.gridOpacities && this.state.gridOpacities[gStyle] !== undefined)
             ? this.state.gridOpacities[gStyle]
-            : (gStyle === 'dots' ? 30 : 15);
+            : 10;
         this.ui.setGridStyleUI(gStyle, spacing, opacity);
 
         const unitMap = (typeof FluxWhiteboard !== 'undefined' && FluxWhiteboard.MEASUREMENT_UNITS)
@@ -6876,7 +6930,7 @@ class FluxApp {
         const spacing = this.state.gridSpacings[validStyle] || (validStyle === 'lines' ? 36 : 40);
         const opacity = (this.state.gridOpacities && this.state.gridOpacities[validStyle] !== undefined)
             ? this.state.gridOpacities[validStyle]
-            : (validStyle === 'dots' ? 30 : 15);
+            : 10;
 
         this.ui.setGridStyleUI(validStyle, spacing, opacity);
         if (this.whiteboard) {
@@ -6901,7 +6955,7 @@ class FluxApp {
 
     setGridOpacity(val) {
         const style = this.state.gridStyle || 'dots';
-        const fallback = style === 'dots' ? 30 : 15;
+        const fallback = 10;
         const parsed = parseInt(val, 10);
         const num = Math.min(Math.max(Number.isFinite(parsed) ? parsed : fallback, 5), 100);
 

@@ -685,10 +685,11 @@ class FluxAppUI {
         if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = spacing;
         if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${spacing}px`;
 
+        const resolvedOpacity = (opacity !== undefined && opacity !== null) ? opacity : 10;
         if (this.dom.gridOpacityLabel) this.dom.gridOpacityLabel.textContent = meta.visLabel;
-        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = opacity;
-        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = opacity;
-        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${opacity}%`;
+        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = resolvedOpacity;
+        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = resolvedOpacity;
+        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${resolvedOpacity}%`;
     }
 
     setGridSpacingUI(num) {
