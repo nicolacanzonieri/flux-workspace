@@ -132,11 +132,15 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
-    // Save Project (Cmd/Ctrl + S)
+    // Export Workspace as .flux (Cmd/Ctrl + S)
     if (isCmdOrCtrl && (e.key === 's' || e.key === 'S')) {
         e.preventDefault(); // Prevent browser "Save Page" dialog
         if (app.state.boardActive) {
-            app.downloadProjectZip();
+            if (typeof app.exportWorkspaceAsFlux === 'function') {
+                app.exportWorkspaceAsFlux();
+            } else {
+                app.downloadProjectZip();
+            }
         }
         return;
     }
@@ -227,6 +231,23 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             app.closeLinkConfirmModal();
             return;
+        }
+        if (app.fsUI) {
+            if (app.fsUI.isNameModalOpen && app.fsUI.isNameModalOpen()) {
+                e.preventDefault();
+                app.fsUI.closeNameModal();
+                return;
+            }
+            if (app.fsUI.isPickerModalOpen && app.fsUI.isPickerModalOpen()) {
+                e.preventDefault();
+                app.fsUI.closePickerModal();
+                return;
+            }
+            if (app.fsUI.isItemMenuOpen && app.fsUI.isItemMenuOpen()) {
+                e.preventDefault();
+                app.fsUI.closeItemMenu();
+                return;
+            }
         }
         if (window.fluxTimers && window.fluxTimers.isCreateModalOpen && window.fluxTimers.isCreateModalOpen()) {
             e.preventDefault();

@@ -39,6 +39,7 @@
     <link rel="stylesheet" href="css/base.css"/>
     <link rel="stylesheet" href="css/layout.css"/>
     <link rel="stylesheet" href="css/components/library.css"/>
+    <link rel="stylesheet" href="css/components/filesystem.css"/>
     <link rel="stylesheet" href="css/components/toolbars.css"/>
     <link rel="stylesheet" href="css/components/modals.css"/>
     <link rel="stylesheet" href="css/components/editors.css"/>
@@ -98,8 +99,8 @@
         </button>
         <div class="nav-separator"></div>
         
-        <!-- Save Project Button -->
-        <button id="btn-save-project" class="icon-btn hidden" aria-label="Save Project">
+        <!-- Export .flux Button -->
+        <button id="btn-save-project" class="icon-btn hidden" aria-label="Export .flux" title="Export .flux">
             <div class="icon-wrapper">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                     <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
@@ -242,30 +243,68 @@
     -->
     <main id="app" class="hidden" data-flux-region="app" data-flux-role="app">
 
-        <!-- === HOME MENU (Start Screen) === -->
-        <div id="home-menu" class="menu-container" data-flux-region="home-menu" data-flux-role="home-menu">
+        <!-- === HOME MENU / INTERNAL FILE SYSTEM EXPLORER === -->
+        <div id="home-menu" class="menu-container fs-home-container" data-flux-region="home-menu" data-flux-role="home-menu">
             <h1 id="main-title" class="app-title initial-center" data-flux-role="main-title">Flux</h1>
-            <div id="menu-content" class="fade-content invisible" data-flux-role="menu-content">
-                <p class="app-subtitle">Digital Workspace</p>
-                <div class="action-buttons">
-                    <button id="btn-continue" class="flux-btn hidden">
+            <div id="menu-content" class="fade-content invisible fs-shell" data-flux-role="menu-content">
+                <div class="fs-header-meta">
+                    <p class="app-subtitle">Digital Workspace</p>
+                    <button id="btn-continue" class="flux-btn fs-continue-btn hidden">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                             <polygon points="6 3 20 12 6 21 6 3"/>
                         </svg>
                         <span class="label">Continue</span>
                     </button>
-                    <button id="btn-new-board" class="flux-btn">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
-                            <path d="M5 12h14"/><path d="M12 5v14"/>
-                        </svg>
-                        <span class="label">New Project</span>
-                    </button>
-                    <button id="btn-open-file" class="flux-btn">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
-                            <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M2 10h20"/>
-                        </svg>
-                        <span class="label">Open from File</span>
-                    </button>
+                </div>
+
+                <div class="fs-explorer-panel">
+                    <div id="fs-toolbar" class="fs-toolbar">
+                        <div class="fs-toolbar-actions">
+                            <button type="button" id="btn-new-board" class="fs-action-btn primary">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M5 12h14"/><path d="M12 5v14"/>
+                                </svg>
+                                <span class="label">New Workspace</span>
+                            </button>
+                            <button type="button" id="btn-fs-new-folder" class="fs-action-btn">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                                </svg>
+                                <span class="label">New Folder</span>
+                            </button>
+                            <button type="button" id="btn-open-file" class="fs-action-btn" title="Import .flux, .zip or .json">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>
+                                </svg>
+                                <span class="label">Import .flux</span>
+                            </button>
+                        </div>
+                        <div class="fs-toolbar-filters">
+                            <div class="fs-search-wrap">
+                                <span class="fs-search-icon" aria-hidden="true">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                                    </svg>
+                                </span>
+                                <input type="search" id="fs-search-input" class="fs-search-input" placeholder="Search folders &amp; workspaces..." autocomplete="off" spellcheck="false" />
+                                <button type="button" id="btn-fs-search-clear" class="fs-search-clear hidden" aria-label="Clear search">×</button>
+                            </div>
+                            <button type="button" id="btn-fs-sort" class="fs-sort-btn" title="Sort order">Sort: Recent</button>
+                        </div>
+                    </div>
+
+                    <div class="fs-nav-bar">
+                        <button type="button" id="btn-fs-up" class="fs-up-btn" title="Parent Folder" aria-label="Parent Folder" disabled>
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>
+                            </svg>
+                        </button>
+                        <nav id="fs-breadcrumbs" class="fs-breadcrumbs" aria-label="Breadcrumb"></nav>
+                    </div>
+
+                    <div id="fs-scroll-area" class="fs-scroll-area">
+                        <div id="fs-items-grid" class="fs-items-grid"></div>
+                    </div>
                 </div>
             </div>
             <!-- Hidden inputs for file loading -->
@@ -921,6 +960,42 @@
                     </svg>
                     <span>Right</span>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- === FILE SYSTEM CONTEXT MENU & MODALS === -->
+    <div id="fs-item-menu" class="fs-context-menu hidden" role="menu"></div>
+
+    <div id="fs-name-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2 id="fs-name-modal-title">Rename</h2>
+                <button type="button" id="btn-close-fs-name-modal" class="close-btn">×</button>
+            </div>
+            <div class="fs-modal-body">
+                <input type="text" id="fs-name-input" class="fs-name-input" placeholder="Enter name..." maxlength="80" autocomplete="off" spellcheck="false" />
+                <div class="fs-modal-actions">
+                    <button type="button" id="btn-cancel-fs-name" class="fs-modal-btn">Cancel</button>
+                    <button type="button" id="btn-confirm-fs-name" class="fs-modal-btn primary">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="fs-folder-picker-modal" class="modal-overlay hidden">
+        <div class="modal-content small-modal">
+            <div class="modal-header">
+                <h2 id="fs-picker-title">Move to Folder</h2>
+                <button type="button" id="btn-close-fs-picker" class="close-btn">×</button>
+            </div>
+            <div class="fs-modal-body">
+                <p id="fs-picker-subtitle" class="fs-picker-subtitle">Select destination folder:</p>
+                <div id="fs-picker-list" class="fs-picker-list"></div>
+                <div class="fs-modal-actions">
+                    <button type="button" id="btn-cancel-fs-picker" class="fs-modal-btn">Cancel</button>
+                    <button type="button" id="btn-confirm-fs-picker" class="fs-modal-btn primary">Confirm</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1891,6 +1966,8 @@
     <script src="js/ui/editor-ui.js"></script>
     <script src="js/ui/pdf-ui.js"></script>
     <script src="js/ui/timers-ui.js"></script>
+    <script src="js/ui/filesystem-ui.js"></script>
+    <script src="js/filesystem.js"></script>
     <script src="js/whiteboard.js"></script>
     <script src="js/pdf-viewer.js"></script>
     <script src="js/gemini-viewer.js"></script>

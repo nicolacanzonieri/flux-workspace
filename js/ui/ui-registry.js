@@ -211,6 +211,91 @@ const FluxUIRegistry = {
                 </div>
             `;
             return btn;
+        },
+
+        fsFolderItem({ node, subtitle, pathHint, ui }) {
+            const card = document.createElement('div');
+            card.className = 'fs-item-card is-folder';
+            card.setAttribute('data-node-id', node.id);
+            card.setAttribute('data-node-type', 'folder');
+            const safeName = ui.escapeHtml(node.name);
+            const safeSub = ui.escapeHtml(subtitle || '');
+            const safePath = pathHint ? `<span class="fs-item-path">${ui.escapeHtml(pathHint)}</span>` : '';
+
+            card.innerHTML = `
+                <button type="button" class="fs-item-main" data-fs-action="open" title="${safeName}">
+                    <span class="fs-item-icon folder">${ui.icon('folder')}</span>
+                    <span class="fs-item-text">
+                        <span class="fs-item-name">${safeName}</span>
+                        <span class="fs-item-meta">${safeSub}${safePath}</span>
+                    </span>
+                </button>
+                <div class="fs-item-actions">
+                    <button type="button" class="fs-item-action-btn" data-fs-action="menu" title="Folder Options" aria-label="Folder Options">
+                        ${ui.icon('moreVertical')}
+                    </button>
+                </div>
+            `;
+            return card;
+        },
+
+        fsWorkspaceItem({ node, subtitle, pathHint, isLastActive, ui }) {
+            const card = document.createElement('div');
+            card.className = `fs-item-card is-workspace${isLastActive ? ' is-last-active' : ''}`;
+            card.setAttribute('data-node-id', node.id);
+            card.setAttribute('data-node-type', 'workspace');
+            const safeName = ui.escapeHtml(node.name);
+            const safeSub = ui.escapeHtml(subtitle || '');
+            const safePath = pathHint ? `<span class="fs-item-path">${ui.escapeHtml(pathHint)}</span>` : '';
+            const recentBadge = isLastActive ? `<span class="fs-item-badge">Recent</span>` : '';
+
+            card.innerHTML = `
+                <button type="button" class="fs-item-main" data-fs-action="open" title="${safeName}">
+                    <span class="fs-item-icon workspace">${ui.icon('workspace')}</span>
+                    <span class="fs-item-text">
+                        <span class="fs-item-title-row">
+                            <span class="fs-item-name">${safeName}</span>
+                            ${recentBadge}
+                        </span>
+                        <span class="fs-item-meta">${safeSub}${safePath}</span>
+                    </span>
+                </button>
+                <div class="fs-item-actions">
+                    <button type="button" class="fs-item-action-btn" data-fs-action="export" title="Export .flux" aria-label="Export .flux">
+                        ${ui.icon('exportFlux')}
+                    </button>
+                    <button type="button" class="fs-item-action-btn" data-fs-action="menu" title="Workspace Options" aria-label="Workspace Options">
+                        ${ui.icon('moreVertical')}
+                    </button>
+                </div>
+            `;
+            return card;
+        },
+
+        fsBreadcrumbItem({ crumb, isLast }) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `fs-breadcrumb-btn${isLast ? ' active' : ''}`;
+            btn.setAttribute('data-folder-id', crumb.id === null ? '' : crumb.id);
+            btn.textContent = crumb.name;
+            if (isLast) {
+                btn.setAttribute('aria-current', 'page');
+            }
+            return btn;
+        },
+
+        fsPickerFolderItem({ id, name, depth, isSelected, isDisabled, ui }) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `fs-picker-item${isSelected ? ' selected' : ''}${isDisabled ? ' disabled' : ''}`;
+            btn.setAttribute('data-folder-id', id === null ? '' : id);
+            btn.disabled = !!isDisabled;
+            btn.style.paddingLeft = `${14 + depth * 18}px`;
+            btn.innerHTML = `
+                <span class="fs-picker-icon">${ui.icon('folder')}</span>
+                <span class="fs-picker-name">${ui.escapeHtml(name)}</span>
+            `;
+            return btn;
         }
     },
 
