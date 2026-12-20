@@ -80,7 +80,7 @@
     <!-- === TOP NAVIGATION BAR (RIGHT) === -->
     <div class="top-nav" data-flux-region="top-nav">
         <!-- Home Button: Returns to the main menu -->
-        <button id="btn-home" class="icon-btn home-btn hidden" aria-label="Home">
+        <button id="btn-home" class="icon-btn home-btn hidden" aria-label="Home" data-i18n-aria="nav.home">
             <div class="icon-wrapper">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                     <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
@@ -90,7 +90,7 @@
         <div class="nav-separator"></div>
 
         <!-- Gemini AI Button (Between Home and Save) -->
-        <button id="btn-gemini-toggle" class="icon-btn gemini-nav-btn hidden" aria-label="Gemini" title="Open Gemini Companion">
+        <button id="btn-gemini-toggle" class="icon-btn gemini-nav-btn hidden" aria-label="Gemini" title="Open Gemini Companion" data-i18n-aria="nav.gemini" data-i18n-title="nav.geminiTitle">
             <div class="icon-wrapper">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" class="icon-svg" style="fill: currentColor; stroke: none;">
                     <path d="M12 24C12 17.373 6.627 12 0 12C6.627 12 12 6.627 12 0C12 6.627 17.373 12 24 12C17.373 12 12 17.373 12 24Z"/>
@@ -100,7 +100,7 @@
         <div class="nav-separator"></div>
         
         <!-- Export .flux Button -->
-        <button id="btn-save-project" class="icon-btn hidden" aria-label="Export .flux" title="Export .flux">
+        <button id="btn-save-project" class="icon-btn hidden" aria-label="Export .flux" title="Export .flux" data-i18n-aria="nav.exportFlux" data-i18n-title="nav.exportFlux">
             <div class="icon-wrapper">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                     <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
@@ -113,7 +113,7 @@
         <div class="nav-separator"></div>
 
         <!-- Settings Toggle -->
-        <button id="btn-settings-toggle" class="icon-btn settings-btn" aria-label="Settings">
+        <button id="btn-settings-toggle" class="icon-btn settings-btn" aria-label="Settings" data-i18n-aria="nav.settings">
             <div class="icon-wrapper">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                     <path d="M11 10.27 7 3.34"/><path d="m11 13.73-4 6.93"/><path d="M12 22v-2"/><path d="M12 2v2"/><path d="M14 12h8"/><path d="m17 20.66-1-1.73"/><path d="m17 3.34-1 1.73"/><path d="M2 12h2"/><path d="m20.66 17-1.73-1"/><path d="m20.66 7-1.73 1"/><path d="m3.34 17 1.73-1"/><path d="m3.34 7 1.73 1"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="8"/>
@@ -124,7 +124,7 @@
         <div class="nav-separator top-nav-toggle-sep"></div>
 
         <!-- Mobile Expand / Collapse Toggle (Visible only in portrait on small screens when board is active) -->
-        <button id="btn-top-nav-toggle" class="icon-btn top-nav-toggle-btn" aria-label="Toggle Navigation" title="Menu">
+        <button id="btn-top-nav-toggle" class="icon-btn top-nav-toggle-btn" aria-label="Toggle Navigation" title="Menu" data-i18n-aria="nav.toggleNav" data-i18n-title="nav.menu">
             <div class="icon-wrapper">
                 <svg id="icon-top-nav-menu" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                     <circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/>
@@ -139,7 +139,7 @@
     <!-- === TOP LEFT NAVIGATION (LIBRARY) === -->
     <div class="top-left-nav hidden" data-flux-region="top-left-nav">
         <!-- Library Toggle -->
-        <button id="btn-library-toggle" class="icon-btn library-btn" aria-label="Library">
+        <button id="btn-library-toggle" class="icon-btn library-btn" aria-label="Library" data-i18n-aria="nav.library">
             <div class="icon-wrapper">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/></svg>
             </div>
@@ -148,11 +148,11 @@
 
         <!-- Undo/Redo Controls -->
         <div class="history-pill">
-            <button id="btn-undo" class="icon-btn history-btn" aria-label="Undo" disabled>
+            <button id="btn-undo" class="icon-btn history-btn" aria-label="Undo" data-i18n-aria="nav.undo" disabled>
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
             </button>
             <div class="nav-separator"></div>
-            <button id="btn-redo" class="icon-btn history-btn" aria-label="Redo" disabled>
+            <button id="btn-redo" class="icon-btn history-btn" aria-label="Redo" data-i18n-aria="nav.redo" disabled>
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>
             </button>
         </div>
@@ -160,18 +160,18 @@
         <!-- LIBRARY POPUP WINDOW -->
         <div id="library-popup" class="library-popup hidden" data-flux-region="library">
             <div class="library-header">
-                <h3 id="library-title">Library</h3>
+                <h3 id="library-title" data-i18n="library.title">Library</h3>
                 <div class="library-header-actions">
-                    <button id="btn-lib-tab-boards" class="lib-header-btn active" data-lib-view="boards" title="Boards">
+                    <button id="btn-lib-tab-boards" class="lib-header-btn active" data-lib-view="boards" title="Boards" data-i18n-title="library.tabBoards">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></svg>
                     </button>
-                    <button id="btn-lib-tab-scenes" class="lib-header-btn" data-lib-view="scenes" title="Scenes">
+                    <button id="btn-lib-tab-scenes" class="lib-header-btn" data-lib-view="scenes" title="Scenes" data-i18n-title="library.tabScenes">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
                     </button>
-                    <button id="btn-lib-tab-pdfs" class="lib-header-btn" data-lib-view="pdfs" title="Documents">
+                    <button id="btn-lib-tab-pdfs" class="lib-header-btn" data-lib-view="pdfs" title="Documents" data-i18n-title="library.tabDocuments">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text-icon lucide-file-text"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
                     </button>
-                    <button id="btn-lib-tab-timers" class="lib-header-btn" data-lib-view="timers" title="Timers">
+                    <button id="btn-lib-tab-timers" class="lib-header-btn" data-lib-view="timers" title="Timers" data-i18n-title="library.tabTimers">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
                     </button>
                 </div>
@@ -179,30 +179,30 @@
             <div class="library-content">
                 <!-- View: Boards -->
                 <div id="lib-view-boards" class="library-section">
-                    <small class="section-label">Boards</small>
+                    <small class="section-label" data-i18n="library.boards">Boards</small>
                     <div id="library-board-list" class="library-list"></div>
                 </div>
                 <!-- View: Scenes (Saved sections of the active board) -->
                 <div id="lib-view-scenes" class="library-section hidden">
-                    <small class="section-label">Scenes</small>
+                    <small class="section-label" data-i18n="library.scenes">Scenes</small>
                     <div id="library-scene-list" class="library-list">
-                        <div class="empty-state">No scenes saved in this board</div>
+                        <div class="empty-state" data-i18n="library.emptyScenes">No scenes saved in this board</div>
                     </div>
                 </div>
                 <!-- View: PDFs (Documents inside the active board) -->
                 <div id="lib-view-pdfs" class="library-section hidden">
-                    <small class="section-label">Documents</small>
+                    <small class="section-label" data-i18n="library.documents">Documents</small>
                     <div id="library-pdf-list" class="library-list">
-                        <div class="empty-state">No PDFs in this board</div>
+                        <div class="empty-state" data-i18n="library.emptyDocuments">No PDFs in this board</div>
                     </div>
                 </div>
                 <!-- View: Timers -->
                 <div id="lib-view-timers" class="library-section hidden">
                     <div class="timer-section-header">
-                        <small class="section-label" style="padding: 0;">Timers</small>
-                        <label class="timer-bg-toggle" title="Keeps timers active &amp; ringing in background on iOS/iPadOS">
+                        <small class="section-label" style="padding: 0;" data-i18n="library.timers">Timers</small>
+                        <label class="timer-bg-toggle" title="Keeps timers active &amp; ringing in background on iOS/iPadOS" data-i18n-title="library.backgroundAudioTitle">
                             <input type="checkbox" id="timer-bg-keepalive" checked>
-                            <span class="timer-bg-pill">Background Audio</span>
+                            <span class="timer-bg-pill" data-i18n="library.backgroundAudio">Background Audio</span>
                         </label>
                     </div>
                     <div class="timer-presets-row">
@@ -212,26 +212,26 @@
                         <button type="button" class="timer-preset-chip" data-preset-min="45">45m</button>
                     </div>
                     <div id="library-timer-list" class="library-list">
-                        <div class="empty-state">No timers yet</div>
+                        <div class="empty-state" data-i18n="library.emptyTimers">No timers yet</div>
                     </div>
                 </div>
             </div>
             <div class="library-footer" id="lib-footer-boards">
                 <button id="btn-lib-new-board" class="lib-action-btn">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                    <span>New Board</span>
+                    <span data-i18n="library.newBoard">New Board</span>
                 </button>
             </div>
             <div class="library-footer hidden" id="lib-footer-scenes">
                 <button id="btn-lib-new-scene" class="lib-action-btn">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                    <span>New Scene</span>
+                    <span data-i18n="library.newScene">New Scene</span>
                 </button>
             </div>
             <div class="library-footer hidden" id="lib-footer-timers">
                 <button id="btn-lib-new-timer" class="lib-action-btn">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                    <span>New Timer</span>
+                    <span data-i18n="library.newTimer">New Timer</span>
                 </button>
             </div>
         </div>
@@ -247,25 +247,25 @@
         <div id="home-menu" class="menu-container" data-flux-region="home-menu" data-flux-role="home-menu">
             <h1 id="main-title" class="app-title initial-center" data-flux-role="main-title">Flux</h1>
             <div id="menu-content" class="fade-content invisible" data-flux-role="menu-content">
-                <p class="app-subtitle">Digital Workspace</p>
+                <p class="app-subtitle" data-i18n="home.subtitle">Digital Workspace</p>
                 <div class="action-buttons">
                     <button id="btn-continue" class="flux-btn home-continue-btn hidden">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                             <polygon points="6 3 20 12 6 21 6 3"/>
                         </svg>
-                        <span class="label">Continue</span>
+                        <span class="label" data-i18n="home.continue">Continue</span>
                     </button>
                     <button id="btn-new-board" class="flux-btn">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                             <path d="M5 12h14"/><path d="M12 5v14"/>
                         </svg>
-                        <span class="label">New Workspace</span>
+                        <span class="label" data-i18n="home.newWorkspace">New Workspace</span>
                     </button>
                     <button id="btn-open-fs" class="flux-btn">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                             <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M2 10h20"/>
                         </svg>
-                        <span class="label">File System</span>
+                        <span class="label" data-i18n="home.fileSystem">File System</span>
                     </button>
                 </div>
             </div>
@@ -1980,6 +1980,7 @@
 
     <!-- Application Scripts -->
     <script src="js/ui/theme-manager.js"></script>
+    <script src="js/i18n.js"></script>
     <script src="js/ui/icons.js"></script>
     <script src="js/ui/ui-registry.js"></script>
     <script src="js/ui/ui-loader.js"></script>
