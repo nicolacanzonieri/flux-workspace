@@ -6,7 +6,7 @@
  * Uses a pure "Cache-First" strategy; updates are delivered via CACHE_NAME versioning.
  */
 
-const CACHE_NAME = 'flux-core-v152';
+const CACHE_NAME = 'flux-core-v153';
 
 const CORE_ASSETS = [
     './',
@@ -26,6 +26,7 @@ const CORE_ASSETS = [
     './css/components/modals.css',
     './css/components/editors.css',
     './css/components/pdf-viewer.css',
+    './css/components/filesystem.css',
     './css/animations.css',
     './icon.png',
     './js/ui/theme-manager.js',
@@ -36,11 +37,13 @@ const CORE_ASSETS = [
     './js/ui/editor-ui.js',
     './js/ui/pdf-ui.js',
     './js/ui/timers-ui.js',
+    './js/ui/filesystem-ui.js',
     './js/whiteboard.js',
     './js/pdf-viewer.js',
     './js/gemini-viewer.js',
     './js/shortcuts.js',
     './js/timers.js',
+    './js/filesystem.js',
 
     // External Libraries (Local)
     './lib/katex/katex.min.css',
