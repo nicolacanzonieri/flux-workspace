@@ -44,6 +44,7 @@
     <link rel="stylesheet" href="css/components/filesystem.css"/>
     <link rel="stylesheet" href="css/components/editors.css"/>
     <link rel="stylesheet" href="css/components/pdf-viewer.css"/>
+    <link rel="stylesheet" href="css/components/onboarding.css"/>
     <link rel="stylesheet" href="css/animations.css"/>
 
     <!-- LOCAL EXTERNAL LIBRARIES -->
@@ -1317,16 +1318,16 @@
 
                             <div class="setting-row" style="margin-top: 16px; margin-bottom: 8px;">
                                 <span id="grid-opacity-label" class="description" style="margin: 0;" data-i18n="settings.board.dotVisibility">Dot Visibility</span>
-                                <span id="grid-opacity-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">30%</span>
+                                <span id="grid-opacity-value" style="font-size: 0.85rem; color: var(--accent-color); font-weight: 600;">10%</span>
                             </div>
                             <div class="stroke-controls" style="gap: 12px;">
                                 <div class="numeric-input-group">
                                     <button type="button" id="btn-grid-opacity-minus" class="step-btn">−</button>
-                                    <input type="number" id="input-grid-opacity-number" min="5" max="100" value="30">
+                                    <input type="number" id="input-grid-opacity-number" min="5" max="100" value="10">
                                     <button type="button" id="btn-grid-opacity-plus" class="step-btn">+</button>
                                 </div>
                                 <div class="slider-group">
-                                    <input type="range" id="input-grid-opacity-slider" min="5" max="100" value="30" step="1">
+                                    <input type="range" id="input-grid-opacity-slider" min="5" max="100" value="10" step="1">
                                 </div>
                             </div>
                             <p class="description" style="margin-top: 8px; margin-bottom: 0;" data-i18n="settings.board.gridOpacityDesc">Adjust the opacity of the selected grid style.</p>
@@ -1984,6 +1985,53 @@
         </div>
     </div>
 
+    <!-- === ONBOARDING TOP REFERENCE BAR (Step 2) === -->
+    <div id="onboarding-top-ref-bar" class="ob-top-ref-bar hidden" aria-hidden="true">
+        <span class="ob-top-ref-dot"></span>
+        <span class="ob-top-ref-text" data-i18n="onboarding.margin.realBarLabel">Top Reference Bar — Check notch &amp; status bar</span>
+    </div>
+
+    <!-- === ONBOARDING WIZARD OVERLAY === -->
+    <div id="onboarding-overlay" class="onboarding-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+        <div class="ob-card">
+            <div class="ob-header">
+                <div class="ob-header-top">
+                    <div class="ob-badge-group">
+                        <span id="onboarding-badge" class="ob-badge" data-i18n="onboarding.badge">Setup</span>
+                        <span id="onboarding-step-counter" class="ob-step-counter"></span>
+                    </div>
+                </div>
+                <div class="ob-progress-track" aria-hidden="true">
+                    <div id="onboarding-progress-fill" class="ob-progress-fill"></div>
+                </div>
+            </div>
+
+            <div id="onboarding-body" class="ob-body">
+                <div class="ob-left-col">
+                    <h2 id="onboarding-title" class="ob-title ob-anim-text ob-delay-1"></h2>
+                    <p id="onboarding-subtitle" class="ob-subtitle ob-anim-text ob-delay-2"></p>
+                    <div id="onboarding-controls" class="ob-controls ob-anim-text ob-delay-3"></div>
+                </div>
+                <div class="ob-right-col ob-anim-text ob-delay-4">
+                    <span class="ob-preview-caption" data-i18n="onboarding.previewLabel">Live Preview</span>
+                    <div id="onboarding-preview" class="ob-preview-stage"></div>
+                </div>
+            </div>
+
+            <div class="ob-footer">
+                <button type="button" id="btn-onboarding-back" class="ob-nav-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                    <span data-i18n="onboarding.back">Back</span>
+                </button>
+                <div id="onboarding-dots" class="ob-dots" aria-hidden="true"></div>
+                <button type="button" id="btn-onboarding-next" class="ob-nav-btn primary">
+                    <span id="onboarding-next-label" data-i18n="onboarding.next">Next</span>
+                    <svg id="onboarding-next-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Useful scripts -->
     <script>
         window.addEventListener('beforeunload', function (e) {
@@ -2009,6 +2057,7 @@
     <script src="js/gemini-viewer.js"></script>
     <script src="js/shortcuts.js"></script>
     <script src="js/timers.js"></script>
+    <script src="js/onboarding.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
