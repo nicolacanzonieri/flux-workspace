@@ -934,24 +934,145 @@ class FluxAppUI {
             scrollContainer.scrollTop = 0;
         }
 
+        const len = sel.length;
+        const isSingle = len === 1;
+        let allLocked = len > 0;
+        let allText = len > 0;
+        let allLines = len > 0;
+        let allPdf = len > 0;
+        let allHighlights = len > 0;
+        let allLineHighlights = len > 0;
+
+        const shapes = [];
+        const strokeElements = [];
+        const colorable = [];
+
+        let firstAlign = null;
+        let sameAlign = true;
+
+        let allArrowStart = len > 0;
+        let allArrowEnd = len > 0;
+        let allSnapAngle = len > 0;
+        let allSnapEndpoints = len > 0;
+
+        let firstSw = null;
+        let sameSw = true;
+        let firstStyle = null;
+        let sameStyle = true;
+
+        let firstH = null;
+        let sameH = true;
+
+        let firstShape = null;
+        let firstFillNorm = null;
+        let allSameAutoFill = true;
+        let allSameFill = true;
+
+        let firstColorEl = null;
+        let firstColorNorm = null;
+        let allSameAutoColor = true;
+        let allSameColor = true;
+
+        for (let i = 0; i < len; i++) {
+            const el = sel[i];
+            const type = el.type;
+
+            if (!el.locked) allLocked = false;
+
+            if (type === 'text') {
+                const align = el.textAlign || 'left';
+                if (firstAlign === null) firstAlign = align;
+                else if (align !== firstAlign) sameAlign = false;
+            } else {
+                allText = false;
+            }
+
+            if (type === 'line') {
+                if (!el.arrowStart) allArrowStart = false;
+                if (!el.arrowEnd) allArrowEnd = false;
+                if (!el.snapAngle) allSnapAngle = false;
+                if (!el.snapEndpoints) allSnapEndpoints = false;
+            } else {
+                allLines = false;
+            }
+
+            if (type !== 'pdf') allPdf = false;
+
+            if (type === 'highlight') {
+                if (el.highlightMode === 'line') {
+                    const hVal = Math.min(120, Math.max(4, Math.round(el.height || 24)));
+                    if (firstH === null) firstH = hVal;
+                    else if (hVal !== firstH) sameH = false;
+                } else {
+                    allLineHighlights = false;
+                }
+            } else {
+                allHighlights = false;
+                allLineHighlights = false;
+            }
+
+            if (type === 'shape') {
+                shapes.push(el);
+                const isAF = !!el.isAutoFill;
+                const fillNorm = (el.fillColor || 'transparent').toLowerCase();
+                if (firstShape === null) {
+                    firstShape = el;
+                    firstFillNorm = fillNorm;
+                    if (!isAF) allSameAutoFill = false;
+                    if (isAF) allSameFill = false;
+                } else {
+                    if (!isAF) allSameAutoFill = false;
+                    if (isAF || fillNorm !== firstFillNorm) allSameFill = false;
+                }
+            }
+
+            if (type === 'line' || type === 'pen' || type === 'shape') {
+                strokeElements.push(el);
+                const sw = type === 'shape' ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
+                const st = el.dashStyle || 'solid';
+                if (firstSw === null) {
+                    firstSw = sw;
+                    firstStyle = st;
+                } else {
+                    if (sw !== firstSw) sameSw = false;
+                    if (st !== firstStyle) sameStyle = false;
+                }
+            }
+
+            if (type !== 'image') {
+                colorable.push(el);
+                const isAC = !!el.isAutoColor || (type === 'pdf' && el.isAutoColor === undefined && !el.color);
+                const colorNorm = (el.color || '').toLowerCase();
+                if (firstColorEl === null) {
+                    firstColorEl = el;
+                    firstColorNorm = colorNorm;
+                    if (!isAC) allSameAutoColor = false;
+                    if (isAC) allSameColor = false;
+                } else {
+                    if (!isAC) allSameAutoColor = false;
+                    if (isAC || colorNorm !== firstColorNorm) allSameColor = false;
+                }
+            }
+        }
+
+        const hasShapes = shapes.length > 0;
+        const hasStroke = strokeElements.length > 0;
+        if (!hasShapes) {
+            allSameAutoFill = false;
+            allSameFill = false;
+        }
+        if (colorable.length === 0) {
+            allSameAutoColor = false;
+            allSameColor = false;
+        }
+
         if (this.dom.btnLock) {
-            const allLocked = sel.every(el => !!el.locked);
             this.dom.btnLock.classList.toggle('active', allLocked);
             this.dom.btnLock.title = allLocked ? 'Unlock' : 'Lock';
             if (window.fluxUI) {
                 this.dom.btnLock.innerHTML = window.fluxUI.icon(allLocked ? 'lock' : 'unlock');
             }
         }
-
-        const isSingle = sel.length === 1;
-        const allText = sel.every(el => el.type === 'text');
-        const allLines = sel.every(el => el.type === 'line');
-        const shapes = sel.filter(el => el.type === 'shape');
-        const hasShapes = shapes.length > 0;
-        const strokeElements = sel.filter(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
-        const hasStroke = strokeElements.length > 0;
-        const allLineHighlights = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
-        const colorable = sel.filter(el => el.type !== 'image');
 
         if (this.dom.dividerTextActions) this.dom.dividerTextActions.style.display = allText ? 'block' : 'none';
         if (this.dom.groupTextActions) this.dom.groupTextActions.style.display = allText ? 'flex' : 'none';
@@ -960,8 +1081,6 @@ class FluxAppUI {
         }
 
         if (allText) {
-            const firstAlign = sel[0].textAlign || 'left';
-            const sameAlign = sel.every(el => (el.textAlign || 'left') === firstAlign);
             if (this.dom.btnAlignLeft) this.dom.btnAlignLeft.classList.toggle('active', sameAlign && firstAlign === 'left');
             if (this.dom.btnAlignCenter) this.dom.btnAlignCenter.classList.toggle('active', sameAlign && firstAlign === 'center');
             if (this.dom.btnAlignRight) this.dom.btnAlignRight.classList.toggle('active', sameAlign && firstAlign === 'right');
@@ -975,8 +1094,6 @@ class FluxAppUI {
         if (this.dom.groupArrows) this.dom.groupArrows.style.display = allLines ? 'flex' : 'none';
 
         if (allLines) {
-            const allArrowStart = sel.every(el => !!el.arrowStart);
-            const allArrowEnd = sel.every(el => !!el.arrowEnd);
             this.dom.arrowBtns.forEach(b => {
                 const t = b.getAttribute('data-arrow');
                 if (t === 'start') b.classList.toggle('active', allArrowStart);
@@ -999,10 +1116,10 @@ class FluxAppUI {
         if (this.dom.dividerLineSnap) this.dom.dividerLineSnap.style.display = allLines ? 'block' : 'none';
         if (this.dom.groupLineSnap) this.dom.groupLineSnap.style.display = allLines ? 'flex' : 'none';
         if (allLines && this.dom.btnLineSnap) {
-            this.dom.btnLineSnap.classList.toggle('active', sel.every(el => !!el.snapAngle));
+            this.dom.btnLineSnap.classList.toggle('active', allSnapAngle);
         }
         if (allLines && this.dom.btnLineEndpointSnap) {
-            this.dom.btnLineEndpointSnap.classList.toggle('active', sel.every(el => !!el.snapEndpoints));
+            this.dom.btnLineEndpointSnap.classList.toggle('active', allSnapEndpoints);
         }
 
         if (this.dom.btnFillPicker) this.dom.btnFillPicker.style.display = hasShapes ? 'flex' : 'none';
@@ -1010,9 +1127,6 @@ class FluxAppUI {
 
         if (hasStroke) {
             if (this.dom.btnStrokePicker) this.dom.btnStrokePicker.title = 'Change thickness';
-            const getStrokeWidth = el => el.type === 'shape' ? (el.strokeWidth || 3) : (el.strokeWidth || el.width || 3);
-            const firstSw = getStrokeWidth(strokeElements[0]);
-            const sameSw = strokeElements.every(el => getStrokeWidth(el) === firstSw);
             if (sameSw) {
                 this.syncStrokeUI(firstSw, 1, 50);
             } else {
@@ -1031,14 +1145,9 @@ class FluxAppUI {
                 }
             }
 
-            const firstStyle = strokeElements[0].dashStyle || 'solid';
-            const sameStyle = strokeElements.every(el => (el.dashStyle || 'solid') === firstStyle);
             this.dom.styleBtns.forEach(b => b.classList.toggle('active', sameStyle && b.getAttribute('data-style') === firstStyle));
         } else if (allLineHighlights) {
             if (this.dom.btnStrokePicker) this.dom.btnStrokePicker.title = 'Change height';
-            const getH = el => Math.min(120, Math.max(4, Math.round(el.height || 24)));
-            const firstH = getH(sel[0]);
-            const sameH = sel.every(el => getH(el) === firstH);
             if (sameH) {
                 this.syncStrokeUI(firstH, 4, 120);
             } else {
@@ -1059,9 +1168,6 @@ class FluxAppUI {
         }
 
         if (hasShapes && this.dom.btnFillPicker) {
-            const firstShape = shapes[0];
-            const allSameAutoFill = shapes.every(el => !!el.isAutoFill);
-            const allSameFill = !firstShape.isAutoFill && shapes.every(el => !el.isAutoFill && (el.fillColor || 'transparent').toLowerCase() === (firstShape.fillColor || 'transparent').toLowerCase());
             if (allSameAutoFill) {
                 this.syncPickerButtonAppearance(this.dom.btnFillPicker, firstShape.fillColor, true);
             } else if (allSameFill) {
@@ -1076,13 +1182,7 @@ class FluxAppUI {
         if (colorable.length > 0 && this.dom.btnColorPicker) {
             if (colorGroup) colorGroup.style.display = 'flex';
             this.dom.btnColorPicker.style.display = 'flex';
-            const allPdf = colorable.length === sel.length && sel.every(el => el.type === 'pdf');
-            const allHighlights = colorable.length === sel.length && sel.every(el => el.type === 'highlight');
             this.dom.btnColorPicker.title = allPdf ? 'Border Color' : (allHighlights ? 'Highlight Color' : 'Color');
-            const isElAutoColor = (el) => !!el.isAutoColor || (el.type === 'pdf' && el.isAutoColor === undefined && !el.color);
-            const firstColorEl = colorable[0];
-            const allSameAutoColor = colorable.every(el => isElAutoColor(el));
-            const allSameColor = !isElAutoColor(firstColorEl) && colorable.every(el => !isElAutoColor(el) && (el.color || '').toLowerCase() === (firstColorEl.color || '').toLowerCase());
             if (allSameAutoColor) {
                 this.syncPickerButtonAppearance(this.dom.btnColorPicker, firstColorEl.color, true);
             } else if (allSameColor) {
