@@ -4858,6 +4858,7 @@ class FluxApp {
                     this.whiteboard.recordModify([before], [after]);
                 }
                 if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
+                if (this.whiteboard.invalidateSelectionLayer) this.whiteboard.invalidateSelectionLayer();
                 this.whiteboard.render();
             }
         }
@@ -4970,6 +4971,9 @@ class FluxApp {
             });
             if (this.whiteboard.invalidateStaticLayer) {
                 this.whiteboard.invalidateStaticLayer();
+            }
+            if (this.whiteboard.invalidateSelectionLayer) {
+                this.whiteboard.invalidateSelectionLayer();
             }
             this.whiteboard.requestRender();
         } else if (this.state.activeTool === 'pen') {
@@ -5319,6 +5323,7 @@ class FluxApp {
             const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
             this.whiteboard.recordModify(beforeList, afterList);
             if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
+            if (this.whiteboard.invalidateSelectionLayer) this.whiteboard.invalidateSelectionLayer();
             this.whiteboard.render(); 
             this.updateEditBar(); 
             this.syncHistoryUI(); 
@@ -5863,6 +5868,7 @@ class FluxApp {
         const afterList = selected.map(el => this.whiteboard.cloneCleanElement(el));
         this.whiteboard.recordModify(beforeList, afterList);
         if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
+        if (this.whiteboard.invalidateSelectionLayer) this.whiteboard.invalidateSelectionLayer();
         this.whiteboard.render();
         this.updateEditBar();
     }
