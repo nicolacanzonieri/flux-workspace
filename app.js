@@ -1615,7 +1615,7 @@ class FluxApp {
         }
 
         const savedMarginVal = localStorage.getItem('flux-top-margin-value') ?? localStorage.getItem('flux-portrait-margin-value');
-        const marginVal = savedMarginVal !== null ? parseInt(savedMarginVal, 10) : 30;
+        const marginVal = savedMarginVal !== null ? parseInt(savedMarginVal, 10) : 0;
         this.setTopMarginValue(marginVal);
 
         const savedMarginMode = localStorage.getItem('flux-top-margin-mode') || 'portrait';

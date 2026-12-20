@@ -181,7 +181,7 @@
     --safe-right: env(safe-area-inset-right, 0px);
 
     /* Interface Top Margin Customization */
-    --custom-top-offset: 30px;
+    --custom-top-offset: 0px;
     --effective-top-offset: 0px;
 
     /* Mobile Virtual Keyboard Viewport Offsets */
