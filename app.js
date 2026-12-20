@@ -1790,7 +1790,13 @@ class FluxApp {
         if (this.dom.btnContinue) {
             this.dom.btnContinue.addEventListener('click', () => this.continueSavedWorkspace());
         }
-        this.dom.btnNew.addEventListener('click', () => this.startNewBoard());
+        this.dom.btnNew.addEventListener('click', () => {
+            if (this.fsUI) {
+                this.fsUI.promptCreateWorkspace();
+            } else {
+                this.startNewBoard();
+            }
+        });
         
         this.dom.btnHome.addEventListener('click', () => {
             this.closeTopNavMenu();

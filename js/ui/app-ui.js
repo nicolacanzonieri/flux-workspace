@@ -302,6 +302,11 @@ class FluxAppUI {
     }
 
     showBoardShell() {
+        if (this.app && this.app.fsUI) {
+            if (typeof this.app.fsUI.closeItemMenu === 'function') this.app.fsUI.closeItemMenu();
+            if (typeof this.app.fsUI.closeNameModal === 'function') this.app.fsUI.closeNameModal();
+            if (typeof this.app.fsUI.closePickerModal === 'function') this.app.fsUI.closePickerModal();
+        }
         this.dom.menu.classList.add('hidden');
         this.dom.canvas.classList.remove('hidden');
         this.dom.toolbar.classList.remove('hidden');
@@ -323,6 +328,9 @@ class FluxAppUI {
         this.dom.btnSave.classList.add('hidden');
         this.dom.libNav.classList.add('hidden');
         this.dom.menu.classList.remove('hidden');
+        if (this.app && this.app.fsUI && typeof this.app.fsUI.render === 'function') {
+            this.app.fsUI.render();
+        }
     }
 
     toggleTopNavMenu(forceState) {
