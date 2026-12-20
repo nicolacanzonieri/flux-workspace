@@ -88,6 +88,8 @@ class FluxWhiteboard {
             lastMouseX: 0, 
             lastMouseY: 0,
             dragLastWorldPos: { x: 0, y: 0 }, 
+            dragStartWorldPos: { x: 0, y: 0 },
+            dragOffset: { x: 0, y: 0 },
             
             // Pointer & Palm Rejection specific
             activePointers: new Map(),
@@ -905,6 +907,8 @@ class FluxWhiteboard {
             if (!hitEl.locked) {
                 this.interaction.isDraggingElements = true;
                 this.interaction.dragLastWorldPos = { x: worldPt.x, y: worldPt.y };
+                this.interaction.dragStartWorldPos = { x: worldPt.x, y: worldPt.y };
+                this.interaction.dragOffset = { x: 0, y: 0 };
                 this.interaction.pendingModifyBefore = null;
                 this.interaction.pendingModifyElements = null;
                 this.interaction.hasMovedDuringDrag = false;
@@ -1059,6 +1063,8 @@ class FluxWhiteboard {
             this.recordAdd([el]);
         } else if (this.interaction.isErasingPath && this.interaction.pendingErasedItems && this.interaction.pendingErasedItems.length > 0) {
             this.pushHistory({ type: 'delete', items: this.interaction.pendingErasedItems });
+        } else if (this.interaction.isDraggingElements) {
+            this.commitPendingDragOffset();
         } else if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
             this.recordModify(
                 this.interaction.pendingModifyBefore,
@@ -1104,6 +1110,8 @@ class FluxWhiteboard {
         this.interaction.pendingLinkHit = null;
         this.interaction.pendingLinkDownClient = null;
         this.interaction.hasMovedDuringDrag = false;
+        this.interaction.dragStartWorldPos = { x: 0, y: 0 };
+        this.interaction.dragOffset = { x: 0, y: 0 };
         this.interaction.snappedPoint = null;
         this.resetActiveStrokeBuffer();
         document.body.classList.remove('is-drawing');
@@ -3481,7 +3489,9 @@ class FluxWhiteboard {
                     this.interaction.pendingTapElement = null;
                 }
                 if (this.interaction.isDraggingElements || this.interaction.isDraggingHandle) {
-                    if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+                    if (this.interaction.isDraggingElements) {
+                        this.commitPendingDragOffset();
+                    } else if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
                         this.recordModify(
                             this.interaction.pendingModifyBefore,
                             this.interaction.pendingModifyElements.map(item => this.cloneCleanElement(item))
@@ -3697,6 +3707,8 @@ class FluxWhiteboard {
                     this.interaction.isDraggingElements = true;
                     this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.dragLastWorldPos = mouse;
+                    this.interaction.dragStartWorldPos = { x: mouse.x, y: mouse.y };
+                    this.interaction.dragOffset = { x: 0, y: 0 };
                     this.interaction.pendingModifyBefore = null;
                     this.interaction.pendingModifyElements = null;
                     this.interaction.hasMovedDuringDrag = false;
@@ -3804,6 +3816,8 @@ class FluxWhiteboard {
                     this.interaction.isDraggingElements = true;
                     this.interaction.activePrimaryPointerId = e.pointerId;
                     this.interaction.dragLastWorldPos = mouse;
+                    this.interaction.dragStartWorldPos = { x: mouse.x, y: mouse.y };
+                    this.interaction.dragOffset = { x: 0, y: 0 };
                     this.interaction.pendingModifyBefore = null;
                     this.interaction.pendingModifyElements = null;
                     this.interaction.hasMovedDuringDrag = false;
@@ -3886,6 +3900,8 @@ class FluxWhiteboard {
                 this.interaction.isDraggingElements = true;
                 this.interaction.activePrimaryPointerId = e.pointerId;
                 this.interaction.dragLastWorldPos = mouse;
+                this.interaction.dragStartWorldPos = { x: mouse.x, y: mouse.y };
+                this.interaction.dragOffset = { x: 0, y: 0 };
                 this.interaction.pendingModifyBefore = null;
                 this.interaction.pendingModifyElements = null;
                 this.interaction.hasMovedDuringDrag = false;
@@ -4159,28 +4175,25 @@ class FluxWhiteboard {
 
         // 4. DRAGGING ELEMENTS
         if (this.interaction.isDraggingElements && e.pointerId === this.interaction.activePrimaryPointerId) {
-            const dx = mouse.x - this.interaction.dragLastWorldPos.x;
-            const dy = mouse.y - this.interaction.dragLastWorldPos.y;
+            const totalDx = mouse.x - this.interaction.dragStartWorldPos.x;
+            const totalDy = mouse.y - this.interaction.dragStartWorldPos.y;
 
-            const movable = this.interaction.selectedElements.filter(el => !el.locked);
-            if (movable.length === 0) {
-                this.interaction.dragLastWorldPos = mouse;
-                return;
-            }
-
-            if ((Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) && !this.interaction.hasMovedDuringDrag) {
+            if (!this.interaction.hasMovedDuringDrag) {
+                if (Math.abs(totalDx) <= 0.01 && Math.abs(totalDy) <= 0.01) {
+                    this.interaction.dragLastWorldPos = mouse;
+                    return;
+                }
+                const movable = this.interaction.selectedElements.filter(el => !el.locked);
+                if (movable.length === 0) {
+                    this.interaction.dragLastWorldPos = mouse;
+                    return;
+                }
                 this.interaction.pendingModifyBefore = movable.map(el => this.cloneCleanElement(el));
                 this.interaction.pendingModifyElements = movable;
                 this.interaction.hasMovedDuringDrag = true;
             }
 
-            movable.forEach(el => {
-                if (el.type === 'line') { el.p1.x += dx; el.p1.y += dy; el.p2.x += dx; el.p2.y += dy; }
-                else if (el.type === 'pen') { el.points.forEach(p => { p.x += dx; p.y += dy; }); el._path2d = null; }
-                else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') { el.x += dx; el.y += dy; }
-                this.updateElementInBlocks(el);
-            });
-            this.invalidateSelectionLayer();
+            this.interaction.dragOffset = { x: totalDx, y: totalDy };
             this.interaction.dragLastWorldPos = mouse;
             this.requestRender();
             return;
@@ -4371,7 +4384,9 @@ class FluxWhiteboard {
             return;
         }
 
-        if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+        if (this.interaction.isDraggingElements) {
+            this.commitPendingDragOffset();
+        } else if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
             this.recordModify(
                 this.interaction.pendingModifyBefore,
                 this.interaction.pendingModifyElements.map(el => this.cloneCleanElement(el))
@@ -4475,7 +4490,9 @@ class FluxWhiteboard {
         if (e.pointerId === this.interaction.activePrimaryPointerId) {
             this.clearLongPress();
             this.interaction.pendingDeselectDraw = null;
-            if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
+            if (this.interaction.isDraggingElements) {
+                this.commitPendingDragOffset();
+            } else if (this.interaction.hasMovedDuringDrag && this.interaction.pendingModifyBefore && this.interaction.pendingModifyElements) {
                 this.recordModify(
                     this.interaction.pendingModifyBefore,
                     this.interaction.pendingModifyElements.map(el => this.cloneCleanElement(el))
@@ -4513,6 +4530,62 @@ class FluxWhiteboard {
         if (this.getTouchPointers().length === 0) {
             this.interaction.ignoreTouchesUntilAllUp = false;
         }
+    }
+
+    commitPendingDragOffset() {
+        const dragOffset = this.interaction.dragOffset;
+        const dx = dragOffset ? dragOffset.x : 0;
+        const dy = dragOffset ? dragOffset.y : 0;
+
+        if (
+            this.interaction.isDraggingElements &&
+            this.interaction.hasMovedDuringDrag &&
+            this.interaction.pendingModifyElements &&
+            this.interaction.pendingModifyElements.length > 0 &&
+            (dx !== 0 || dy !== 0)
+        ) {
+            const movable = this.interaction.pendingModifyElements;
+            for (let i = 0; i < movable.length; i++) {
+                const el = movable[i];
+                if (el.type === 'line') {
+                    el.p1.x += dx; el.p1.y += dy;
+                    el.p2.x += dx; el.p2.y += dy;
+                } else if (el.type === 'pen') {
+                    const pts = el.points;
+                    for (let j = 0; j < pts.length; j++) {
+                        pts[j].x += dx;
+                        pts[j].y += dy;
+                    }
+                    el._path2d = null;
+                } else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
+                    el.x += dx;
+                    el.y += dy;
+                }
+
+                if (el._bounds) {
+                    el._bounds.minX += dx;
+                    el._bounds.maxX += dx;
+                    el._bounds.minY += dy;
+                    el._bounds.maxY += dy;
+                    this.updateElementInBlocks(el, true);
+                } else {
+                    this.updateElementInBlocks(el);
+                }
+            }
+
+            if (this.interaction.pendingModifyBefore) {
+                this.recordModify(
+                    this.interaction.pendingModifyBefore,
+                    movable.map(el => this.cloneCleanElement(el))
+                );
+            }
+            this.invalidateSelectionLayer();
+        }
+
+        this.interaction.dragOffset = { x: 0, y: 0 };
+        this.interaction.pendingModifyBefore = null;
+        this.interaction.pendingModifyElements = null;
+        this.interaction.hasMovedDuringDrag = false;
     }
 
     // --- ELEMENT MANIPULATION ---
@@ -5318,12 +5391,13 @@ class FluxWhiteboard {
 
         if (excludedSet && excludedSet.size > 0) {
             const selectedSet = new Set(selected);
+            const dragOffset = this.interaction.dragOffset;
+            const dx = (this.interaction.isDraggingElements && dragOffset) ? dragOffset.x : 0;
+            const dy = (this.interaction.isDraggingElements && dragOffset) ? dragOffset.y : 0;
+            const hasDragOffset = (dx !== 0 || dy !== 0);
 
             if (useSelectionCache) {
                 const cacheSet = new Set(cacheCandidates);
-                const dragOffset = this.interaction.dragOffset;
-                const dx = (this.interaction.isDraggingElements && dragOffset) ? dragOffset.x : 0;
-                const dy = (this.interaction.isDraggingElements && dragOffset) ? dragOffset.y : 0;
 
                 // Render stationary excluded items (e.g. locked items during mixed drag, or liveEditingElement)
                 const uncached = [];
@@ -5357,8 +5431,18 @@ class FluxWhiteboard {
                     const el = uncached[i];
                     if (el.locked) continue;
                     if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
-                    if (this.isElementInView(el)) {
-                        this.renderSingleElement(el, isLowDetail, !isBulkSelection && selectedSet.has(el));
+                    const elDx = (hasDragOffset && selectedSet.has(el)) ? dx : 0;
+                    const elDy = (hasDragOffset && selectedSet.has(el)) ? dy : 0;
+                    if (this.isElementInView(el, null, null, elDx, elDy)) {
+                        const showSel = !isBulkSelection && selectedSet.has(el);
+                        if (elDx !== 0 || elDy !== 0) {
+                            this.ctx.save();
+                            this.ctx.translate(elDx * this.view.scale, elDy * this.view.scale);
+                            this.renderSingleElement(el, isLowDetail, showSel);
+                            this.ctx.restore();
+                        } else {
+                            this.renderSingleElement(el, isLowDetail, showSel);
+                        }
                     }
                 }
             } else {
@@ -5372,9 +5456,18 @@ class FluxWhiteboard {
                 for (let i = 0; i < activeSelected.length; i++) {
                     const el = activeSelected[i];
                     if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
-                    if (this.isElementInView(el)) {
+                    const elDx = (!el.locked && hasDragOffset && selectedSet.has(el)) ? dx : 0;
+                    const elDy = (!el.locked && hasDragOffset && selectedSet.has(el)) ? dy : 0;
+                    if (this.isElementInView(el, null, null, elDx, elDy)) {
                         const showSel = !isBulkSelection && selectedSet.has(el);
-                        this.renderSingleElement(el, isLowDetail, showSel);
+                        if (elDx !== 0 || elDy !== 0) {
+                            this.ctx.save();
+                            this.ctx.translate(elDx * this.view.scale, elDy * this.view.scale);
+                            this.renderSingleElement(el, isLowDetail, showSel);
+                            this.ctx.restore();
+                        } else {
+                            this.renderSingleElement(el, isLowDetail, showSel);
+                        }
                     }
                 }
             }
@@ -5847,7 +5940,7 @@ class FluxWhiteboard {
         this.ctx.restore();
     }
 
-    isElementInView(el, viewTopLeft = null, viewBottomRight = null) {
+    isElementInView(el, viewTopLeft = null, viewBottomRight = null, dx = 0, dy = 0) {
         if (!viewTopLeft || !viewBottomRight) {
             const margin = 50;
             viewTopLeft = this.screenToWorld(-margin, -margin);
@@ -5857,8 +5950,8 @@ class FluxWhiteboard {
         const bounds = this.getElementBounds(el);
         if (!bounds) return true;
 
-        return !(bounds.maxX < viewTopLeft.x || bounds.minX > viewBottomRight.x || 
-                 bounds.maxY < viewTopLeft.y || bounds.minY > viewBottomRight.y);
+        return !(bounds.maxX + dx < viewTopLeft.x || bounds.minX + dx > viewBottomRight.x || 
+                 bounds.maxY + dy < viewTopLeft.y || bounds.minY + dy > viewBottomRight.y);
     }
 
     drawElements(activeBlocks, excludedSet = null) {
