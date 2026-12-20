@@ -669,7 +669,81 @@ class FluxWhiteboard {
             if (document.hidden) resetPointers();
         });
 
+        if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
+            this._unsubscribeI18n = window.fluxI18n.onChange(() => {
+                this.handleLanguageChange();
+            });
+        }
+
         this.resize();
+    }
+
+    getDefaultTextPlaceholder() {
+        return typeof window.t === 'function'
+            ? window.t('canvas.defaultTextPlaceholder')
+            : FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER;
+    }
+
+    getDefaultPlainPlaceholder() {
+        return typeof window.t === 'function'
+            ? window.t('canvas.defaultPlainPlaceholder')
+            : FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER;
+    }
+
+    isDefaultPlaceholderContent(rawContent) {
+        if (rawContent === undefined || rawContent === null) return true;
+        const str = String(rawContent);
+        if (!str.trim()) return true;
+        if (
+            str === FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER ||
+            str === FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER
+        ) {
+            return true;
+        }
+        const i18n = window.fluxI18n;
+        if (i18n && i18n.locales && typeof i18n.locales === 'object') {
+            const localeKeys = Object.keys(i18n.locales);
+            for (let i = 0; i < localeKeys.length; i++) {
+                const dict = i18n.locales[localeKeys[i]];
+                if (!dict) continue;
+                if (
+                    str === dict['canvas.defaultTextPlaceholder'] ||
+                    str === dict['canvas.defaultPlainPlaceholder'] ||
+                    str === dict['editor.mdPlaceholder'] ||
+                    str === dict['editor.plainPlaceholder']
+                ) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    handleLanguageChange() {
+        let changed = false;
+        const isMd = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
+        for (let i = 0; i < this.elements.length; i++) {
+            const el = this.elements[i];
+            if (!el) continue;
+            if (el.type === 'pdf') {
+                this.releaseRenderedImage(el);
+                changed = true;
+            } else if (el.type === 'text') {
+                const raw = (el._liveContent !== undefined && el._liveContent !== null)
+                    ? el._liveContent
+                    : (el.content || '');
+                if (this.isDefaultPlaceholderContent(raw)) {
+                    el.placeholder = isMd ? this.getDefaultTextPlaceholder() : this.getDefaultPlainPlaceholder();
+                    this.releaseRenderedImage(el);
+                    changed = true;
+                }
+            }
+        }
+        if (changed || this.config.showBlockBorders) {
+            this.invalidateStaticLayer();
+            this.invalidateSelectionLayer();
+            this.render();
+        }
     }
 
     // --- PALM REJECTION & STYLUS MANAGEMENT ---
@@ -940,7 +1014,7 @@ class FluxWhiteboard {
             if (window.flux) {
                 window.flux.updateEditBar();
                 if (this.config.palmRejectionMode === 'auto' && window.flux.state.activeTool === 'pen' && isContact) {
-                    window.flux.showToast('Stylus detected — Palm Rejection active');
+                    window.flux.showToast(typeof window.t === 'function' ? window.t('canvas.stylusDetected') : 'Stylus detected — Palm Rejection active');
                 }
             }
         }
@@ -1653,7 +1727,7 @@ class FluxWhiteboard {
                 ) {
                     const raw = (el._liveContent !== undefined && el._liveContent !== null) ? el._liveContent : (el.content || '');
                     const trimmed = raw.trim();
-                    if (trimmed && raw !== FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER && raw !== FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER) {
+                    if (trimmed && !this.isDefaultPlaceholderContent(raw)) {
                         return el;
                     }
                 }
@@ -1677,7 +1751,7 @@ class FluxWhiteboard {
             ? el._liveContent
             : (el.content || '');
         const trimmed = rawContent.trim();
-        if (!trimmed || rawContent === FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER || rawContent === FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER) {
+        if (!trimmed || this.isDefaultPlaceholderContent(rawContent)) {
             return [];
         }
 
@@ -2779,7 +2853,7 @@ class FluxWhiteboard {
             id: this.generateElementId(), 
             type: 'text', 
             content: "", 
-            placeholder: isMd ? FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER : FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER,
+            placeholder: isMd ? this.getDefaultTextPlaceholder() : this.getDefaultPlainPlaceholder(),
             x: center.x - 125, 
             y: center.y - 75, 
             width: 250, 
@@ -2824,7 +2898,7 @@ class FluxWhiteboard {
             id: this.generateElementId(),
             type: 'text',
             content: normalized,
-            placeholder: FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER,
+            placeholder: this.getDefaultTextPlaceholder(),
             x: center.x - width / 2,
             y: center.y - height / 2,
             width,
@@ -5922,7 +5996,10 @@ class FluxWhiteboard {
                     this.ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
                     this.ctx.fillStyle = this.themeColors.selectionColor;
                     const count = block.elements.size;
-                    const label = `[ ${bx},${by} ]  ·  ${count} ${count === 1 ? 'item' : 'items'}`;
+                    const unitWord = typeof window.t === 'function'
+                        ? window.t(count === 1 ? 'canvas.hud.blockItemOne' : 'canvas.hud.blockItemMany')
+                        : (count === 1 ? 'item' : 'items');
+                    const label = `[ ${bx},${by} ]  ·  ${count} ${unitWord}`;
                     this.ctx.fillText(label, screenPos.x + 8, screenPos.y + 16);
                 } else {
                     this.ctx.strokeStyle = this.themeColors.blockEmptyBorder;
@@ -5947,9 +6024,17 @@ class FluxWhiteboard {
         const renderedEl = this.metrics.renderedElements;
         const culledEl = this.metrics.culledElements;
 
+        const tr = typeof window.t === 'function' ? window.t : null;
+        const hudTitle = tr ? tr('canvas.hud.title') : 'SPATIAL ENGINE';
+        const hudActive = tr ? tr('canvas.hud.active', { count: activeCount }) : `${activeCount} active`;
+        const hudOff = tr ? tr('canvas.hud.off', { count: inactiveCount }) : `· ${inactiveCount} off`;
+        const hudItems = tr ? tr('canvas.hud.items') : 'Items: ';
+        const hudRendered = tr ? tr('canvas.hud.rendered', { count: renderedEl }) : `${renderedEl} rendered`;
+        const hudCulled = tr ? tr('canvas.hud.culled', { count: culledEl }) : `· ${culledEl} culled`;
+        const hudTotal = tr ? tr('canvas.hud.total', { count: this.elements.length }) : `(total ${this.elements.length})`;
+
         const padX = 14;
         const padY = 10;
-        const width = 248;
         const height = 54;
         const x = 16;
         const y = this._lastWindowHeight - 80 - height;
@@ -5958,6 +6043,26 @@ class FluxWhiteboard {
 
         this.ctx.save();
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const titleFont = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const metricFont = '500 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+        const subFont = '400 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+        this.ctx.font = titleFont;
+        const titleW = this.ctx.measureText(hudTitle).width;
+        this.ctx.font = metricFont;
+        const activeW = this.ctx.measureText(hudActive).width;
+        const offW = this.ctx.measureText(hudOff).width;
+        const topRowW = 13 + titleW + 10 + activeW + 6 + offW;
+
+        this.ctx.font = subFont;
+        const itemsW = this.ctx.measureText(hudItems).width;
+        const renderedW = this.ctx.measureText(hudRendered).width;
+        const culledW = this.ctx.measureText(hudCulled).width;
+        const totalW = this.ctx.measureText(hudTotal).width;
+        const subRowW = itemsW + renderedW + 5 + culledW + 5 + totalW;
+
+        const width = Math.max(248, Math.ceil(Math.max(topRowW, subRowW) + padX * 2));
 
         // Backdrop panel
         this.ctx.fillStyle = bg;
@@ -5979,26 +6084,32 @@ class FluxWhiteboard {
         this.ctx.fill();
 
         // Header
-        this.ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        this.ctx.font = titleFont;
         this.ctx.fillStyle = accent;
-        this.ctx.fillText('SPATIAL ENGINE', x + padX + 13, y + padY + 9);
+        this.ctx.fillText(hudTitle, x + padX + 13, y + padY + 9);
 
         // Blocks metric on the right
-        this.ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace';
+        let metricX = x + padX + 13 + titleW + 10;
+        this.ctx.font = metricFont;
         this.ctx.fillStyle = textMain;
-        this.ctx.fillText(`${activeCount} active`, x + padX + 112, y + padY + 9);
+        this.ctx.fillText(hudActive, metricX, y + padY + 9);
+        metricX += activeW + 6;
         this.ctx.fillStyle = textMuted;
-        this.ctx.fillText(`· ${inactiveCount} off`, x + padX + 162, y + padY + 9);
+        this.ctx.fillText(hudOff, metricX, y + padY + 9);
 
         // Subline: Element metrics
-        this.ctx.font = '400 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        let subX = x + padX;
+        this.ctx.font = subFont;
         this.ctx.fillStyle = textMuted;
-        this.ctx.fillText(`Items: `, x + padX, y + padY + 28);
+        this.ctx.fillText(hudItems, subX, y + padY + 28);
+        subX += itemsW;
         this.ctx.fillStyle = textMain;
-        this.ctx.fillText(`${renderedEl} rendered`, x + padX + 34, y + padY + 28);
+        this.ctx.fillText(hudRendered, subX, y + padY + 28);
+        subX += renderedW + 5;
         this.ctx.fillStyle = textMuted;
-        this.ctx.fillText(`· ${culledEl} culled`, x + padX + 96, y + padY + 28);
-        this.ctx.fillText(`(total ${this.elements.length})`, x + padX + 154, y + padY + 28);
+        this.ctx.fillText(hudCulled, subX, y + padY + 28);
+        subX += culledW + 5;
+        this.ctx.fillText(hudTotal, subX, y + padY + 28);
 
         this.ctx.restore();
     }
@@ -6788,7 +6899,7 @@ class FluxWhiteboard {
                         </div>
                         <div class="content">
                             <div class="title">${this.escapeXml(el.name)}</div>
-                            <div class="btn">Preview</div>
+                            <div class="btn">${this.escapeXml(typeof window.t === 'function' ? window.t('canvas.pdfPreview') : 'Preview')}</div>
                         </div>
                     </div>
                 </body>
@@ -7165,9 +7276,9 @@ class FluxWhiteboard {
             return;
         }
 
-        const defaultMdPlaceholder = FluxWhiteboard.DEFAULT_TEXT_PLACEHOLDER;
-        const defaultPlainPlaceholder = FluxWhiteboard.DEFAULT_PLAIN_PLACEHOLDER;
-        const isPlaceholder = !trimmed || rawContent === defaultMdPlaceholder || rawContent === defaultPlainPlaceholder;
+        const defaultMdPlaceholder = this.getDefaultTextPlaceholder();
+        const defaultPlainPlaceholder = this.getDefaultPlainPlaceholder();
+        const isPlaceholder = !trimmed || this.isDefaultPlaceholderContent(rawContent);
         const content = isPlaceholder
             ? (isMdEnabled ? defaultMdPlaceholder : defaultPlainPlaceholder)
             : rawContent;
@@ -9066,6 +9177,12 @@ FluxWhiteboard.MEASUREMENT_UNITS = {
     ft: { label: 'ft', name: 'Feet', pxPerUnit: 96 * 12, decimals: 3 },
     yd: { label: 'yd', name: 'Yards', pxPerUnit: 96 * 36, decimals: 3 },
     pt: { label: 'pt', name: 'Points', pxPerUnit: 96 / 72, decimals: 1 }
+};
+
+FluxWhiteboard.getUnitName = function(unitKey) {
+    const unit = FluxWhiteboard.MEASUREMENT_UNITS[unitKey];
+    if (!unit) return unitKey;
+    return typeof window.t === 'function' ? window.t(`unit.${unitKey}`) : unit.name;
 };
 
 FluxWhiteboard.KATEX_MACROS = {
