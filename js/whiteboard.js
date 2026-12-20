@@ -179,6 +179,24 @@ class FluxWhiteboard {
         this._lastExcludedSignature = '';
         this._lastBlockState = null;
 
+        this.selectionCanvas = document.createElement('canvas');
+        this.selectionCtx = this.selectionCanvas.getContext('2d');
+        this.selectionCache = {
+            valid: false,
+            signature: '',
+            bounds: null,
+            fullBounds: null,
+            scale: 1,
+            dpr: 1,
+            rasterScale: 1,
+            pxW: 0,
+            pxH: 0,
+            isLowDetail: false,
+            isViewportClamped: false,
+            hasMixedLockDrag: false
+        };
+        this._isBuildingSelectionCache = false;
+
         this.activeStrokeCanvas = document.createElement('canvas');
         this.activeStrokeCtx = this.activeStrokeCanvas.getContext('2d');
         this.activeStroke = {
@@ -1096,6 +1114,17 @@ class FluxWhiteboard {
         this.staticCacheValid = false;
     }
 
+    invalidateSelectionLayer(clearBuffer = false) {
+        this.selectionCache.valid = false;
+        if (clearBuffer && this.selectionCanvas) {
+            this.selectionCanvas.width = 0;
+            this.selectionCanvas.height = 0;
+            this.selectionCache.bounds = null;
+            this.selectionCache.fullBounds = null;
+            this.selectionCache.signature = '';
+        }
+    }
+
     resetActiveStrokeBuffer() {
         if (this.activeStrokeCanvas) {
             this.activeStrokeCanvas.width = 0;
@@ -1230,6 +1259,7 @@ class FluxWhiteboard {
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer(true);
         this.render();
     }
 
@@ -1256,6 +1286,7 @@ class FluxWhiteboard {
         this._lastWindowWidth = canvasW;
         this._lastWindowHeight = canvasH;
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer();
         this.render();
     }
 
@@ -1277,6 +1308,7 @@ class FluxWhiteboard {
         this.view.offsetX = vCenter.x - (scene.centerX || 0) * this.view.scale;
         this.view.offsetY = vCenter.y - (scene.centerY || 0) * this.view.scale;
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer();
         this.render();
     }
 
@@ -1327,6 +1359,7 @@ class FluxWhiteboard {
         this.rebuildSpatialBlocks();
         this.resetActiveStrokeBuffer();
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer(true);
         document.body.classList.remove('is-drawing');
         this.render();
     }
@@ -2529,6 +2562,7 @@ class FluxWhiteboard {
         this.applyHistoryCommand(cmd, true);
         this.interaction.selectedElements = [];
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer(true);
         this.render();
 
         if (window.flux) {
@@ -2546,6 +2580,7 @@ class FluxWhiteboard {
         this.applyHistoryCommand(cmd, false);
         this.interaction.selectedElements = [];
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer(true);
         this.render();
 
         if (window.flux) {
@@ -3027,6 +3062,7 @@ class FluxWhiteboard {
         this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected;
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer();
         this.render();
         if (window.flux) window.flux.updateEditBar();
     }
@@ -3072,6 +3108,7 @@ class FluxWhiteboard {
         this.recordAdd(newSelected);
         this.interaction.selectedElements = newSelected; 
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer();
         this.render();
         if (window.flux) window.flux.updateEditBar();
     }
@@ -3099,6 +3136,7 @@ class FluxWhiteboard {
 
         this.interaction.selectedElements = []; 
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer(true);
         this.render(); 
         if(window.flux) window.flux.updateEditBar();
     }
@@ -3139,6 +3177,7 @@ class FluxWhiteboard {
             if (el.type === 'text' || el.type === 'pdf') this.releaseRenderedImage(el);
         });
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer();
         this.render();
     }
 
@@ -3153,6 +3192,7 @@ class FluxWhiteboard {
             if (this.interaction.isPinching) return;
             this.interaction.isZooming = false;
             this.invalidateStaticLayer();
+            this.invalidateSelectionLayer();
             this.requestRender();
         }, delay);
     }
@@ -4140,6 +4180,7 @@ class FluxWhiteboard {
                 else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') { el.x += dx; el.y += dy; }
                 this.updateElementInBlocks(el);
             });
+            this.invalidateSelectionLayer();
             this.interaction.dragLastWorldPos = mouse;
             this.requestRender();
             return;
@@ -4666,6 +4707,7 @@ class FluxWhiteboard {
 
     resizeElement(el, handleIdx, mouse) {
         if (!el || el.locked) return;
+        this.invalidateSelectionLayer();
         if (el.renderedImage) this.releaseRenderedImage(el); // Invalidate & free cache
         
         if (el.type === 'line') { 
@@ -4898,6 +4940,7 @@ class FluxWhiteboard {
 
         this.resetActiveStrokeBuffer();
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer();
         this.render(); 
     }
 
@@ -4918,6 +4961,7 @@ class FluxWhiteboard {
         }
         this.liveEditingElement = (el && this.elements.includes(el)) ? el : null;
         this.invalidateStaticLayer();
+        this.invalidateSelectionLayer();
         this.render();
     }
 
@@ -5044,26 +5088,300 @@ class FluxWhiteboard {
         }
     }
 
+    ensureSelectionCacheLayer(cacheCandidates, isBulkSelection, hasMixedLockDrag, isLowDetail, dx, dy) {
+        const dpr = window.devicePixelRatio || 1;
+        const sigParts = new Array(cacheCandidates.length);
+        for (let i = 0; i < cacheCandidates.length; i++) {
+            sigParts[i] = cacheCandidates[i].id;
+        }
+        const signature = `${sigParts.join(',')}|b:${isBulkSelection ? 1 : 0}|m:${hasMixedLockDrag ? 1 : 0}`;
+        const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
+
+        if (
+            this.selectionCache.signature !== signature ||
+            this.selectionCache.hasMixedLockDrag !== hasMixedLockDrag
+        ) {
+            this.selectionCache.valid = false;
+        } else if (
+            !isActivelyZooming &&
+            (this.selectionCache.scale !== this.view.scale ||
+             this.selectionCache.dpr !== dpr ||
+             this.selectionCache.isLowDetail !== isLowDetail)
+        ) {
+            this.selectionCache.valid = false;
+        }
+
+        const logicalW = (this.canvas.width / dpr) || this._lastWindowWidth || window.innerWidth;
+        const logicalH = (this.canvas.height / dpr) || this._lastWindowHeight || window.innerHeight;
+
+        if (this.selectionCache.valid && this.selectionCache.isViewportClamped && this.selectionCache.fullBounds) {
+            const vpMinX = (0 - this.view.offsetX) / this.view.scale - dx;
+            const vpMaxX = (logicalW - this.view.offsetX) / this.view.scale - dx;
+            const vpMinY = (0 - this.view.offsetY) / this.view.scale - dy;
+            const vpMaxY = (logicalH - this.view.offsetY) / this.view.scale - dy;
+            const fb = this.selectionCache.fullBounds;
+            const needMinX = Math.max(fb.minX, vpMinX);
+            const needMaxX = Math.min(fb.maxX, vpMaxX);
+            const needMinY = Math.max(fb.minY, vpMinY);
+            const needMaxY = Math.min(fb.maxY, vpMaxY);
+
+            if (needMaxX > needMinX && needMaxY > needMinY) {
+                const cb = this.selectionCache.bounds;
+                if (!cb || needMinX < cb.minX - 0.5 || needMaxX > cb.maxX + 0.5 || needMinY < cb.minY - 0.5 || needMaxY > cb.maxY + 0.5) {
+                    this.selectionCache.valid = false;
+                }
+            }
+        }
+
+        if (this.selectionCache.valid) return;
+
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (let i = 0; i < cacheCandidates.length; i++) {
+            const b = this.getElementBounds(cacheCandidates[i]);
+            if (!b) continue;
+            if (b.minX < minX) minX = b.minX;
+            if (b.minY < minY) minY = b.minY;
+            if (b.maxX > maxX) maxX = b.maxX;
+            if (b.maxY > maxY) maxY = b.maxY;
+        }
+        if (minX === Infinity) {
+            this.selectionCache.valid = false;
+            return;
+        }
+
+        const screenPadWorld = (!isBulkSelection ? (this.config.handleRadius + 10) : 6) / Math.max(0.1, this.view.scale);
+        const fullBounds = {
+            minX: minX - screenPadWorld,
+            minY: minY - screenPadWorld,
+            maxX: maxX + screenPadWorld,
+            maxY: maxY + screenPadWorld
+        };
+
+        const isMobile = this.isMobileOrLowMem();
+        const maxDim = isMobile ? 2048 : 3072;
+        const maxPixels = isMobile ? (1024 * 1024) : (2 * 1024 * 1024);
+        const desiredScale = this.view.scale * dpr;
+
+        const fullW = fullBounds.maxX - fullBounds.minX;
+        const fullH = fullBounds.maxY - fullBounds.minY;
+        const fullReqW = fullW * desiredScale;
+        const fullReqH = fullH * desiredScale;
+
+        let isViewportClamped = false;
+        let targetBounds = fullBounds;
+        let rasterScale = desiredScale;
+
+        if (fullReqW > maxDim || fullReqH > maxDim || (Math.ceil(fullReqW) * Math.ceil(fullReqH)) > maxPixels) {
+            isViewportClamped = true;
+            const vpMinX = (0 - this.view.offsetX) / this.view.scale - dx;
+            const vpMaxX = (logicalW - this.view.offsetX) / this.view.scale - dx;
+            const vpMinY = (0 - this.view.offsetY) / this.view.scale - dy;
+            const vpMaxY = (logicalH - this.view.offsetY) / this.view.scale - dy;
+            const vpW = Math.max(1, vpMaxX - vpMinX);
+            const vpH = Math.max(1, vpMaxY - vpMinY);
+
+            const tMinX = Math.max(fullBounds.minX, vpMinX - vpW * 0.35);
+            const tMaxX = Math.min(fullBounds.maxX, vpMaxX + vpW * 0.35);
+            const tMinY = Math.max(fullBounds.minY, vpMinY - vpH * 0.35);
+            const tMaxY = Math.min(fullBounds.maxY, vpMaxY + vpH * 0.35);
+
+            if (tMaxX <= tMinX || tMaxY <= tMinY) {
+                this.selectionCache = {
+                    valid: true,
+                    signature,
+                    bounds: null,
+                    fullBounds,
+                    scale: this.view.scale,
+                    dpr,
+                    rasterScale,
+                    pxW: 0,
+                    pxH: 0,
+                    isLowDetail,
+                    isViewportClamped: true,
+                    hasMixedLockDrag
+                };
+                return;
+            }
+
+            targetBounds = { minX: tMinX, minY: tMinY, maxX: tMaxX, maxY: tMaxY };
+            const tW = targetBounds.maxX - targetBounds.minX;
+            const tH = targetBounds.maxY - targetBounds.minY;
+            const tReqW = tW * desiredScale;
+            const tReqH = tH * desiredScale;
+
+            if (tReqW > maxDim || tReqH > maxDim || (Math.ceil(tReqW) * Math.ceil(tReqH)) > maxPixels) {
+                const dimFactor = Math.min(maxDim / Math.max(1, tReqW), maxDim / Math.max(1, tReqH));
+                const areaFactor = Math.sqrt(maxPixels / Math.max(1, tReqW * tReqH));
+                const clampFactor = Math.min(1, dimFactor, areaFactor) * 0.998;
+                rasterScale = desiredScale * clampFactor;
+            }
+        }
+
+        const worldW = Math.max(0.001, targetBounds.maxX - targetBounds.minX);
+        const worldH = Math.max(0.001, targetBounds.maxY - targetBounds.minY);
+        const pxW = Math.max(1, Math.min(maxDim, Math.ceil(worldW * rasterScale)));
+        const pxH = Math.max(1, Math.min(maxDim, Math.ceil(worldH * rasterScale)));
+
+        if (this.selectionCanvas.width !== pxW || this.selectionCanvas.height !== pxH) {
+            this.selectionCanvas.width = pxW;
+            this.selectionCanvas.height = pxH;
+        }
+
+        const sCtx = this.selectionCtx;
+        const pixelScale = rasterScale / this.view.scale;
+        sCtx.setTransform(1, 0, 0, 1, 0, 0);
+        sCtx.clearRect(0, 0, pxW, pxH);
+        sCtx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
+        sCtx.imageSmoothingEnabled = true;
+
+        const ordered = cacheCandidates.length > 1
+            ? [...cacheCandidates].sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0))
+            : cacheCandidates;
+
+        const prevCtx = this.ctx;
+        const prevOffX = this.view.offsetX;
+        const prevOffY = this.view.offsetY;
+        this.ctx = sCtx;
+        this.view.offsetX = -targetBounds.minX * this.view.scale;
+        this.view.offsetY = -targetBounds.minY * this.view.scale;
+        this._isBuildingSelectionCache = true;
+        try {
+            const showSel = !isBulkSelection;
+            for (let i = 0; i < ordered.length; i++) {
+                const el = ordered[i];
+                if (isViewportClamped) {
+                    const b = this.getElementBounds(el);
+                    if (b && (b.maxX < targetBounds.minX || b.minX > targetBounds.maxX || b.maxY < targetBounds.minY || b.minY > targetBounds.maxY)) {
+                        continue;
+                    }
+                }
+                this.renderSingleElement(el, isLowDetail, showSel);
+            }
+        } finally {
+            this._isBuildingSelectionCache = false;
+            this.ctx = prevCtx;
+            this.view.offsetX = prevOffX;
+            this.view.offsetY = prevOffY;
+        }
+
+        this.selectionCache = {
+            valid: true,
+            signature,
+            bounds: targetBounds,
+            fullBounds,
+            scale: this.view.scale,
+            dpr,
+            rasterScale,
+            pxW,
+            pxH,
+            isLowDetail,
+            isViewportClamped,
+            hasMixedLockDrag
+        };
+    }
+
     renderActiveLayer(excludedSet) {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
 
         // 1. Render selected / dragged / resized / live-edited elements on top of the static cache
-        const isBulkSelection = this.interaction.selectedElements.length > this.config.bulkSelectionThreshold;
-        if (excludedSet && excludedSet.size > 0) {
-            const selectedSet = new Set(this.interaction.selectedElements);
-            const activeSelected = Array.from(excludedSet);
-            if (activeSelected.length > 1) {
-                activeSelected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
-            }
-            for (let i = 0; i < activeSelected.length; i++) {
-                const el = activeSelected[i];
-                if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
-                if (this.isElementInView(el)) {
-                    const showSel = !isBulkSelection && selectedSet.has(el);
-                    this.renderSingleElement(el, isLowDetail, showSel);
-                }
+        const selected = this.interaction.selectedElements;
+        const isBulkSelection = selected.length > this.config.bulkSelectionThreshold;
+        const liveEl = (this.liveEditingElement && this.elements.includes(this.liveEditingElement))
+            ? this.liveEditingElement
+            : null;
+
+        let totalPenPoints = 0;
+        let hasLocked = false;
+        let hasUnlocked = false;
+        const nonLiveSelected = [];
+        for (let i = 0; i < selected.length; i++) {
+            const el = selected[i];
+            if (el === liveEl) continue;
+            nonLiveSelected.push(el);
+            if (el.locked) hasLocked = true;
+            else hasUnlocked = true;
+            if (el.type === 'pen' && el.points) {
+                totalPenPoints += el.points.length;
             }
         }
+
+        const hasMixedLockDrag = !!(this.interaction.isDraggingElements && hasLocked && hasUnlocked);
+        const cacheCandidates = hasMixedLockDrag
+            ? nonLiveSelected.filter(el => !el.locked)
+            : nonLiveSelected;
+
+        const useSelectionCache = !this.interaction.isDrawingPath && cacheCandidates.length > 0 && (
+            selected.length > 8 ||
+            totalPenPoints > 300 ||
+            (this.interaction.isDraggingElements && selected.length > 1)
+        );
+
+        if (excludedSet && excludedSet.size > 0) {
+            const selectedSet = new Set(selected);
+
+            if (useSelectionCache) {
+                const cacheSet = new Set(cacheCandidates);
+                const dragOffset = this.interaction.dragOffset;
+                const dx = (this.interaction.isDraggingElements && dragOffset) ? dragOffset.x : 0;
+                const dy = (this.interaction.isDraggingElements && dragOffset) ? dragOffset.y : 0;
+
+                // Render stationary excluded items (e.g. locked items during mixed drag, or liveEditingElement)
+                const uncached = [];
+                for (const el of excludedSet) {
+                    if (!cacheSet.has(el)) uncached.push(el);
+                }
+                if (uncached.length > 1) {
+                    uncached.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+                }
+                for (let i = 0; i < uncached.length; i++) {
+                    const el = uncached[i];
+                    if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
+                    if (el.locked && this.isElementInView(el)) {
+                        this.renderSingleElement(el, isLowDetail, !isBulkSelection && selectedSet.has(el));
+                    }
+                }
+
+                this.ensureSelectionCacheLayer(cacheCandidates, isBulkSelection, hasMixedLockDrag, isLowDetail, dx, dy);
+                if (this.selectionCache.valid && this.selectionCache.bounds && this.selectionCanvas.width > 0 && this.selectionCanvas.height > 0) {
+                    const cb = this.selectionCache.bounds;
+                    const blitWorldW = this.selectionCache.pxW / this.selectionCache.rasterScale;
+                    const blitWorldH = this.selectionCache.pxH / this.selectionCache.rasterScale;
+                    const sx = (cb.minX + dx) * this.view.scale + this.view.offsetX;
+                    const sy = (cb.minY + dy) * this.view.scale + this.view.offsetY;
+                    const sw = blitWorldW * this.view.scale;
+                    const sh = blitWorldH * this.view.scale;
+                    this.ctx.drawImage(this.selectionCanvas, sx, sy, sw, sh);
+                }
+
+                for (let i = 0; i < uncached.length; i++) {
+                    const el = uncached[i];
+                    if (el.locked) continue;
+                    if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
+                    if (this.isElementInView(el)) {
+                        this.renderSingleElement(el, isLowDetail, !isBulkSelection && selectedSet.has(el));
+                    }
+                }
+            } else {
+                if (this.selectionCanvas && this.selectionCanvas.width > 0) {
+                    this.invalidateSelectionLayer(true);
+                }
+                const activeSelected = Array.from(excludedSet);
+                if (activeSelected.length > 1) {
+                    activeSelected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+                }
+                for (let i = 0; i < activeSelected.length; i++) {
+                    const el = activeSelected[i];
+                    if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
+                    if (this.isElementInView(el)) {
+                        const showSel = !isBulkSelection && selectedSet.has(el);
+                        this.renderSingleElement(el, isLowDetail, showSel);
+                    }
+                }
+            }
+        } else if (this.selectionCanvas && this.selectionCanvas.width > 0) {
+            this.invalidateSelectionLayer(true);
+        }
+
         if (isBulkSelection) {
             this.drawGroupSelectionBox(this.interaction.selectedElements);
         }
@@ -5934,10 +6252,16 @@ class FluxWhiteboard {
         let projectedBytes = cache.totalBytes;
         let projectedCount = cache.entries.size;
         const toEvict = [];
+        const selectedSet = (this.interaction.selectedElements && this.interaction.selectedElements.length > 0)
+            ? new Set(this.interaction.selectedElements)
+            : null;
 
         for (const [el, entry] of cache.entries) {
             if (projectedBytes <= maxBytes && projectedCount <= maxItems) {
                 break;
+            }
+            if (selectedSet && selectedSet.has(el)) {
+                continue;
             }
             // Do not evict bitmaps currently visible in the cached static layer or active frame
             const minActiveFrame = this._staticRenderFrameId || this._renderFrameId;
@@ -6114,6 +6438,9 @@ class FluxWhiteboard {
                 el.imgObjectUrl = null;
                 el.isLoadingImg = false;
                 this.invalidateStaticLayer();
+                if (this.interaction.selectedElements.includes(el)) {
+                    this.invalidateSelectionLayer();
+                }
                 this.render();
             };
             img.onerror = () => {
@@ -6139,7 +6466,7 @@ class FluxWhiteboard {
         const isValidBitmap = typeof ImageBitmap !== 'undefined' && el.imgObj instanceof ImageBitmap && el.imgObj.width > 0;
 
         if (isValidCanvas || isValidImage || isValidBitmap) {
-            const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
+            const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming || this._isBuildingSelectionCache;
             if (!isActivelyZooming && !el.isLoadingImg && el.imgNaturalWidth && el.imgDecodedWidth && (el.assetId || el.src)) {
                 const desiredW = this.getImageTargetWidth(el);
                 if (desiredW > el.imgDecodedWidth * 1.5 && el.imgDecodedWidth < el.imgNaturalWidth) {
@@ -6339,6 +6666,9 @@ class FluxWhiteboard {
             el.isRendering = false;
             this.registerBitmapCache(el, offCanvas);
             this.invalidateStaticLayer();
+            if (this.interaction.selectedElements.includes(el)) {
+                this.invalidateSelectionLayer();
+            }
             this.render();
         };
         img.onerror = () => {
@@ -6452,7 +6782,7 @@ class FluxWhiteboard {
         }
 
         if (el.renderedImage instanceof HTMLCanvasElement && el.renderedImage.width > 0 && el.renderedImage.height > 0) {
-            const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
+            const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming || this._isBuildingSelectionCache;
             if (!isActivelyZooming && !el.isRendering) {
                 const spec = this.getTextRenderSpec(el);
                 if (spec) {
@@ -8127,6 +8457,9 @@ class FluxWhiteboard {
             this.registerBitmapCache(el, offCanvas);
             if (el !== this.liveEditingElement) {
                 this.invalidateStaticLayer();
+            }
+            if (this.interaction.selectedElements.includes(el)) {
+                this.invalidateSelectionLayer();
             }
             this.render();
 
