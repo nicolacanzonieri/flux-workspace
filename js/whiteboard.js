@@ -48,7 +48,8 @@ class FluxWhiteboard {
             longPressDelay: 450,
             longPressIndicatorMode: 'fade', // 'none' | 'fade' | 'instant'
             holdStraightenEnabled: false,
-            holdStraightenDelay: 500
+            holdStraightenDelay: 500,
+            bulkSelectionThreshold: 12
         };
 
         // Viewport State (Camera)
@@ -3613,25 +3614,27 @@ class FluxWhiteboard {
                 this.interaction.lastClickTime = now;
 
                 // Allow resizing handles of currently selected elements
-                for (const el of this.interaction.selectedElements) {
-                    if (el.locked) continue;
-                    const handles = this.getElementHandles(el);
-                    for (let i = 0; i < handles.length; i++) {
-                        const h = handles[i];
-                        if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
-                            this.interaction.isDraggingHandle = true;
-                            this.interaction.activePrimaryPointerId = e.pointerId;
-                            this.interaction.draggedElement = el;
-                            this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
-                            this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
-                            this.interaction.pendingModifyElements = [el];
-                            this.interaction.hasMovedDuringDrag = false;
+                if (this.interaction.selectedElements.length <= this.config.bulkSelectionThreshold) {
+                    for (const el of this.interaction.selectedElements) {
+                        if (el.locked) continue;
+                        const handles = this.getElementHandles(el);
+                        for (let i = 0; i < handles.length; i++) {
+                            const h = handles[i];
+                            if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
+                                this.interaction.isDraggingHandle = true;
+                                this.interaction.activePrimaryPointerId = e.pointerId;
+                                this.interaction.draggedElement = el;
+                                this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
+                                this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                                this.interaction.pendingModifyElements = [el];
+                                this.interaction.hasMovedDuringDrag = false;
 
-                            this.interaction.initialWidth = el.width || 0;
-                            this.interaction.initialHeight = el.height || 0;
-                            this.interaction.aspectRatio = (el.width / el.height) || 1;
-                            this.interaction.initialFontSize = el.fontSize || 16;
-                            return;
+                                this.interaction.initialWidth = el.width || 0;
+                                this.interaction.initialHeight = el.height || 0;
+                                this.interaction.aspectRatio = (el.width / el.height) || 1;
+                                this.interaction.initialFontSize = el.fontSize || 16;
+                                return;
+                            }
                         }
                     }
                 }
@@ -3719,24 +3722,26 @@ class FluxWhiteboard {
                 this.interaction.lastClickTime = now;
 
                 // Allow resizing handles of currently selected elements
-                for (const el of this.interaction.selectedElements) {
-                    if (el.locked) continue;
-                    const handles = this.getElementHandles(el);
-                    for (let i = 0; i < handles.length; i++) {
-                        const h = handles[i];
-                        if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
-                            this.interaction.isDraggingHandle = true;
-                            this.interaction.activePrimaryPointerId = e.pointerId;
-                            this.interaction.draggedElement = el;
-                            this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
-                            this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
-                            this.interaction.pendingModifyElements = [el];
-                            this.interaction.hasMovedDuringDrag = false;
-                            this.interaction.initialWidth = el.width || 0;
-                            this.interaction.initialHeight = el.height || 0;
-                            this.interaction.aspectRatio = (el.width / el.height) || 1;
-                            this.interaction.initialFontSize = el.fontSize || 16;
-                            return;
+                if (this.interaction.selectedElements.length <= this.config.bulkSelectionThreshold) {
+                    for (const el of this.interaction.selectedElements) {
+                        if (el.locked) continue;
+                        const handles = this.getElementHandles(el);
+                        for (let i = 0; i < handles.length; i++) {
+                            const h = handles[i];
+                            if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
+                                this.interaction.isDraggingHandle = true;
+                                this.interaction.activePrimaryPointerId = e.pointerId;
+                                this.interaction.draggedElement = el;
+                                this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
+                                this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                                this.interaction.pendingModifyElements = [el];
+                                this.interaction.hasMovedDuringDrag = false;
+                                this.interaction.initialWidth = el.width || 0;
+                                this.interaction.initialHeight = el.height || 0;
+                                this.interaction.aspectRatio = (el.width / el.height) || 1;
+                                this.interaction.initialFontSize = el.fontSize || 16;
+                                return;
+                            }
                         }
                     }
                 }
@@ -3779,25 +3784,27 @@ class FluxWhiteboard {
         }
 
         // 5. RESIZE HANDLES
-        for (const el of this.interaction.selectedElements) {
-            if (el.locked) continue;
-            const handles = this.getElementHandles(el);
-            for (let i = 0; i < handles.length; i++) {
-                const h = handles[i];
-                if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
-                    this.interaction.isDraggingHandle = true;
-                    this.interaction.activePrimaryPointerId = e.pointerId;
-                    this.interaction.draggedElement = el;
-                    this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
-                    this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
-                    this.interaction.pendingModifyElements = [el];
-                    this.interaction.hasMovedDuringDrag = false;
+        if (this.interaction.selectedElements.length <= this.config.bulkSelectionThreshold) {
+            for (const el of this.interaction.selectedElements) {
+                if (el.locked) continue;
+                const handles = this.getElementHandles(el);
+                for (let i = 0; i < handles.length; i++) {
+                    const h = handles[i];
+                    if (Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold) {
+                        this.interaction.isDraggingHandle = true;
+                        this.interaction.activePrimaryPointerId = e.pointerId;
+                        this.interaction.draggedElement = el;
+                        this.interaction.draggedHandle = (h.id !== undefined) ? h.id : i;
+                        this.interaction.pendingModifyBefore = [this.cloneCleanElement(el)];
+                        this.interaction.pendingModifyElements = [el];
+                        this.interaction.hasMovedDuringDrag = false;
 
-                    this.interaction.initialWidth = el.width || 0;
-                    this.interaction.initialHeight = el.height || 0;
-                    this.interaction.aspectRatio = (el.width / el.height) || 1;
-                    this.interaction.initialFontSize = el.fontSize || 16;
-                    return;
+                        this.interaction.initialWidth = el.width || 0;
+                        this.interaction.initialHeight = el.height || 0;
+                        this.interaction.aspectRatio = (el.width / el.height) || 1;
+                        this.interaction.initialFontSize = el.fontSize || 16;
+                        return;
+                    }
                 }
             }
         }
@@ -5035,6 +5042,7 @@ class FluxWhiteboard {
         const isLowDetail = this.view.scale < this.config.lodThreshold;
 
         // 1. Render selected / dragged / resized / live-edited elements on top of the static cache
+        const isBulkSelection = this.interaction.selectedElements.length > this.config.bulkSelectionThreshold;
         if (excludedSet && excludedSet.size > 0) {
             const selectedSet = new Set(this.interaction.selectedElements);
             const activeSelected = Array.from(excludedSet);
@@ -5045,9 +5053,13 @@ class FluxWhiteboard {
                 const el = activeSelected[i];
                 if (this.interaction.isDrawingPath && el === this.interaction.draggedElement) continue;
                 if (this.isElementInView(el)) {
-                    this.renderSingleElement(el, isLowDetail, selectedSet.has(el));
+                    const showSel = !isBulkSelection && selectedSet.has(el);
+                    this.renderSingleElement(el, isLowDetail, showSel);
                 }
             }
+        }
+        if (isBulkSelection) {
+            this.drawGroupSelectionBox(this.interaction.selectedElements);
         }
 
         // 2. Render active pen stroke incrementally
@@ -5564,6 +5576,7 @@ class FluxWhiteboard {
     renderSingleElement(el, isLowDetail, isSelected) {
         this.ctx.save();
         
+        const showIndividualSelection = isSelected && this.interaction.selectedElements.length <= this.config.bulkSelectionThreshold;
         const autoColor = this.themeColors.autoColor;
         const elOpacity = (typeof el.opacity === 'number' && Number.isFinite(el.opacity))
             ? Math.min(1, Math.max(0.05, el.opacity))
@@ -5616,8 +5629,21 @@ class FluxWhiteboard {
                     this.ctx.stroke();
                     this.ctx.restore();
                 }
-
-                this.ctx.globalAlpha = elOpacity;
+=======
+                if (showIndividualSelection) {
+                    this.ctx.save();
+                    const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+                    this.ctx.shadowBlur = 0;
+                    this.ctx.globalAlpha = 0.25;
+                    this.ctx.strokeStyle = glowColor;
+                    this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
+                    this.ctx.setLineDash([]);
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(sP1.x, sP1.y);
+                    this.ctx.lineTo(sP2.x, sP2.y);
+                    this.ctx.stroke();
+                    this.ctx.restore();
+                }
 
                 if (len > 0.001) {
                     const ux = dx / len;
@@ -5640,7 +5666,7 @@ class FluxWhiteboard {
                     if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, strokeColor, strokeVal);
                     if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, strokeColor, strokeVal);
                 }
-                if (isSelected && !el.locked) {
+                if (showIndividualSelection && !el.locked) {
                     this.ctx.globalAlpha = 1;
                     this.drawHandle(sP1.x, sP1.y, strokeColor);
                     this.drawHandle(sP2.x, sP2.y, strokeColor);
@@ -5651,13 +5677,12 @@ class FluxWhiteboard {
                     if (el.points.length === 1) {
                         const s0 = this.worldToScreen(el.points[0].x, el.points[0].y);
                         const r = Math.max(0.5, (strokeVal * this.view.scale) / 2);
-                        if (isSelected) {
+                        if (showIndividualSelection) {
                             this.ctx.save();
-                            this.ctx.globalAlpha = 1;
                             const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
-                            this.ctx.fillStyle = el.locked ? this.themeColors.lockedGlow : this.themeColors.selectionGlow;
-                            this.ctx.shadowColor = glowColor;
-                            this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
+                            this.ctx.shadowBlur = 0;
+                            this.ctx.globalAlpha = 0.25;
+                            this.ctx.fillStyle = glowColor;
                             this.ctx.beginPath();
                             this.ctx.arc(s0.x, s0.y, r + 4.5 * Math.sqrt(this.view.scale), 0, Math.PI * 2);
                             this.ctx.fill();
@@ -5670,14 +5695,13 @@ class FluxWhiteboard {
                         this.ctx.fill();
                     } else {
                         const step = isLowDetail ? 3 : 1;
-                        if (isSelected) {
+                        if (showIndividualSelection) {
                             this.ctx.save();
-                            this.ctx.globalAlpha = 1;
                             const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
-                            this.ctx.strokeStyle = el.locked ? this.themeColors.lockedGlow : this.themeColors.selectionGlow;
+                            this.ctx.shadowBlur = 0;
+                            this.ctx.globalAlpha = 0.25;
+                            this.ctx.strokeStyle = glowColor;
                             this.ctx.lineWidth = (strokeVal * this.view.scale) + (9 * Math.sqrt(this.view.scale));
-                            this.ctx.shadowColor = glowColor;
-                            this.ctx.shadowBlur = 14 * Math.sqrt(Math.max(0.2, this.view.scale));
                             this.ctx.setLineDash([]);
                             this.ctx.beginPath();
                             this.buildSmoothPenPath(el.points, step);
@@ -5738,15 +5762,15 @@ class FluxWhiteboard {
             } 
             else if (el.type === 'text') {
                 this.ctx.globalAlpha = elOpacity;
-                this.drawTextElement(el, isSelected);
+                this.drawTextElement(el, showIndividualSelection);
             } 
             else if (el.type === 'image') {
                 this.ctx.globalAlpha = elOpacity;
-                this.drawImageElement(el, isSelected);
+                this.drawImageElement(el, showIndividualSelection);
             } 
             else if (el.type === 'pdf') {
                 this.ctx.globalAlpha = elOpacity;
-                this.drawPDFElement(el, isSelected);
+                this.drawPDFElement(el, showIndividualSelection);
             }
             else if (el.type === 'highlight') {
                 const fillColor = el.isAutoColor ? autoColor : (el.color || '#facc15');
@@ -5762,7 +5786,7 @@ class FluxWhiteboard {
                 this.ctx.fill();
             }
             
-            if (isSelected) this.drawSelectionBox(sPos, sW, sH, el);
+            if (showIndividualSelection) this.drawSelectionBox(sPos, sW, sH, el);
         }
         this.ctx.restore();
     }
@@ -8128,6 +8152,53 @@ class FluxWhiteboard {
                 this.drawHandle(sh.x, sh.y, accent);
             });
         }
+        this.ctx.restore();
+    }
+
+    getSelectionWorldBounds(elements = this.interaction.selectedElements, dragOffset = this.interaction.dragOffset) {
+        if (!elements || elements.length === 0) return null;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const hasOffset = !!(dragOffset && (dragOffset.x !== 0 || dragOffset.y !== 0));
+
+        for (let i = 0; i < elements.length; i++) {
+            const el = elements[i];
+            const b = this.getElementBounds(el);
+            if (!b) continue;
+            const dx = (hasOffset && !el.locked) ? dragOffset.x : 0;
+            const dy = (hasOffset && !el.locked) ? dragOffset.y : 0;
+            if (b.minX + dx < minX) minX = b.minX + dx;
+            if (b.minY + dy < minY) minY = b.minY + dy;
+            if (b.maxX + dx > maxX) maxX = b.maxX + dx;
+            if (b.maxY + dy > maxY) maxY = b.maxY + dy;
+        }
+
+        if (minX === Infinity) return null;
+        return { minX, minY, maxX, maxY };
+    }
+
+    drawGroupSelectionBox(elements = this.interaction.selectedElements) {
+        const bounds = this.getSelectionWorldBounds(elements, this.interaction.dragOffset);
+        if (!bounds) return;
+
+        const sTL = this.worldToScreen(bounds.minX, bounds.minY);
+        const sBR = this.worldToScreen(bounds.maxX, bounds.maxY);
+        const sW = sBR.x - sTL.x;
+        const sH = sBR.y - sTL.y;
+
+        let allLocked = elements.length > 0;
+        for (let i = 0; i < elements.length; i++) {
+            if (!elements[i].locked) {
+                allLocked = false;
+                break;
+            }
+        }
+
+        this.ctx.save();
+        this.ctx.globalAlpha = 1;
+        this.ctx.lineWidth = 1;
+        this.ctx.strokeStyle = allLocked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+        this.ctx.setLineDash(allLocked ? [2, 4] : [5, 5]);
+        this.ctx.strokeRect(sTL.x, sTL.y, sW, sH);
         this.ctx.restore();
     }
 
