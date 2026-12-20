@@ -930,8 +930,8 @@
     <div id="fs-modal" class="modal-overlay fs-modal-overlay hidden">
         <div class="modal-content fs-modal-content">
             <div class="modal-header fs-modal-header">
-                <h2>File System</h2>
-                <button type="button" id="btn-close-fs-modal" class="close-btn" aria-label="Close File System">×</button>
+                <h2 data-i18n="fs.title">File System</h2>
+                <button type="button" id="btn-close-fs-modal" class="close-btn" aria-label="Close File System" data-i18n-aria="fs.closeAria">×</button>
             </div>
             <div class="fs-explorer-panel">
                 <div id="fs-toolbar" class="fs-toolbar">
@@ -940,19 +940,19 @@
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M5 12h14"/><path d="M12 5v14"/>
                             </svg>
-                            <span class="label"><span class="fs-label-full">New </span>Workspace</span>
+                            <span class="label"><span class="fs-label-full" data-i18n="fs.newPrefixWorkspace">New </span><span data-i18n="fs.workspaceWord">Workspace</span></span>
                         </button>
                         <button type="button" id="btn-fs-new-folder" class="fs-action-btn">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
                             </svg>
-                            <span class="label"><span class="fs-label-full">New </span>Folder</span>
+                            <span class="label"><span class="fs-label-full" data-i18n="fs.newPrefixFolder">New </span><span data-i18n="fs.folderWord">Folder</span></span>
                         </button>
-                        <button type="button" id="btn-open-file" class="fs-action-btn" title="Import .flux, .zip or .json">
+                        <button type="button" id="btn-open-file" class="fs-action-btn" title="Import .flux, .zip or .json" data-i18n-title="fs.importTitle">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>
                             </svg>
-                            <span class="label">Import<span class="fs-label-full"> .flux</span></span>
+                            <span class="label"><span data-i18n="fs.importWord">Import</span><span class="fs-label-full"> .flux</span></span>
                         </button>
                     </div>
                     <div class="fs-toolbar-filters">
@@ -962,20 +962,20 @@
                                     <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
                                 </svg>
                             </span>
-                            <input type="search" id="fs-search-input" class="fs-search-input" placeholder="Search..." autocomplete="off" spellcheck="false" />
-                            <button type="button" id="btn-fs-search-clear" class="fs-search-clear hidden" aria-label="Clear search">×</button>
+                            <input type="search" id="fs-search-input" class="fs-search-input" placeholder="Search..." data-i18n-placeholder="fs.searchPlaceholder" autocomplete="off" spellcheck="false" />
+                            <button type="button" id="btn-fs-search-clear" class="fs-search-clear hidden" aria-label="Clear search" data-i18n-aria="fs.clearSearchAria">×</button>
                         </div>
-                        <button type="button" id="btn-fs-sort" class="fs-sort-btn" title="Sort order">Sort: Recent</button>
+                        <button type="button" id="btn-fs-sort" class="fs-sort-btn" title="Sort order" data-i18n="fs.sortRecent" data-i18n-title="fs.sortRecentTitle">Sort: Recent</button>
                     </div>
                 </div>
 
                 <div class="fs-nav-bar">
-                    <button type="button" id="btn-fs-up" class="fs-up-btn" title="Parent Folder" aria-label="Parent Folder" disabled>
+                    <button type="button" id="btn-fs-up" class="fs-up-btn" title="Parent Folder" aria-label="Parent Folder" data-i18n-title="fs.parentFolder" data-i18n-aria="fs.parentFolder" disabled>
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>
                         </svg>
                     </button>
-                    <nav id="fs-breadcrumbs" class="fs-breadcrumbs" aria-label="Breadcrumb"></nav>
+                    <nav id="fs-breadcrumbs" class="fs-breadcrumbs" aria-label="Breadcrumb" data-i18n-aria="fs.breadcrumbAria"></nav>
                 </div>
 
                 <div id="fs-scroll-area" class="fs-scroll-area">
@@ -991,14 +991,14 @@
     <div id="fs-name-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2 id="fs-name-modal-title">Rename</h2>
+                <h2 id="fs-name-modal-title" data-i18n="common.rename">Rename</h2>
                 <button type="button" id="btn-close-fs-name-modal" class="close-btn">×</button>
             </div>
             <div class="fs-modal-body">
-                <input type="text" id="fs-name-input" class="fs-name-input" placeholder="Enter name..." maxlength="80" autocomplete="off" spellcheck="false" />
+                <input type="text" id="fs-name-input" class="fs-name-input" placeholder="Enter name..." data-i18n-placeholder="fs.modal.namePlaceholder" maxlength="80" autocomplete="off" spellcheck="false" />
                 <div class="fs-modal-actions">
-                    <button type="button" id="btn-cancel-fs-name" class="fs-modal-btn">Cancel</button>
-                    <button type="button" id="btn-confirm-fs-name" class="fs-modal-btn primary">Save</button>
+                    <button type="button" id="btn-cancel-fs-name" class="fs-modal-btn" data-i18n="common.cancel">Cancel</button>
+                    <button type="button" id="btn-confirm-fs-name" class="fs-modal-btn primary" data-i18n="common.save">Save</button>
                 </div>
             </div>
         </div>
@@ -1007,15 +1007,15 @@
     <div id="fs-folder-picker-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2 id="fs-picker-title">Move to Folder</h2>
+                <h2 id="fs-picker-title" data-i18n="fs.modal.moveToFolderTitle">Move to Folder</h2>
                 <button type="button" id="btn-close-fs-picker" class="close-btn">×</button>
             </div>
             <div class="fs-modal-body">
-                <p id="fs-picker-subtitle" class="fs-picker-subtitle">Select destination folder:</p>
+                <p id="fs-picker-subtitle" class="fs-picker-subtitle" data-i18n="fs.modal.selectDestination">Select destination folder:</p>
                 <div id="fs-picker-list" class="fs-picker-list"></div>
                 <div class="fs-modal-actions">
-                    <button type="button" id="btn-cancel-fs-picker" class="fs-modal-btn">Cancel</button>
-                    <button type="button" id="btn-confirm-fs-picker" class="fs-modal-btn primary">Confirm</button>
+                    <button type="button" id="btn-cancel-fs-picker" class="fs-modal-btn" data-i18n="common.cancel">Cancel</button>
+                    <button type="button" id="btn-confirm-fs-picker" class="fs-modal-btn primary" data-i18n="common.confirm">Confirm</button>
                 </div>
             </div>
         </div>
