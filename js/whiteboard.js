@@ -4917,15 +4917,37 @@ class FluxWhiteboard {
      */
     isPointInElement(p, el) {
         if (el.type === 'line' || el.type === 'pen') {
+            const b = this.getElementBounds(el);
+            if (b) {
+                const hitMargin = Math.max(
+                    this.config.hitThreshold / this.view.scale,
+                    (el.strokeWidth || el.width || 3) / 2 + 15 / this.view.scale
+                );
+                if (
+                    p.x < b.minX - hitMargin ||
+                    p.x > b.maxX + hitMargin ||
+                    p.y < b.minY - hitMargin ||
+                    p.y > b.maxY + hitMargin
+                ) {
+                    return false;
+                }
+            }
+
             // Calculate distance to segment/polyline
             const effectiveHitThreshold = Math.max(this.config.hitThreshold, ((el.strokeWidth || el.width || 3) * this.view.scale) / 2 + 15);
             if (el.type === 'line') return this.getDistPointToSegment(p, el.p1, el.p2) * this.view.scale < effectiveHitThreshold;
-            if (!el.points || el.points.length === 0) return false;
-            if (el.points.length === 1) {
-                return Math.hypot(p.x - el.points[0].x, p.y - el.points[0].y) * this.view.scale < effectiveHitThreshold;
+            const pts = el.points;
+            if (!pts || pts.length === 0) return false;
+            if (pts.length === 1) {
+                return Math.hypot(p.x - pts[0].x, p.y - pts[0].y) * this.view.scale < effectiveHitThreshold;
             }
             // For pen, check every segment
-            return el.points.some((pt, idx) => idx < el.points.length - 1 && this.getDistPointToSegment(p, pt, el.points[idx+1]) * this.view.scale < effectiveHitThreshold);
+            for (let i = 0; i < pts.length - 1; i++) {
+                if (this.getDistPointToSegment(p, pts[i], pts[i + 1]) * this.view.scale < effectiveHitThreshold) {
+                    return true;
+                }
+            }
+            return false;
         }
         // AABB check for boxes
         if (el.type === 'highlight') {
@@ -4944,16 +4966,57 @@ class FluxWhiteboard {
         const box = this.interaction.selectionBox; if (!box) return;
         const x1 = Math.min(box.startX, box.currentX), y1 = Math.min(box.startY, box.currentY);
         const x2 = Math.max(box.startX, box.currentX), y2 = Math.max(box.startY, box.currentY);
-        
-        this.interaction.selectedElements = this.elements.filter(el => {
-            if (el.type === 'line') return el.p1.x >= x1 && el.p1.x <= x2 && el.p1.y >= y1 && el.p1.y <= y2;
-            if (el.type === 'pen') return el.points.some(p => p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2);
-            if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
-                // Strict containment for box elements
-                return el.x >= x1 && el.x + el.width <= x2 && el.y >= y1 && el.y + el.height <= y2;
+
+        const minBc = this.getBlockCoords(x1, y1);
+        const maxBc = this.getBlockCoords(x2, y2);
+        const candidateSet = new Set();
+
+        for (let bx = minBc.bx; bx <= maxBc.bx; bx++) {
+            for (let by = minBc.by; by <= maxBc.by; by++) {
+                const block = this.blocks.get(this.getBlockKey(bx, by));
+                if (!block || !block.elements || block.elements.size === 0) continue;
+                for (const el of block.elements) {
+                    candidateSet.add(el);
+                }
             }
-            return false;
-        });
+        }
+
+        const selected = [];
+        for (const el of candidateSet) {
+            if (el.type === 'line') {
+                if (el.p1.x >= x1 && el.p1.x <= x2 && el.p1.y >= y1 && el.p1.y <= y2) {
+                    selected.push(el);
+                }
+            } else if (el.type === 'pen') {
+                const pts = el.points;
+                if (!pts || pts.length === 0) continue;
+                const b = this.getElementBounds(el);
+                if (b) {
+                    if (b.maxX < x1 || b.minX > x2 || b.maxY < y1 || b.minY > y2) continue;
+                    if (b.minX >= x1 && b.maxX <= x2 && b.minY >= y1 && b.maxY <= y2) {
+                        selected.push(el);
+                        continue;
+                    }
+                }
+                for (let i = 0; i < pts.length; i++) {
+                    const p = pts[i];
+                    if (p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2) {
+                        selected.push(el);
+                        break;
+                    }
+                }
+            } else if (el.type === 'shape' || el.type === 'text' || el.type === 'image' || el.type === 'pdf' || el.type === 'highlight') {
+                // Strict containment for box elements
+                if (el.x >= x1 && el.x + el.width <= x2 && el.y >= y1 && el.y + el.height <= y2) {
+                    selected.push(el);
+                }
+            }
+        }
+
+        if (selected.length > 1) {
+            selected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+        }
+        this.interaction.selectedElements = selected;
     }
 
     getDistPointToSegment(p, v, w) {
