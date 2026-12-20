@@ -681,6 +681,7 @@ class FluxApp {
             boardActive: false, 
             activeTool: 'select', 
             pickingMode: 'stroke', // 'stroke' or 'fill'
+            activeWorkspaceId: null,
             activeBoardId: null,
             editingElementId: null,
             editingTextAlignment: 'left',
@@ -1085,7 +1086,7 @@ class FluxApp {
         this._dirtyBoardIds.clear();
         this._deletedBoardIds.clear();
 
-        FluxDB.saveProject(this.project, dirtyIds, deletedIds);
+        return FluxDB.saveProject(this.project, dirtyIds, deletedIds);
     }
 
     captureRuntimeSnapshot() {
@@ -2935,18 +2936,24 @@ class FluxApp {
         e.target.value = "";
     }
 
-    async loadProjectFile(file) {
-        if (!file) return;
+    async loadProjectFile(file, targetFolderId = undefined, options = {}) {
+        if (!file) return null;
+        const resolvedFolderId = targetFolderId !== undefined
+            ? targetFolderId
+            : (this.fs ? this.fs.currentFolderId : null);
         const lastDot = file.name.lastIndexOf('.');
         const baseFileName = (lastDot > 0 ? file.name.substring(0, lastDot) : file.name).trim();
+        const lowerName = file.name.toLowerCase();
 
-        if (file.name.endsWith('.zip')) {
+        if (lowerName.endsWith('.flux') || lowerName.endsWith('.zip')) {
             if (window.JSZip) {
+                let loadedAsZip = false;
                 try {
                     const zip = new JSZip();
                     const contents = await zip.loadAsync(file);
+                    loadedAsZip = true;
 
-                    // Import any binary assets bundled in the assets/ folder
+                    // Import any binary assets under fresh isolated asset IDs
                     const assetMimeMap = {
                         pdf: 'application/pdf',
                         png: 'image/png',
@@ -2958,41 +2965,95 @@ class FluxApp {
                         bmp: 'image/bmp',
                         avif: 'image/avif'
                     };
+                    const assetIdMap = new Map();
                     const assetEntries = Object.keys(contents.files).filter(name => name.startsWith('assets/') && !contents.files[name].dir);
                     for (const assetPath of assetEntries) {
                         let assetBlob = await contents.file(assetPath).async("blob");
                         const filename = assetPath.replace('assets/', '');
                         const lastDotIdx = filename.lastIndexOf('.');
-                        const assetId = lastDotIdx > 0 ? filename.substring(0, lastDotIdx) : filename;
+                        const oldAssetId = lastDotIdx > 0 ? filename.substring(0, lastDotIdx) : filename;
                         const ext = lastDotIdx > 0 ? filename.substring(lastDotIdx + 1).toLowerCase() : '';
                         if ((!assetBlob.type || assetBlob.type === 'application/octet-stream') && assetMimeMap[ext]) {
                             assetBlob = new Blob([assetBlob], { type: assetMimeMap[ext] });
                         }
-                        await FluxDB.saveAsset(assetId, assetBlob);
+                        const newAssetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                        const savedId = await FluxDB.saveAsset(newAssetId, assetBlob);
+                        if (savedId) {
+                            assetIdMap.set(oldAssetId, savedId);
+                        }
                         contents.remove(assetPath);
                         assetBlob = null;
                     }
 
-                    const jsonFileName = Object.keys(contents.files).find(name => name.endsWith('.json'));
-                    if (jsonFileName) {
-                        const jsonContent = await zip.file(jsonFileName).async("string");
-                        contents.remove(jsonFileName);
-                        await this.loadProjectFromJSON(jsonContent, baseFileName);
+                    const jsonFiles = Object.keys(contents.files).filter(name =>
+                        !contents.files[name].dir && name.toLowerCase().endsWith('.json')
+                    );
+                    const projectJsonName =
+                        jsonFiles.find(n => n === 'project.json' || n.endsWith('/project.json')) ||
+                        jsonFiles.find(n => n !== 'manifest.json' && !n.endsWith('/manifest.json')) ||
+                        jsonFiles[0];
+
+                    if (projectJsonName) {
+                        let manifestName = null;
+                        const manifestEntry = contents.file('manifest.json');
+                        if (manifestEntry) {
+                            try {
+                                const manifestObj = JSON.parse(await manifestEntry.async("string"));
+                                if (manifestObj && manifestObj.name) {
+                                    manifestName = manifestObj.name;
+                                }
+                            } catch (_) {}
+                        }
+
+                        const jsonContent = await contents.file(projectJsonName).async("string");
+                        contents.remove(projectJsonName);
+                        return await this.loadProjectFromJSON(
+                            jsonContent,
+                            manifestName || baseFileName,
+                            resolvedFolderId,
+                            assetIdMap,
+                            options
+                        );
                     } else {
-                        throw new Error("No JSON project file found in the ZIP archive.");
+                        throw new Error("No JSON project file found in the archive.");
                     }
                 } catch (err) {
+                    // Fallback for legacy plain-JSON .flux files
+                    if (!loadedAsZip && lowerName.endsWith('.flux')) {
+                        try {
+                            const text = await file.text();
+                            return await this.loadProjectFromJSON(text, baseFileName, resolvedFolderId, null, options);
+                        } catch (jsonErr) {
+                            console.error(jsonErr);
+                            alert("Error reading .flux file: " + (jsonErr.message || err.message));
+                            return null;
+                        }
+                    }
                     console.error(err);
-                    alert("Error reading ZIP file: " + err.message);
+                    alert("Error reading archive file: " + err.message);
+                    return null;
                 }
             } else {
                 alert("JSZip library not loaded.");
+                return null;
             }
         } else {
             // Legacy support for single JSON files
-            const reader = new FileReader();
-            reader.onload = (event) => this.loadProjectFromJSON(event.target.result, baseFileName);
-            reader.readAsText(file);
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = async (event) => {
+                    const res = await this.loadProjectFromJSON(
+                        event.target.result,
+                        baseFileName,
+                        resolvedFolderId,
+                        null,
+                        options
+                    );
+                    resolve(res);
+                };
+                reader.onerror = () => resolve(null);
+                reader.readAsText(file);
+            });
         }
     }
 
@@ -3030,36 +3091,81 @@ class FluxApp {
         }
     }
 
-    async loadProjectFromJSON(jsonString, projectName) {
+    async loadProjectFromJSON(jsonString, projectName, targetFolderId = undefined, assetIdMap = null, options = {}) {
         try {
             if (!this.katexStyles) {
                 await this.loadExternalStyles();
             }
             const data = JSON.parse(jsonString);
-            if (data.boards && Array.isArray(data.boards)) {
-                this.state.activeBoardId = null;
-                this.project = data;
-                if (projectName) {
-                    this.project.name = projectName;
-                } else if (!this.project.name) {
-                    this.project.name = "Untitled Project";
-                }
-
-                await this.migrateLegacyEmbeddedAssets(this.project);
-
-                if (this.project.boards.length > 0) {
-                    this.syncProjectThemeColors(this.project);
-                    this._dirtyBoardIds.clear();
-                    this._deletedBoardIds.clear();
-                    this.loadProjectAndStart();
-                    this.autoSaveProject(true);
-                    this.cleanupUnusedAssets();
-                }
-            } else {
+            if (!data || !Array.isArray(data.boards)) {
                 alert("Invalid project file format.");
+                return null;
             }
+
+            if (assetIdMap instanceof Map) {
+                for (const board of data.boards) {
+                    if (!board || !Array.isArray(board.elements)) continue;
+                    for (const el of board.elements) {
+                        if (el && (el.type === 'pdf' || el.type === 'image') && el.assetId) {
+                            const mappedId = assetIdMap.get(el.assetId);
+                            if (mappedId) {
+                                el.assetId = mappedId;
+                            } else {
+                                delete el.assetId;
+                            }
+                        }
+                    }
+                }
+            }
+
+            const resolvedName = (data.name && String(data.name).trim())
+                ? String(data.name).trim()
+                : (projectName || "Untitled Project");
+            data.name = resolvedName;
+
+            await this.migrateLegacyEmbeddedAssets(data);
+
+            if (data.boards.length === 0) {
+                alert("This project file contains no boards.");
+                return null;
+            }
+
+            this.syncProjectThemeColors(data);
+
+            if (this.fs) {
+                const resolvedFolderId = targetFolderId !== undefined
+                    ? targetFolderId
+                    : this.fs.currentFolderId;
+                const createdNode = await this.fs.createWorkspace(resolvedName, resolvedFolderId, {
+                    activeBoardId: data.activeBoardId,
+                    boards: data.boards
+                });
+                if (createdNode) {
+                    if (this.fsUI && typeof this.fsUI.render === 'function') {
+                        this.fsUI.render();
+                    }
+                    if (options.openAfterImport !== false && typeof this.openWorkspace === 'function') {
+                        await this.openWorkspace(createdNode.id);
+                    } else {
+                        this.showToast(`Imported "${createdNode.name}"`);
+                    }
+                    return createdNode;
+                }
+                return null;
+            }
+
+            this.state.activeBoardId = null;
+            this.project = data;
+            this._dirtyBoardIds.clear();
+            this._deletedBoardIds.clear();
+            this.loadProjectAndStart();
+            await this.autoSaveProject(true);
+            await this.cleanupUnusedAssets();
+            return this.project;
         } catch (e) {
+            console.error("Error parsing project file:", e);
             alert("Error parsing project file.");
+            return null;
         }
     }
 
@@ -3090,33 +3196,61 @@ class FluxApp {
         }
     }
 
-    async downloadProjectZip() {
-        this.saveCurrentBoardState();
+    async downloadProjectZip(workspaceId = null) {
+        return this.exportWorkspaceAsFlux(workspaceId);
+    }
 
-        if (!this.project || this.project.boards.length === 0) {
-            alert("No project data to save.");
+    async exportWorkspaceAsFlux(workspaceId = null) {
+        const targetId = workspaceId || this.state.activeWorkspaceId || null;
+        const isTargetActive = !!(
+            this.state.boardActive &&
+            (!targetId || targetId === this.state.activeWorkspaceId)
+        );
+
+        if (isTargetActive) {
+            this.saveCurrentBoardState();
+            await this.autoSaveProject(true);
+        }
+
+        let projectDataObj = null;
+        if (targetId) {
+            projectDataObj = await FluxDB.loadWorkspaceProject(targetId);
+        }
+        if (!projectDataObj && isTargetActive && this.project && Array.isArray(this.project.boards) && this.project.boards.length > 0) {
+            projectDataObj = this.project;
+        }
+
+        if (!projectDataObj || !Array.isArray(projectDataObj.boards) || projectDataObj.boards.length === 0) {
+            alert("No workspace data to export.");
             return;
         }
 
         try {
             const zip = new JSZip();
-            const rawName = (this.project.name || "flux-project").trim();
-            const safeName = rawName.toLowerCase() === "untitled project"
+            const displayName = (projectDataObj.name || "Untitled Project").trim() || "Untitled Project";
+            const safeName = displayName.toLowerCase() === "untitled project"
                 ? "untitled_project"
-                : (rawName.replace(/[/\\?%*:|"<>]/g, '_').trim() || "flux-project");
+                : (displayName.replace(/[/\\?%*:|"<>]/g, '_').trim() || "flux-workspace");
 
-            this.project.name = safeName;
-
-            // Stream assets directly into the ZIP using fast STORE mode (no redundant re-compression)
             const assetsFolder = zip.folder("assets");
+            const cleanBoards = projectDataObj.boards.map(b => {
+                const cloned = JSON.parse(JSON.stringify(b));
+                if (Array.isArray(cloned.elements)) {
+                    for (const el of cloned.elements) {
+                        if (!el) continue;
+                        delete el.renderedImage;
+                        delete el._liveContent;
+                        delete el._liveTextAlign;
+                        delete el._liveDirty;
+                    }
+                }
+                return cloned;
+            });
+
             const cleanProject = {
-                ...this.project,
-                boards: this.project.boards.map(b => ({
-                    ...b,
-                    elements: Array.isArray(b.elements)
-                        ? b.elements.map(el => ({ ...el }))
-                        : []
-                }))
+                name: displayName,
+                activeBoardId: projectDataObj.activeBoardId || (cleanBoards[0] ? cleanBoards[0].id : null),
+                boards: cleanBoards
             };
             const exportedAssetIds = new Set();
 
@@ -3142,11 +3276,15 @@ class FluxApp {
             };
 
             for (const board of cleanProject.boards) {
-                if (!board.elements) continue;
+                if (!Array.isArray(board.elements)) continue;
                 for (const el of board.elements) {
                     if (el.type === 'pdf') {
                         let assetData = null;
                         if (el.assetId) {
+                            if (exportedAssetIds.has(el.assetId)) {
+                                delete el.src;
+                                continue;
+                            }
                             assetData = await FluxDB.getAsset(el.assetId);
                         } else if (el.src) {
                             assetData = el.src;
@@ -3157,17 +3295,15 @@ class FluxApp {
                             el.assetId = assetId;
                             delete el.src;
 
-                            // Apply all annotations (highlights and comments) directly to the PDF binary in the workspace export
+                            // Bake annotations into the exported PDF binary only (without modifying local FluxDB)
                             if (el.annotations && el.annotations.length > 0 && typeof FluxPdfViewer !== 'undefined' && FluxPdfViewer.applyAnnotationsToPdf) {
                                 try {
                                     const annotatedBytes = await FluxPdfViewer.applyAnnotationsToPdf(assetData, el.annotations, el.name);
                                     if (annotatedBytes) {
                                         assetData = annotatedBytes;
-                                        // Keep local IndexedDB in sync with the annotated PDF
-                                        await FluxDB.saveAsset(assetId, annotatedBytes);
                                     }
                                 } catch (annErr) {
-                                    console.warn("Could not bake annotations into PDF during workspace export:", annErr);
+                                    console.warn("Could not bake annotations into PDF during .flux export:", annErr);
                                 }
                             }
 
@@ -3217,24 +3353,30 @@ class FluxApp {
                 }
             }
 
-            const projectData = JSON.stringify(cleanProject, null, 2);
+            const manifest = {
+                format: 'flux-workspace',
+                version: 2,
+                name: cleanProject.name,
+                activeBoardId: cleanProject.activeBoardId,
+                exportedAt: Date.now()
+            };
 
-            zip.file(`${safeName}.json`, projectData);
-            zip.file("readme.txt", "Generated by Flux Workspace.\nImport this .zip file back into Flux to restore your work.");
+            zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+            zip.file("project.json", JSON.stringify(cleanProject, null, 2));
+            zip.file("readme.txt", "Generated by Flux Workspace.\nImport this .flux file back into Flux to restore your workspace.");
 
-            const content = await zip.generateAsync({ type: "blob" });
+            const content = await zip.generateAsync({ type: "blob", mimeType: "application/octet-stream" });
             const url = URL.createObjectURL(content);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `${safeName}.zip`;
+            a.download = `${safeName}.flux`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (error) {
-            console.error("Error creating zip:", error);
-            alert("An error occurred while zipping the project.");
+            console.error("Error creating .flux archive:", error);
+            alert("An error occurred while exporting the workspace.");
         }
     }
 
