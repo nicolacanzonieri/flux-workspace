@@ -39,10 +39,10 @@ const FluxUIRegistry = {
     },
 
     _templates: {
-        emptyState({ message = 'Empty', className = 'empty-state' }) {
+        emptyState({ message, className = 'empty-state' }) {
             const div = document.createElement('div');
             div.className = className;
-            div.textContent = message;
+            div.textContent = message !== undefined ? message : t('common.empty');
             return div;
         },
 
@@ -56,10 +56,10 @@ const FluxUIRegistry = {
                     <span>${ui.escapeHtml(board.name)}</span>
                 </div>
                 <div class="lib-actions">
-                    <button class="lib-mini-btn rename" data-flux-action="rename" title="Rename">
+                    <button class="lib-mini-btn rename" data-flux-action="rename" title="${ui.escapeHtml(t('common.rename'))}">
                         ${ui.icon('rename')}
                     </button>
-                    <button class="lib-mini-btn delete danger" data-flux-action="delete" title="Delete">
+                    <button class="lib-mini-btn delete danger" data-flux-action="delete" title="${ui.escapeHtml(t('common.delete'))}">
                         ${ui.icon('trash')}
                     </button>
                 </div>
@@ -78,13 +78,13 @@ const FluxUIRegistry = {
                     <span>${safeName}</span>
                 </div>
                 <div class="lib-actions">
-                    <button class="lib-mini-btn update-scene" data-flux-action="update" title="Update to current view">
+                    <button class="lib-mini-btn update-scene" data-flux-action="update" title="${ui.escapeHtml(t('library.updateSceneTitle'))}">
                         ${ui.icon('target')}
                     </button>
-                    <button class="lib-mini-btn rename" data-flux-action="rename" title="Rename">
+                    <button class="lib-mini-btn rename" data-flux-action="rename" title="${ui.escapeHtml(t('common.rename'))}">
                         ${ui.icon('rename')}
                     </button>
-                    <button class="lib-mini-btn delete danger" data-flux-action="delete" title="Delete">
+                    <button class="lib-mini-btn delete danger" data-flux-action="delete" title="${ui.escapeHtml(t('common.delete'))}">
                         ${ui.icon('trash')}
                     </button>
                 </div>
@@ -118,6 +118,10 @@ const FluxUIRegistry = {
                 ? ui.icon('stop')
                 : (isRunning ? ui.icon('pause') : ui.icon('play'));
 
+            const primaryTitle = isRinging
+                ? t('timers.stopAlarm')
+                : (isRunning ? t('timers.pause') : t('timers.start'));
+
             item.innerHTML = `
                 <div class="timer-item-top">
                     <div class="timer-item-meta">
@@ -125,16 +129,16 @@ const FluxUIRegistry = {
                         <span class="timer-countdown">${formattedRemaining}</span>
                     </div>
                     <div class="lib-actions timer-actions">
-                        <button type="button" data-flux-action="toggle" class="lib-mini-btn timer-play-btn ${isRinging ? 'stop-ring' : (isRunning ? 'pause' : 'play')}" title="${isRinging ? 'Stop Alarm' : (isRunning ? 'Pause' : 'Start')}">
+                        <button type="button" data-flux-action="toggle" class="lib-mini-btn timer-play-btn ${isRinging ? 'stop-ring' : (isRunning ? 'pause' : 'play')}" title="${ui.escapeHtml(primaryTitle)}">
                             ${primaryBtnIcon}
                         </button>
-                        <button type="button" data-flux-action="reset" class="lib-mini-btn timer-reset-btn" title="Reset">
+                        <button type="button" data-flux-action="reset" class="lib-mini-btn timer-reset-btn" title="${ui.escapeHtml(t('timers.reset'))}">
                             ${ui.icon('reset')}
                         </button>
-                        <button type="button" data-flux-action="rename" class="lib-mini-btn rename" title="Rename">
+                        <button type="button" data-flux-action="rename" class="lib-mini-btn rename" title="${ui.escapeHtml(t('common.rename'))}">
                             ${ui.icon('rename')}
                         </button>
-                        <button type="button" data-flux-action="delete" class="lib-mini-btn delete danger" title="Delete">
+                        <button type="button" data-flux-action="delete" class="lib-mini-btn delete danger" title="${ui.escapeHtml(t('common.delete'))}">
                             ${ui.icon('trash')}
                         </button>
                     </div>
@@ -161,7 +165,7 @@ const FluxUIRegistry = {
             marker.style.width = `${size}px`;
             marker.style.height = `${size}px`;
             marker.style.borderRadius = `${size / 2}px`;
-            marker.title = annot.text || 'Comment';
+            marker.title = annot.text || t('pdf.comment.defaultTitle');
             marker.dataset.id = annot.id;
 
             const iconSize = Math.max(3, Math.round(size * 0.58));
@@ -174,7 +178,11 @@ const FluxUIRegistry = {
             btn.type = 'button';
             btn.className = `ui-style-card${isActive ? ' active' : ''}`;
             btn.setAttribute('data-ui-style', style.id);
-            if (style.description) btn.title = style.description;
+
+            const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(style.id) : null;
+            const labelText = (preset && preset.labelKey) ? t(preset.labelKey) : style.label;
+            const descText = (preset && preset.descriptionKey) ? t(preset.descriptionKey) : style.description;
+            if (descText) btn.title = descText;
 
             const polarityKey = isLight ? 'light' : 'dark';
             const fallbackPv = isLight
@@ -202,12 +210,12 @@ const FluxUIRegistry = {
                 </div>
                 <div class="ui-style-card-info">
                     <div class="ui-style-card-header">
-                        <span class="ui-style-card-title">${ui.escapeHtml(style.label)}</span>
+                        <span class="ui-style-card-title">${ui.escapeHtml(labelText)}</span>
                         <span class="ui-style-card-check" aria-hidden="true">
                             <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         </span>
                     </div>
-                    ${style.description ? `<span class="ui-style-card-desc">${ui.escapeHtml(style.description)}</span>` : ''}
+                    ${descText ? `<span class="ui-style-card-desc">${ui.escapeHtml(descText)}</span>` : ''}
                 </div>
             `;
             return btn;
@@ -221,6 +229,7 @@ const FluxUIRegistry = {
             const safeName = ui.escapeHtml(node.name);
             const safeSub = ui.escapeHtml(subtitle || '');
             const safePath = pathHint ? `<span class="fs-item-path">${ui.escapeHtml(pathHint)}</span>` : '';
+            const folderOptsLabel = ui.escapeHtml(t('fs.folderOptions'));
 
             card.innerHTML = `
                 <button type="button" class="fs-item-main" data-fs-action="open" title="${safeName}">
@@ -231,7 +240,7 @@ const FluxUIRegistry = {
                     </span>
                 </button>
                 <div class="fs-item-actions">
-                    <button type="button" class="fs-item-action-btn" data-fs-action="menu" title="Folder Options" aria-label="Folder Options">
+                    <button type="button" class="fs-item-action-btn" data-fs-action="menu" title="${folderOptsLabel}" aria-label="${folderOptsLabel}">
                         ${ui.icon('moreVertical')}
                     </button>
                 </div>
@@ -247,7 +256,9 @@ const FluxUIRegistry = {
             const safeName = ui.escapeHtml(node.name);
             const safeSub = ui.escapeHtml(subtitle || '');
             const safePath = pathHint ? `<span class="fs-item-path">${ui.escapeHtml(pathHint)}</span>` : '';
-            const recentBadge = isLastActive ? `<span class="fs-item-badge">Recent</span>` : '';
+            const recentBadge = isLastActive ? `<span class="fs-item-badge">${ui.escapeHtml(t('fs.recentBadge'))}</span>` : '';
+            const exportLabel = ui.escapeHtml(t('fs.menu.exportFlux'));
+            const wsOptsLabel = ui.escapeHtml(t('fs.workspaceOptions'));
 
             card.innerHTML = `
                 <button type="button" class="fs-item-main" data-fs-action="open" title="${safeName}">
@@ -261,10 +272,10 @@ const FluxUIRegistry = {
                     </span>
                 </button>
                 <div class="fs-item-actions">
-                    <button type="button" class="fs-item-action-btn" data-fs-action="export" title="Export .flux" aria-label="Export .flux">
+                    <button type="button" class="fs-item-action-btn" data-fs-action="export" title="${exportLabel}" aria-label="${exportLabel}">
                         ${ui.icon('exportFlux')}
                     </button>
-                    <button type="button" class="fs-item-action-btn" data-fs-action="menu" title="Workspace Options" aria-label="Workspace Options">
+                    <button type="button" class="fs-item-action-btn" data-fs-action="menu" title="${wsOptsLabel}" aria-label="${wsOptsLabel}">
                         ${ui.icon('moreVertical')}
                     </button>
                 </div>

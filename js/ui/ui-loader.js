@@ -33,6 +33,8 @@ class FluxUILoader {
             id: presetDef.id,
             label: presetDef.label || presetDef.id,
             description: presetDef.description || '',
+            labelKey: presetDef.labelKey || null,
+            descriptionKey: presetDef.descriptionKey || null,
             cssHref: presetDef.cssHref || null,
             className: presetDef.className || null,
             icons: presetDef.icons || null,
@@ -145,6 +147,8 @@ class FluxUILoader {
             id: 'default',
             label: 'Flux Glass',
             description: 'Default translucent glassmorphic interface',
+            labelKey: 'preset.default.label',
+            descriptionKey: 'preset.default.desc',
             preview: {
                 dark: { bg: '#0f0f11', surface: '#1a1a1d', accent: '#00d2ff', text: '#ffffff', border: 'rgba(255,255,255,0.14)', grid: 'rgba(255,255,255,0.22)', radius: '12px', pillRadius: '99px' },
                 light: { bg: '#f0f2f5', surface: '#ffffff', accent: '#007aff', text: '#1a1a1d', border: 'rgba(0,0,0,0.12)', grid: 'rgba(0,0,0,0.18)', radius: '12px', pillRadius: '99px' }
@@ -155,6 +159,8 @@ class FluxUILoader {
             id: 'sharp',
             label: 'Minimal Crisp',
             description: 'Clean flat surfaces with sharp corners and crisp hairlines',
+            labelKey: 'preset.sharp.label',
+            descriptionKey: 'preset.sharp.desc',
             cssHref: 'css/themes/minimal-crisp.css',
             preview: {
                 dark: { bg: '#0b0d10', surface: '#13161b', accent: '#38bdf8', text: '#f4f6f8', border: 'rgba(255,255,255,0.16)', grid: 'rgba(255,255,255,0.18)', radius: '4px', pillRadius: '4px' },
@@ -166,6 +172,8 @@ class FluxUILoader {
             id: 'compact',
             label: 'Compact Pro',
             description: 'High-density compact toolbars and controls',
+            labelKey: 'preset.compact.label',
+            descriptionKey: 'preset.compact.desc',
             cssHref: 'css/themes/compact-pro.css',
             preview: {
                 dark: { bg: '#0d1012', surface: '#151a1e', accent: '#2ed573', text: '#edf2f4', border: 'rgba(255,255,255,0.12)', grid: 'rgba(255,255,255,0.20)', radius: '8px', pillRadius: '10px' },
@@ -177,6 +185,8 @@ class FluxUILoader {
             id: 'orange',
             label: 'Flux Orange',
             description: 'White or dark workspace with warm orange accents',
+            labelKey: 'preset.orange.label',
+            descriptionKey: 'preset.orange.desc',
             cssHref: 'css/themes/flux-orange.css',
             preview: {
                 dark: { bg: '#111010', surface: '#1b1918', accent: '#ff7a18', text: '#ffffff', border: 'rgba(255,255,255,0.14)', grid: 'rgba(255,255,255,0.22)', radius: '12px', pillRadius: '99px' },

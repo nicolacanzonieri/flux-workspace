@@ -129,7 +129,7 @@ class FluxFileSystem {
     }
 
     getUniqueName(baseName, parentId = this.currentFolderId, type = 'workspace', excludeId = null, isCopy = false) {
-        const fallback = type === 'folder' ? 'New Folder' : 'Untitled Project';
+        const fallback = type === 'folder' ? t('fs.newFolderDefault') : t('common.untitledProject');
         const cleanBase = (baseName || fallback).trim() || fallback;
         const targetParent = parentId ?? null;
 
@@ -150,20 +150,20 @@ class FluxFileSystem {
             return `${cleanBase} (${counter})`;
         }
 
-        const copyBase = `${cleanBase} (Copy)`;
+        const copyBase = t('fs.copySuffix', { name: cleanBase });
         if (!siblingNames.has(copyBase.toLowerCase())) {
             return copyBase;
         }
         let counter = 2;
-        while (siblingNames.has(`${cleanBase} (Copy ${counter})`.toLowerCase())) {
+        while (siblingNames.has(t('fs.copySuffixN', { name: cleanBase, n: counter }).toLowerCase())) {
             counter++;
         }
-        return `${cleanBase} (Copy ${counter})`;
+        return t('fs.copySuffixN', { name: cleanBase, n: counter });
     }
 
     async createFolder(name, parentId = this.currentFolderId) {
         const targetParent = (parentId && this.isValidFolder(parentId)) ? parentId : null;
-        const folderName = this.getUniqueName(name || 'New Folder', targetParent, 'folder');
+        const folderName = this.getUniqueName(name || t('fs.newFolderDefault'), targetParent, 'folder');
         const now = Date.now();
         const node = {
             id: this._generateId('fld'),
@@ -180,7 +180,7 @@ class FluxFileSystem {
 
     async createWorkspace(name, parentId = this.currentFolderId, initialProjectData = null) {
         const targetParent = (parentId && this.isValidFolder(parentId)) ? parentId : null;
-        const wsName = this.getUniqueName(name || 'Untitled Project', targetParent, 'workspace');
+        const wsName = this.getUniqueName(name || t('common.untitledProject'), targetParent, 'workspace');
         const wsId = this._generateId('ws');
         const now = Date.now();
 
@@ -195,7 +195,7 @@ class FluxFileSystem {
             const initialBoardId = Date.now();
             const initialBoard = {
                 id: initialBoardId,
-                name: 'Initial Board',
+                name: t('common.initialBoard'),
                 elements: [],
                 scenes: [],
                 view: {
@@ -351,7 +351,7 @@ class FluxFileSystem {
         if (!sourceProject) return null;
 
         const resolvedParent = (targetParentId && this.isValidFolder(targetParentId)) ? targetParentId : null;
-        const baseName = customName || sourceProject.name || sourceNode.name || 'Untitled Project';
+        const baseName = customName || sourceProject.name || sourceNode.name || t('common.untitledProject');
         const newName = customName
             ? this.getUniqueName(customName, resolvedParent, 'workspace', null, false)
             : this.getUniqueName(baseName, resolvedParent, 'workspace', null, true);
@@ -420,7 +420,7 @@ class FluxFileSystem {
     async copyWorkspaceTo(sourceWorkspaceId, targetFolderId = null, customName = null) {
         const sourceNode = this.getWorkspaceNode(sourceWorkspaceId);
         if (!sourceNode) return null;
-        const baseName = customName || sourceNode.name || 'Untitled Project';
+        const baseName = customName || sourceNode.name || t('common.untitledProject');
         const isSameParent = (sourceNode.parentId ?? null) === (targetFolderId ?? null);
         return this.duplicateWorkspace(
             sourceWorkspaceId,
@@ -576,7 +576,7 @@ class FluxFileSystem {
             crumbs.unshift({ id: folder.id, name: folder.name });
             cursor = folder.parentId ?? null;
         }
-        return [{ id: null, name: 'Home' }, ...crumbs];
+        return [{ id: null, name: t('fs.home') }, ...crumbs];
     }
 
     getFolderStats(folderId) {
