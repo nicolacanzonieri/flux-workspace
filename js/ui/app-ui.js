@@ -33,6 +33,7 @@ class FluxAppUI {
             // Buttons
             btnContinue: document.getElementById('btn-continue'),
             btnNew: document.getElementById('btn-new-board'),
+            btnOpenFs: document.getElementById('btn-open-fs'),
             btnOpen: document.getElementById('btn-open-file'),
             btnSettings: document.getElementById('btn-settings-toggle'),
             topNav: document.querySelector('.top-nav'),
@@ -306,6 +307,7 @@ class FluxAppUI {
             if (typeof this.app.fsUI.closeItemMenu === 'function') this.app.fsUI.closeItemMenu();
             if (typeof this.app.fsUI.closeNameModal === 'function') this.app.fsUI.closeNameModal();
             if (typeof this.app.fsUI.closePickerModal === 'function') this.app.fsUI.closePickerModal();
+            if (typeof this.app.fsUI.closeModal === 'function') this.app.fsUI.closeModal();
         }
         this.dom.menu.classList.add('hidden');
         this.dom.canvas.classList.remove('hidden');

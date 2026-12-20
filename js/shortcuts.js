@@ -248,6 +248,11 @@ document.addEventListener('keydown', (e) => {
                 app.fsUI.closeItemMenu();
                 return;
             }
+            if (app.fsUI.isModalOpen && app.fsUI.isModalOpen()) {
+                e.preventDefault();
+                app.fsUI.closeModal();
+                return;
+            }
         }
         if (window.fluxTimers && window.fluxTimers.isCreateModalOpen && window.fluxTimers.isCreateModalOpen()) {
             e.preventDefault();

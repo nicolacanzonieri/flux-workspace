@@ -1792,11 +1792,18 @@ class FluxApp {
         }
         this.dom.btnNew.addEventListener('click', () => {
             if (this.fsUI) {
-                this.fsUI.promptCreateWorkspace();
+                this.fsUI.promptCreateWorkspace(null);
             } else {
-                this.startNewBoard();
+                this.startNewBoard(null, null);
             }
         });
+        if (this.dom.btnOpenFs) {
+            this.dom.btnOpenFs.addEventListener('click', () => {
+                if (this.fsUI) {
+                    this.fsUI.openModal();
+                }
+            });
+        }
         
         this.dom.btnHome.addEventListener('click', () => {
             this.closeTopNavMenu();

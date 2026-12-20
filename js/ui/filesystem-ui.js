@@ -25,7 +25,10 @@ class FluxFileSystemUI {
 
     cacheDOM() {
         this.dom = {
+            modal: document.getElementById('fs-modal'),
+            btnCloseModal: document.getElementById('btn-close-fs-modal'),
             toolbar: document.getElementById('fs-toolbar'),
+            btnNewWorkspace: document.getElementById('btn-fs-new-workspace'),
             btnNewFolder: document.getElementById('btn-fs-new-folder'),
             searchInput: document.getElementById('fs-search-input'),
             btnSearchClear: document.getElementById('btn-fs-search-clear'),
@@ -58,6 +61,29 @@ class FluxFileSystemUI {
     }
 
     bindEvents() {
+        if (this.dom.btnCloseModal) {
+            this.dom.btnCloseModal.addEventListener('click', () => this.closeModal());
+        }
+
+        if (this.dom.modal) {
+            let fsBackdropDown = false;
+            this.dom.modal.addEventListener('pointerdown', (e) => {
+                fsBackdropDown = (e.target === this.dom.modal);
+            });
+            this.dom.modal.addEventListener('click', (e) => {
+                if (fsBackdropDown && e.target === this.dom.modal) {
+                    this.closeModal();
+                }
+                fsBackdropDown = false;
+            });
+        }
+
+        if (this.dom.btnNewWorkspace) {
+            this.dom.btnNewWorkspace.addEventListener('click', () => {
+                this.promptCreateWorkspace(this.fs.currentFolderId);
+            });
+        }
+
         if (this.dom.btnNewFolder) {
             this.dom.btnNewFolder.addEventListener('click', () => this.promptCreateFolder());
         }
@@ -151,6 +177,23 @@ class FluxFileSystemUI {
         }
     }
 
+    isModalOpen() {
+        return !!(this.dom.modal && !this.dom.modal.classList.contains('hidden'));
+    }
+
+    openModal() {
+        if (!this.dom.modal) return;
+        this.render();
+        this.dom.modal.classList.remove('hidden');
+    }
+
+    closeModal() {
+        this.closeItemMenu();
+        if (this.dom.modal) {
+            this.dom.modal.classList.add('hidden');
+        }
+    }
+
     isItemMenuOpen() {
         return !!(this.dom.itemMenu && !this.dom.itemMenu.classList.contains('hidden'));
     }
@@ -164,7 +207,7 @@ class FluxFileSystemUI {
     }
 
     isAnyModalOpen() {
-        return this.isItemMenuOpen() || this.isNameModalOpen() || this.isPickerModalOpen();
+        return this.isModalOpen() || this.isItemMenuOpen() || this.isNameModalOpen() || this.isPickerModalOpen();
     }
 
     async navigateToFolder(folderId) {
@@ -434,14 +477,15 @@ class FluxFileSystemUI {
         });
     }
 
-    promptCreateWorkspace() {
+    promptCreateWorkspace(targetFolderId = undefined) {
+        const folderId = targetFolderId !== undefined ? targetFolderId : this.fs.currentFolderId;
         this.openNameModal({
             title: 'New Workspace',
             placeholder: 'Workspace name...',
-            initialValue: this.fs.getUniqueName('Untitled Project', this.fs.currentFolderId, 'workspace'),
+            initialValue: this.fs.getUniqueName('Untitled Project', folderId, 'workspace'),
             confirmLabel: 'Create',
             onConfirm: async (value) => {
-                await this.app.startNewBoard(value, this.fs.currentFolderId);
+                await this.app.startNewBoard(value, folderId);
             }
         });
     }
