@@ -6046,7 +6046,7 @@ class FluxWhiteboard {
                     this.ctx.stroke();
                     this.ctx.restore();
                 }
-=======
+                
                 if (showIndividualSelection) {
                     this.ctx.save();
                     const glowColor = el.locked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
