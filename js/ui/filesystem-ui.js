@@ -175,6 +175,14 @@ class FluxFileSystemUI {
                 if (e.target === this.dom.pickerModal) this.closePickerModal();
             });
         }
+
+        if (window.fluxI18n && !this._i18nUnsub) {
+            this._i18nUnsub = window.fluxI18n.onChange(() => {
+                if (this.isPickerModalOpen()) {
+                    this.renderPickerList();
+                }
+            });
+        }
     }
 
     isModalOpen() {
@@ -219,23 +227,24 @@ class FluxFileSystemUI {
     syncSortButton() {
         if (!this.dom.btnSort) return;
         const isAlpha = this.fs.sortBy === 'nameAsc';
-        this.dom.btnSort.textContent = isAlpha ? 'Sort: A–Z' : 'Sort: Recent';
-        this.dom.btnSort.title = isAlpha ? 'Sorted alphabetically (click for Recent)' : 'Sorted by most recent (click for A–Z)';
+        this.dom.btnSort.textContent = t(isAlpha ? 'fs.sortAlpha' : 'fs.sortRecent');
+        this.dom.btnSort.title = t(isAlpha ? 'fs.sortAlphaTitle' : 'fs.sortRecentTitle');
     }
 
     _formatDate(ts) {
         if (!ts) return '';
         const diffMs = Date.now() - ts;
         const min = Math.floor(diffMs / 60000);
-        if (min < 1) return 'Just now';
-        if (min < 60) return `${min}m ago`;
+        if (min < 1) return t('fs.justNow');
+        if (min < 60) return t('fs.minutesAgo', { n: min });
         const hrs = Math.floor(min / 60);
-        if (hrs < 24) return `${hrs}h ago`;
+        if (hrs < 24) return t('fs.hoursAgo', { n: hrs });
         const days = Math.floor(hrs / 24);
-        if (days < 7) return `${days}d ago`;
+        if (days < 7) return t('fs.daysAgo', { n: days });
         const d = new Date(ts);
         const now = new Date();
-        return d.toLocaleDateString(undefined, {
+        const locale = window.fluxI18n ? window.fluxI18n.getResolvedLanguage() : undefined;
+        return d.toLocaleDateString(locale, {
             month: 'short',
             day: 'numeric',
             year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
@@ -286,14 +295,12 @@ class FluxFileSystemUI {
         if (items.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'fs-empty-state';
+            const emptyTitle = window.fluxUI.escapeHtml(t(isSearching ? 'fs.emptySearchTitle' : 'fs.emptyFolderTitle'));
+            const emptyDesc = window.fluxUI.escapeHtml(t(isSearching ? 'fs.emptySearchDesc' : 'fs.emptyFolderDesc'));
             empty.innerHTML = `
                 <div class="fs-empty-icon">${window.fluxUI.icon(isSearching ? 'search' : 'folder')}</div>
-                <div class="fs-empty-title">${isSearching ? 'No matching items' : 'This folder is empty'}</div>
-                <div class="fs-empty-desc">${
-                    isSearching
-                        ? 'Try a different search query or clear the search filter.'
-                        : 'Create a new workspace, organize with folders, or import a .flux archive.'
-                }</div>
+                <div class="fs-empty-title">${emptyTitle}</div>
+                <div class="fs-empty-desc">${emptyDesc}</div>
             `;
             this.dom.itemsGrid.appendChild(empty);
             return;
@@ -306,8 +313,10 @@ class FluxFileSystemUI {
             if (node.type === 'folder') {
                 const stats = this.fs.getFolderStats(node.id);
                 const parts = [];
-                if (stats.folderCount > 0) parts.push(`${stats.folderCount} ${stats.folderCount === 1 ? 'folder' : 'folders'}`);
-                parts.push(`${stats.workspaceCount} ${stats.workspaceCount === 1 ? 'workspace' : 'workspaces'}`);
+                if (stats.folderCount > 0) {
+                    parts.push(t(stats.folderCount === 1 ? 'fs.folderOne' : 'fs.folderMany', { n: stats.folderCount }));
+                }
+                parts.push(t(stats.workspaceCount === 1 ? 'fs.workspaceOne' : 'fs.workspaceMany', { n: stats.workspaceCount }));
                 const subtitle = parts.join(' · ');
 
                 card = window.fluxUI.createTemplate('fsFolderItem', {
@@ -320,7 +329,7 @@ class FluxFileSystemUI {
                 const count = typeof node.boardCount === 'number'
                     ? node.boardCount
                     : (Array.isArray(node.boardIds) ? node.boardIds.length : 1);
-                const boardLabel = `${count} ${count === 1 ? 'board' : 'boards'}`;
+                const boardLabel = t(count === 1 ? 'fs.boardOne' : 'fs.boardMany', { n: count });
                 const dateLabel = this._formatDate(node.updatedAt || node.createdAt);
                 const subtitle = dateLabel ? `${boardLabel} · ${dateLabel}` : boardLabel;
                 const isLastActive = node.id === this.fs.lastActiveWorkspaceId;
@@ -404,29 +413,29 @@ class FluxFileSystemUI {
         };
 
         if (node.type === 'folder') {
-            addOption('Open', 'folder', () => this.navigateToFolder(node.id));
-            addOption('Rename', 'rename', () => this.promptRenameNode(node.id));
-            addOption('Move to...', 'move', () => this.openMovePicker(node.id));
-            addOption('Copy to...', 'duplicate', () => this.openCopyPicker(node.id));
+            addOption(t('common.open'), 'folder', () => this.navigateToFolder(node.id));
+            addOption(t('common.rename'), 'rename', () => this.promptRenameNode(node.id));
+            addOption(t('fs.menu.moveTo'), 'move', () => this.openMovePicker(node.id));
+            addOption(t('fs.menu.copyTo'), 'duplicate', () => this.openCopyPicker(node.id));
             addDivider();
-            addOption('Delete', 'trash', () => this.confirmDeleteNode(node.id), true);
+            addOption(t('common.delete'), 'trash', () => this.confirmDeleteNode(node.id), true);
         } else {
-            addOption('Open', 'workspace', () => this.app.openWorkspace(node.id, true));
-            addOption('Export .flux', 'exportFlux', () => this.app.exportWorkspaceAsFlux(node.id));
+            addOption(t('common.open'), 'workspace', () => this.app.openWorkspace(node.id, true));
+            addOption(t('fs.menu.exportFlux'), 'exportFlux', () => this.app.exportWorkspaceAsFlux(node.id));
             addDivider();
-            addOption('Rename', 'rename', () => this.promptRenameNode(node.id));
-            addOption('Duplicate', 'duplicate', async () => {
+            addOption(t('common.rename'), 'rename', () => this.promptRenameNode(node.id));
+            addOption(t('common.duplicate'), 'duplicate', async () => {
                 const duplicated = await this.fs.duplicateWorkspace(node.id, node.parentId ?? null);
                 if (duplicated) {
                     this.render();
                     await this.app.checkSavedProject();
-                    this.app.showToast(`Duplicated "${duplicated.name}"`);
+                    this.app.showToast(t('fs.toast.duplicated', { name: duplicated.name }));
                 }
             });
-            addOption('Copy to...', 'duplicate', () => this.openCopyPicker(node.id));
-            addOption('Move to...', 'move', () => this.openMovePicker(node.id));
+            addOption(t('fs.menu.copyTo'), 'duplicate', () => this.openCopyPicker(node.id));
+            addOption(t('fs.menu.moveTo'), 'move', () => this.openMovePicker(node.id));
             addDivider();
-            addOption('Delete', 'trash', () => this.confirmDeleteNode(node.id), true);
+            addOption(t('common.delete'), 'trash', () => this.confirmDeleteNode(node.id), true);
         }
 
         menu.style.visibility = 'hidden';
@@ -466,10 +475,10 @@ class FluxFileSystemUI {
 
     promptCreateFolder() {
         this.openNameModal({
-            title: 'New Folder',
-            placeholder: 'Folder name...',
-            initialValue: this.fs.getUniqueName('New Folder', this.fs.currentFolderId, 'folder'),
-            confirmLabel: 'Create',
+            title: t('fs.modal.newFolderTitle'),
+            placeholder: t('fs.modal.folderPlaceholder'),
+            initialValue: this.fs.getUniqueName(t('fs.newFolderDefault'), this.fs.currentFolderId, 'folder'),
+            confirmLabel: t('common.create'),
             onConfirm: async (value) => {
                 await this.fs.createFolder(value, this.fs.currentFolderId);
                 this.render();
@@ -480,10 +489,10 @@ class FluxFileSystemUI {
     promptCreateWorkspace(targetFolderId = undefined) {
         const folderId = targetFolderId !== undefined ? targetFolderId : this.fs.currentFolderId;
         this.openNameModal({
-            title: 'New Workspace',
-            placeholder: 'Workspace name...',
-            initialValue: this.fs.getUniqueName('Untitled Project', folderId, 'workspace'),
-            confirmLabel: 'Create',
+            title: t('fs.modal.newWorkspaceTitle'),
+            placeholder: t('fs.modal.workspacePlaceholder'),
+            initialValue: this.fs.getUniqueName(t('common.untitledProject'), folderId, 'workspace'),
+            confirmLabel: t('common.create'),
             onConfirm: async (value) => {
                 await this.app.startNewBoard(value, folderId);
             }
@@ -494,10 +503,10 @@ class FluxFileSystemUI {
         const node = this.fs.getNode(nodeId);
         if (!node) return;
         this.openNameModal({
-            title: node.type === 'folder' ? 'Rename Folder' : 'Rename Workspace',
-            placeholder: 'Enter name...',
+            title: t(node.type === 'folder' ? 'fs.modal.renameFolderTitle' : 'fs.modal.renameWorkspaceTitle'),
+            placeholder: t('fs.modal.namePlaceholder'),
             initialValue: node.name || '',
-            confirmLabel: 'Save',
+            confirmLabel: t('common.save'),
             onConfirm: async (value) => {
                 await this.fs.renameNode(node.id, value);
                 this.render();
@@ -511,8 +520,8 @@ class FluxFileSystemUI {
         this.closeItemMenu();
         this._nameModalState = { onConfirm };
 
-        if (this.dom.nameModalTitle) this.dom.nameModalTitle.textContent = title || 'Name';
-        if (this.dom.btnConfirmName) this.dom.btnConfirmName.textContent = confirmLabel || 'Save';
+        if (this.dom.nameModalTitle) this.dom.nameModalTitle.textContent = title || t('fs.modal.nameDefault');
+        if (this.dom.btnConfirmName) this.dom.btnConfirmName.textContent = confirmLabel || t('common.save');
         this.dom.nameInput.placeholder = placeholder || '';
         this.dom.nameInput.value = initialValue || '';
 
@@ -554,9 +563,9 @@ class FluxFileSystemUI {
         this._openFolderPicker({
             mode: 'move',
             node,
-            title: `Move "${node.name}"`,
-            subtitle: 'Select destination folder:',
-            confirmLabel: 'Move Here'
+            title: t('fs.modal.moveTitle', { name: node.name }),
+            subtitle: t('fs.modal.selectDestination'),
+            confirmLabel: t('fs.modal.moveHere')
         });
     }
 
@@ -566,9 +575,9 @@ class FluxFileSystemUI {
         this._openFolderPicker({
             mode: 'copy',
             node,
-            title: `Copy "${node.name}"`,
-            subtitle: 'Select destination folder:',
-            confirmLabel: 'Copy Here'
+            title: t('fs.modal.copyTitle', { name: node.name }),
+            subtitle: t('fs.modal.selectDestination'),
+            confirmLabel: t('fs.modal.copyHere')
         });
     }
 
@@ -606,7 +615,7 @@ class FluxFileSystemUI {
         // Root ("Home") entry
         const rootItem = window.fluxUI.createTemplate('fsPickerFolderItem', {
             id: null,
-            name: 'Home (Root)',
+            name: t('fs.homeRoot'),
             depth: 0,
             isSelected: selectedFolderId === null,
             isDisabled: false
@@ -654,7 +663,7 @@ class FluxFileSystemUI {
             if (moved) {
                 this.render();
                 await this.app.checkSavedProject();
-                this.app.showToast(`Moved "${moved.name}"`);
+                this.app.showToast(t('fs.toast.moved', { name: moved.name }));
             }
         } else if (mode === 'copy') {
             let copied = null;
@@ -666,7 +675,7 @@ class FluxFileSystemUI {
             if (copied) {
                 this.render();
                 await this.app.checkSavedProject();
-                this.app.showToast(`Copied "${copied.name}"`);
+                this.app.showToast(t('fs.toast.copied', { name: copied.name }));
             }
         }
     }
@@ -681,10 +690,10 @@ class FluxFileSystemUI {
         if (node.type === 'folder') {
             const stats = this.fs.getFolderStats(node.id);
             msg = stats.total > 0
-                ? `Delete folder "${node.name}" and all contents inside it? This cannot be undone.`
-                : `Delete empty folder "${node.name}"?`;
+                ? t('fs.confirmDeleteFolderNonEmpty', { name: node.name })
+                : t('fs.confirmDeleteFolderEmpty', { name: node.name });
         } else {
-            msg = `Delete workspace "${node.name}"? This cannot be undone.`;
+            msg = t('fs.confirmDeleteWorkspace', { name: node.name });
         }
 
         if (!confirm(msg)) return;
@@ -692,7 +701,7 @@ class FluxFileSystemUI {
         await this.fs.deleteNode(node.id);
         this.render();
         await this.app.checkSavedProject();
-        this.app.showToast(`Deleted "${node.name}"`);
+        this.app.showToast(t('fs.toast.deleted', { name: node.name }));
     }
 }
 
