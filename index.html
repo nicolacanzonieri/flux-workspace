@@ -278,30 +278,30 @@
             <div class="toolbar-scroll-container">
                 <!-- Color Controls -->
                 <div class="edit-group">
-                    <button id="btn-color-picker" class="color-dot auto" title="Color"></button>
-                    <button id="btn-fill-picker" class="color-dot transparent" title="Fill color" style="display:none"></button>
+                    <button id="btn-color-picker" class="color-dot auto" title="Color" data-i18n-title="edit.color"></button>
+                    <button id="btn-fill-picker" class="color-dot transparent" title="Fill color" data-i18n-title="edit.fillColor" style="display:none"></button>
                 </div>
                 
                 <!-- Text Controls (Contextual) -->
                 <div class="toolbar-divider" id="divider-text-actions" style="display:none"></div>
                 <div class="edit-group" id="group-text-actions" style="display:none">
-                    <button id="btn-edit-text" class="tool-btn mini" title="Edit Text">
+                    <button id="btn-edit-text" class="tool-btn mini" title="Edit Text" data-i18n-title="edit.editText">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-text-cursor-icon lucide-text-cursor"><path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1"/><path d="M7 22h1a4 4 0 0 0 4-4v-1"/><path d="M7 2h1a4 4 0 0 1 4 4v1"/></svg>
                     </button>
-                    <button id="btn-text-size-down" class="tool-btn mini" title="Decrease Size">
+                    <button id="btn-text-size-down" class="tool-btn mini" title="Decrease Size" data-i18n-title="edit.decreaseSize">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-aarrow-down-icon lucide-a-arrow-down"><path d="m14 12 4 4 4-4"/><path d="M18 16V7"/><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/></svg>
                     </button>
-                    <button id="btn-text-size-up" class="tool-btn mini" title="Increase Size">
+                    <button id="btn-text-size-up" class="tool-btn mini" title="Increase Size" data-i18n-title="edit.increaseSize">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-aarrow-up-icon lucide-a-arrow-up"><path d="m14 11 4-4 4 4"/><path d="M18 16V7"/><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/></svg>
                     </button>
                     <div class="nav-separator" style="height: 16px; margin: 0 4px;"></div>
-                    <button id="btn-text-align-left" class="tool-btn mini active" data-align="left" title="Align Left">
+                    <button id="btn-text-align-left" class="tool-btn mini active" data-align="left" title="Align Left" data-i18n-title="edit.alignLeft">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="15" x2="3" y1="12" y2="12"/><line x1="19" x2="3" y1="18" y2="18"/></svg>
                     </button>
-                    <button id="btn-text-align-center" class="tool-btn mini" data-align="center" title="Align Center">
+                    <button id="btn-text-align-center" class="tool-btn mini" data-align="center" title="Align Center" data-i18n-title="edit.alignCenter">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="17" x2="7" y1="12" y2="12"/><line x1="19" x2="5" y1="18" y2="18"/></svg>
                     </button>
-                    <button id="btn-text-align-right" class="tool-btn mini" data-align="right" title="Align Right">
+                    <button id="btn-text-align-right" class="tool-btn mini" data-align="right" title="Align Right" data-i18n-title="edit.alignRight">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="21" x2="9" y1="12" y2="12"/><line x1="21" x2="5" y1="18" y2="18"/></svg>
                     </button>
                 </div>
@@ -309,23 +309,23 @@
                 <!-- Stroke/Style Controls -->
                 <div class="toolbar-divider" id="divider-stroke"></div>
                 <div class="edit-group" id="group-stroke">
-                    <button id="btn-stroke-picker" class="tool-btn text-btn" title="Change thickness"><span style="pointer-events: none;">3px</span></button>
+                    <button id="btn-stroke-picker" class="tool-btn text-btn" title="Change thickness" data-i18n-title="edit.changeThickness"><span style="pointer-events: none;">3px</span></button>
                 </div>
                 <div class="toolbar-divider" id="divider-pen-type" style="display:none"></div>
                 <div class="edit-group" id="group-pen-type" style="display:none">
-                    <button id="btn-pen-type" class="tool-btn mini" title="Pen Type">
+                    <button id="btn-pen-type" class="tool-btn mini" title="Pen Type" data-i18n-title="edit.penType">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
                     </button>
                 </div>
                 <div class="toolbar-divider" id="divider-style"></div>
                 <div class="edit-group" id="group-style">
-                    <button class="tool-btn mini active" data-style="solid" title="Solid">
+                    <button class="tool-btn mini active" data-style="solid" title="Solid" data-i18n-title="edit.solid">
                         <svg viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="3"/></svg>
                     </button>
-                    <button class="tool-btn mini" data-style="dashed" title="Dashed">
+                    <button class="tool-btn mini" data-style="dashed" title="Dashed" data-i18n-title="edit.dashed">
                         <svg viewBox="0 0 24 24"><path d="M4 12h4M10 12h4M16 12h4" stroke="currentColor" stroke-width="3"/></svg>
                     </button>
-                    <button class="tool-btn mini" data-style="dotted" title="Dotted">
+                    <button class="tool-btn mini" data-style="dotted" title="Dotted" data-i18n-title="edit.dotted">
                         <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="12" r="2" fill="currentColor"/></svg>
                     </button>
                 </div>
@@ -333,19 +333,19 @@
                 <!-- Highlighter Mode Controls (Highlighter only) -->
                 <div class="toolbar-divider" id="divider-highlighter-mode" style="display:none"></div>
                 <div class="edit-group" id="group-highlighter-mode" style="display:none">
-                    <button id="btn-wb-hl-text" class="tool-btn mini" data-wb-hl-mode="text" title="Text Highlight">
+                    <button id="btn-wb-hl-text" class="tool-btn mini" data-wb-hl-mode="text" title="Text Highlight" data-i18n-title="edit.hlText">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 19h16" stroke-width="3" opacity="0.45"/>
                             <path d="M7.5 14.5 12 4l4.5 10.5"/>
                             <path d="M9.2 11h5.6"/>
                         </svg>
                     </button>
-                    <button id="btn-wb-hl-line" class="tool-btn mini" data-wb-hl-mode="line" title="Horizontal Line Highlight">
+                    <button id="btn-wb-hl-line" class="tool-btn mini" data-wb-hl-mode="line" title="Horizontal Line Highlight" data-i18n-title="edit.hlLine">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="9" width="18" height="6" rx="1.5" fill="currentColor" fill-opacity="0.25"/>
                         </svg>
                     </button>
-                    <button id="btn-wb-hl-rect" class="tool-btn mini active" data-wb-hl-mode="rect" title="Rectangle Highlight">
+                    <button id="btn-wb-hl-rect" class="tool-btn mini active" data-wb-hl-mode="rect" title="Rectangle Highlight" data-i18n-title="edit.hlRect">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="5" width="18" height="14" rx="2"/>
                         </svg>
@@ -355,7 +355,7 @@
                 <!-- Pen Eraser Controls (Pen only) -->
                 <div class="toolbar-divider" id="divider-pen-eraser" style="display:none"></div>
                 <div class="edit-group" id="group-pen-eraser" style="display:none">
-                    <button id="btn-pen-eraser" class="tool-btn mini" title="Stroke Eraser (Tap or drag over strokes to erase)">
+                    <button id="btn-pen-eraser" class="tool-btn mini" title="Stroke Eraser (Tap or drag over strokes to erase)" data-i18n-title="edit.eraser">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eraser-icon lucide-eraser"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>
                     </button>
                 </div>
@@ -363,10 +363,10 @@
                 <!-- Arrow Controls -->
                 <div class="toolbar-divider" id="divider-arrows"></div>
                 <div class="edit-group" id="group-arrows">
-                    <button class="tool-btn mini" data-arrow="start" title="Arrow Start">
+                    <button class="tool-btn mini" data-arrow="start" title="Arrow Start" data-i18n-title="edit.arrowStart">
                         <svg viewBox="0 0 24 24"><path d="m9 17-5-5 5-5M4 12h16" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                     </button>
-                    <button class="tool-btn mini" data-arrow="end" title="Arrow End">
+                    <button class="tool-btn mini" data-arrow="end" title="Arrow End" data-i18n-title="edit.arrowEnd">
                         <svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M4 12h16" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                     </button>
                 </div>
@@ -374,14 +374,14 @@
                 <!-- Snap Angle Controls (Line only: 45° / Orthogonal) -->
                 <div class="toolbar-divider" id="divider-line-snap" style="display:none"></div>
                 <div class="edit-group" id="group-line-snap" style="display:none">
-                    <button id="btn-line-snap" class="tool-btn mini" title="Snap 45° / Orthogonal (Horizontal, Vertical, Diagonal)">
+                    <button id="btn-line-snap" class="tool-btn mini" title="Snap 45° / Orthogonal (Horizontal, Vertical, Diagonal)" data-i18n-title="edit.snapAngle">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M5 19h14"/>
                             <path d="M5 19V5"/>
                             <path d="M5 19l12-12"/>
                         </svg>
                     </button>
-                    <button id="btn-line-endpoint-snap" class="tool-btn mini" title="Magnetic Endpoint Snap (Snap to other line endpoints)">
+                    <button id="btn-line-endpoint-snap" class="tool-btn mini" title="Magnetic Endpoint Snap (Snap to other line endpoints)" data-i18n-title="edit.snapEndpoints">
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="5" cy="6" r="3"/>
                             <circle cx="19" cy="18" r="3"/>
@@ -394,13 +394,13 @@
                 <!-- Element Actions -->
                 <div class="toolbar-divider"></div>
                 <div class="edit-group">
-                    <button id="btn-lock" class="tool-btn action" title="Lock">
+                    <button id="btn-lock" class="tool-btn action" title="Lock" data-i18n-title="edit.lock">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole-open-icon lucide-lock-open"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
                     </button>
-                    <button id="btn-duplicate" class="tool-btn action" title="Duplicate">
+                    <button id="btn-duplicate" class="tool-btn action" title="Duplicate" data-i18n-title="common.duplicate">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/><path d="M12 15h6"/><path d="M15 12v6"/></svg>
                     </button>
-                    <button id="btn-delete" class="tool-btn action danger-text" title="Delete">
+                    <button id="btn-delete" class="tool-btn action danger-text" title="Delete" data-i18n-title="common.delete">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash2-icon lucide-trash-2"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                     </button>
                 </div>
@@ -408,7 +408,7 @@
                 <!-- Toolbar Position Button -->
                 <div class="toolbar-divider" id="divider-pen-pos"></div>
                 <div class="edit-group" id="group-pen-pos">
-                    <button id="btn-pen-toolbar-pos" class="tool-btn mini" title="Move Toolbar">
+                    <button id="btn-pen-toolbar-pos" class="tool-btn mini" title="Move Toolbar" data-i18n-title="edit.moveToolbar">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="8" y="9.5" width="8" height="5" rx="2.5"/>
                             <path d="M9.5 5.5 12 3l2.5 2.5"/>
@@ -424,39 +424,39 @@
         <!-- === MAIN TOOLBAR (Bottom) === -->
         <div id="toolbar" class="bottom-toolbar hidden" data-flux-region="toolbar" data-flux-role="toolbar">
             <div class="toolbar-scroll-container">
-                <button class="tool-btn active" data-tool="select" title="Select">
+                <button class="tool-btn active" data-tool="select" title="Select" data-i18n-title="toolbar.select">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>
                 </button>
-                <button class="tool-btn" data-tool="pan" title="Pan">
+                <button class="tool-btn" data-tool="pan" title="Pan" data-i18n-title="toolbar.pan">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
                 </button>
                 <div class="toolbar-divider"></div>
-                <button class="tool-btn" data-tool="pen" title="Pen">
+                <button class="tool-btn" data-tool="pen" title="Pen" data-i18n-title="toolbar.pen">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
                 </button>
-                <button class="tool-btn" data-tool="line" title="Line">
+                <button class="tool-btn" data-tool="line" title="Line" data-i18n-title="toolbar.line">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><path d="M5 17A12 12 0 0 1 17 5"/></svg>
                 </button>
-                <button class="tool-btn" data-tool="shape" title="Shapes">
+                <button class="tool-btn" data-tool="shape" title="Shapes" data-i18n-title="toolbar.shapes">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>
                 </button>
                 <div class="toolbar-divider"></div>
-                <button class="tool-btn" data-tool="text" title="Text">
+                <button class="tool-btn" data-tool="text" title="Text" data-i18n-title="toolbar.text">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></svg>
                 </button>
-                <button class="tool-btn" data-tool="image" title="Image">
+                <button class="tool-btn" data-tool="image" title="Image" data-i18n-title="toolbar.image">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
                 </button>
-                <button class="tool-btn" data-tool="attachment" title="Attachment">
+                <button class="tool-btn" data-tool="attachment" title="Attachment" data-i18n-title="toolbar.attachment">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg lucide lucide-paperclip-icon lucide-paperclip"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg>
                 </button>
                 <div class="toolbar-divider"></div>
                 <!-- Copy and Paste Section -->
                 <div class="toolbar-clipboard-group">
-                    <button id="btn-global-copy" class="tool-btn clipboard-btn" title="Copy Selected (Ctrl/Cmd + C)">
+                    <button id="btn-global-copy" class="tool-btn clipboard-btn" title="Copy Selected (Ctrl/Cmd + C)" data-i18n-title="toolbar.copy">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                     </button>
-                    <button id="btn-global-paste" class="tool-btn clipboard-btn" title="Paste (Ctrl/Cmd + V)">
+                    <button id="btn-global-paste" class="tool-btn clipboard-btn" title="Paste (Ctrl/Cmd + V)" data-i18n-title="toolbar.paste">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
                     </button>
                 </div>
@@ -649,7 +649,7 @@
     <div id="color-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal color-modal-content">
             <div class="modal-header color-modal-header">
-                <h2 id="color-modal-title">Color</h2>
+                <h2 id="color-modal-title" data-i18n="modal.color.title">Color</h2>
                 <button id="btn-close-color" class="close-btn">×</button>
             </div>
             <div class="color-modal-body">
@@ -661,45 +661,45 @@
                                 <!-- Standard options -->
                                 <div class="color-option-wrapper">
                                     <button class="color-dot auto big" data-color="auto"></button>
-                                    <span>Auto</span>
+                                    <span data-i18n="common.auto">Auto</span>
                                 </div>
                                 <div class="color-option-wrapper">
                                     <button class="color-dot big" data-color="#ffffff" style="background:#ffffff"></button>
-                                    <span>White</span>
+                                    <span data-i18n="modal.color.white">White</span>
                                 </div>
                                 <div class="color-option-wrapper">
                                     <button class="color-dot big" data-color="#1a1a1d" style="background:#1a1a1d"></button>
-                                    <span>Black</span>
+                                    <span data-i18n="modal.color.black">Black</span>
                                 </div>
                                 <!-- Empty option (only for fill) -->
                                 <div id="color-opt-empty" class="color-option-wrapper" style="display:none">
                                     <button class="color-dot transparent big" data-color="transparent"></button>
-                                    <span>Empty</span>
+                                    <span data-i18n="modal.color.empty">Empty</span>
                                 </div>
                             </div>
                             <div class="modal-divider" style="margin: 10px 0;"></div>
                             <!-- Expanded Palette -->
                             <div class="color-grid palette-color-grid">
-                                <button class="color-dot" data-color="#ff4757" style="background:#ff4757" title="Coral Red"></button>
-                                <button class="color-dot" data-color="#e84118" style="background:#e84118" title="Crimson"></button>
-                                <button class="color-dot" data-color="#ffa502" style="background:#ffa502" title="Orange"></button>
-                                <button class="color-dot" data-color="#ffc312" style="background:#ffc312" title="Amber"></button>
-                                <button class="color-dot" data-color="#facc15" style="background:#facc15" title="Yellow"></button>
-                                <button class="color-dot" data-color="#a3cb38" style="background:#a3cb38" title="Lime"></button>
+                                <button class="color-dot" data-color="#ff4757" style="background:#ff4757" title="Coral Red" data-i18n-title="modal.color.coralRed"></button>
+                                <button class="color-dot" data-color="#e84118" style="background:#e84118" title="Crimson" data-i18n-title="modal.color.crimson"></button>
+                                <button class="color-dot" data-color="#ffa502" style="background:#ffa502" title="Orange" data-i18n-title="modal.color.orange"></button>
+                                <button class="color-dot" data-color="#ffc312" style="background:#ffc312" title="Amber" data-i18n-title="modal.color.amber"></button>
+                                <button class="color-dot" data-color="#facc15" style="background:#facc15" title="Yellow" data-i18n-title="modal.color.yellow"></button>
+                                <button class="color-dot" data-color="#a3cb38" style="background:#a3cb38" title="Lime" data-i18n-title="modal.color.lime"></button>
 
-                                <button class="color-dot" data-color="#2ed573" style="background:#2ed573" title="Emerald"></button>
-                                <button class="color-dot" data-color="#1abc9c" style="background:#1abc9c" title="Teal"></button>
-                                <button class="color-dot" data-color="#00d2ff" style="background:#00d2ff" title="Cyan"></button>
-                                <button class="color-dot" data-color="#1e90ff" style="background:#1e90ff" title="Sky Blue"></button>
-                                <button class="color-dot" data-color="#3742fa" style="background:#3742fa" title="Royal Blue"></button>
-                                <button class="color-dot" data-color="#5352ed" style="background:#5352ed" title="Indigo"></button>
+                                <button class="color-dot" data-color="#2ed573" style="background:#2ed573" title="Emerald" data-i18n-title="modal.color.emerald"></button>
+                                <button class="color-dot" data-color="#1abc9c" style="background:#1abc9c" title="Teal" data-i18n-title="modal.color.teal"></button>
+                                <button class="color-dot" data-color="#00d2ff" style="background:#00d2ff" title="Cyan" data-i18n-title="modal.color.cyan"></button>
+                                <button class="color-dot" data-color="#1e90ff" style="background:#1e90ff" title="Sky Blue" data-i18n-title="modal.color.skyBlue"></button>
+                                <button class="color-dot" data-color="#3742fa" style="background:#3742fa" title="Royal Blue" data-i18n-title="modal.color.royalBlue"></button>
+                                <button class="color-dot" data-color="#5352ed" style="background:#5352ed" title="Indigo" data-i18n-title="modal.color.indigo"></button>
 
-                                <button class="color-dot" data-color="#a29bfe" style="background:#a29bfe" title="Lavender"></button>
-                                <button class="color-dot" data-color="#9c88ff" style="background:#9c88ff" title="Violet"></button>
-                                <button class="color-dot" data-color="#fd79a8" style="background:#fd79a8" title="Pink"></button>
-                                <button class="color-dot" data-color="#ff6b81" style="background:#ff6b81" title="Rose"></button>
-                                <button class="color-dot" data-color="#a4b0be" style="background:#a4b0be" title="Silver Gray"></button>
-                                <button class="color-dot" data-color="#57606f" style="background:#57606f" title="Slate Gray"></button>
+                                <button class="color-dot" data-color="#a29bfe" style="background:#a29bfe" title="Lavender" data-i18n-title="modal.color.lavender"></button>
+                                <button class="color-dot" data-color="#9c88ff" style="background:#9c88ff" title="Violet" data-i18n-title="modal.color.violet"></button>
+                                <button class="color-dot" data-color="#fd79a8" style="background:#fd79a8" title="Pink" data-i18n-title="modal.color.pink"></button>
+                                <button class="color-dot" data-color="#ff6b81" style="background:#ff6b81" title="Rose" data-i18n-title="modal.color.rose"></button>
+                                <button class="color-dot" data-color="#a4b0be" style="background:#a4b0be" title="Silver Gray" data-i18n-title="modal.color.silverGray"></button>
+                                <button class="color-dot" data-color="#57606f" style="background:#57606f" title="Slate Gray" data-i18n-title="modal.color.slateGray"></button>
                             </div>
                         </div>
 
@@ -714,22 +714,22 @@
                                 </div>
                                 <div class="color-spectrum-footer">
                                     <div id="color-custom-preview" class="color-custom-preview" style="background:#00d2ff"></div>
-                                    <input type="text" id="input-custom-hex" class="color-hex-input" value="#00d2ff" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex Color">
-                                    <button type="button" id="btn-apply-custom-color" class="color-apply-btn">Apply</button>
+                                    <input type="text" id="input-custom-hex" class="color-hex-input" value="#00d2ff" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex Color" data-i18n-aria="modal.color.hexAria">
+                                    <button type="button" id="btn-apply-custom-color" class="color-apply-btn" data-i18n="common.apply">Apply</button>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="color-page-dots" aria-label="Color pages">
-                        <button type="button" class="color-page-dot active" data-color-page="0" title="Swatches" aria-label="Swatches"></button>
-                        <button type="button" class="color-page-dot" data-color-page="1" title="Custom Spectrum" aria-label="Custom Spectrum"></button>
+                    <div class="color-page-dots" aria-label="Color pages" data-i18n-aria="modal.color.pagesAria">
+                        <button type="button" class="color-page-dot active" data-color-page="0" title="Swatches" aria-label="Swatches" data-i18n-title="modal.color.swatches" data-i18n-aria="modal.color.swatches"></button>
+                        <button type="button" class="color-page-dot" data-color-page="1" title="Custom Spectrum" aria-label="Custom Spectrum" data-i18n-title="modal.color.spectrum" data-i18n-aria="modal.color.spectrum"></button>
                     </div>
                 </div>
 
                 <!-- Stroke Opacity Slider -->
                 <div id="color-opacity-section" class="color-opacity-section">
                     <div class="color-opacity-header">
-                        <label for="input-color-opacity-slider">Opacity</label>
+                        <label for="input-color-opacity-slider" data-i18n="common.opacity">Opacity</label>
                         <span id="color-opacity-value">100%</span>
                     </div>
                     <input type="range" id="input-color-opacity-slider" min="5" max="100" step="1" value="100">
@@ -742,7 +742,7 @@
     <div id="stroke-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2>Thickness</h2>
+                <h2 data-i18n="common.thickness">Thickness</h2>
                 <button id="btn-close-stroke" class="close-btn">×</button>
             </div>
             <div class="stroke-controls">
@@ -762,26 +762,26 @@
     <div id="shapes-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2>Add Shape</h2>
+                <h2 data-i18n="modal.shapes.title">Add Shape</h2>
                 <button id="btn-close-shapes" class="close-btn">×</button>
             </div>
             <div class="shapes-grid">
-                <button class="shape-opt-btn" data-shape="rect" title="Rectangle">
+                <button class="shape-opt-btn" data-shape="rect" title="Rectangle" data-i18n-title="modal.shapes.rect">
                     <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                 </button>
-                <button class="shape-opt-btn" data-shape="circle" title="Circle">
+                <button class="shape-opt-btn" data-shape="circle" title="Circle" data-i18n-title="modal.shapes.circle">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                 </button>
-                <button class="shape-opt-btn" data-shape="triangle" title="Triangle">
+                <button class="shape-opt-btn" data-shape="triangle" title="Triangle" data-i18n-title="modal.shapes.triangle">
                     <svg viewBox="0 0 24 24"><path d="M12 4L4 20H20L12 4Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                 </button>
-                <button class="shape-opt-btn" data-shape="diamond" title="Diamond">
+                <button class="shape-opt-btn" data-shape="diamond" title="Diamond" data-i18n-title="modal.shapes.diamond">
                     <svg viewBox="0 0 24 24"><path d="M12 3L20 12L12 21L4 12L12 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                 </button>
-                <button class="shape-opt-btn" data-shape="hexagon" title="Hexagon">
+                <button class="shape-opt-btn" data-shape="hexagon" title="Hexagon" data-i18n-title="modal.shapes.hexagon">
                     <svg viewBox="0 0 24 24"><path d="M12 3L19.8 7.5V16.5L12 21L4.2 16.5V7.5L12 3Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                 </button>
-                <button class="shape-opt-btn" data-shape="star" title="Star">
+                <button class="shape-opt-btn" data-shape="star" title="Star" data-i18n-title="modal.shapes.star">
                     <svg viewBox="0 0 24 24"><path d="M12 2L15 9H22L16 14L18 21L12 17L6 21L8 14L2 9H9L12 2Z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
                 </button>
             </div>
@@ -792,7 +792,7 @@
     <div id="image-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2>Add Image</h2>
+                <h2 data-i18n="modal.image.title">Add Image</h2>
                 <button id="btn-close-image" class="close-btn">×</button>
             </div>
             <div class="image-source-options">
@@ -801,14 +801,14 @@
                         <rect width="8" height="4" x="8" y="2" rx="1" ry="1"/>
                         <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
                     </svg>
-                    <span class="label">Paste from Clipboard</span>
+                    <span class="label" data-i18n="modal.image.clipboard">Paste from Clipboard</span>
                 </button>
                 <button id="btn-image-file" class="flux-btn image-source-btn">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
                         <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
                         <path d="M2 10h20"/>
                     </svg>
-                    <span class="label">Choose from Device</span>
+                    <span class="label" data-i18n="modal.image.file">Choose from Device</span>
                 </button>
             </div>
         </div>
@@ -818,31 +818,31 @@
     <div id="timer-create-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2>New Timer</h2>
+                <h2 data-i18n="timers.newTitle">New Timer</h2>
                 <button id="btn-close-timer-modal" class="close-btn">×</button>
             </div>
             <div class="timer-modal-body">
-                <input type="text" id="input-timer-name" class="timer-name-input" placeholder="Timer label (e.g. Focus)" maxlength="40" autocomplete="off">
+                <input type="text" id="input-timer-name" class="timer-name-input" placeholder="Timer label (e.g. Focus)" data-i18n-placeholder="timers.labelPlaceholder" maxlength="40" autocomplete="off">
                 <div class="timer-duration-inputs">
                     <div class="timer-unit-col">
-                        <label for="input-timer-hours">Hours</label>
+                        <label for="input-timer-hours" data-i18n="timers.hours">Hours</label>
                         <input type="number" id="input-timer-hours" min="0" max="23" value="0">
                     </div>
                     <span class="timer-colon">:</span>
                     <div class="timer-unit-col">
-                        <label for="input-timer-minutes">Min</label>
+                        <label for="input-timer-minutes" data-i18n="timers.minutes">Min</label>
                         <input type="number" id="input-timer-minutes" min="0" max="59" value="25">
                     </div>
                     <span class="timer-colon">:</span>
                     <div class="timer-unit-col">
-                        <label for="input-timer-seconds">Sec</label>
+                        <label for="input-timer-seconds" data-i18n="timers.seconds">Sec</label>
                         <input type="number" id="input-timer-seconds" min="0" max="59" value="0">
                     </div>
                 </div>
                 <div class="timer-modal-actions">
                     <button type="button" id="btn-confirm-create-timer" class="lib-action-btn">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                        <span>Start Timer</span>
+                        <span data-i18n="timers.startTimer">Start Timer</span>
                     </button>
                 </div>
             </div>
@@ -856,13 +856,13 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
             </span>
             <div class="timer-alarm-text">
-                <span id="timer-alarm-title" class="timer-alarm-title">Timer Complete</span>
-                <span id="timer-alarm-sub" class="timer-alarm-sub">Time's up</span>
+                <span id="timer-alarm-title" class="timer-alarm-title" data-i18n="timers.completeTitle">Timer Complete</span>
+                <span id="timer-alarm-sub" class="timer-alarm-sub" data-i18n="timers.timesUp">Time's up</span>
             </div>
         </div>
         <div class="timer-alarm-actions">
-            <button type="button" id="btn-timer-alarm-plus1" class="timer-alarm-btn secondary" title="Add 1 minute">+1m</button>
-            <button type="button" id="btn-timer-alarm-stop" class="timer-alarm-btn primary">Stop</button>
+            <button type="button" id="btn-timer-alarm-plus1" class="timer-alarm-btn secondary" title="Add 1 minute" data-i18n-title="timers.addMinuteTitle">+1m</button>
+            <button type="button" id="btn-timer-alarm-stop" class="timer-alarm-btn primary" data-i18n="timers.stop">Stop</button>
         </div>
     </div>
 
@@ -870,17 +870,17 @@
     <div id="pen-type-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2>Pen Type</h2>
+                <h2 data-i18n="modal.penType.title">Pen Type</h2>
                 <button id="btn-close-pen-type" class="close-btn">×</button>
             </div>
             <div class="pen-type-grid">
-                <button type="button" class="pen-type-opt-btn active" data-pen-type="pen" title="Pen">
+                <button type="button" class="pen-type-opt-btn active" data-pen-type="pen" title="Pen" data-i18n-title="modal.penType.pen">
                     <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
-                    <span>Pen</span>
+                    <span data-i18n="modal.penType.pen">Pen</span>
                 </button>
-                <button type="button" class="pen-type-opt-btn" data-pen-type="highlighter" title="Highlighter">
+                <button type="button" class="pen-type-opt-btn" data-pen-type="highlighter" title="Highlighter" data-i18n-title="modal.penType.highlighter">
                     <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
-                    <span>Highlighter</span>
+                    <span data-i18n="modal.penType.highlighter">Highlighter</span>
                 </button>
             </div>
         </div>
@@ -890,37 +890,37 @@
     <div id="pen-position-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2>Toolbar Position</h2>
+                <h2 data-i18n="modal.toolbarPos.title">Toolbar Position</h2>
                 <button id="btn-close-pen-pos" class="close-btn">×</button>
             </div>
             <div class="pen-pos-grid">
-                <button type="button" class="pen-pos-opt-btn" data-pen-pos="top" title="Move to Top">
+                <button type="button" class="pen-pos-opt-btn" data-pen-pos="top" title="Move to Top" data-i18n-title="modal.toolbarPos.moveTop">
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect width="18" height="18" x="3" y="3" rx="3"/>
                         <line x1="7" y1="7" x2="17" y2="7" stroke-width="3"/>
                     </svg>
-                    <span>Top</span>
+                    <span data-i18n="modal.toolbarPos.top">Top</span>
                 </button>
-                <button type="button" class="pen-pos-opt-btn active" data-pen-pos="bottom" title="Move to Bottom">
+                <button type="button" class="pen-pos-opt-btn active" data-pen-pos="bottom" title="Move to Bottom" data-i18n-title="modal.toolbarPos.moveBottom">
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect width="18" height="18" x="3" y="3" rx="3"/>
                         <line x1="7" y1="17" x2="17" y2="17" stroke-width="3"/>
                     </svg>
-                    <span>Bottom</span>
+                    <span data-i18n="modal.toolbarPos.bottom">Bottom</span>
                 </button>
-                <button type="button" class="pen-pos-opt-btn" data-pen-pos="left" title="Move to Left">
+                <button type="button" class="pen-pos-opt-btn" data-pen-pos="left" title="Move to Left" data-i18n-title="modal.toolbarPos.moveLeft">
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect width="18" height="18" x="3" y="3" rx="3"/>
                         <line x1="7" y1="7" x2="7" y2="17" stroke-width="3"/>
                     </svg>
-                    <span>Left</span>
+                    <span data-i18n="modal.toolbarPos.left">Left</span>
                 </button>
-                <button type="button" class="pen-pos-opt-btn" data-pen-pos="right" title="Move to Right">
+                <button type="button" class="pen-pos-opt-btn" data-pen-pos="right" title="Move to Right" data-i18n-title="modal.toolbarPos.moveRight">
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect width="18" height="18" x="3" y="3" rx="3"/>
                         <line x1="17" y1="7" x2="17" y2="17" stroke-width="3"/>
                     </svg>
-                    <span>Right</span>
+                    <span data-i18n="modal.toolbarPos.right">Right</span>
                 </button>
             </div>
         </div>
@@ -1025,19 +1025,19 @@
     <div id="update-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal">
             <div class="modal-header">
-                <h2>Update Available</h2>
+                <h2 data-i18n="modal.update.title">Update Available</h2>
                 <button id="btn-close-update-modal" class="close-btn">×</button>
             </div>
             <div class="update-modal-body">
-                <p class="description" style="margin-bottom: 22px;">
+                <p class="description" style="margin-bottom: 22px;" data-i18n="modal.update.desc">
                     A new version of Flux is available. Update now to get the latest features and performance improvements. Your notes and boards will be safely preserved.
                 </p>
                 <div style="display: flex; gap: 10px; width: 100%;">
                     <button id="btn-update-later" class="flux-btn" style="flex: 1; min-height: 46px; padding: 10px 14px; font-size: 0.95rem;">
-                        <span class="label">Later</span>
+                        <span class="label" data-i18n="common.later">Later</span>
                     </button>
                     <button id="btn-update-confirm" class="flux-btn" style="flex: 1.3; min-height: 46px; padding: 10px 14px; font-size: 0.95rem; background: var(--accent-color); color: #000; font-weight: 600;">
-                        <span class="label">Update Now</span>
+                        <span class="label" data-i18n="modal.update.now">Update Now</span>
                     </button>
                 </div>
             </div>
@@ -1048,20 +1048,20 @@
     <div id="link-confirm-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal link-confirm-modal-content">
             <div class="modal-header" style="margin-bottom: 16px;">
-                <h2>Open Link</h2>
+                <h2 data-i18n="modal.link.title">Open Link</h2>
                 <button id="btn-close-link-modal" class="close-btn">×</button>
             </div>
             <div class="link-confirm-body">
-                <p class="description" style="margin-bottom: 12px;">
+                <p class="description" style="margin-bottom: 12px;" data-i18n="modal.link.desc">
                     Do you want to open this external page?
                 </p>
                 <div id="link-confirm-url" class="link-confirm-url"></div>
                 <div style="display: flex; gap: 10px; width: 100%; margin-top: 18px;">
                     <button type="button" id="btn-cancel-open-link" class="flux-btn" style="flex: 1; min-height: 46px; padding: 10px 14px; font-size: 0.95rem;">
-                        <span class="label">Cancel</span>
+                        <span class="label" data-i18n="common.cancel">Cancel</span>
                     </button>
                     <button type="button" id="btn-confirm-open-link" class="flux-btn" style="flex: 1.3; min-height: 46px; padding: 10px 14px; font-size: 0.95rem; background: var(--accent-color); color: #000; font-weight: 600;">
-                        <span class="label">Open Page</span>
+                        <span class="label" data-i18n="modal.link.openPage">Open Page</span>
                     </button>
                 </div>
             </div>
