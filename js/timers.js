@@ -178,7 +178,10 @@ class FluxTimerManager {
                     const mins = parseInt(btn.getAttribute('data-preset-min'), 10) || 5;
                     this.unlockAudioFromGesture();
                     this.requestNotificationPermissionIfNeeded();
-                    this.createTimer(`${mins}m Timer`, mins * 60 * 1000, true);
+                    const presetLabel = typeof window.t === 'function'
+                        ? window.t('timers.presetName', { mins })
+                        : `${mins}m Timer`;
+                    this.createTimer(presetLabel, mins * 60 * 1000, true);
                 });
             });
         }
@@ -235,6 +238,14 @@ class FluxTimerManager {
         });
         window.addEventListener('focus', onWake);
         window.addEventListener('pageshow', onWake);
+
+        if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
+            this._unsubscribeI18n = window.fluxI18n.onChange(() => {
+                this.render();
+                this.updateAlarmBanner();
+                this.updateMediaSessionMetadata();
+            });
+        }
     }
 
     isCreateModalOpen() {
@@ -255,12 +266,16 @@ class FluxTimerManager {
 
         if (totalMs <= 0) {
             if (window.flux && window.flux.showToast) {
-                window.flux.showToast('Set a duration greater than 0s');
+                window.flux.showToast(typeof window.t === 'function'
+                    ? window.t('timers.invalidDuration')
+                    : 'Set a duration greater than 0s');
             }
             return;
         }
 
-        const name = rawName || `Timer ${this.timers.length + 1}`;
+        const name = rawName || (typeof window.t === 'function'
+            ? window.t('timers.defaultName', { n: this.timers.length + 1 })
+            : `Timer ${this.timers.length + 1}`);
 
         this.unlockAudioFromGesture();
         this.requestNotificationPermissionIfNeeded();
@@ -273,9 +288,10 @@ class FluxTimerManager {
             const raw = localStorage.getItem(this.STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : [];
             if (Array.isArray(parsed)) {
+                const defaultTitle = typeof window.t === 'function' ? window.t('timers.singleTitle') : 'Timer';
                 this.timers = parsed.map(t => ({
                     id: t.id || ('tmr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-                    name: t.name || 'Timer',
+                    name: t.name || defaultTitle,
                     durationMs: Math.max(1000, Number(t.durationMs) || 60000),
                     remainingMs: Math.max(0, Number(t.remainingMs) || 0),
                     targetEndTime: t.targetEndTime ? Number(t.targetEndTime) : null,
@@ -296,9 +312,10 @@ class FluxTimerManager {
 
     createTimer(name, durationMs, autoStart = true) {
         const now = Date.now();
+        const fallbackName = typeof window.t === 'function' ? window.t('timers.singleTitle') : 'Timer';
         const timer = {
             id: 'tmr_' + now + '_' + Math.random().toString(36).slice(2, 6),
-            name: (name || 'Timer').trim(),
+            name: (name || fallbackName).trim(),
             durationMs,
             remainingMs: durationMs,
             targetEndTime: autoStart ? now + durationMs : null,
@@ -356,7 +373,8 @@ class FluxTimerManager {
     renameTimer(id) {
         const t = this.timers.find(item => item.id === id);
         if (!t) return;
-        const nextName = prompt('Rename Timer', t.name);
+        const promptTitle = typeof window.t === 'function' ? window.t('timers.promptRename') : 'Rename Timer';
+        const nextName = prompt(promptTitle, t.name);
         if (nextName && nextName.trim() !== '') {
             t.name = nextName.trim().slice(0, 40);
             this.saveTimers();
@@ -550,11 +568,13 @@ class FluxTimerManager {
 
     async showSystemNotifications(finishedTimers) {
         if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        const tr = typeof window.t === 'function' ? window.t : null;
         const label = finishedTimers.length === 1
             ? finishedTimers[0].name
-            : `${finishedTimers.length} timers finished`;
+            : (tr ? tr('timers.manyFinished', { count: finishedTimers.length }) : `${finishedTimers.length} timers finished`);
+        const notifTitle = tr ? tr('timers.notifTitle') : 'Flux Timer';
         const options = {
-            body: `${label} — Time's up!`,
+            body: tr ? tr('timers.notifBody', { label }) : `${label} — Time's up!`,
             icon: './icon.png',
             badge: './icon.png',
             tag: 'flux-timer-complete',
@@ -566,11 +586,11 @@ class FluxTimerManager {
             if ('serviceWorker' in navigator) {
                 const reg = await navigator.serviceWorker.ready;
                 if (reg && typeof reg.showNotification === 'function') {
-                    await reg.showNotification('Flux Timer', options);
+                    await reg.showNotification(notifTitle, options);
                     return;
                 }
             }
-            new Notification('Flux Timer', options);
+            new Notification(notifTitle, options);
         } catch (_) {}
     }
 
@@ -621,9 +641,12 @@ class FluxTimerManager {
 
         try {
             if (typeof MediaMetadata !== 'undefined') {
+                const tr = typeof window.t === 'function' ? window.t : null;
                 navigator.mediaSession.metadata = new MediaMetadata({
-                    title: ringing ? `${ringing.name} — Done!` : `${active.name} (${this.formatDuration(active.remainingMs)})`,
-                    artist: 'Flux Workspace Timer',
+                    title: ringing
+                        ? (tr ? tr('timers.mediaDone', { name: ringing.name }) : `${ringing.name} — Done!`)
+                        : `${active.name} (${this.formatDuration(active.remainingMs)})`,
+                    artist: tr ? tr('timers.mediaArtist') : 'Flux Workspace Timer',
                     artwork: [{ src: 'icon.png', sizes: '512x512', type: 'image/png' }]
                 });
             }

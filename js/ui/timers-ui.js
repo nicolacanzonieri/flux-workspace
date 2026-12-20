@@ -77,14 +77,16 @@ class FluxTimersUI {
             this.dom.alarmBanner.classList.add('hidden');
             return;
         }
+        const tr = typeof window.t === 'function' ? window.t : null;
         if (this.dom.alarmTitle) {
             this.dom.alarmTitle.textContent = ringingTimers.length === 1
                 ? ringingTimers[0].name
-                : `${ringingTimers.length} Timers Complete`;
+                : (tr ? tr('timers.manyCompleteTitle', { count: ringingTimers.length }) : `${ringingTimers.length} Timers Complete`);
         }
         if (this.dom.alarmSub) {
+            const durStr = formatDurationFn(ringingTimers[0].durationMs);
             this.dom.alarmSub.textContent = ringingTimers.length === 1
-                ? `${formatDurationFn(ringingTimers[0].durationMs)} finished`
+                ? (tr ? tr('timers.durationFinished', { duration: durStr }) : `${durStr} finished`)
                 : ringingTimers.map(t => t.name).join(', ');
         }
         this.dom.alarmBanner.classList.remove('hidden');
@@ -114,11 +116,19 @@ class FluxTimersUI {
         this.dom.list.innerHTML = '';
 
         if (!timers || timers.length === 0) {
+            const emptyMsg = typeof window.t === 'function'
+                ? window.t('timers.emptyList')
+                : 'No timers yet. Tap a preset or + New Timer.';
             const emptyEl = window.fluxUI
-                ? window.fluxUI.createTemplate('emptyState', { message: 'No timers yet. Tap a preset or + New Timer.' })
+                ? window.fluxUI.createTemplate('emptyState', { message: emptyMsg })
                 : null;
             if (emptyEl) this.dom.list.appendChild(emptyEl);
-            else this.dom.list.innerHTML = '<div class="empty-state">No timers yet. Tap a preset or + New Timer.</div>';
+            else {
+                const div = document.createElement('div');
+                div.className = 'empty-state';
+                div.textContent = emptyMsg;
+                this.dom.list.appendChild(div);
+            }
             return;
         }
 
