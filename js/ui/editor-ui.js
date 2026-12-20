@@ -11,10 +11,64 @@ class FluxEditorUI {
         this._safariReflowRaf = null;
         this._fixedViewportProbe = null;
         this._kbSyncTimers = [];
+        this._lastIsMdEnabled = true;
+        this._lastCoverTopbar = false;
+        this._lastEditorSplitMode = null;
         const ua = navigator.userAgent || '';
         this.isWebKitBrowser = (/AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox|FxiOS/i.test(ua))
             || /iPad|iPhone|iPod/i.test(ua)
             || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+        if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
+            this._unsubscribeI18n = window.fluxI18n.onChange(() => {
+                this.handleLanguageChange();
+            });
+        }
+    }
+
+    handleLanguageChange() {
+        const pdfSplit = (window.flux && window.flux.pdfViewer && window.flux.pdfViewer.state)
+            ? window.flux.pdfViewer.state.splitMode
+            : null;
+        this.updateEditorSplitIcon(this._lastEditorSplitMode, pdfSplit);
+        this.updateSplitButtonTitle(this._lastEditorSplitMode);
+
+        const isMd = (window.flux && window.flux.state && typeof window.flux.state.markdownEditorEnabled === 'boolean')
+            ? window.flux.state.markdownEditorEnabled
+            : this._lastIsMdEnabled;
+        const tr = typeof window.t === 'function' ? window.t : null;
+
+        if (this.isMarkdownOpen()) {
+            if (this.dom.editorTitle) {
+                this.dom.editorTitle.textContent = tr
+                    ? tr(isMd ? 'editor.markdownTitle' : 'editor.textTitle')
+                    : (isMd ? 'Markdown Editor' : 'Text Editor');
+            }
+            if (this.dom.mdInput && tr) {
+                this.dom.mdInput.placeholder = tr(isMd ? 'editor.mdPlaceholder' : 'editor.plainPlaceholder');
+            }
+            this.setCoverTopbarUI(this._lastCoverTopbar);
+        }
+
+        if (this.isOptionsOpen()) {
+            if (this.dom.editorOptionsTitle) {
+                this.dom.editorOptionsTitle.textContent = tr
+                    ? tr(isMd ? 'editor.markdownTitle' : 'editor.textTitle')
+                    : (isMd ? 'Markdown Editor' : 'Text Editor');
+            }
+            if (this.dom.editorCoverTopbarStatus) {
+                this.dom.editorCoverTopbarStatus.textContent = tr
+                    ? tr(this._lastCoverTopbar ? 'common.on' : 'common.off')
+                    : (this._lastCoverTopbar ? 'On' : 'Off');
+            }
+        }
+
+        if (this.isHeadingsOpen() && this.dom.editorHeadingsList) {
+            const emptyEl = this.dom.editorHeadingsList.querySelector('.editor-headings-empty');
+            if (emptyEl) {
+                emptyEl.textContent = tr ? tr('editor.noHeadings') : 'No headings (H1–H3) found';
+            }
+        }
     }
 
     isMarkdownOpen() {
@@ -101,6 +155,21 @@ class FluxEditorUI {
         });
     }
 
+    updateSplitButtonTitle(mode) {
+        if (!this.dom.btnSplitEditor) return;
+        const tr = typeof window.t === 'function' ? window.t : null;
+        if (mode) {
+            let nextTitle = tr ? tr('split.switchHalf') : "Switch Half";
+            if (mode === 'left') nextTitle = tr ? tr('split.switchRight') : "Switch to Right Half";
+            else if (mode === 'right') nextTitle = tr ? tr('split.switchLeft') : "Switch to Left Half";
+            else if (mode === 'top') nextTitle = tr ? tr('split.switchBottom') : "Switch to Bottom Half";
+            else if (mode === 'bottom') nextTitle = tr ? tr('split.switchTop') : "Switch to Top Half";
+            this.dom.btnSplitEditor.title = nextTitle;
+        } else {
+            this.dom.btnSplitEditor.title = tr ? tr('editor.splitScreen') : "Split Screen";
+        }
+    }
+
     updateEditorSplitIcon(editorSplitMode, pdfSplitMode) {
         if (!this.dom.btnSplitEditor) return;
         const isLandscape = window.innerWidth >= window.innerHeight;
@@ -115,6 +184,7 @@ class FluxEditorUI {
     }
 
     applySplitModeUI(mode, { boardActive, isPdfOpen }) {
+        this._lastEditorSplitMode = mode || null;
         document.body.classList.remove('editor-split-left', 'editor-split-right', 'editor-split-top', 'editor-split-bottom');
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode', 'split-focused');
@@ -129,12 +199,7 @@ class FluxEditorUI {
             }
             if (this.dom.btnSplitEditor) {
                 this.dom.btnSplitEditor.classList.add('active');
-                let nextTitle = "Switch Half";
-                if (mode === 'left') nextTitle = "Switch to Right Half";
-                else if (mode === 'right') nextTitle = "Switch to Left Half";
-                else if (mode === 'top') nextTitle = "Switch to Bottom Half";
-                else if (mode === 'bottom') nextTitle = "Switch to Top Half";
-                this.dom.btnSplitEditor.title = nextTitle;
+                this.updateSplitButtonTitle(mode);
             }
 
             if (boardActive && this.dom.toolbar) {
@@ -151,7 +216,7 @@ class FluxEditorUI {
             }
             if (this.dom.btnSplitEditor) {
                 this.dom.btnSplitEditor.classList.remove('active');
-                this.dom.btnSplitEditor.title = "Split Screen";
+                this.updateSplitButtonTitle(null);
             }
 
             if (this.isMarkdownOpen()) {
@@ -228,17 +293,23 @@ class FluxEditorUI {
 
     openOptionsModal(isMdEnabled, coverTopbar) {
         if (!this.dom.editorOptionsModal) return;
+        this._lastIsMdEnabled = !!isMdEnabled;
+        this._lastCoverTopbar = !!coverTopbar;
         if (this.dom.editorOptionsModal.parentElement !== document.body) {
             document.body.appendChild(this.dom.editorOptionsModal);
         }
         if (this.dom.editorOptionsTitle) {
-            this.dom.editorOptionsTitle.textContent = isMdEnabled ? 'Markdown Editor' : 'Text Editor';
+            this.dom.editorOptionsTitle.textContent = typeof window.t === 'function'
+                ? window.t(isMdEnabled ? 'editor.markdownTitle' : 'editor.textTitle')
+                : (isMdEnabled ? 'Markdown Editor' : 'Text Editor');
         }
         if (this.dom.btnCoverTopbarEditor) {
             this.dom.btnCoverTopbarEditor.classList.toggle('active', !!coverTopbar);
         }
         if (this.dom.editorCoverTopbarStatus) {
-            this.dom.editorCoverTopbarStatus.textContent = coverTopbar ? 'On' : 'Off';
+            this.dom.editorCoverTopbarStatus.textContent = typeof window.t === 'function'
+                ? window.t(coverTopbar ? 'common.on' : 'common.off')
+                : (coverTopbar ? 'On' : 'Off');
         }
         this.dom.editorOptionsModal.classList.remove('hidden');
     }
@@ -275,11 +346,17 @@ class FluxEditorUI {
 
         this.dom.editorHeadingsList.innerHTML = '';
         if (headings.length === 0) {
+            const emptyMsg = typeof window.t === 'function' ? window.t('editor.noHeadings') : 'No headings (H1–H3) found';
             const emptyEl = window.fluxUI
-                ? window.fluxUI.createTemplate('emptyState', { message: 'No headings (H1–H3) found', className: 'editor-headings-empty' })
+                ? window.fluxUI.createTemplate('emptyState', { message: emptyMsg, className: 'editor-headings-empty' })
                 : null;
             if (emptyEl) this.dom.editorHeadingsList.appendChild(emptyEl);
-            else this.dom.editorHeadingsList.innerHTML = '<div class="editor-headings-empty">No headings (H1–H3) found</div>';
+            else {
+                const div = document.createElement('div');
+                div.className = 'editor-headings-empty';
+                div.textContent = emptyMsg;
+                this.dom.editorHeadingsList.appendChild(div);
+            }
             return;
         }
 
@@ -298,6 +375,7 @@ class FluxEditorUI {
     }
 
     setCoverTopbarUI(active) {
+        this._lastCoverTopbar = !!active;
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.toggle('cover-topbar', active);
         }
@@ -305,7 +383,9 @@ class FluxEditorUI {
             this.dom.btnCoverTopbarEditor.classList.toggle('active', active);
         }
         if (this.dom.editorCoverTopbarStatus) {
-            this.dom.editorCoverTopbarStatus.textContent = active ? 'On' : 'Off';
+            this.dom.editorCoverTopbarStatus.textContent = typeof window.t === 'function'
+                ? window.t(active ? 'common.on' : 'common.off')
+                : (active ? 'On' : 'Off');
         }
         this.updateEditorKeyboardViewport();
         requestAnimationFrame(() => this.syncMarkdownBackdropScroll());
@@ -337,11 +417,14 @@ class FluxEditorUI {
 
     showMarkdownEditor({ value, placeholder, isMdEnabled }) {
         if (!this.dom.editorOverlay || !this.dom.mdInput) return;
+        this._lastIsMdEnabled = !!isMdEnabled;
         this.dom.mdInput.value = value;
         this.dom.mdInput.placeholder = placeholder;
         this.dom.mdInput.scrollTop = 0;
         if (this.dom.editorTitle) {
-            this.dom.editorTitle.textContent = isMdEnabled ? 'Markdown Editor' : 'Text Editor';
+            this.dom.editorTitle.textContent = typeof window.t === 'function'
+                ? window.t(isMdEnabled ? 'editor.markdownTitle' : 'editor.textTitle')
+                : (isMdEnabled ? 'Markdown Editor' : 'Text Editor');
         }
         this.closeHeadingsPopover();
         this.dom.editorOverlay.classList.toggle('plain-text-mode', !isMdEnabled);

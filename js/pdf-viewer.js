@@ -17,7 +17,7 @@ class FluxPdfViewer {
         this.loadingTask = null;
         this.elementId = null;
         this.assetId = null;
-        this.fileName = "Document.pdf";
+        this.fileName = typeof window.t === 'function' ? window.t('pdf.defaultFileName') : "Document.pdf";
         this.currentBlobUrl = null;
         this.offscreenCanvas = null;
         this._minimizedViewState = null;
@@ -489,6 +489,26 @@ class FluxPdfViewer {
         });
         window.addEventListener('pageshow', delayedSync);
         window.addEventListener('focus', delayedSync);
+
+        if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
+            this._unsubscribeI18n = window.fluxI18n.onChange(() => {
+                this.handleLanguageChange();
+            });
+        }
+    }
+
+    handleLanguageChange() {
+        this.updateSplitIcon();
+        this.ui.updateSplitButtonTitle(this.state.splitMode);
+        if (this.isOpen() || this.isOptionsModalOpen()) {
+            this.ui.setCoverTopbarUI(this.state.coverTopbar);
+        }
+        if (this.isGotoModalOpen() && this.pdfDoc && this.dom.gotoRangeText) {
+            const totalPages = this.pdfDoc.numPages;
+            this.dom.gotoRangeText.textContent = typeof window.t === 'function'
+                ? window.t('pdf.goto.range', { max: totalPages })
+                : `Enter a number between 1 and ${totalPages}`;
+        }
     }
 
     saveAnnotations() {
@@ -939,7 +959,7 @@ class FluxPdfViewer {
 
     async open(element, restoreState = null) {
         if (!element || (!element.src && !element.assetId)) {
-            alert("This PDF element contains no file data.");
+            alert(typeof window.t === 'function' ? window.t('pdf.error.noData') : "This PDF element contains no file data.");
             return;
         }
 
@@ -966,7 +986,7 @@ class FluxPdfViewer {
 
         this.elementId = element.id;
         this.assetId = element.assetId || null;
-        this.fileName = element.name || "Document.pdf";
+        this.fileName = element.name || (typeof window.t === 'function' ? window.t('pdf.defaultFileName') : "Document.pdf");
         this.state.annotations = element.annotations ? JSON.parse(JSON.stringify(element.annotations)) : [];
         this.state.undoStack = [];
         this.state.redoStack = [];
@@ -1022,7 +1042,9 @@ class FluxPdfViewer {
         this.setCoverTopbar(!!(restoreState && restoreState.coverTopbar), true);
 
         try {
-            if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library not loaded");
+            if (typeof pdfjsLib === 'undefined') {
+                throw new Error(typeof window.t === 'function' ? window.t('pdf.error.pdfjsMissing') : "PDF.js library not loaded");
+            }
 
             let docParams = null;
             let blobAssetFallback = null;
@@ -1073,7 +1095,7 @@ class FluxPdfViewer {
             }
 
             if (!docParams) {
-                throw new Error("Could not retrieve PDF data from storage.");
+                throw new Error(typeof window.t === 'function' ? window.t('pdf.error.dataUnavailable') : "Could not retrieve PDF data from storage.");
             }
 
             if (window.location.protocol.startsWith('http')) {
@@ -1177,7 +1199,8 @@ class FluxPdfViewer {
             this.loadingTask = null;
             if (this.elementId === element.id) {
                 console.error('Error loading PDF:', error);
-                alert("Could not render PDF: " + (error.message || error));
+                const msg = error && error.message ? error.message : String(error);
+                alert(typeof window.t === 'function' ? window.t('pdf.error.renderFailed', { error: msg }) : ("Could not render PDF: " + msg));
             }
         }
     }
@@ -2303,7 +2326,9 @@ class FluxPdfViewer {
                 }
             }
         } else {
-            alert(`Invalid page. Please enter a number between 1 and ${this.pdfDoc.numPages}`);
+            alert(typeof window.t === 'function'
+                ? window.t('pdf.goto.invalid', { max: this.pdfDoc.numPages })
+                : `Invalid page. Please enter a number between 1 and ${this.pdfDoc.numPages}`);
         }
     }
 
@@ -3879,7 +3904,9 @@ class FluxPdfViewer {
 
     async exportAnnotatedPDF() {
         if (!window.PDFLib) {
-            alert('PDF-Lib library is not available. Please verify your connection.');
+            alert(typeof window.t === 'function'
+                ? window.t('pdf.error.pdflibMissing')
+                : 'PDF-Lib library is not available. Please verify your connection.');
             return;
         }
 
@@ -3924,7 +3951,7 @@ class FluxPdfViewer {
             }
 
             if (!bytes || bytes.byteLength === 0) {
-                throw new Error("Could not retrieve valid PDF binary data.");
+                throw new Error(typeof window.t === 'function' ? window.t('pdf.error.invalidBinary') : "Could not retrieve valid PDF binary data.");
             }
 
             const savedBytes = await FluxPdfViewer.applyAnnotationsToPdf(bytes, this.state.annotations, this.fileName);
@@ -3940,7 +3967,10 @@ class FluxPdfViewer {
             setTimeout(() => URL.revokeObjectURL(url), 2000);
         } catch (err) {
             console.error('Export error:', err);
-            alert('Failed to export annotated PDF: ' + (err.message || err));
+            const msg = err && err.message ? err.message : String(err);
+            alert(typeof window.t === 'function'
+                ? window.t('pdf.error.exportFailed', { error: msg })
+                : ('Failed to export annotated PDF: ' + msg));
         }
     }
 }

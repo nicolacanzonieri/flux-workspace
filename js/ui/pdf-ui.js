@@ -212,7 +212,24 @@ class FluxPdfUI {
             this.dom.btnCoverTopbar.classList.toggle('active', active);
         }
         if (this.dom.coverTopbarStatus) {
-            this.dom.coverTopbarStatus.textContent = active ? 'On' : 'Off';
+            this.dom.coverTopbarStatus.textContent = typeof window.t === 'function'
+                ? window.t(active ? 'common.on' : 'common.off')
+                : (active ? 'On' : 'Off');
+        }
+    }
+
+    updateSplitButtonTitle(mode) {
+        if (!this.dom.btnSplit) return;
+        const tr = typeof window.t === 'function' ? window.t : null;
+        if (mode) {
+            let nextTitle = tr ? tr('split.switchHalf') : "Switch Half";
+            if (mode === 'left') nextTitle = tr ? tr('split.switchRight') : "Switch to Right Half";
+            else if (mode === 'right') nextTitle = tr ? tr('split.switchLeft') : "Switch to Left Half";
+            else if (mode === 'top') nextTitle = tr ? tr('split.switchBottom') : "Switch to Bottom Half";
+            else if (mode === 'bottom') nextTitle = tr ? tr('split.switchTop') : "Switch to Top Half";
+            this.dom.btnSplit.title = nextTitle;
+        } else {
+            this.dom.btnSplit.title = tr ? tr('pdf.splitScreen') : "Split Screen";
         }
     }
 
@@ -243,12 +260,7 @@ class FluxPdfUI {
 
             if (this.dom.btnSplit) {
                 this.dom.btnSplit.classList.add('active');
-                let nextTitle = "Switch Half";
-                if (mode === 'left') nextTitle = "Switch to Right Half";
-                else if (mode === 'right') nextTitle = "Switch to Left Half";
-                else if (mode === 'top') nextTitle = "Switch to Bottom Half";
-                else if (mode === 'bottom') nextTitle = "Switch to Top Half";
-                this.dom.btnSplit.title = nextTitle;
+                this.updateSplitButtonTitle(mode);
             }
 
             if (boardActive) {
@@ -267,7 +279,7 @@ class FluxPdfUI {
 
             if (this.dom.btnSplit) {
                 this.dom.btnSplit.classList.remove('active');
-                this.dom.btnSplit.title = "Split Screen";
+                this.updateSplitButtonTitle(null);
             }
 
             if (window.flux) {
@@ -329,13 +341,15 @@ class FluxPdfUI {
             document.body.appendChild(this.dom.optionsModal);
         }
         if (this.dom.optionsFilename) {
-            this.dom.optionsFilename.textContent = fileName || 'Document.pdf';
+            this.dom.optionsFilename.textContent = fileName || (typeof window.t === 'function' ? window.t('pdf.defaultFileName') : 'Document.pdf');
         }
         if (this.dom.btnCoverTopbar) {
             this.dom.btnCoverTopbar.classList.toggle('active', !!coverTopbar);
         }
         if (this.dom.coverTopbarStatus) {
-            this.dom.coverTopbarStatus.textContent = coverTopbar ? 'On' : 'Off';
+            this.dom.coverTopbarStatus.textContent = typeof window.t === 'function'
+                ? window.t(coverTopbar ? 'common.on' : 'common.off')
+                : (coverTopbar ? 'On' : 'Off');
         }
         this.dom.optionsModal.classList.remove('hidden');
     }
@@ -350,7 +364,9 @@ class FluxPdfUI {
         if (this.dom.gotoModal && this.dom.gotoModal.parentElement !== document.body) {
             document.body.appendChild(this.dom.gotoModal);
         }
-        this.dom.gotoRangeText.textContent = `Enter a number between 1 and ${totalPages}`;
+        this.dom.gotoRangeText.textContent = typeof window.t === 'function'
+            ? window.t('pdf.goto.range', { max: totalPages })
+            : `Enter a number between 1 and ${totalPages}`;
         this.dom.gotoInput.value = currentPage;
         this.dom.gotoInput.max = totalPages;
         this.dom.gotoModal.classList.remove('hidden');
@@ -642,9 +658,9 @@ class FluxPdfUI {
                     marker.style.width = `${curSize}px`;
                     marker.style.height = `${curSize}px`;
                     marker.style.borderRadius = `${curSize / 2}px`;
-                    marker.title = annot.text || 'Comment';
                     marker.dataset.id = annot.id;
                 }
+                marker.title = annot.text || (typeof window.t === 'function' ? window.t('pdf.comment.defaultTitle') : 'Comment');
                 marker.style.left = `${annot.x * currentW}px`;
                 marker.style.top = `${annot.y * currentH}px`;
 
