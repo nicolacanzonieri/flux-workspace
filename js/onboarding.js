@@ -28,6 +28,7 @@ class FluxOnboarding {
             'grid',
             'selectionMethod',
             'drawing',
+            'toolBarPos',
             'editor',
             'pdfToolbar'
         ];
@@ -365,6 +366,7 @@ class FluxOnboarding {
             grid: { title: 'onboarding.grid.title', subtitle: 'onboarding.grid.subtitle' },
             selectionMethod: { title: 'onboarding.selection.title', subtitle: 'onboarding.selection.subtitle' },
             drawing: { title: 'onboarding.drawing.title', subtitle: 'onboarding.drawing.subtitle' },
+            toolBarPos: { title: 'onboarding.toolBarPos.title', subtitle: 'onboarding.toolBarPos.subtitle' },
             editor: { title: 'onboarding.editor.title', subtitle: 'onboarding.editor.subtitle' },
             pdfToolbar: { title: 'onboarding.pdf.title', subtitle: 'onboarding.pdf.subtitle' }
         };
@@ -406,6 +408,7 @@ class FluxOnboarding {
             case 'grid': this.renderGridStep(); break;
             case 'selectionMethod': this.renderSelectionMethodStep(); break;
             case 'drawing': this.renderDrawingStep(); break;
+            case 'toolBarPos': this.renderToolBarPosStep(); break;
             case 'editor': this.renderEditorStep(); break;
             case 'pdfToolbar': this.renderPdfToolbarStep(); break;
         }
@@ -1158,7 +1161,67 @@ class FluxOnboarding {
     }
 
     // ---------------------------------------------------------
-    // STEP 9: TEXT EDITOR & SYNTAX HIGHLIGHTING
+    // STEP 9: TOOL-SPECIFIC CONTEXTUAL BAR POSITION
+    // ---------------------------------------------------------
+    renderToolBarPosStep() {
+        const rawPos = (this.app.state.toolbarPositions && this.app.state.toolbarPositions.drawing) || this.app.state.penToolbarPosition || 'bottom';
+        const currentPos = (rawPos === 'top' || rawPos === 'left' || rawPos === 'right') ? rawPos : 'bottom';
+
+        const icons = {
+            top: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><line x1="7" y1="7" x2="17" y2="7" stroke-width="3"/></svg>',
+            bottom: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><line x1="7" y1="17" x2="17" y2="17" stroke-width="3"/></svg>',
+            left: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><line x1="7" y1="7" x2="7" y2="17" stroke-width="3"/></svg>',
+            right: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><line x1="17" y1="7" x2="17" y2="17" stroke-width="3"/></svg>'
+        };
+
+        const grid = document.createElement('div');
+        grid.className = 'ob-toolpos-grid';
+
+        ['top', 'bottom', 'left', 'right'].forEach(pos => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `ob-toolpos-btn${currentPos === pos ? ' active' : ''}`;
+            btn.innerHTML = `${icons[pos]}<span>${this.escapeHtml(this.tr('modal.toolbarPos.' + pos))}</span>`;
+            btn.addEventListener('click', () => {
+                this.app.setAllToolbarPositions(pos);
+                this.renderStepControlsAndPreview();
+            });
+            grid.appendChild(btn);
+        });
+
+        this.dom.controls.appendChild(grid);
+
+        const note = document.createElement('p');
+        note.className = 'ob-option-desc';
+        note.style.margin = '2px 0 0 0';
+        note.textContent = this.tr('onboarding.toolBarPos.note');
+        this.dom.controls.appendChild(note);
+
+        this.dom.preview.innerHTML = `
+            <div class="ob-pv-toolpos-stage pos-${currentPos}">
+                <div class="ob-pv-toolpos-top">
+                    <span></span>
+                    <span></span>
+                </div>
+                <div class="ob-pv-toolpos-bar" title="${this.escapeHtml(this.tr('onboarding.toolBarPos.previewBadge'))}">
+                    <span></span>
+                    <span class="muted"></span>
+                    <span class="muted"></span>
+                    <span class="muted"></span>
+                </div>
+                <div class="ob-pv-toolpos-main">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </div>
+            </div>
+            <span class="ob-pv-status-caption">${this.escapeHtml(this.tr('onboarding.toolBarPos.previewStatus', { pos: this.tr('modal.toolbarPos.' + currentPos) }))}</span>
+        `;
+    }
+
+    // ---------------------------------------------------------
+    // STEP 10: TEXT EDITOR & SYNTAX HIGHLIGHTING
     // ---------------------------------------------------------
     renderEditorStep() {
         const mdEnabled = !!this.app.state.markdownEditorEnabled;

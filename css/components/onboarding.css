@@ -1434,6 +1434,158 @@ body.onboarding-active #home-menu {
     order: 3;
 }
 
+/* Tool-Specific Bar Position Step */
+.ob-toolpos-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+}
+
+.ob-toolpos-btn {
+    background: var(--glass-bg);
+    border: 1.5px solid var(--border-color);
+    border-radius: var(--radius-card);
+    padding: 15px 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    transition: all 0.2s var(--ease-out);
+}
+
+.ob-toolpos-btn:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    transform: translateY(-1px);
+}
+
+.ob-toolpos-btn:active {
+    transform: scale(0.97);
+}
+
+.ob-toolpos-btn.active {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    box-shadow: inset 0 0 14px var(--accent-glow);
+}
+
+.ob-pv-toolpos-stage {
+    position: relative;
+    width: 100%;
+    height: 196px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-color);
+    background-image: radial-gradient(var(--grid-dot-color) 1.1px, transparent 1.1px);
+    background-size: 16px 16px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.ob-pv-toolpos-top {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.ob-pv-toolpos-top span {
+    width: 34px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+}
+
+.ob-pv-toolpos-main {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 22px;
+    padding: 0 12px;
+    border-radius: var(--radius-dock);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ob-pv-toolpos-main span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    opacity: 0.45;
+}
+
+.ob-pv-toolpos-bar {
+    position: absolute;
+    padding: 6px 10px;
+    border-radius: var(--radius-dock);
+    background: var(--surface-color);
+    border: 1.5px solid var(--accent-color);
+    box-shadow: 0 0 14px var(--accent-glow);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.25s var(--ease-out);
+}
+
+.ob-pv-toolpos-bar span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-color);
+}
+
+.ob-pv-toolpos-bar span.muted {
+    background: var(--text-secondary);
+    opacity: 0.55;
+}
+
+.ob-pv-toolpos-stage.pos-top .ob-pv-toolpos-bar {
+    top: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+}
+
+.ob-pv-toolpos-stage.pos-bottom .ob-pv-toolpos-bar {
+    bottom: 39px;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+}
+
+.ob-pv-toolpos-stage.pos-left .ob-pv-toolpos-bar {
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+    padding: 10px 6px;
+}
+
+.ob-pv-toolpos-stage.pos-right .ob-pv-toolpos-bar {
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+    padding: 10px 6px;
+}
+
 /* Compact adjustments for small / landscape screens (e.g. iPhone SE) */
 @media (max-width: 520px), (max-height: 620px) {
     .ob-header {

@@ -3261,6 +3261,25 @@ class FluxApp {
         this.setToolbarPositionForContext('drawing', pos);
     }
 
+    setAllToolbarPositions(pos) {
+        const valid = (pos === 'top' || pos === 'left' || pos === 'right') ? pos : 'bottom';
+        const keys = ['drawing', 'text', 'line', 'shape', 'pen', 'highlight', 'image', 'pdf', 'mixed'];
+        if (!this.state.toolbarPositions) this.state.toolbarPositions = {};
+
+        keys.forEach(key => {
+            this.state.toolbarPositions[key] = valid;
+            if (key === 'drawing') {
+                this.state.penToolbarPosition = valid;
+                localStorage.setItem('flux-pen-toolbar-pos', valid);
+            } else {
+                localStorage.setItem(`flux-toolbar-pos-${key}`, valid);
+            }
+        });
+
+        this.syncPenPositionModalUI(this.getActiveEditBarContextKey());
+        this.updateEditBar();
+    }
+
     // --- FILE I/O ---
 
     handleFileUpload(e) {
