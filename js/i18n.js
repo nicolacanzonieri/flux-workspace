@@ -899,7 +899,7 @@ class FluxI18n {
                 'nav.redo': 'Ripeti',
 
                 // Home Screen
-                'home.subtitle': 'Spazio di lavoro digitale',
+                'home.subtitle': 'Workspace digitale',
                 'home.continue': 'Continua',
                 'home.continueNamed': 'Continua: {name}',
                 'home.newWorkspace': 'Nuovo Workspace',

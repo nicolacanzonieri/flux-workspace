@@ -19,6 +19,7 @@ class FluxThemeManager {
         this.tokens = {};
         this._systemMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
         this._initialized = false;
+        this._styleRequestId = 0;
 
         this.registerStyle({
             id: 'default',
@@ -141,21 +142,76 @@ class FluxThemeManager {
             }
         };
 
+        const reqId = ++this._styleRequestId;
+        const staleNext = document.getElementById('flux-custom-style-link-next');
+        if (staleNext) staleNext.remove();
+
         const existingLink = document.getElementById('flux-custom-style-link');
         if (styleDef && styleDef.cssHref) {
-            const linkEl = existingLink || document.createElement('link');
-            linkEl.id = 'flux-custom-style-link';
-            linkEl.rel = 'stylesheet';
-            linkEl.onload = () => notify();
-            linkEl.onerror = () => notify();
-            if (!existingLink) {
-                document.head.appendChild(linkEl);
-            }
-            if (linkEl.getAttribute('href') === styleDef.cssHref) {
+            const resolvedHref = new URL(styleDef.cssHref, window.location.href).href;
+            const existingRawHref = existingLink ? existingLink.getAttribute('href') : null;
+            const existingResolvedHref = existingRawHref
+                ? new URL(existingRawHref, window.location.href).href
+                : null;
+
+            if (existingLink && existingResolvedHref === resolvedHref && existingLink.sheet) {
                 notify();
-            } else {
-                linkEl.setAttribute('href', styleDef.cssHref);
+                return;
             }
+
+            const nextLink = document.createElement('link');
+            nextLink.id = 'flux-custom-style-link-next';
+            nextLink.rel = 'stylesheet';
+
+            let done = false;
+            let sheetTimer = null;
+            let fallbackTimer = null;
+
+            const finalize = () => {
+                if (done) return;
+                done = true;
+                if (sheetTimer) {
+                    clearTimeout(sheetTimer);
+                    sheetTimer = null;
+                }
+                if (fallbackTimer) {
+                    clearTimeout(fallbackTimer);
+                    fallbackTimer = null;
+                }
+                nextLink.onload = null;
+                nextLink.onerror = null;
+
+                if (reqId !== this._styleRequestId) {
+                    if (nextLink.parentNode) nextLink.remove();
+                    return;
+                }
+
+                const oldLink = document.getElementById('flux-custom-style-link');
+                if (oldLink && oldLink !== nextLink) {
+                    oldLink.remove();
+                }
+                nextLink.id = 'flux-custom-style-link';
+                notify();
+            };
+
+            nextLink.onload = finalize;
+            nextLink.onerror = finalize;
+
+            const lightLink = document.head.querySelector('link[href*="css/themes/light.css"]');
+            if (existingLink && existingLink.parentNode === document.head) {
+                existingLink.insertAdjacentElement('afterend', nextLink);
+            } else if (lightLink && lightLink.parentNode === document.head) {
+                lightLink.insertAdjacentElement('afterend', nextLink);
+            } else {
+                document.head.appendChild(nextLink);
+            }
+
+            nextLink.href = resolvedHref;
+
+            sheetTimer = setTimeout(() => {
+                if (nextLink.sheet) finalize();
+            }, 50);
+            fallbackTimer = setTimeout(finalize, 1000);
         } else {
             if (existingLink) existingLink.remove();
             notify();
@@ -166,11 +222,13 @@ class FluxThemeManager {
         const styleDef = this.getActiveStyle();
         const styleId = styleDef ? styleDef.id : 'default';
         document.documentElement.setAttribute('data-flux-style', styleId);
-        document.body.setAttribute('data-flux-style', styleId);
+        if (document.body) {
+            document.body.setAttribute('data-flux-style', styleId);
 
-        for (const s of this.styles.values()) {
-            if (s.className) {
-                document.body.classList.toggle(s.className, s.id === styleId);
+            for (const s of this.styles.values()) {
+                if (s.className) {
+                    document.body.classList.toggle(s.className, s.id === styleId);
+                }
             }
         }
     }

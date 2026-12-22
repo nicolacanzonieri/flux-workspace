@@ -17,6 +17,7 @@ class FluxOnboarding {
         this._themeUnsub = null;
         this._keyHandler = null;
         this._marginSubpanelOpen = false;
+        this._themeRenderTick = 0;
 
         this.steps = [
             'language',
@@ -138,6 +139,7 @@ class FluxOnboarding {
         if (!this._themeUnsub && window.fluxTheme && typeof window.fluxTheme.onChange === 'function') {
             this._themeUnsub = window.fluxTheme.onChange(() => {
                 if (this.isOpen && this.steps[this.currentStep] === 'appearance') {
+                    this._themeRenderTick++;
                     this.renderStepControlsAndPreview();
                 }
             });
@@ -664,8 +666,11 @@ class FluxOnboarding {
             btn.className = `ob-seg-btn${currentMode === item.mode ? ' active' : ''}`;
             btn.textContent = this.tr(item.labelKey);
             btn.addEventListener('click', () => {
+                const tickBefore = this._themeRenderTick;
                 this.app.setThemeMode(item.mode);
-                this.renderStepControlsAndPreview();
+                if (this._themeRenderTick === tickBefore) {
+                    this.renderStepControlsAndPreview();
+                }
             });
             themeRow.appendChild(btn);
         });
@@ -699,10 +704,12 @@ class FluxOnboarding {
                     <span class="ob-style-name">${this.escapeHtml(labelText)}</span>
                 `;
                 chip.addEventListener('click', () => {
+                    grid.querySelectorAll('.ob-style-chip').forEach(el => {
+                        el.classList.toggle('active', el === chip);
+                    });
                     if (window.fluxTheme) {
                         window.fluxTheme.setStyle(st.id, true);
                     }
-                    this.renderStepControlsAndPreview();
                 });
                 grid.appendChild(chip);
             });
