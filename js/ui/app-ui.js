@@ -265,6 +265,12 @@ class FluxAppUI {
             penPositionModal: document.getElementById('pen-position-modal'),
             btnClosePenPos: document.getElementById('btn-close-pen-pos'),
             penPosBtns: document.querySelectorAll('.pen-pos-opt-btn'),
+            boardOptionsModal: document.getElementById('board-options-modal'),
+            boardOptionsTitle: document.getElementById('board-options-title'),
+            btnCloseBoardOptions: document.getElementById('btn-close-board-options'),
+            boardGridBtns: document.querySelectorAll('#board-options-modal .board-grid-btn'),
+            btnBoardOptRename: document.getElementById('btn-board-opt-rename'),
+            btnBoardOptDelete: document.getElementById('btn-board-opt-delete'),
             palmModeBtns: document.querySelectorAll('.palm-mode-btn'),
             btnLock: document.getElementById('btn-lock'),
             btnDuplicate: document.getElementById('btn-duplicate'),
@@ -537,6 +543,33 @@ class FluxAppUI {
     closeLinkConfirmModal() {
         if (this.dom.linkConfirmModal) {
             this.dom.linkConfirmModal.classList.add('hidden');
+        }
+    }
+
+    openBoardOptionsModal(boardName, gridOverride) {
+        if (this.dom.boardOptionsTitle) {
+            this.dom.boardOptionsTitle.textContent = boardName || t('library.boardOptions');
+        }
+        this.syncBoardGridButtons(gridOverride);
+        if (this.dom.boardOptionsModal) {
+            this.dom.boardOptionsModal.classList.remove('hidden');
+        }
+    }
+
+    closeBoardOptionsModal() {
+        if (this.dom.boardOptionsModal) {
+            this.dom.boardOptionsModal.classList.add('hidden');
+        }
+    }
+
+    syncBoardGridButtons(gridOverride) {
+        const active = (gridOverride === 'none' || gridOverride === 'dots' || gridOverride === 'squares' || gridOverride === 'lines')
+            ? gridOverride
+            : 'default';
+        if (this.dom.boardGridBtns) {
+            this.dom.boardGridBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-board-grid') === active);
+            });
         }
     }
 

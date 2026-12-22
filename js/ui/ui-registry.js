@@ -56,11 +56,8 @@ const FluxUIRegistry = {
                     <span>${ui.escapeHtml(board.name)}</span>
                 </div>
                 <div class="lib-actions">
-                    <button class="lib-mini-btn rename" data-flux-action="rename" title="${ui.escapeHtml(t('common.rename'))}">
-                        ${ui.icon('rename')}
-                    </button>
-                    <button class="lib-mini-btn delete danger" data-flux-action="delete" title="${ui.escapeHtml(t('common.delete'))}">
-                        ${ui.icon('trash')}
+                    <button type="button" class="lib-mini-btn more" data-flux-action="options" title="${ui.escapeHtml(t('library.boardOptions'))}" aria-label="${ui.escapeHtml(t('library.boardOptions'))}">
+                        ${ui.icon('moreVertical')}
                     </button>
                 </div>
             `;

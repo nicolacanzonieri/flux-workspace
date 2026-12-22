@@ -284,6 +284,11 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.ui.closeGotoModal();
             return;
         }
+        if (app.isBoardOptionsOpen && app.isBoardOptionsOpen()) {
+            e.preventDefault();
+            app.closeBoardOptionsModal();
+            return;
+        }
         if (isPdfFocused) {
             if (app.pdfViewer.isZoomPopoverOpen && app.pdfViewer.isZoomPopoverOpen()) {
                 e.preventDefault();
