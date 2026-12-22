@@ -810,6 +810,13 @@ class FluxI18n {
                 'onboarding.drawing.previewSnapOn': 'Hold at end → snaps straight',
                 'onboarding.drawing.previewSnapOff': 'Freehand stroke stays curved',
 
+                // Onboarding: Tool-Specific Bar Position
+                'onboarding.toolBarPos.title': 'Tool bar position',
+                'onboarding.toolBarPos.subtitle': 'Choose where the contextual bar for each tool (pen, text, shapes, lines, images, and PDFs) appears on the board. This applies to all tool bars by default.',
+                'onboarding.toolBarPos.note': 'You can still move any individual tool bar later using its Move button on the board.',
+                'onboarding.toolBarPos.previewBadge': 'Tool Bar',
+                'onboarding.toolBarPos.previewStatus': 'All tool bars docked at: {pos}',
+
                 // Onboarding Step 9: Text Editor & Syntax Highlighting
                 'onboarding.editor.title': 'Text notes editor',
                 'onboarding.editor.subtitle': 'Choose a simple plain-text notepad or a rich Markdown & LaTeX math editor for your notes.',
@@ -1628,6 +1635,13 @@ class FluxI18n {
                 'onboarding.drawing.previewFingerPans': 'Il dito sposta la lavagna',
                 'onboarding.drawing.previewSnapOn': 'Tieni fermo alla fine → linea dritta',
                 'onboarding.drawing.previewSnapOff': 'Il tratto resta a mano libera',
+
+                // Onboarding: Tool-Specific Bar Position
+                'onboarding.toolBarPos.title': 'Posizione barra strumenti',
+                'onboarding.toolBarPos.subtitle': 'Scegli dove visualizzare la barra contestuale di ogni strumento (penna, testo, forme, linee, immagini e PDF) sulla lavagna. La scelta verrà applicata a tutte le barre.',
+                'onboarding.toolBarPos.note': 'Potrai comunque spostare singolarmente ogni barra in seguito usando il pulsante Sposta direttamente sulla lavagna.',
+                'onboarding.toolBarPos.previewBadge': 'Barra strumento',
+                'onboarding.toolBarPos.previewStatus': 'Tutte le barre ancorate: {pos}',
 
                 // Onboarding Step 9: Text Editor & Syntax Highlighting
                 'onboarding.editor.title': 'Editor delle note di testo',
