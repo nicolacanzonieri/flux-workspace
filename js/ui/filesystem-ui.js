@@ -415,6 +415,15 @@ class FluxFileSystemUI {
             menu.appendChild(div);
         };
 
+        const header = document.createElement('div');
+        header.className = 'fs-menu-header';
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'fs-menu-header-title';
+        titleSpan.textContent = node.name || '';
+        header.appendChild(titleSpan);
+        menu.appendChild(header);
+        addDivider();
+
         if (node.type === 'folder') {
             addOption(t('common.open'), 'folder', () => this.navigateToFolder(node.id));
             addOption(t('common.rename'), 'rename', () => this.promptRenameNode(node.id));
@@ -460,10 +469,12 @@ class FluxFileSystemUI {
             if (top + mh > window.innerHeight - margin) {
                 top = Math.max(margin, rect.top - mh - 6);
             }
+            if (top < margin) top = margin;
 
             menu.style.left = `${Math.round(left)}px`;
             menu.style.top = `${Math.round(top)}px`;
         }
+        menu.scrollTop = 0;
         menu.style.visibility = '';
     }
 
