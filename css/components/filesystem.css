@@ -243,6 +243,28 @@
     background: var(--btn-hover-bg);
 }
 
+.fs-view-btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-color);
+    background: var(--surface-color);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+
+.fs-view-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--accent-color);
+    background: var(--btn-hover-bg);
+}
+
 /* Breadcrumb Navigation Bar */
 .fs-nav-bar {
     display: flex;
@@ -515,6 +537,85 @@
 .fs-item-action-btn:hover {
     background: var(--tool-hover-bg);
     color: var(--text-primary);
+}
+
+/* List View Mode */
+.fs-items-grid.view-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.fs-items-grid.view-list .fs-item-card {
+    border-radius: 0;
+    border-top-color: transparent;
+    border-left-color: transparent;
+    border-right-color: transparent;
+    border-bottom: 1px solid var(--border-color);
+    background: transparent;
+    padding: 4px 6px;
+    transform: none;
+    box-shadow: none;
+}
+
+.fs-items-grid.view-list .fs-item-card:last-child {
+    border-bottom-color: transparent;
+}
+
+.fs-items-grid.view-list .fs-item-card:hover {
+    background: var(--btn-hover-bg);
+    border-color: transparent;
+    border-bottom-color: var(--accent-color);
+    border-radius: var(--radius-xs);
+    transform: none;
+    box-shadow: none;
+}
+
+.fs-items-grid.view-list .fs-item-card.is-last-active .fs-item-name {
+    color: var(--accent-color);
+}
+
+.fs-items-grid.view-list .fs-item-main {
+    gap: 10px;
+    padding: 6px 8px;
+}
+
+.fs-items-grid.view-list .fs-item-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-xs);
+}
+
+.fs-items-grid.view-list .fs-item-icon svg {
+    width: 16px;
+    height: 16px;
+}
+
+.fs-items-grid.view-list .fs-item-text {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.fs-items-grid.view-list .fs-item-title-row,
+.fs-items-grid.view-list .fs-item-text > .fs-item-name {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.fs-items-grid.view-list .fs-item-meta {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    text-align: right;
+    max-width: 48%;
+}
+
+.fs-items-grid.view-list .fs-item-action-btn {
+    width: 30px;
+    height: 30px;
 }
 
 /* Context Action Menu Popover & Sub-Modals Stack Above File System Modal */
@@ -832,6 +933,29 @@
     .fs-item-action-btn {
         width: 36px;
         height: 36px;
+    }
+
+    .fs-items-grid.view-list .fs-item-card {
+        padding: 4px 2px;
+    }
+
+    .fs-items-grid.view-list .fs-item-text {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+    }
+
+    .fs-items-grid.view-list .fs-item-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
+        text-align: left;
+        max-width: 100%;
+    }
+
+    .fs-items-grid.view-list .fs-item-action-btn {
+        width: 34px;
+        height: 34px;
     }
 }
 

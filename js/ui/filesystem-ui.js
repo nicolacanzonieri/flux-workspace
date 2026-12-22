@@ -33,6 +33,7 @@ class FluxFileSystemUI {
             searchInput: document.getElementById('fs-search-input'),
             btnSearchClear: document.getElementById('btn-fs-search-clear'),
             btnSort: document.getElementById('btn-fs-sort'),
+            btnViewToggle: document.getElementById('btn-fs-view-toggle'),
             btnUp: document.getElementById('btn-fs-up'),
             breadcrumbs: document.getElementById('fs-breadcrumbs'),
             scrollArea: document.getElementById('fs-scroll-area'),
@@ -117,6 +118,15 @@ class FluxFileSystemUI {
             });
         }
 
+        if (this.dom.btnViewToggle) {
+            this.dom.btnViewToggle.addEventListener('click', async () => {
+                const nextMode = this.fs.viewMode === 'list' ? 'grid' : 'list';
+                await this.fs.setViewMode(nextMode);
+                this.syncViewToggle();
+                this.renderItems();
+            });
+        }
+
         if (this.dom.btnUp) {
             this.dom.btnUp.addEventListener('click', async () => {
                 if (!this.fs.currentFolderId) return;
@@ -178,6 +188,11 @@ class FluxFileSystemUI {
 
         if (window.fluxI18n && !this._i18nUnsub) {
             this._i18nUnsub = window.fluxI18n.onChange(() => {
+                if (this.isModalOpen()) {
+                    this.syncSortButton();
+                    this.syncViewToggle();
+                    this.renderItems();
+                }
                 if (this.isPickerModalOpen()) {
                     this.renderPickerList();
                 }
@@ -234,6 +249,21 @@ class FluxFileSystemUI {
         this.dom.btnSort.title = t(isAlpha ? 'fs.sortAlphaTitle' : 'fs.sortRecentTitle');
     }
 
+    syncViewToggle() {
+        const isList = this.fs.viewMode === 'list';
+        if (this.dom.itemsGrid) {
+            this.dom.itemsGrid.classList.toggle('view-list', isList);
+        }
+        if (this.dom.btnViewToggle) {
+            const iconName = isList ? 'viewGrid' : 'viewList';
+            this.dom.btnViewToggle.innerHTML = window.fluxUI.icon(iconName);
+            const label = t(isList ? 'fs.viewGridTitle' : 'fs.viewListTitle');
+            this.dom.btnViewToggle.title = label;
+            this.dom.btnViewToggle.setAttribute('aria-label', label);
+            this.dom.btnViewToggle.setAttribute('aria-pressed', String(isList));
+        }
+    }
+
     _formatDate(ts) {
         if (!ts) return '';
         const diffMs = Date.now() - ts;
@@ -258,6 +288,7 @@ class FluxFileSystemUI {
         if (!this.dom.itemsGrid) return;
         this.closeItemMenu();
         this.syncSortButton();
+        this.syncViewToggle();
         this.renderBreadcrumbs();
         this.renderItems();
     }
