@@ -695,7 +695,19 @@ class FluxI18n {
                 'onboarding.lang.previewNote': 'Menus, tools, and guides will appear in this language.',
                 'onboarding.lang.previewBtn': 'New Workspace',
 
-                // Onboarding Step 2: Top Margin
+                // Onboarding Step 2: Device Type
+                'onboarding.device.title': 'What device are you using?',
+                'onboarding.device.subtitle': 'Flux will adjust touch and gesture defaults to best fit your device.',
+                'onboarding.device.smartphone': 'Smartphone',
+                'onboarding.device.smartphoneDesc': 'Compact touch screen used mainly with your fingers.',
+                'onboarding.device.tablet': 'Tablet',
+                'onboarding.device.tabletDesc': 'Medium or large touch screen, with or without a stylus.',
+                'onboarding.device.computer': 'Computer',
+                'onboarding.device.computerDesc': 'Desktop or laptop with a mouse, trackpad, and keyboard.',
+                'onboarding.device.hintTouch': 'When Hold to Select is enabled, the progress ring animation is off by default.',
+                'onboarding.device.hintComputer': 'When Hold to Select is enabled, the progress ring uses Fade In by default.',
+
+                // Onboarding Step 3: Top Margin
                 'onboarding.margin.title': 'Check the top of your screen',
                 'onboarding.margin.subtitle': 'Some phones and tablets have a camera notch or status bar that can overlap top buttons.',
                 'onboarding.margin.question': 'Is the top bar clearly visible without being covered by a notch or status bar?',
@@ -1492,7 +1504,19 @@ class FluxI18n {
                 'onboarding.lang.previewNote': 'Menu, strumenti e guide appariranno in questa lingua.',
                 'onboarding.lang.previewBtn': 'Nuovo Workspace',
 
-                // Onboarding Step 2: Top Margin
+                // Onboarding Step 2: Device Type
+                'onboarding.device.title': 'Che dispositivo stai usando?',
+                'onboarding.device.subtitle': 'Flux adatterà i comportamenti predefiniti di tocco e gesti al tuo dispositivo.',
+                'onboarding.device.smartphone': 'Smartphone',
+                'onboarding.device.smartphoneDesc': 'Schermo touch compatto usato principalmente con le dita.',
+                'onboarding.device.tablet': 'Tablet',
+                'onboarding.device.tabletDesc': 'Schermo touch medio o grande, con o senza pennino.',
+                'onboarding.device.computer': 'Computer',
+                'onboarding.device.computerDesc': 'Desktop o portatile con mouse, trackpad e tastiera.',
+                'onboarding.device.hintTouch': 'Con "Tieni premuto per selezionare" attivo, l\'anello di avanzamento è disattivato di default.',
+                'onboarding.device.hintComputer': 'Con "Tieni premuto per selezionare" attivo, l\'anello di avanzamento usa la dissolvenza di default.',
+
+                // Onboarding Step 3: Top Margin
                 'onboarding.margin.title': 'Controlla la parte alta dello schermo',
                 'onboarding.margin.subtitle': 'Su alcuni telefoni e tablet la fotocamera o la barra di stato possono coprire i pulsanti in alto.',
                 'onboarding.margin.question': 'La barra in alto si vede bene senza essere coperta da notch o barre di stato?',

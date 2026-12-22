@@ -722,6 +722,7 @@ class FluxApp {
             },
             themeMode: 'dark',
             languageMode: 'auto',
+            deviceType: 'computer',
             topBarLayout: 'default',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
@@ -1618,6 +1619,36 @@ class FluxApp {
         return document.body.classList.contains('light-mode') ? '#1a1a1d' : '#ffffff';
     }
 
+    detectDeviceType() {
+        const ua = navigator.userAgent || '';
+        const isIPad = /iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isTabletUA = isIPad || (/Android/i.test(ua) && !/Mobile/i.test(ua)) || /Tablet/i.test(ua);
+        const isPhoneUA = /iPhone|iPod|Android.*Mobile|Windows Phone|Mobi/i.test(ua);
+        if (isTabletUA) return 'tablet';
+        if (isPhoneUA) return 'smartphone';
+        return 'computer';
+    }
+
+    getDefaultLongPressIndicatorMode(deviceType = this.state.deviceType) {
+        return (deviceType === 'smartphone' || deviceType === 'tablet') ? 'none' : 'fade';
+    }
+
+    setDeviceType(type, persist = true) {
+        const valid = (type === 'smartphone' || type === 'tablet' || type === 'computer')
+            ? type
+            : 'computer';
+        this.state.deviceType = valid;
+        if (persist) {
+            try {
+                localStorage.setItem('flux-device-type', valid);
+            } catch (_) {}
+        }
+        if (localStorage.getItem('flux-long-press-indicator') === null) {
+            this.setLongPressIndicatorMode(this.getDefaultLongPressIndicatorMode(valid), false);
+        }
+        return valid;
+    }
+
     loadSettings() {
         if (window.fluxTheme) {
             window.fluxTheme.init();
@@ -1725,10 +1756,15 @@ class FluxApp {
         const savedUnit = localStorage.getItem('flux-measurement-unit') || 'px';
         this.setMeasurementUnit(savedUnit);
 
+        const savedDeviceType = localStorage.getItem('flux-device-type');
+        this.state.deviceType = (savedDeviceType === 'smartphone' || savedDeviceType === 'tablet' || savedDeviceType === 'computer')
+            ? savedDeviceType
+            : this.detectDeviceType();
+
         const savedLongPressDelay = parseInt(localStorage.getItem('flux-long-press-delay'), 10);
         this.setLongPressDelay(Number.isFinite(savedLongPressDelay) ? savedLongPressDelay : 450);
 
-        const savedLongPressIndicator = localStorage.getItem('flux-long-press-indicator') || 'fade';
+        const savedLongPressIndicator = localStorage.getItem('flux-long-press-indicator') || this.getDefaultLongPressIndicatorMode(this.state.deviceType);
         this.setLongPressIndicatorMode(savedLongPressIndicator, false);
 
         const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
@@ -4421,6 +4457,10 @@ class FluxApp {
 
         if (this.whiteboard) {
             this.whiteboard.setLongPressSelectEnabled(isEnabled);
+        }
+
+        if (isEnabled && localStorage.getItem('flux-long-press-indicator') === null) {
+            this.setLongPressIndicatorMode(this.getDefaultLongPressIndicatorMode(), false);
         }
 
         if (isEnabled && this.state.activeTool === 'select') {

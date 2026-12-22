@@ -20,6 +20,7 @@ class FluxOnboarding {
 
         this.steps = [
             'language',
+            'deviceType',
             'topMargin',
             'appearance',
             'topBarLayout',
@@ -209,6 +210,9 @@ class FluxOnboarding {
     }
 
     nextStep() {
+        if (this.steps[this.currentStep] === 'deviceType' && this.app.setDeviceType) {
+            this.app.setDeviceType(this.app.state.deviceType || (this.app.detectDeviceType ? this.app.detectDeviceType() : 'computer'), true);
+        }
         if (this.currentStep >= this.steps.length - 1) {
             this.close(true);
             return;
@@ -300,6 +304,7 @@ class FluxOnboarding {
     getStepCopyKeys(stepKey) {
         const map = {
             language: { title: 'onboarding.lang.title', subtitle: 'onboarding.lang.subtitle' },
+            deviceType: { title: 'onboarding.device.title', subtitle: 'onboarding.device.subtitle' },
             topMargin: { title: 'onboarding.margin.title', subtitle: 'onboarding.margin.subtitle' },
             appearance: { title: 'onboarding.appearance.title', subtitle: 'onboarding.appearance.subtitle' },
             topBarLayout: { title: 'onboarding.layout.title', subtitle: 'onboarding.layout.subtitle' },
@@ -338,6 +343,7 @@ class FluxOnboarding {
 
         switch (stepKey) {
             case 'language': this.renderLanguageStep(); break;
+            case 'deviceType': this.renderDeviceTypeStep(); break;
             case 'topMargin': this.renderTopMarginStep(); break;
             case 'appearance': this.renderAppearanceStep(); break;
             case 'topBarLayout': this.renderTopBarLayoutStep(); break;
@@ -391,7 +397,57 @@ class FluxOnboarding {
     }
 
     // ---------------------------------------------------------
-    // STEP 2: TOP MARGIN
+    // STEP 2: DEVICE TYPE
+    // ---------------------------------------------------------
+    renderDeviceTypeStep() {
+        const currentDevice = this.app.state.deviceType || (this.app.detectDeviceType ? this.app.detectDeviceType() : 'computer');
+        const list = document.createElement('div');
+        list.className = 'ob-option-list';
+
+        const choices = [
+            { type: 'smartphone', title: this.tr('onboarding.device.smartphone'), desc: this.tr('onboarding.device.smartphoneDesc') },
+            { type: 'tablet', title: this.tr('onboarding.device.tablet'), desc: this.tr('onboarding.device.tabletDesc') },
+            { type: 'computer', title: this.tr('onboarding.device.computer'), desc: this.tr('onboarding.device.computerDesc') }
+        ];
+
+        choices.forEach(opt => {
+            list.appendChild(this.createOptionCard({
+                title: opt.title,
+                desc: opt.desc,
+                active: currentDevice === opt.type,
+                onClick: () => {
+                    if (this.app.setDeviceType) {
+                        this.app.setDeviceType(opt.type, true);
+                    }
+                    this.renderStepControlsAndPreview();
+                }
+            }));
+        });
+
+        this.dom.controls.appendChild(list);
+
+        const iconMap = {
+            smartphone: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>',
+            tablet: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/></svg>',
+            computer: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>'
+        };
+
+        const deviceLabel = this.tr(`onboarding.device.${currentDevice}`);
+        const hintKey = (currentDevice === 'smartphone' || currentDevice === 'tablet')
+            ? 'onboarding.device.hintTouch'
+            : 'onboarding.device.hintComputer';
+
+        this.dom.preview.innerHTML = `
+            <div class="ob-pv-device-type">
+                <div class="ob-pv-device-icon">${iconMap[currentDevice] || iconMap.computer}</div>
+                <span class="ob-pv-device-name">${this.escapeHtml(deviceLabel)}</span>
+                <span class="ob-pv-device-hint">${this.escapeHtml(this.tr(hintKey))}</span>
+            </div>
+        `;
+    }
+
+    // ---------------------------------------------------------
+    // STEP 3: TOP MARGIN
     // ---------------------------------------------------------
     renderTopMarginStep() {
         const isEnabled = localStorage.getItem('flux-top-margin-enabled') === 'true' || document.body.classList.contains('top-margin-active');
@@ -876,6 +932,7 @@ class FluxOnboarding {
     renderSelectionMethodStep() {
         const isHold = !!this.app.state.longPressSelectEnabled;
         const holdDelay = this.app.state.longPressDelay || 450;
+        const indicatorMode = this.app.state.longPressIndicatorMode || 'fade';
 
         const list = document.createElement('div');
         list.className = 'ob-option-list';
@@ -931,7 +988,7 @@ class FluxOnboarding {
             : this.tr('onboarding.selection.previewHintTool');
 
         this.dom.preview.innerHTML = `
-            <div class="ob-pv-select-stage ${isHold ? 'mode-hold' : 'mode-tool'}">
+            <div class="ob-pv-select-stage ${isHold ? 'mode-hold' : 'mode-tool'}${indicatorMode === 'none' ? ' ring-off' : ''}">
                 <div class="ob-pv-select-canvas">
                     <div class="ob-pv-target-item"></div>
                     <div class="ob-pv-drag-rect"></div>
