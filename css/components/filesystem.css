@@ -550,29 +550,10 @@
 .fs-menu-header {
     display: flex;
     align-items: flex-start;
-    gap: 9px;
     padding: 8px 10px 6px;
     min-width: 0;
     user-select: text;
     -webkit-user-select: text;
-}
-
-.fs-menu-header-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    margin-top: 1px;
-    color: var(--text-secondary);
-}
-
-.fs-menu-header.is-folder .fs-menu-header-icon {
-    color: var(--accent-color);
-}
-
-.fs-menu-header-icon svg {
-    width: 16px;
-    height: 16px;
 }
 
 .fs-menu-header-title {

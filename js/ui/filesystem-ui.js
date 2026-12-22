@@ -416,14 +416,10 @@ class FluxFileSystemUI {
         };
 
         const header = document.createElement('div');
-        header.className = `fs-menu-header${node.type === 'folder' ? ' is-folder' : ''}`;
-        const iconSpan = document.createElement('span');
-        iconSpan.className = 'fs-menu-header-icon';
-        iconSpan.innerHTML = window.fluxUI.icon(node.type === 'folder' ? 'folder' : 'workspace');
+        header.className = 'fs-menu-header';
         const titleSpan = document.createElement('span');
         titleSpan.className = 'fs-menu-header-title';
         titleSpan.textContent = node.name || '';
-        header.appendChild(iconSpan);
         header.appendChild(titleSpan);
         menu.appendChild(header);
         addDivider();
