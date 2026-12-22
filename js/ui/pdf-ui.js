@@ -9,6 +9,8 @@ class FluxPdfUI {
     constructor() {
         this.dom = this.cacheDOM();
         this.navHideTimer = null;
+        this.edgeHintTimer = null;
+        this.edgeHintHideClassTimer = null;
     }
 
     cacheDOM() {
@@ -54,6 +56,8 @@ class FluxPdfUI {
             btnFullscreen: document.getElementById('btn-fullscreen-pdf'),
             btnPrev: document.getElementById('btn-pdf-prev'),
             btnNext: document.getElementById('btn-pdf-next'),
+            edgeHintLeft: document.getElementById('pdf-edge-hint-left'),
+            edgeHintRight: document.getElementById('pdf-edge-hint-right'),
             pill: document.getElementById('pdf-minimized-pill'),
             pillTitle: document.getElementById('pdf-pill-title'),
             toolBtns: document.querySelectorAll('.pdf-tool-btn'),
@@ -158,6 +162,7 @@ class FluxPdfUI {
     }
 
     showClosedState() {
+        this.hideEdgeHints();
         this.dom.overlay.classList.add('hidden');
         this.dom.overlay.style.display = 'none';
         this.dom.overlay.style.visibility = 'hidden';
@@ -166,6 +171,7 @@ class FluxPdfUI {
     }
 
     showMinimizedState() {
+        this.hideEdgeHints();
         this.dom.overlay.classList.add('hidden');
         this.dom.overlay.style.display = 'none';
         this.dom.overlay.style.visibility = 'hidden';
@@ -331,6 +337,82 @@ class FluxPdfUI {
     clearNavArrowsTimer() {
         clearTimeout(this.navHideTimer);
         this.navHideTimer = null;
+    }
+
+    // --- EDGE TAP NAVIGATION ---
+
+    setNavModeUI(mode) {
+        if (this.dom.overlay) {
+            this.dom.overlay.classList.toggle('pdf-nav-edges', mode === 'edges');
+        }
+        if (mode !== 'edges') {
+            this.hideEdgeHints();
+        }
+    }
+
+    setEdgeZoneWidthUI(px) {
+        if (this.dom.overlay) {
+            this.dom.overlay.style.setProperty('--pdf-edge-zone-width', `${px}px`);
+        }
+    }
+
+    clearEdgeHintTimer() {
+        clearTimeout(this.edgeHintTimer);
+        this.edgeHintTimer = null;
+        clearTimeout(this.edgeHintHideClassTimer);
+        this.edgeHintHideClassTimer = null;
+    }
+
+    hideEdgeHints() {
+        this.clearEdgeHintTimer();
+        [this.dom.edgeHintLeft, this.dom.edgeHintRight].forEach(el => {
+            if (!el) return;
+            el.classList.remove('visible', 'is-disabled');
+            el.classList.add('hidden');
+        });
+    }
+
+    showEdgeHints(currentPage, totalPages, durationMs = 2000) {
+        this.clearEdgeHintTimer();
+        if (!this.dom.edgeHintLeft && !this.dom.edgeHintRight) return;
+        if (!totalPages || totalPages <= 1) {
+            this.hideEdgeHints();
+            return;
+        }
+
+        if (this.dom.edgeHintLeft) {
+            this.dom.edgeHintLeft.classList.toggle('is-disabled', currentPage <= 1);
+            this.dom.edgeHintLeft.classList.remove('hidden');
+        }
+        if (this.dom.edgeHintRight) {
+            this.dom.edgeHintRight.classList.toggle('is-disabled', currentPage >= totalPages);
+            this.dom.edgeHintRight.classList.remove('hidden');
+        }
+
+        if (this.dom.edgeHintLeft) void this.dom.edgeHintLeft.offsetWidth;
+        else if (this.dom.edgeHintRight) void this.dom.edgeHintRight.offsetWidth;
+
+        if (this.dom.edgeHintLeft) this.dom.edgeHintLeft.classList.add('visible');
+        if (this.dom.edgeHintRight) this.dom.edgeHintRight.classList.add('visible');
+
+        const activeTimer = setTimeout(() => {
+            if (this.edgeHintTimer !== activeTimer) return;
+            this.edgeHintTimer = null;
+            if (this.dom.edgeHintLeft) this.dom.edgeHintLeft.classList.remove('visible');
+            if (this.dom.edgeHintRight) this.dom.edgeHintRight.classList.remove('visible');
+
+            const hideTimer = setTimeout(() => {
+                if (this.edgeHintHideClassTimer !== hideTimer) return;
+                this.edgeHintHideClassTimer = null;
+                [this.dom.edgeHintLeft, this.dom.edgeHintRight].forEach(el => {
+                    if (!el) return;
+                    el.classList.remove('is-disabled');
+                    el.classList.add('hidden');
+                });
+            }, 300);
+            this.edgeHintHideClassTimer = hideTimer;
+        }, durationMs);
+        this.edgeHintTimer = activeTimer;
     }
 
     // --- MODALS & POPOVERS ---

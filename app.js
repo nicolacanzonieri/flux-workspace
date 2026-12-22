@@ -744,6 +744,8 @@ class FluxApp {
             longPressIndicatorMode: 'fade',
             holdStraightenEnabled: false,
             holdStraightenDelay: 500,
+            pdfNavMode: 'arrows',
+            pdfEdgeZoneWidth: 64,
             pdfNavDelaySec: 3,
             pdfToolbarPosition: 'bottom',
             markdownEditorEnabled: false,
@@ -1781,6 +1783,12 @@ class FluxApp {
         const savedHoldStraighten = localStorage.getItem('flux-hold-straighten') === 'true';
         this.setHoldStraightenEnabled(savedHoldStraighten, false);
 
+        const savedPdfNavMode = localStorage.getItem('flux-pdf-nav-mode') || this.getDefaultPdfNavMode();
+        this.setPdfNavMode(savedPdfNavMode, false);
+
+        const savedPdfEdgeWidth = parseInt(localStorage.getItem('flux-pdf-edge-width'), 10);
+        this.setPdfEdgeZoneWidth(Number.isFinite(savedPdfEdgeWidth) ? savedPdfEdgeWidth : 64, false);
+
         const savedPdfNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
         this.setPdfNavDelay(Number.isFinite(savedPdfNavDelay) ? savedPdfNavDelay : 3);
 
@@ -2596,6 +2604,10 @@ class FluxApp {
                 if (!this.pdfViewer && typeof FluxPdfViewer !== 'undefined') {
                     try {
                         this.pdfViewer = new FluxPdfViewer();
+                        if (this.pdfViewer.setNavMode) this.pdfViewer.setNavMode(this.state.pdfNavMode);
+                        if (this.pdfViewer.setEdgeZoneWidth) this.pdfViewer.setEdgeZoneWidth(this.state.pdfEdgeZoneWidth);
+                        if (this.pdfViewer.setNavArrowsDelay) this.pdfViewer.setNavArrowsDelay(this.state.pdfNavDelaySec);
+                        if (this.pdfViewer.setToolbarPosition) this.pdfViewer.setToolbarPosition(this.state.pdfToolbarPosition);
                     } catch (err) {
                         console.error("Failed to initialize FluxPdfViewer:", err);
                     }
@@ -2827,6 +2839,40 @@ class FluxApp {
             this.dom.btnHoldStraightenDelayPlus.addEventListener('click', () => {
                 const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
                 this.setHoldStraightenDelay(current + 50);
+            });
+        }
+
+        if (this.dom.pdfNavModeBtns) {
+            this.dom.pdfNavModeBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setPdfNavMode(btn.getAttribute('data-pdf-nav-mode'));
+                });
+            });
+        }
+
+        if (this.dom.pdfEdgeWidthSlider) {
+            this.dom.pdfEdgeWidthSlider.addEventListener('input', e => {
+                this.setPdfEdgeZoneWidth(e.target.value);
+            });
+        }
+
+        if (this.dom.pdfEdgeWidthNumber) {
+            this.dom.pdfEdgeWidthNumber.addEventListener('change', e => {
+                this.setPdfEdgeZoneWidth(e.target.value);
+            });
+        }
+
+        if (this.dom.btnPdfEdgeWidthMinus) {
+            this.dom.btnPdfEdgeWidthMinus.addEventListener('click', () => {
+                const current = parseInt(this.dom.pdfEdgeWidthNumber.value, 10);
+                this.setPdfEdgeZoneWidth((Number.isFinite(current) ? current : 64) - 4);
+            });
+        }
+
+        if (this.dom.btnPdfEdgeWidthPlus) {
+            this.dom.btnPdfEdgeWidthPlus.addEventListener('click', () => {
+                const current = parseInt(this.dom.pdfEdgeWidthNumber.value, 10);
+                this.setPdfEdgeZoneWidth((Number.isFinite(current) ? current : 64) + 4);
             });
         }
 
@@ -4553,6 +4599,43 @@ class FluxApp {
         this.ui.setHoldStraightenDelayUI(snapped);
         if (this.whiteboard) {
             this.whiteboard.setHoldStraightenDelay(snapped);
+        }
+    }
+
+    getDefaultPdfNavMode(deviceType = this.state.deviceType) {
+        if (deviceType) {
+            return (deviceType === 'smartphone' || deviceType === 'tablet') ? 'edges' : 'arrows';
+        }
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+        const isMobileUA = /Mobi|Android|iPhone|iPad|iPod/i.test(ua);
+        const isIpadOS = /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+        const isCoarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        return (isMobileUA || isIpadOS || isCoarsePointer) ? 'edges' : 'arrows';
+    }
+
+    setPdfNavMode(mode, persist = true) {
+        const valid = mode === 'edges' ? 'edges' : 'arrows';
+        this.state.pdfNavMode = valid;
+        if (persist) {
+            localStorage.setItem('flux-pdf-nav-mode', valid);
+        }
+        this.ui.setPdfNavModeUI(valid);
+        if (this.pdfViewer && this.pdfViewer.setNavMode) {
+            this.pdfViewer.setNavMode(valid);
+        }
+    }
+
+    setPdfEdgeZoneWidth(px, persist = true) {
+        const parsed = parseInt(px, 10);
+        const clamped = Math.min(180, Math.max(24, Number.isFinite(parsed) ? parsed : 64));
+        const snapped = Math.round(clamped / 4) * 4;
+        this.state.pdfEdgeZoneWidth = snapped;
+        if (persist) {
+            localStorage.setItem('flux-pdf-edge-width', snapped);
+        }
+        this.ui.setPdfEdgeWidthUI(snapped);
+        if (this.pdfViewer && this.pdfViewer.setEdgeZoneWidth) {
+            this.pdfViewer.setEdgeZoneWidth(snapped);
         }
     }
 
