@@ -84,6 +84,7 @@ body.onboarding-active #home-menu {
     visibility: visible;
 }
 
+.onboarding-overlay.hidden,
 .onboarding-overlay.ob-closing {
     opacity: 0;
     pointer-events: none;
@@ -702,7 +703,54 @@ body.onboarding-active #home-menu {
     font-weight: 600;
 }
 
-/* Step 2: Top Margin Device Preview */
+/* Step 2: Device Type Preview */
+.ob-pv-device-type {
+    width: 100%;
+    max-width: 260px;
+    padding: 20px 18px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+    box-shadow: var(--shadow-btn);
+}
+
+.ob-pv-device-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: var(--radius-card);
+    background: var(--btn-hover-bg);
+    border: 1.5px solid var(--accent-color);
+    color: var(--accent-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 18px var(--accent-glow);
+}
+
+.ob-pv-device-name {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.ob-pv-device-hint {
+    font-size: 0.78rem;
+    line-height: 1.42;
+    color: var(--text-secondary);
+}
+
+/* Hide Hold-to-Select progress ring in preview when disabled (smartphone/tablet default) */
+.ob-pv-select-stage.ring-off .ob-pv-hold-ring {
+    display: none;
+    animation: none;
+}
+
+/* Step 3: Top Margin Device Preview */
 .ob-pv-device {
     width: 210px;
     height: 175px;

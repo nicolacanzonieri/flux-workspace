@@ -158,6 +158,7 @@ input[type="range"]::-webkit-slider-thumb {
     transition: opacity 0.3s, visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out);
 }
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
+.modal-overlay.hidden { pointer-events: none; }
 
 /* Constrain whiteboard tool modals to the active whiteboard area when PDF or Text Editor is split */
 body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
