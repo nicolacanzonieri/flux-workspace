@@ -345,16 +345,14 @@ class FluxPdfViewer {
             pdfToolbar.addEventListener('mousedown', (e) => e.stopPropagation());
         }
 
-        [this.dom.headerLeft, this.dom.windowControls].forEach((scrollTarget) => {
-            if (scrollTarget) {
-                scrollTarget.addEventListener('wheel', (e) => {
-                    if (scrollTarget.scrollWidth > scrollTarget.clientWidth) {
-                        e.preventDefault();
-                        scrollTarget.scrollLeft += (e.deltaX || e.deltaY);
-                    }
-                }, { passive: false });
-            }
-        });
+        if (this.dom.headerScroll) {
+            this.dom.headerScroll.addEventListener('wheel', (e) => {
+                if (this.dom.headerScroll.scrollWidth > this.dom.headerScroll.clientWidth) {
+                    e.preventDefault();
+                    this.dom.headerScroll.scrollLeft += (e.deltaX || e.deltaY);
+                }
+            }, { passive: false });
+        }
         if (this.dom.btnPrev) {
             this.dom.btnPrev.addEventListener('pointerdown', (e) => e.stopPropagation());
             this.dom.btnPrev.addEventListener('mousedown', (e) => e.stopPropagation());
