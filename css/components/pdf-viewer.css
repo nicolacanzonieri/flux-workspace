@@ -1675,3 +1675,115 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
     opacity: 0.6;
     flex-shrink: 0;
 }
+
+/* Edge Tap Navigation Mode */
+.pdf-overlay.pdf-nav-edges .pdf-nav-btn {
+    display: none !important;
+}
+
+.pdf-edge-hint {
+    position: absolute;
+    top: 0;
+    bottom: 50px;
+    width: min(var(--pdf-edge-zone-width, 64px), 35%);
+    min-width: 24px;
+    z-index: 95;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    background: var(--btn-hover-bg);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.28s var(--ease-out), visibility 0.28s var(--ease-out);
+    box-sizing: border-box;
+}
+
+.pdf-overlay.pdf-toolbar-top .pdf-edge-hint {
+    top: 50px;
+    bottom: 0;
+}
+
+.pdf-edge-hint.left {
+    left: 0;
+    justify-content: flex-start;
+    border-right: 1.5px dashed var(--accent-color);
+}
+
+.pdf-edge-hint.right {
+    right: 0;
+    justify-content: flex-end;
+    border-left: 1.5px dashed var(--accent-color);
+}
+
+.pdf-edge-hint.visible:not(.hidden) {
+    opacity: 1;
+    visibility: visible;
+}
+
+.pdf-edge-hint.is-disabled {
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
+
+.pdf-edge-hint-badge {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 13px;
+    border-radius: var(--radius-card);
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(var(--blur-popover));
+    backdrop-filter: blur(var(--blur-popover));
+    border: 1px solid var(--accent-color);
+    box-shadow: var(--shadow-popover), 0 0 18px var(--accent-glow);
+    color: var(--text-primary);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.pdf-edge-hint.left .pdf-edge-hint-badge {
+    left: 12px;
+}
+
+.pdf-edge-hint.right .pdf-edge-hint-badge {
+    right: 12px;
+}
+
+.pdf-edge-hint-badge svg {
+    color: var(--accent-color);
+    flex-shrink: 0;
+}
+
+.pdf-edge-hint-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    line-height: 1.2;
+}
+
+.pdf-edge-hint.right .pdf-edge-hint-text {
+    text-align: right;
+}
+
+.pdf-edge-hint-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.pdf-edge-hint-sub {
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+}
+
+.pdf-overlay.split-mode .pdf-edge-hint-badge {
+    padding: 7px 10px;
+    gap: 6px;
+}
+
+.pdf-overlay.split-mode .pdf-edge-hint-title {
+    font-size: 0.74rem;
+}

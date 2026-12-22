@@ -27,7 +27,8 @@
 #input-grid-opacity-number,
 #input-long-press-delay-number,
 #input-hold-straighten-delay-number,
-#input-pdf-nav-delay-number {
+#input-pdf-nav-delay-number,
+#input-pdf-edge-width-number {
     width: 80px;
     background: transparent;
     border: 1px solid var(--border-color);
@@ -43,6 +44,8 @@
 #grid-settings-controls.hidden,
 #long-press-delay-controls.hidden,
 #hold-straighten-delay-controls.hidden,
+#pdf-nav-arrows-controls.hidden,
+#pdf-edge-zone-controls.hidden,
 #syntax-highlight-row-group.hidden { display: none !important; }
 
 .slider-group { width: 100%; padding: 0 10px; }
