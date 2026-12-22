@@ -15,7 +15,7 @@ class FluxPdfUI {
         return {
             overlay: document.getElementById('pdf-viewer-overlay'),
             header: document.querySelector('.pdf-header'),
-            headerLeft: document.querySelector('.pdf-header-left'),
+            headerScroll: document.querySelector('.pdf-header-scroll'),
             windowControls: document.querySelector('.pdf-window-controls'),
             btnCoverTopbar: document.getElementById('btn-cover-topbar-pdf'),
             container: document.querySelector('.pdf-container'),

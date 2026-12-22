@@ -110,11 +110,8 @@
     padding: 8px 12px;
     gap: 6px;
 }
-.pdf-overlay.split-mode .pdf-header-left {
+.pdf-overlay.split-mode .pdf-header-scroll {
     gap: 8px;
-}
-.pdf-overlay.split-mode .pdf-header-right {
-    gap: 6px;
 }
 .pdf-overlay.split-mode .pdf-window-controls {
     gap: 6px;
@@ -424,8 +421,8 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
     box-sizing: border-box;
 }
 
-.pdf-header-left {
-    flex: 0 1 auto;
+.pdf-header-scroll {
+    flex: 1 1 auto;
     min-width: 0;
     display: flex;
     align-items: center;
@@ -437,17 +434,8 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
     touch-action: pan-x;
 }
 
-.pdf-header-left::-webkit-scrollbar {
+.pdf-header-scroll::-webkit-scrollbar {
     display: none;
-}
-
-.pdf-header-right {
-    flex: 0 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
 }
 
 .pdf-header-pinned {
@@ -694,21 +682,6 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
     flex-wrap: nowrap;
     gap: 8px;
     align-items: center;
-    flex: 1;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-x;
-}
-
-.pdf-window-controls::-webkit-scrollbar {
-    display: none;
-}
-
-.pdf-window-controls::before {
-    content: '';
     margin-left: auto;
     flex-shrink: 0;
 }
@@ -1020,6 +993,7 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
     cursor: pointer;
     transition: all 0.2s ease;
     display: inline-block;
+    touch-action: pan-x;
 }
 
 #pdf-page-indicator:active { background: var(--btn-hover-bg); border-color: var(--accent-color); color: var(--text-primary); }

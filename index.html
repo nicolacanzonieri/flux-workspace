@@ -1682,13 +1682,11 @@
     <!-- === PDF VIEWER OVERLAY === -->
     <div id="pdf-viewer-overlay" class="pdf-overlay hidden" tabindex="-1" data-flux-region="pdf-viewer">
         <div class="pdf-header">
-            <div class="pdf-header-left">
+            <div class="pdf-header-scroll">
                 <button type="button" id="pdf-viewer-title" class="pdf-title" title="Document Options" data-i18n-title="pdf.docOptionsTitle">Document.pdf</button>
                 <div class="pdf-pagination-container">
                     <span id="pdf-page-indicator">1 / 1</span>
                 </div>
-            </div>
-            <div class="pdf-header-right">
                 <div class="pdf-window-controls">
                     <button id="btn-search-pdf" class="icon-btn pdf-control-btn" title="Search in PDF" data-i18n-title="pdf.searchTitle">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1733,14 +1731,14 @@
                         </svg>
                     </button>
                 </div>
-                <div class="pdf-header-pinned">
-                    <button id="btn-minimize-pdf" class="icon-btn pdf-control-btn" title="Minimize" data-i18n-title="pdf.minimize">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minus-icon lucide-minus"><path d="M5 12h14"/></svg>
-                    </button>
-                    <button id="btn-close-pdf" class="icon-btn pdf-control-btn danger-hover" title="Close" data-i18n-title="common.close">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
-                </div>
+            </div>
+            <div class="pdf-header-pinned">
+                <button id="btn-minimize-pdf" class="icon-btn pdf-control-btn" title="Minimize" data-i18n-title="pdf.minimize">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minus-icon lucide-minus"><path d="M5 12h14"/></svg>
+                </button>
+                <button id="btn-close-pdf" class="icon-btn pdf-control-btn danger-hover" title="Close" data-i18n-title="common.close">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
             </div>
         </div>
 
