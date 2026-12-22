@@ -675,6 +675,25 @@ class FluxI18n {
 
                 // Onboarding Wizard
                 'onboarding.badge': 'Setup',
+
+                // Onboarding Welcome & Complete Screens
+                'onboarding.welcome.counter': 'Welcome',
+                'onboarding.welcome.title': 'Welcome to Flux',
+                'onboarding.welcome.subtitle': 'Your unified digital workspace for infinite whiteboards, PDFs, notes, and math. Let\'s personalize it in a few quick steps.',
+                'onboarding.welcome.cta': 'Get Started',
+                'onboarding.welcome.featBoard': 'Infinite Canvas',
+                'onboarding.welcome.featPdf': 'PDF & Annotations',
+                'onboarding.welcome.featNotes': 'Markdown & LaTeX',
+                'onboarding.welcome.featOffline': 'Private & Offline',
+
+                'onboarding.complete.counter': 'All set',
+                'onboarding.complete.title': 'Welcome to Flux!',
+                'onboarding.complete.subtitle': 'Everything is configured and ready to go. Enjoy your workspace—you can adjust any preference anytime in Settings.',
+                'onboarding.complete.recapLabel': 'Your Setup',
+                'onboarding.complete.recapTheme': 'Theme',
+                'onboarding.complete.recapDevice': 'Device',
+                'onboarding.complete.recapEditor': 'Editor',
+                'onboarding.complete.recapGrid': 'Grid',
                 'onboarding.stepOf': 'Step {current} of {total}',
                 'onboarding.skip': 'Skip',
                 'onboarding.next': 'Next',
@@ -1484,6 +1503,25 @@ class FluxI18n {
 
                 // Onboarding Wizard
                 'onboarding.badge': 'Configurazione',
+
+                // Onboarding Welcome & Complete Screens
+                'onboarding.welcome.counter': 'Benvenuto',
+                'onboarding.welcome.title': 'Benvenuto in Flux',
+                'onboarding.welcome.subtitle': 'Il tuo spazio di lavoro digitale per lavagne infinite, PDF, appunti e formule matematiche. Personalizziamolo in pochi rapidi passaggi.',
+                'onboarding.welcome.cta': 'Inizia',
+                'onboarding.welcome.featBoard': 'Lavagna infinita',
+                'onboarding.welcome.featPdf': 'PDF e annotazioni',
+                'onboarding.welcome.featNotes': 'Markdown e LaTeX',
+                'onboarding.welcome.featOffline': 'Privato e offline',
+
+                'onboarding.complete.counter': 'Tutto pronto',
+                'onboarding.complete.title': 'Benvenuto in Flux!',
+                'onboarding.complete.subtitle': 'È tutto configurato e pronto all\'uso. Buon lavoro con il tuo nuovo workspace—potrai modificare ogni preferenza quando vuoi dalle Impostazioni.',
+                'onboarding.complete.recapLabel': 'La tua configurazione',
+                'onboarding.complete.recapTheme': 'Tema',
+                'onboarding.complete.recapDevice': 'Dispositivo',
+                'onboarding.complete.recapEditor': 'Editor',
+                'onboarding.complete.recapGrid': 'Griglia',
                 'onboarding.stepOf': 'Passo {current} di {total}',
                 'onboarding.skip': 'Salta',
                 'onboarding.next': 'Avanti',

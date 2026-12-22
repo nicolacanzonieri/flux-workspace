@@ -32,6 +32,13 @@ class FluxOnboarding {
             'pdfToolbar'
         ];
 
+        if (!this.steps.includes('welcome')) {
+            this.steps.unshift('welcome');
+        }
+        if (!this.steps.includes('complete')) {
+            this.steps.push('complete');
+        }
+
         this.dom = this.cacheDOM();
         this.bindStaticEvents();
     }
@@ -222,7 +229,11 @@ class FluxOnboarding {
     }
 
     triggerEntranceAnimations() {
+        const heroSlot = this.dom.title && this.dom.title.parentElement
+            ? this.dom.title.parentElement.querySelector('.ob-hero-badge-slot')
+            : null;
         const animTargets = [
+            heroSlot,
             this.dom.title,
             this.dom.subtitle,
             this.dom.controls,
@@ -240,19 +251,53 @@ class FluxOnboarding {
         if (!this.dom.overlay) return;
         const stepKey = this.steps[this.currentStep];
         const total = this.steps.length;
+        const configTotal = Math.max(1, total - 2);
+        const isWelcome = stepKey === 'welcome';
+        const isComplete = stepKey === 'complete';
+        const isHero = isWelcome || isComplete;
         const stepChanged = this._lastAnimatedStep !== this.currentStep;
+
+        if (this.dom.body) {
+            this.dom.body.classList.toggle('ob-hero-mode', isHero);
+        }
+
+        if (this.dom.title && this.dom.title.parentElement) {
+            const leftCol = this.dom.title.parentElement;
+            const existingSlot = leftCol.querySelector('.ob-hero-badge-slot');
+            if (isHero) {
+                if (!existingSlot) {
+                    const slot = document.createElement('div');
+                    slot.className = 'ob-hero-badge-slot';
+                    leftCol.insertBefore(slot, this.dom.title);
+                }
+            } else if (existingSlot) {
+                existingSlot.remove();
+            }
+        }
 
         if (this.dom.badge) {
             this.dom.badge.textContent = this.tr('onboarding.badge');
         }
         if (this.dom.stepCounter) {
-            this.dom.stepCounter.textContent = this.tr('onboarding.stepOf', {
-                current: this.currentStep + 1,
-                total
-            });
+            if (isWelcome) {
+                this.dom.stepCounter.textContent = this.tr('onboarding.welcome.counter');
+            } else if (isComplete) {
+                this.dom.stepCounter.textContent = this.tr('onboarding.complete.counter');
+            } else {
+                this.dom.stepCounter.textContent = this.tr('onboarding.stepOf', {
+                    current: this.currentStep,
+                    total: configTotal
+                });
+            }
         }
         if (this.dom.progressFill) {
-            this.dom.progressFill.style.width = `${((this.currentStep + 1) / total) * 100}%`;
+            if (isWelcome) {
+                this.dom.progressFill.style.width = '4%';
+            } else if (isComplete) {
+                this.dom.progressFill.style.width = '100%';
+            } else {
+                this.dom.progressFill.style.width = `${(this.currentStep / configTotal) * 100}%`;
+            }
         }
 
         if (this.dom.btnBack) {
@@ -261,9 +306,15 @@ class FluxOnboarding {
             if (backSpan) backSpan.textContent = this.tr('onboarding.back');
         }
 
-        const isLast = this.currentStep === total - 1;
+        const isLast = isComplete || this.currentStep === total - 1;
         if (this.dom.nextLabel) {
-            this.dom.nextLabel.textContent = this.tr(isLast ? 'onboarding.finish' : 'onboarding.next');
+            if (isWelcome) {
+                this.dom.nextLabel.textContent = this.tr('onboarding.welcome.cta');
+            } else if (isLast) {
+                this.dom.nextLabel.textContent = this.tr('onboarding.finish');
+            } else {
+                this.dom.nextLabel.textContent = this.tr('onboarding.next');
+            }
         }
         if (this.dom.nextIcon) {
             this.dom.nextIcon.style.display = isLast ? 'none' : '';
@@ -303,6 +354,8 @@ class FluxOnboarding {
 
     getStepCopyKeys(stepKey) {
         const map = {
+            welcome: { title: 'onboarding.welcome.title', subtitle: 'onboarding.welcome.subtitle' },
+            complete: { title: 'onboarding.complete.title', subtitle: 'onboarding.complete.subtitle' },
             language: { title: 'onboarding.lang.title', subtitle: 'onboarding.lang.subtitle' },
             deviceType: { title: 'onboarding.device.title', subtitle: 'onboarding.device.subtitle' },
             topMargin: { title: 'onboarding.margin.title', subtitle: 'onboarding.margin.subtitle' },
@@ -342,6 +395,8 @@ class FluxOnboarding {
         this.dom.preview.innerHTML = '';
 
         switch (stepKey) {
+            case 'welcome': this.renderWelcomeStep(); break;
+            case 'complete': this.renderCompleteStep(); break;
             case 'language': this.renderLanguageStep(); break;
             case 'deviceType': this.renderDeviceTypeStep(); break;
             case 'topMargin': this.renderTopMarginStep(); break;
@@ -1261,6 +1316,109 @@ class FluxOnboarding {
                 </div>
             </div>
         `;
+    }
+
+    // ---------------------------------------------------------
+    // WELCOME SCREEN
+    // ---------------------------------------------------------
+    renderWelcomeStep() {
+        const heroSlot = this.dom.title && this.dom.title.parentElement
+            ? this.dom.title.parentElement.querySelector('.ob-hero-badge-slot')
+            : null;
+        if (heroSlot) {
+            heroSlot.innerHTML = `<img src="icon.png" alt="Flux" class="ob-hero-logo" />`;
+        }
+
+        const features = [
+            'onboarding.welcome.featBoard',
+            'onboarding.welcome.featPdf',
+            'onboarding.welcome.featNotes',
+            'onboarding.welcome.featOffline'
+        ];
+
+        const pillsWrap = document.createElement('div');
+        pillsWrap.className = 'ob-hero-features';
+        pillsWrap.innerHTML = features.map(key => `
+            <span class="ob-hero-pill">
+                <span class="ob-hero-pill-dot" aria-hidden="true"></span>
+                <span>${this.escapeHtml(this.tr(key))}</span>
+            </span>
+        `).join('');
+
+        this.dom.controls.appendChild(pillsWrap);
+    }
+
+    // ---------------------------------------------------------
+    // COMPLETE SCREEN
+    // ---------------------------------------------------------
+    renderCompleteStep() {
+        const heroSlot = this.dom.title && this.dom.title.parentElement
+            ? this.dom.title.parentElement.querySelector('.ob-hero-badge-slot')
+            : null;
+        if (heroSlot) {
+            heroSlot.innerHTML = `
+                <div class="ob-hero-check" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+            `;
+        }
+
+        const state = (this.app && this.app.state) ? this.app.state : {};
+
+        const themeKeyMap = {
+            dark: 'settings.appearance.themeDark',
+            light: 'settings.appearance.themeLight',
+            system: 'settings.appearance.themeSystem'
+        };
+        const themeLabel = this.tr(themeKeyMap[state.themeMode] || 'settings.appearance.themeDark');
+
+        const editorLabel = state.markdownEditorEnabled
+            ? 'Markdown + LaTeX'
+            : this.tr('onboarding.editor.plainTitle');
+
+        const gridEnabled = (this.app && this.app.whiteboard && this.app.whiteboard.config)
+            ? !!this.app.whiteboard.config.gridEnabled
+            : (localStorage.getItem('flux-grid') !== 'false');
+        const gridStyleMap = {
+            dots: 'onboarding.grid.dots',
+            squares: 'onboarding.grid.squares',
+            lines: 'onboarding.grid.lines'
+        };
+        const gridLabel = gridEnabled
+            ? this.tr(gridStyleMap[state.gridStyle] || 'onboarding.grid.dots')
+            : this.tr('onboarding.grid.none');
+
+        const recapItems = [
+            { key: this.tr('onboarding.complete.recapTheme'), val: themeLabel }
+        ];
+
+        if (state.deviceType) {
+            recapItems.push({
+                key: this.tr('onboarding.complete.recapDevice'),
+                val: this.tr(`onboarding.device.${state.deviceType}`)
+            });
+        }
+
+        recapItems.push(
+            { key: this.tr('onboarding.complete.recapEditor'), val: editorLabel },
+            { key: this.tr('onboarding.complete.recapGrid'), val: gridLabel }
+        );
+
+        const wrap = document.createElement('div');
+        wrap.className = 'ob-recap-wrap';
+        wrap.innerHTML = `
+            <span class="ob-section-label">${this.escapeHtml(this.tr('onboarding.complete.recapLabel'))}</span>
+            <div class="ob-recap-grid">
+                ${recapItems.map(item => `
+                    <div class="ob-recap-item">
+                        <span class="ob-recap-key">${this.escapeHtml(item.key)}</span>
+                        <span class="ob-recap-val">${this.escapeHtml(item.val)}</span>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+
+        this.dom.controls.appendChild(wrap);
     }
 }
 
