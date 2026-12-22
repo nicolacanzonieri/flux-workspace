@@ -183,6 +183,14 @@ class FluxAppUI {
             holdStraightenDelayNumber: document.getElementById('input-hold-straighten-delay-number'),
             btnHoldStraightenDelayMinus: document.getElementById('btn-hold-straighten-delay-minus'),
             btnHoldStraightenDelayPlus: document.getElementById('btn-hold-straighten-delay-plus'),
+            pdfNavModeBtns: document.querySelectorAll('.pdf-nav-mode-btn'),
+            pdfNavArrowsControls: document.getElementById('pdf-nav-arrows-controls'),
+            pdfEdgeZoneControls: document.getElementById('pdf-edge-zone-controls'),
+            pdfEdgeWidthValue: document.getElementById('pdf-edge-width-value'),
+            pdfEdgeWidthSlider: document.getElementById('input-pdf-edge-width-slider'),
+            pdfEdgeWidthNumber: document.getElementById('input-pdf-edge-width-number'),
+            btnPdfEdgeWidthMinus: document.getElementById('btn-pdf-edge-width-minus'),
+            btnPdfEdgeWidthPlus: document.getElementById('btn-pdf-edge-width-plus'),
             pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
             pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
             pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
@@ -787,6 +795,26 @@ class FluxAppUI {
         if (this.dom.holdStraightenDelayNumber) this.dom.holdStraightenDelayNumber.value = snapped;
         if (this.dom.holdStraightenDelaySlider) this.dom.holdStraightenDelaySlider.value = snapped;
         if (this.dom.holdStraightenDelayValue) this.dom.holdStraightenDelayValue.textContent = `${snapped}ms`;
+    }
+
+    setPdfNavModeUI(mode) {
+        if (this.dom.pdfNavModeBtns) {
+            this.dom.pdfNavModeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-pdf-nav-mode') === mode);
+            });
+        }
+        if (this.dom.pdfNavArrowsControls) {
+            this.dom.pdfNavArrowsControls.classList.toggle('hidden', mode === 'edges');
+        }
+        if (this.dom.pdfEdgeZoneControls) {
+            this.dom.pdfEdgeZoneControls.classList.toggle('hidden', mode !== 'edges');
+        }
+    }
+
+    setPdfEdgeWidthUI(clamped) {
+        if (this.dom.pdfEdgeWidthNumber) this.dom.pdfEdgeWidthNumber.value = clamped;
+        if (this.dom.pdfEdgeWidthSlider) this.dom.pdfEdgeWidthSlider.value = clamped;
+        if (this.dom.pdfEdgeWidthValue) this.dom.pdfEdgeWidthValue.textContent = `${clamped}px`;
     }
 
     setPdfNavDelayUI(clamped) {
