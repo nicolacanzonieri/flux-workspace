@@ -160,8 +160,8 @@ input[type="range"]::-webkit-slider-thumb {
 .modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
 
 /* Constrain whiteboard tool modals to the active whiteboard area when PDF or Text Editor is split */
-body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
     left: 50% !important;
     right: 0 !important;
     width: 50% !important;
@@ -170,8 +170,8 @@ body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-moda
     height: 100% !important;
 }
 
-body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
     left: 0 !important;
     right: 50% !important;
     width: 50% !important;
@@ -180,8 +180,8 @@ body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mod
     height: 100% !important;
 }
 
-body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -190,8 +190,8 @@ body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal
     height: 50% !important;
 }
 
-body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal),
-body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
@@ -201,7 +201,7 @@ body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-mo
 }
 
 /* When both PDF viewer and text editor occupy split halves, center generic modals over the full viewport */
-body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) {
+body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
     left: 0 !important;
     right: 0 !important;
     top: 0 !important;
@@ -275,16 +275,84 @@ body.editor-split-bottom #editor-options-modal {
 }
 .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
 
-body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .modal-content,
-body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .modal-content {
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .modal-content,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .modal-content {
     max-width: min(92%, 360px);
     max-height: calc(100% - 24px);
     padding: 22px;
 }
-body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .small-modal,
-body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal) .small-modal {
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .small-modal,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .small-modal {
     max-width: min(90%, 310px);
     padding: 18px;
+}
+
+/* Board Options Modal */
+.board-options-modal-content {
+    max-width: 340px;
+    padding: 22px;
+}
+
+#board-options-title {
+    font-size: 1.35rem;
+    font-weight: 400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-right: 10px;
+}
+
+.board-options-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    overflow-y: auto;
+}
+
+.board-grid-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+.board-options-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--text-secondary);
+}
+
+.board-grid-selector {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    width: 100%;
+}
+
+.board-grid-btn.span-full {
+    grid-column: 1 / -1;
+}
+
+.board-opt-btn {
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 0.92rem;
+    gap: 10px;
+}
+
+@media (max-width: 380px) {
+    .board-options-modal-content {
+        padding: 18px;
+    }
+    .board-grid-selector {
+        gap: 6px;
+    }
+    .board-grid-btn {
+        font-size: 0.8rem;
+        padding: 6px 8px;
+    }
 }
 
 .link-confirm-modal-content {

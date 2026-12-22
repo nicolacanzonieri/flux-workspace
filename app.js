@@ -725,6 +725,7 @@ class FluxApp {
             topBarLayout: 'default',
             palmRejectionMode: 'auto',
             topMarginMode: 'portrait',
+            gridEnabled: true,
             gridStyle: 'dots',
             gridSpacings: {
                 dots: 40,
@@ -776,6 +777,7 @@ class FluxApp {
         this._preserveSnapshotOnUnload = false;
         this._activeSettingsSection = null;
         this._settingsStack = [];
+        this._optionsBoardId = null;
         this._opacityUndoSnapshot = null;
         this._opacityUndoTargets = null;
         this.pendingExternalUrl = null;
@@ -3066,6 +3068,42 @@ class FluxApp {
             });
         }
 
+        if (this.dom.btnCloseBoardOptions) {
+            this.dom.btnCloseBoardOptions.addEventListener('click', () => this.closeBoardOptionsModal());
+        }
+        if (this.dom.boardOptionsModal) {
+            this.dom.boardOptionsModal.addEventListener('click', (e) => {
+                if (e.target === this.dom.boardOptionsModal) {
+                    this.closeBoardOptionsModal();
+                }
+            });
+        }
+        if (this.dom.boardGridBtns) {
+            this.dom.boardGridBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.setBoardGridStyle(this._optionsBoardId, btn.getAttribute('data-board-grid'));
+                });
+            });
+        }
+        if (this.dom.btnBoardOptRename) {
+            this.dom.btnBoardOptRename.addEventListener('click', () => {
+                const board = (this.project && Array.isArray(this.project.boards))
+                    ? this.project.boards.find(b => b.id === this._optionsBoardId)
+                    : null;
+                this.closeBoardOptionsModal();
+                if (board) this.renameBoard(board);
+            });
+        }
+        if (this.dom.btnBoardOptDelete) {
+            this.dom.btnBoardOptDelete.addEventListener('click', () => {
+                const board = (this.project && Array.isArray(this.project.boards))
+                    ? this.project.boards.find(b => b.id === this._optionsBoardId)
+                    : null;
+                this.closeBoardOptionsModal();
+                if (board) this.deleteBoard(board);
+            });
+        }
+
         if (this.dom.palmModeBtns) {
             this.dom.palmModeBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -3919,6 +3957,10 @@ class FluxApp {
 
     isLinkConfirmOpen() {
         return !!(this.dom.linkConfirmModal && !this.dom.linkConfirmModal.classList.contains('hidden'));
+    }
+
+    isBoardOptionsOpen() {
+        return !!(this.dom.boardOptionsModal && !this.dom.boardOptionsModal.classList.contains('hidden'));
     }
 
     hasSelection() {
@@ -6348,68 +6390,111 @@ class FluxApp {
                 });
             }
 
-            const renameBtn = item.querySelector('[data-flux-action="rename"], .rename');
-            if (renameBtn) {
-                renameBtn.addEventListener('click', (e) => {
+            const optionsBtn = item.querySelector('[data-flux-action="options"], .more');
+            if (optionsBtn) {
+                optionsBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const newName = prompt(t('library.promptRenameBoard'), board.name);
-                    if (newName && newName.trim() !== "") {
-                        board.name = newName.trim();
-                        this._dirtyBoardIds.add(board.id);
-                        this._projectMetaDirty = true;
-                        this.renderLibrary();
-                        this.autoSaveProject();
-                    }
-                });
-            }
-
-            const deleteBtn = item.querySelector('[data-flux-action="delete"], .delete');
-            if (deleteBtn) {
-                deleteBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const isLastBoard = this.project.boards.length <= 1;
-                    const confirmMsg = isLastBoard
-                        ? t('library.confirmDeleteLastBoard', { boardName: board.name, projectName: this.project.name })
-                        : t('library.confirmDeleteBoard', { name: board.name });
-
-                    if (confirm(confirmMsg)) {
-                        (async () => {
-                            if (isLastBoard) {
-                                if (this.fs && this.state.activeWorkspaceId) {
-                                    await this.fs.deleteNode(this.state.activeWorkspaceId);
-                                    if (this.fsUI) this.fsUI.render();
-                                    await this.checkSavedProject();
-                                } else if (this.state.activeWorkspaceId) {
-                                    const wsId = this.state.activeWorkspaceId;
-                                    this.closeActiveWorkspaceWithoutSave();
-                                    await FluxDB.deleteWorkspaceStorage(wsId);
-                                    await this.cleanupUnusedAssets();
-                                    await this.checkSavedProject();
-                                } else {
-                                    await this.returnToHome();
-                                }
-                                return;
-                            }
-
-                            this.project.boards = this.project.boards.filter(b => b.id !== board.id);
-                            this._deletedBoardIds.add(board.id);
-                            this._dirtyBoardIds.delete(board.id);
-                            this._projectMetaDirty = true;
-
-                            if (this.state.activeBoardId === board.id) {
-                                this.switchToBoard(this.project.boards[0].id);
-                            } else {
-                                this.renderLibrary();
-                            }
-                            await this.autoSaveProject();
-                            await this.cleanupUnusedAssets();
-                        })();
-                    }
+                    this.openBoardOptionsModal(board.id);
                 });
             }
 
             this.dom.libBoardList.appendChild(item);
         });
+    }
+
+    openBoardOptionsModal(boardId) {
+        if (!this.project || !Array.isArray(this.project.boards)) return;
+        const board = this.project.boards.find(b => b.id === boardId);
+        if (!board) return;
+        this._optionsBoardId = board.id;
+        if (this.dom.libPopup) {
+            this.dom.libPopup.classList.add('hidden');
+        }
+        this.ui.openBoardOptionsModal(board.name, board.gridStyle || 'default');
+    }
+
+    closeBoardOptionsModal() {
+        this._optionsBoardId = null;
+        this.ui.closeBoardOptionsModal();
+    }
+
+    setBoardGridStyle(boardId, style) {
+        if (!this.project || !Array.isArray(this.project.boards)) return;
+        const board = this.project.boards.find(b => b.id === boardId);
+        if (!board) return;
+
+        const valid = (style === 'none' || style === 'dots' || style === 'squares' || style === 'lines')
+            ? style
+            : 'default';
+
+        if (valid === 'default') {
+            delete board.gridStyle;
+        } else {
+            board.gridStyle = valid;
+        }
+
+        this._dirtyBoardIds.add(board.id);
+        this.ui.syncBoardGridButtons(valid);
+
+        if (board.id === this.state.activeBoardId) {
+            this.applyEffectiveGrid(board);
+        }
+
+        this.autoSaveProject();
+    }
+
+    renameBoard(board) {
+        if (!board) return;
+        const newName = prompt(t('library.promptRenameBoard'), board.name);
+        if (newName && newName.trim() !== "") {
+            board.name = newName.trim();
+            this._dirtyBoardIds.add(board.id);
+            this._projectMetaDirty = true;
+            this.renderLibrary();
+            this.autoSaveProject();
+        }
+    }
+
+    deleteBoard(board) {
+        if (!board || !this.project || !Array.isArray(this.project.boards)) return;
+        const isLastBoard = this.project.boards.length <= 1;
+        const confirmMsg = isLastBoard
+            ? t('library.confirmDeleteLastBoard', { boardName: board.name, projectName: this.project.name })
+            : t('library.confirmDeleteBoard', { name: board.name });
+
+        if (confirm(confirmMsg)) {
+            (async () => {
+                if (isLastBoard) {
+                    if (this.fs && this.state.activeWorkspaceId) {
+                        await this.fs.deleteNode(this.state.activeWorkspaceId);
+                        if (this.fsUI) this.fsUI.render();
+                        await this.checkSavedProject();
+                    } else if (this.state.activeWorkspaceId) {
+                        const wsId = this.state.activeWorkspaceId;
+                        this.closeActiveWorkspaceWithoutSave();
+                        await FluxDB.deleteWorkspaceStorage(wsId);
+                        await this.cleanupUnusedAssets();
+                        await this.checkSavedProject();
+                    } else {
+                        await this.returnToHome();
+                    }
+                    return;
+                }
+
+                this.project.boards = this.project.boards.filter(b => b.id !== board.id);
+                this._deletedBoardIds.add(board.id);
+                this._dirtyBoardIds.delete(board.id);
+                this._projectMetaDirty = true;
+
+                if (this.state.activeBoardId === board.id) {
+                    this.switchToBoard(this.project.boards[0].id);
+                } else {
+                    this.renderLibrary();
+                }
+                await this.autoSaveProject();
+                await this.cleanupUnusedAssets();
+            })();
+        }
     }
 
     reorderBoards(srcId, targetId) {
@@ -6664,6 +6749,7 @@ class FluxApp {
         const board = this.project.boards.find(b => b.id === id);
         if (this.whiteboard && board) {
             this.whiteboard.loadState({ elements: board.elements, view: board.view });
+            this.applyEffectiveGrid(board);
             this.whiteboard.history.undoStack = []; this.whiteboard.history.redoStack = [];
             this.syncHistoryUI(); this.updateEditBar(); this.whiteboard.render();
         }
@@ -6913,13 +6999,29 @@ class FluxApp {
         this.refreshViewportAfterMarginChange();
     }
 
+    applyEffectiveGrid(board = this.getActiveBoard()) {
+        if (!this.whiteboard) return;
+        const override = board && board.gridStyle ? board.gridStyle : null;
+        if (override === 'none') {
+            this.whiteboard.setGridEnabled(false);
+        } else if (override === 'dots' || override === 'squares' || override === 'lines') {
+            this.whiteboard.setGridEnabled(true);
+            this.whiteboard.setGridStyle(override);
+        } else {
+            const globalEnabled = this.state.gridEnabled !== false;
+            this.whiteboard.setGridEnabled(globalEnabled);
+            if (globalEnabled) {
+                this.whiteboard.setGridStyle(this.state.gridStyle || 'dots');
+            }
+        }
+    }
+
     setGridEnabled(enabled) {
         const isEnabled = !!enabled;
+        this.state.gridEnabled = isEnabled;
         this.ui.setGridEnabledUI(isEnabled);
         localStorage.setItem('flux-grid', isEnabled ? 'true' : 'false');
-        if (this.whiteboard) {
-            this.whiteboard.setGridEnabled(isEnabled);
-        }
+        this.applyEffectiveGrid();
     }
 
     setGridStyle(style) {
@@ -6933,9 +7035,7 @@ class FluxApp {
             : 10;
 
         this.ui.setGridStyleUI(validStyle, spacing, opacity);
-        if (this.whiteboard) {
-            this.whiteboard.setGridStyle(validStyle);
-        }
+        this.applyEffectiveGrid();
     }
 
     setGridSpacing(val) {
@@ -7135,7 +7235,10 @@ class FluxApp {
         this.state.activeBoardId = id;
         this._dirtyBoardIds.add(id);
         this._projectMetaDirty = true;
-        if(this.whiteboard) this.whiteboard.clearBoard();
+        if (this.whiteboard) {
+            this.whiteboard.clearBoard();
+            this.applyEffectiveGrid(newBoard);
+        }
         this.renderLibrary();
         this.autoSaveProject();
         if (this.state.boardActive) {
@@ -7158,6 +7261,7 @@ class FluxApp {
         }
         this.closeEditorOptionsModal();
         this.closeEditorHeadingsPopover();
+        this.closeBoardOptionsModal();
         this.setEditorSplitMode(null, true);
         this.state.lastEditorSplitMode = null;
         if (this.dom.editorOverlay) this.dom.editorOverlay.classList.add('hidden');
