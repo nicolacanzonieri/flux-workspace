@@ -329,7 +329,7 @@ body.editor-split-top .bottom-toolbar {
 }
 body.pdf-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right),
 body.editor-split-top .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
-    bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(94px + env(safe-area-inset-bottom, 0px)) !important;
 }
 body.pdf-split-top .edit-toolbar.pen-pos-top,
 body.editor-split-top .edit-toolbar.pen-pos-top {
@@ -351,7 +351,7 @@ body.editor-split-bottom .bottom-toolbar {
 }
 body.pdf-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right),
 body.editor-split-bottom .edit-toolbar:not(.pen-pos-top):not(.pen-pos-left):not(.pen-pos-right) {
-    bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 112px) !important;
+    bottom: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5 + 102px) !important;
 }
 body.pdf-split-bottom .edit-toolbar.pen-pos-top,
 body.editor-split-bottom .edit-toolbar.pen-pos-top {
