@@ -264,7 +264,7 @@ class FluxOnboarding {
         if (this.dom.title && this.dom.title.parentElement) {
             const leftCol = this.dom.title.parentElement;
             const existingSlot = leftCol.querySelector('.ob-hero-badge-slot');
-            if (isHero) {
+            if (isComplete) {
                 if (!existingSlot) {
                     const slot = document.createElement('div');
                     slot.className = 'ob-hero-badge-slot';
@@ -1322,30 +1322,7 @@ class FluxOnboarding {
     // WELCOME SCREEN
     // ---------------------------------------------------------
     renderWelcomeStep() {
-        const heroSlot = this.dom.title && this.dom.title.parentElement
-            ? this.dom.title.parentElement.querySelector('.ob-hero-badge-slot')
-            : null;
-        if (heroSlot) {
-            heroSlot.innerHTML = `<img src="icon.png" alt="Flux" class="ob-hero-logo" />`;
-        }
-
-        const features = [
-            'onboarding.welcome.featBoard',
-            'onboarding.welcome.featPdf',
-            'onboarding.welcome.featNotes',
-            'onboarding.welcome.featOffline'
-        ];
-
-        const pillsWrap = document.createElement('div');
-        pillsWrap.className = 'ob-hero-features';
-        pillsWrap.innerHTML = features.map(key => `
-            <span class="ob-hero-pill">
-                <span class="ob-hero-pill-dot" aria-hidden="true"></span>
-                <span>${this.escapeHtml(this.tr(key))}</span>
-            </span>
-        `).join('');
-
-        this.dom.controls.appendChild(pillsWrap);
+        // Title and subtitle are rendered directly by render()
     }
 
     // ---------------------------------------------------------
@@ -1362,63 +1339,6 @@ class FluxOnboarding {
                 </div>
             `;
         }
-
-        const state = (this.app && this.app.state) ? this.app.state : {};
-
-        const themeKeyMap = {
-            dark: 'settings.appearance.themeDark',
-            light: 'settings.appearance.themeLight',
-            system: 'settings.appearance.themeSystem'
-        };
-        const themeLabel = this.tr(themeKeyMap[state.themeMode] || 'settings.appearance.themeDark');
-
-        const editorLabel = state.markdownEditorEnabled
-            ? 'Markdown + LaTeX'
-            : this.tr('onboarding.editor.plainTitle');
-
-        const gridEnabled = (this.app && this.app.whiteboard && this.app.whiteboard.config)
-            ? !!this.app.whiteboard.config.gridEnabled
-            : (localStorage.getItem('flux-grid') !== 'false');
-        const gridStyleMap = {
-            dots: 'onboarding.grid.dots',
-            squares: 'onboarding.grid.squares',
-            lines: 'onboarding.grid.lines'
-        };
-        const gridLabel = gridEnabled
-            ? this.tr(gridStyleMap[state.gridStyle] || 'onboarding.grid.dots')
-            : this.tr('onboarding.grid.none');
-
-        const recapItems = [
-            { key: this.tr('onboarding.complete.recapTheme'), val: themeLabel }
-        ];
-
-        if (state.deviceType) {
-            recapItems.push({
-                key: this.tr('onboarding.complete.recapDevice'),
-                val: this.tr(`onboarding.device.${state.deviceType}`)
-            });
-        }
-
-        recapItems.push(
-            { key: this.tr('onboarding.complete.recapEditor'), val: editorLabel },
-            { key: this.tr('onboarding.complete.recapGrid'), val: gridLabel }
-        );
-
-        const wrap = document.createElement('div');
-        wrap.className = 'ob-recap-wrap';
-        wrap.innerHTML = `
-            <span class="ob-section-label">${this.escapeHtml(this.tr('onboarding.complete.recapLabel'))}</span>
-            <div class="ob-recap-grid">
-                ${recapItems.map(item => `
-                    <div class="ob-recap-item">
-                        <span class="ob-recap-key">${this.escapeHtml(item.key)}</span>
-                        <span class="ob-recap-val">${this.escapeHtml(item.val)}</span>
-                    </div>
-                `).join('')}
-            </div>
-        `;
-
-        this.dom.controls.appendChild(wrap);
     }
 }
 
