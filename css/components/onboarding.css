@@ -1492,3 +1492,102 @@ body.onboarding-active #home-menu {
         transition: none !important;
     }
 }
+
+/* Welcome & Complete Hero Pages */
+.ob-body.ob-hero-mode {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
+    padding: 32px 26px;
+}
+
+.ob-body.ob-hero-mode .ob-left-col {
+    margin: auto 0;
+    align-items: center;
+    max-width: 540px;
+    width: 100%;
+    gap: 14px;
+}
+
+.ob-body.ob-hero-mode .ob-title {
+    font-size: 2rem;
+    font-weight: 500;
+}
+
+.ob-body.ob-hero-mode .ob-subtitle {
+    max-width: 460px;
+    font-size: 0.98rem;
+}
+
+.ob-body.ob-hero-mode .ob-controls {
+    width: 100%;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.ob-body.ob-hero-mode .ob-controls:empty {
+    display: none;
+}
+
+.ob-body.ob-hero-mode .ob-right-col {
+    display: none;
+}
+
+.ob-hero-badge-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.ob-hero-check {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: var(--btn-hover-bg);
+    border: 2px solid var(--accent-color);
+    color: var(--accent-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 28px var(--accent-glow);
+    animation: obHeroPop 0.42s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@keyframes obHeroPop {
+    0% {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (max-width: 520px), (max-height: 620px) {
+    .ob-body.ob-hero-mode {
+        padding: 20px 16px;
+    }
+
+    .ob-body.ob-hero-mode .ob-title {
+        font-size: 1.55rem;
+    }
+
+    .ob-body.ob-hero-mode .ob-subtitle {
+        font-size: 0.88rem;
+    }
+
+    .ob-hero-check {
+        width: 60px;
+        height: 60px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ob-hero-check {
+        animation: none !important;
+    }
+}
