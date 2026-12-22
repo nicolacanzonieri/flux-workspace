@@ -12,6 +12,7 @@ class FluxFileSystem {
         this.lastActiveWorkspaceId = null;
         this.searchQuery = '';
         this.sortBy = 'updatedDesc'; // 'updatedDesc' | 'nameAsc'
+        this.viewMode = 'grid'; // 'grid' | 'list'
         this._initialized = false;
     }
 
@@ -58,6 +59,7 @@ class FluxFileSystem {
                 ? candidateWsId
                 : null;
             this.sortBy = meta.sortBy === 'nameAsc' ? 'nameAsc' : 'updatedDesc';
+            this.viewMode = meta.viewMode === 'list' ? 'list' : 'grid';
         }
         this._initialized = true;
         return this.nodes;
@@ -80,7 +82,8 @@ class FluxFileSystem {
         await FluxDB.setFsMeta({
             currentFolderId: this.currentFolderId ?? null,
             lastActiveWorkspaceId: this.lastActiveWorkspaceId ?? null,
-            sortBy: this.sortBy || 'updatedDesc'
+            sortBy: this.sortBy || 'updatedDesc',
+            viewMode: this.viewMode || 'grid'
         }, 'vfs_state');
     }
 
@@ -122,6 +125,12 @@ class FluxFileSystem {
         this.sortBy = sortBy === 'nameAsc' ? 'nameAsc' : 'updatedDesc';
         await this._saveMeta();
         return this.sortBy;
+    }
+
+    async setViewMode(viewMode) {
+        this.viewMode = viewMode === 'list' ? 'list' : 'grid';
+        await this._saveMeta();
+        return this.viewMode;
     }
 
     setSearchQuery(query) {
