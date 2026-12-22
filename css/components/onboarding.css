@@ -84,6 +84,7 @@ body.onboarding-active #home-menu {
     visibility: visible;
 }
 
+.onboarding-overlay.hidden,
 .onboarding-overlay.ob-closing {
     opacity: 0;
     pointer-events: none;

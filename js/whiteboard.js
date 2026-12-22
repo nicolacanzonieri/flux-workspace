@@ -1147,6 +1147,7 @@ class FluxWhiteboard {
         }
         this._isTrackpadGesturing = false;
         this._gestureLastScale = 1;
+        this._lastGestureEventTime = 0;
         this.interaction.activePointers.clear();
         this.interaction.activePenId = null;
         this.interaction.activeDrawPointerId = null;
@@ -3281,20 +3282,30 @@ class FluxWhiteboard {
 
     handleWheel(e) {
         e.preventDefault();
+        const now = Date.now();
+        if (this._isTrackpadGesturing && (!this._lastGestureEventTime || now - this._lastGestureEventTime > 400)) {
+            this._isTrackpadGesturing = false;
+        }
+        const modeMult = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 100 : 1);
+        const deltaX = e.deltaX * modeMult;
+        const deltaY = e.deltaY * modeMult;
+
         // Control + Wheel = Zoom (also trackpad pinch in Chrome/Firefox/Edge)
         if (e.ctrlKey) {
-            if (this._isTrackpadGesturing || (this._lastGestureEventTime && Date.now() - this._lastGestureEventTime < 120)) {
+            if (this._isTrackpadGesturing || (this._lastGestureEventTime && now - this._lastGestureEventTime < 120)) {
                 return;
             }
-            const deltaY = e.deltaMode === 1 ? e.deltaY * 16 : (e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY);
             const factor = Math.max(0.5, Math.min(2.0, Math.exp(-deltaY * this.config.zoomSensitivity)));
             this.interaction.isZooming = true;
             this.applyZoom(factor, e.clientX, e.clientY);
             this.scheduleZoomEndRefresh(150);
         } else {
+            if (now - (this._lastGestureEventTime || 0) > 400) {
+                this._isTrackpadGesturing = false;
+            }
             // Regular Wheel = Pan
-            this.view.offsetX -= e.deltaX; 
-            this.view.offsetY -= e.deltaY; 
+            this.view.offsetX -= deltaX; 
+            this.view.offsetY -= deltaY; 
         }
         this.invalidateStaticLayer();
         this.requestRender();
@@ -3304,7 +3315,14 @@ class FluxWhiteboard {
     }
 
     isTouchScreenGestureActive() {
-        if (this.interaction.isPinching || this.interaction.activePointers.size > 0) return true;
+        let hasTouchPointer = false;
+        for (const ptr of this.interaction.activePointers.values()) {
+            if (ptr.type === 'touch') {
+                hasTouchPointer = true;
+                break;
+            }
+        }
+        if (this.interaction.isPinching || hasTouchPointer) return true;
         return !!(window.__fluxLastTouchTime && (Date.now() - window.__fluxLastTouchTime) < 800);
     }
 

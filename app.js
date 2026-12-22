@@ -867,6 +867,11 @@ class FluxApp {
                     localStorage.setItem('flux-onboarding-completed', 'true');
                 } catch (_) {}
 
+                const onboardingEl = document.getElementById('onboarding-overlay');
+                if (onboardingEl && document.activeElement && onboardingEl.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+                    document.activeElement.blur();
+                }
+
                 document.body.classList.remove('onboarding-active');
                 if (this.dom.topNav) this.dom.topNav.classList.remove('hidden');
                 if (this.dom.menu) this.dom.menu.classList.remove('hidden');
@@ -3509,6 +3514,12 @@ class FluxApp {
     loadProjectAndStart(animate = true) {
         this.state.boardActive = true;
         this.ui.showBoardShell();
+        if (document.activeElement && document.activeElement !== document.body && document.activeElement !== this.dom.canvas && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
+        if (window.scrollX !== 0 || window.scrollY !== 0) {
+            window.scrollTo(0, 0);
+        }
         this.syncGeminiButtonVisibility();
         this.renderLibrary();
 
@@ -3516,10 +3527,18 @@ class FluxApp {
             ? this.project.activeBoardId
             : (this.project.boards.length > 0 ? this.project.boards[0].id : null);
 
+        if (this.whiteboard) {
+            this.whiteboard.resetActivePointers();
+        }
         if (targetBoardId) {
             this.switchToBoard(targetBoardId, false);
         }
-        if (this.whiteboard) this.whiteboard.resize();
+        if (this.whiteboard) {
+            this.whiteboard.resize();
+            if (typeof this.whiteboard.focusCanvas === 'function') {
+                this.whiteboard.focusCanvas();
+            }
+        }
         if (animate) {
             this.playBoardEntranceSequence();
         }

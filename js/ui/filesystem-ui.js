@@ -197,6 +197,9 @@ class FluxFileSystemUI {
 
     closeModal() {
         this.closeItemMenu();
+        if (document.activeElement && this.dom.modal && this.dom.modal.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
         if (this.dom.modal) {
             this.dom.modal.classList.add('hidden');
         }
@@ -535,6 +538,9 @@ class FluxFileSystemUI {
     }
 
     closeNameModal() {
+        if (this.dom.nameInput && document.activeElement === this.dom.nameInput) {
+            this.dom.nameInput.blur();
+        }
         this._nameModalState = null;
         if (this.dom.nameModal) {
             this.dom.nameModal.classList.add('hidden');
