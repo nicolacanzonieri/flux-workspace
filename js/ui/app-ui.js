@@ -183,6 +183,7 @@ class FluxAppUI {
             holdStraightenDelayNumber: document.getElementById('input-hold-straighten-delay-number'),
             btnHoldStraightenDelayMinus: document.getElementById('btn-hold-straighten-delay-minus'),
             btnHoldStraightenDelayPlus: document.getElementById('btn-hold-straighten-delay-plus'),
+            rememberColorsToggle: document.getElementById('remember-element-colors-toggle'),
             pdfNavModeBtns: document.querySelectorAll('.pdf-nav-mode-btn'),
             pdfNavArrowsControls: document.getElementById('pdf-nav-arrows-controls'),
             pdfEdgeZoneControls: document.getElementById('pdf-edge-zone-controls'),
@@ -795,6 +796,12 @@ class FluxAppUI {
         if (this.dom.holdStraightenDelayNumber) this.dom.holdStraightenDelayNumber.value = snapped;
         if (this.dom.holdStraightenDelaySlider) this.dom.holdStraightenDelaySlider.value = snapped;
         if (this.dom.holdStraightenDelayValue) this.dom.holdStraightenDelayValue.textContent = `${snapped}ms`;
+    }
+
+    setRememberColorsUI(isEnabled) {
+        if (this.dom.rememberColorsToggle) {
+            this.dom.rememberColorsToggle.checked = !!isEnabled;
+        }
     }
 
     setPdfNavModeUI(mode) {

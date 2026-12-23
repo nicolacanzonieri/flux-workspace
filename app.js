@@ -767,6 +767,15 @@ class FluxApp {
             longPressIndicatorMode: 'fade',
             holdStraightenEnabled: false,
             holdStraightenDelay: 500,
+            rememberElementColors: false,
+            lastElementColors: {
+                line: { color: 'auto', isAuto: true },
+                shape: { color: 'auto', isAuto: true },
+                shapeFill: { color: 'transparent', isAuto: false },
+                text: { color: 'auto', isAuto: true },
+                formula: { color: 'auto', isAuto: true },
+                pdf: { color: 'auto', isAuto: true }
+            },
             pdfNavMode: 'arrows',
             pdfEdgeZoneWidth: 64,
             pdfNavDelaySec: 3,
@@ -1831,6 +1840,26 @@ class FluxApp {
         const savedHoldStraighten = localStorage.getItem('flux-hold-straighten') === 'true';
         this.setHoldStraightenEnabled(savedHoldStraighten, false);
 
+        const savedRememberColors = localStorage.getItem('flux-remember-element-colors') === 'true';
+        this.setRememberElementColors(savedRememberColors, false);
+        try {
+            const rawLastColors = localStorage.getItem('flux-last-element-colors');
+            if (rawLastColors) {
+                const parsed = JSON.parse(rawLastColors);
+                if (parsed && typeof parsed === 'object') {
+                    Object.keys(this.state.lastElementColors).forEach(key => {
+                        const entry = parsed[key];
+                        if (entry && typeof entry === 'object' && typeof entry.color === 'string') {
+                            this.state.lastElementColors[key] = {
+                                color: entry.color,
+                                isAuto: !!entry.isAuto
+                            };
+                        }
+                    });
+                }
+            }
+        } catch (_) {}
+
         const savedPdfNavMode = localStorage.getItem('flux-pdf-nav-mode') || this.getDefaultPdfNavMode();
         this.setPdfNavMode(savedPdfNavMode, false);
 
@@ -2890,6 +2919,12 @@ class FluxApp {
             });
         }
 
+        if (this.dom.rememberColorsToggle) {
+            this.dom.rememberColorsToggle.addEventListener('change', e => {
+                this.setRememberElementColors(e.target.checked);
+            });
+        }
+
         if (this.dom.pdfNavModeBtns) {
             this.dom.pdfNavModeBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -3063,7 +3098,9 @@ class FluxApp {
 
         this.dom.shapeOptBtns.forEach(btn => btn.addEventListener('click', () => {
             const type = btn.getAttribute('data-shape');
-            this.whiteboard.addShape(type, this.getAutoColor());
+            const strokeC = this.getElementColorPreset('shape');
+            const fillC = this.getElementColorPreset('shapeFill');
+            this.whiteboard.addShape(type, strokeC.color, strokeC.isAuto, fillC.color, fillC.isAuto);
             this.dom.shapesModal.classList.add('hidden'); this.selectTool('select');
         }));
 
@@ -4136,10 +4173,11 @@ class FluxApp {
     async addPastedPdfBlob(blob, fileName = null) {
         if (!blob || !this.whiteboard) return;
         const name = (fileName && fileName.trim()) ? fileName.trim() : (blob.name ? blob.name : t('app.pastedPdfName'));
+        const c = this.getElementColorPreset('pdf');
         try {
             const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
             await FluxDB.saveAsset(assetId, blob);
-            this.whiteboard.addPDF(name, null, assetId);
+            this.whiteboard.addPDF(name, null, assetId, c.color, c.isAuto);
             this.selectTool('select');
             this.scheduleAutoSave();
             this.showToast(t('app.toast.pdfPasted'));
@@ -4147,7 +4185,7 @@ class FluxApp {
             console.error("Error storing pasted PDF asset:", err);
             const reader = new FileReader();
             reader.onload = (event) => {
-                this.whiteboard.addPDF(name, event.target.result);
+                this.whiteboard.addPDF(name, event.target.result, null, c.color, c.isAuto);
                 this.selectTool('select');
                 this.scheduleAutoSave();
                 this.showToast(t('app.toast.pdfPasted'));
@@ -4158,7 +4196,8 @@ class FluxApp {
 
     addPastedText(text) {
         if (!this.whiteboard || !text || !text.trim()) return false;
-        this.whiteboard.addTextWithContent(text, this.getAutoColor());
+        const c = this.getElementColorPreset(this.isPureFormulaContent(text) ? 'formula' : 'text');
+        this.whiteboard.addTextWithContent(text, c.color, c.isAuto);
         this.selectTool('select');
         this.scheduleAutoSave();
         this.showToast(t('app.toast.textPasted'));
@@ -4335,12 +4374,13 @@ class FluxApp {
     async handlePdfUpload(e) {
         const file = e.target.files[0];
         if (!file) return;
+        const c = this.getElementColorPreset('pdf');
         try {
             // Save binary Blob directly to IndexedDB to avoid multi-megabyte base64 strings
             const assetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
             await FluxDB.saveAsset(assetId, file);
             if (this.whiteboard) {
-                this.whiteboard.addPDF(file.name, null, assetId);
+                this.whiteboard.addPDF(file.name, null, assetId, c.color, c.isAuto);
                 this.selectTool('select');
             }
             this.scheduleAutoSave();
@@ -4349,7 +4389,7 @@ class FluxApp {
             // Fallback for older environments
             const reader = new FileReader();
             reader.onload = (event) => {
-                this.whiteboard.addPDF(file.name, event.target.result);
+                this.whiteboard.addPDF(file.name, event.target.result, null, c.color, c.isAuto);
                 this.selectTool('select');
                 this.scheduleAutoSave();
             };
@@ -4904,6 +4944,66 @@ class FluxApp {
         if (this.whiteboard) {
             this.whiteboard.setHoldStraightenDelay(snapped);
         }
+    }
+
+    isPureFormulaContent(rawContent) {
+        const content = String(rawContent || '').trim();
+        return content.startsWith('$$') && content.endsWith('$$') && content.length >= 4 && content.indexOf('$$', 2) === content.length - 2;
+    }
+
+    setRememberElementColors(enabled, persist = true) {
+        const isEnabled = !!enabled;
+        this.state.rememberElementColors = isEnabled;
+        if (persist) {
+            localStorage.setItem('flux-remember-element-colors', isEnabled ? 'true' : 'false');
+        }
+        this.ui.setRememberColorsUI(isEnabled);
+    }
+
+    getElementColorPreset(key) {
+        if (key === 'shapeFill') {
+            if (!this.state.rememberElementColors) {
+                return { color: 'transparent', isAuto: false };
+            }
+            const entry = this.state.lastElementColors && this.state.lastElementColors.shapeFill;
+            if (!entry) return { color: 'transparent', isAuto: false };
+            if (entry.isAuto || entry.color === 'auto') {
+                return { color: this.getAutoColor(), isAuto: true };
+            }
+            return { color: entry.color || 'transparent', isAuto: false };
+        }
+
+        if (!this.state.rememberElementColors) {
+            return { color: this.getAutoColor(), isAuto: true };
+        }
+        const entry = this.state.lastElementColors && this.state.lastElementColors[key];
+        if (!entry || entry.isAuto || entry.color === 'auto' || !entry.color) {
+            return { color: this.getAutoColor(), isAuto: true };
+        }
+        return { color: entry.color, isAuto: false };
+    }
+
+    saveLastElementColor(el, pickingMode, color, isAuto) {
+        if (!el) return;
+        let key = null;
+        if (pickingMode === 'fill') {
+            if (el.type === 'shape') key = 'shapeFill';
+        } else {
+            if (el.type === 'line') key = 'line';
+            else if (el.type === 'shape') key = 'shape';
+            else if (el.type === 'pdf') key = 'pdf';
+            else if (el.type === 'text') key = this.isPureFormulaContent(el.content) ? 'formula' : 'text';
+        }
+        if (!key) return;
+
+        if (!this.state.lastElementColors) this.state.lastElementColors = {};
+        this.state.lastElementColors[key] = {
+            color: isAuto ? 'auto' : color,
+            isAuto: !!isAuto
+        };
+        try {
+            localStorage.setItem('flux-last-element-colors', JSON.stringify(this.state.lastElementColors));
+        } catch (_) {}
     }
 
     getDefaultPdfNavMode(deviceType = this.state.deviceType) {
@@ -6162,7 +6262,8 @@ class FluxApp {
 
     createFormulaAction() {
         if (this.whiteboard) {
-            this.whiteboard.addFormula(this.getAutoColor());
+            const c = this.getElementColorPreset('formula');
+            this.whiteboard.addFormula(c.color, c.isAuto);
             this.openFormulaEditor();
         }
     }
@@ -6371,6 +6472,7 @@ class FluxApp {
                         el.color = color;
                         el.isAutoColor = false;
                     }
+                    this.saveLastElementColor(el, this.state.pickingMode, color, isAuto);
                     if (el.type === 'pen') {
                         this.state.penColor = color;
                         this.state.penIsAuto = isAuto;
@@ -6390,6 +6492,7 @@ class FluxApp {
                         el.fillColor = color;
                         el.isAutoFill = false;
                     }
+                    this.saveLastElementColor(el, this.state.pickingMode, color, isAuto);
                 }
                 if (el.type === 'text' || el.type === 'pdf') {
                     if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
@@ -6810,10 +6913,12 @@ class FluxApp {
 
     createLineAction() {
         if(this.whiteboard){
+            const c = this.getElementColorPreset('line');
             this.whiteboard.addLine(
-                this.getAutoColor(), 
+                c.color, 
                 !!this.state.lineSnapActive, 
-                !!this.state.lineEndpointSnapActive
+                !!this.state.lineEndpointSnapActive,
+                c.isAuto
             );
             this.selectTool('select');
         }
@@ -6821,7 +6926,8 @@ class FluxApp {
     
     createTextAction() { 
         if(this.whiteboard){ 
-            this.whiteboard.addText(this.getAutoColor()); 
+            const c = this.getElementColorPreset('text');
+            this.whiteboard.addText(c.color, c.isAuto); 
             this.selectTool('select'); 
         } 
     }

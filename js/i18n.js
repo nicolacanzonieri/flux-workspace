@@ -427,6 +427,8 @@ class FluxI18n {
                 'settings.board.lpDesc': 'Choose whether the circular hold indicator is hidden, fades in smoothly, or appears immediately.',
                 'settings.board.holdStraighten': 'Hold to Straighten',
                 'settings.board.holdStraightenDesc': 'Hold still at the end of a pen stroke to automatically snap it into a straight line.',
+                'settings.board.rememberColors': 'Remember Last Element Color',
+                'settings.board.rememberColorsDesc': 'When enabled, new lines, shapes (stroke and fill), text, formulas, and PDF cards use the last color applied to that element type.',
 
                 // Settings -> Editor
                 'settings.editor.markdown': 'Markdown Editor',
@@ -1270,6 +1272,8 @@ class FluxI18n {
                 'settings.board.lpDesc': 'Scegli se l\'indicatore circolare di pressione è nascosto, appare in dissolvenza o immediatamente.',
                 'settings.board.holdStraighten': 'Tieni fermo per raddrizzare',
                 'settings.board.holdStraightenDesc': 'Tieni fermo alla fine di un tratto a penna per trasformarlo automaticamente in una linea retta.',
+                'settings.board.rememberColors': 'Ricorda ultimo colore per elemento',
+                'settings.board.rememberColorsDesc': 'Se attivo, nuove linee, forme (bordo e riempimento), testo, formule e schede PDF useranno l\'ultimo colore applicato a quel tipo di elemento.',
 
                 // Settings -> Editor
                 'settings.editor.markdown': 'Editor Markdown',
