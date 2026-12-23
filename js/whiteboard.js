@@ -2521,7 +2521,8 @@ class FluxWhiteboard {
         }
         if (window.flux) {
             window.flux.syncHistoryUI();
-            window.flux.scheduleAutoSave();
+            if (window.flux.markContentModified) window.flux.markContentModified();
+            else window.flux.scheduleAutoSave();
         }
     }
 
@@ -2651,7 +2652,8 @@ class FluxWhiteboard {
         if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
-            window.flux.scheduleAutoSave();
+            if (window.flux.markContentModified) window.flux.markContentModified();
+            else window.flux.scheduleAutoSave();
         }
     }
 
@@ -2669,7 +2671,8 @@ class FluxWhiteboard {
         if (window.flux) {
             window.flux.syncHistoryUI();
             window.flux.updateEditBar();
-            window.flux.scheduleAutoSave();
+            if (window.flux.markContentModified) window.flux.markContentModified();
+            else window.flux.scheduleAutoSave();
         }
     }
 
