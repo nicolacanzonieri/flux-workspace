@@ -36,7 +36,6 @@ document.addEventListener('keydown', (e) => {
     // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U) ---
     // These specific shortcuts must work EVEN IF the user is typing in a textarea.
     const isMdOpen = app.isMarkdownEditorOpen ? app.isMarkdownEditorOpen() : !app.dom.editorOverlay.classList.contains('hidden');
-    const isFormulaOpen = app.isFormulaEditorOpen ? app.isFormulaEditorOpen() : !app.dom.formulaOverlay.classList.contains('hidden');
 
     if (isCmdOrCtrl && !e.shiftKey && app.state.markdownEditorEnabled && isMdOpen && document.activeElement === app.dom.mdInput) {
         const k = e.key.toLowerCase();
@@ -68,12 +67,6 @@ document.addEventListener('keydown', (e) => {
         if (isMdOpen) {
             e.preventDefault();
             app.saveAndCloseMarkdownEditor();
-            return;
-        }
-        // Case C: Formula/LaTeX Editor is open
-        if (isFormulaOpen) {
-            e.preventDefault();
-            app.saveAndCloseFormulaEditor();
             return;
         }
     }
@@ -360,10 +353,6 @@ document.addEventListener('keydown', (e) => {
         case 't':
             // T = Text Tool
             app.createTextAction();
-            break;
-        case 'e':
-            // E = Equation/Math Tool
-            app.createFormulaAction();
             break;
         case 'i':
             // I = Image Tool (Opens image source modal)

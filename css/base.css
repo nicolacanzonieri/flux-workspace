@@ -77,8 +77,7 @@ input, textarea, [contenteditable="true"] {
 .pdf-toolbar .pdf-highlight-height-btn,
 .pdf-toolbar .pdf-highlight-color-btn,
 .editor-toolbar-bottom,
-.editor-toolbar-bottom .md-btn,
-.editor-toolbar-bottom .latex-btn {
+.editor-toolbar-bottom .md-btn {
     touch-action: pan-x;
 }
 

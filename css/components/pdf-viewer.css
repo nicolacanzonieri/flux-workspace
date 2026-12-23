@@ -780,8 +780,7 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
 
 /* Colored Window Control Buttons for PDF Viewer & Editors */
 #btn-close-pdf,
-#btn-close-editor,
-#btn-close-formula {
+#btn-close-editor {
     color: var(--pdf-close-color);
     background: var(--pdf-close-bg);
     border-color: var(--pdf-close-border);
@@ -799,8 +798,7 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
 
 @media (hover: hover) and (pointer: fine) {
     #btn-close-pdf:hover,
-    #btn-close-editor:hover,
-    #btn-close-formula:hover {
+    #btn-close-editor:hover {
         color: var(--pdf-close-hover-color);
         background: var(--pdf-close-hover-bg);
         border-color: var(--pdf-close-hover-border);
