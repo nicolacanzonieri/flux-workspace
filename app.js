@@ -3542,6 +3542,239 @@ class FluxApp {
         }
     }
 
+    async readProjectFileForComparison(file) {
+        if (!file) throw new Error(t('app.alert.invalidProject'));
+        const fileName = file.name || '';
+        const lastDot = fileName.lastIndexOf('.');
+        const baseFileName = (lastDot > 0 ? fileName.substring(0, lastDot) : fileName).trim();
+
+        let data = null;
+        let manifest = null;
+        let zipContents = null;
+        let loadedAsZip = false;
+
+        if (window.JSZip) {
+            try {
+                const zip = new JSZip();
+                const contents = await zip.loadAsync(file);
+                loadedAsZip = true;
+
+                const manifestEntry = contents.file('manifest.json');
+                if (manifestEntry) {
+                    try {
+                        manifest = JSON.parse(await manifestEntry.async('string'));
+                    } catch (_) {}
+                }
+
+                const jsonFiles = Object.keys(contents.files).filter(name =>
+                    !contents.files[name].dir && name.toLowerCase().endsWith('.json')
+                );
+                const projectJsonName =
+                    jsonFiles.find(n => n === 'project.json' || n.endsWith('/project.json')) ||
+                    jsonFiles.find(n => n !== 'manifest.json' && !n.endsWith('/manifest.json')) ||
+                    jsonFiles[0];
+
+                if (!projectJsonName) {
+                    throw new Error(t('app.alert.noJsonInArchive'));
+                }
+
+                const jsonContent = await contents.file(projectJsonName).async('string');
+                contents.remove(projectJsonName);
+                data = JSON.parse(jsonContent);
+                zipContents = contents;
+            } catch (zipErr) {
+                if (loadedAsZip) {
+                    throw zipErr;
+                }
+            }
+        }
+
+        if (!loadedAsZip) {
+            const text = await file.text();
+            data = JSON.parse(text);
+        }
+
+        if (!data || !Array.isArray(data.boards)) {
+            throw new Error(t('app.alert.invalidProject'));
+        }
+        if (data.boards.length === 0) {
+            throw new Error(t('app.alert.noBoardsInProject'));
+        }
+
+        const resolvedName =
+            (data.name && String(data.name).trim()) ||
+            (manifest && manifest.name && String(manifest.name).trim()) ||
+            baseFileName;
+        const contentUpdatedAt = (typeof data.contentUpdatedAt === 'number' && data.contentUpdatedAt > 0)
+            ? data.contentUpdatedAt
+            : ((manifest && typeof manifest.contentUpdatedAt === 'number' && manifest.contentUpdatedAt > 0)
+                ? manifest.contentUpdatedAt
+                : ((manifest && typeof manifest.exportedAt === 'number' && manifest.exportedAt > 0)
+                    ? manifest.exportedAt
+                    : 0));
+        const elementCount = FluxDB.countElements(data.boards);
+
+        return {
+            data,
+            resolvedName,
+            contentUpdatedAt,
+            elementCount,
+            zipContents
+        };
+    }
+
+    async updateWorkspaceFromFile(workspaceId, file) {
+        if (!workspaceId || !file) return false;
+        const targetNode = this.fs ? this.fs.getWorkspaceNode(workspaceId) : null;
+        if (!targetNode) return false;
+
+        if (this.state.boardActive && this.state.activeWorkspaceId === workspaceId) {
+            await this.flushActiveWorkspace();
+        }
+
+        const localProject = await FluxDB.loadWorkspaceProject(workspaceId);
+
+        let parsed;
+        try {
+            parsed = await this.readProjectFileForComparison(file);
+        } catch (err) {
+            console.error('Error reading update file:', err);
+            alert(t('fs.alert.updateReadError', { error: err && err.message ? err.message : String(err) }));
+            return false;
+        }
+
+        const localNameClean = (targetNode.name || '').trim().toLowerCase();
+        const incomingNameClean = (parsed.resolvedName || '').trim().toLowerCase();
+        if (localNameClean !== incomingNameClean) {
+            alert(t('fs.alert.updateNameMismatch', {
+                localName: targetNode.name,
+                fileName: parsed.resolvedName
+            }));
+            return false;
+        }
+
+        const localCount = FluxDB.countElements(localProject ? localProject.boards : []);
+        const localTs = (localProject && typeof localProject.contentUpdatedAt === 'number' && localProject.contentUpdatedAt > 0)
+            ? localProject.contentUpdatedAt
+            : (targetNode.contentUpdatedAt || 0);
+        const incomingCount = parsed.elementCount;
+        const incomingTs = parsed.contentUpdatedAt || 0;
+
+        const formatTs = (ts) => {
+            if (!ts || typeof ts !== 'number' || ts <= 0) return t('fs.unknownDate');
+            const locale = window.fluxI18n ? window.fluxI18n.getResolvedLanguage() : undefined;
+            return new Date(ts).toLocaleString(locale, {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        };
+
+        const canAutoUpdate = (incomingCount === localCount) && (incomingTs > localTs);
+        if (!canAutoUpdate) {
+            const confirmed = confirm(t('fs.confirm.updateWorkspace', {
+                name: targetNode.name,
+                localCount,
+                localDate: formatTs(localTs),
+                incomingCount,
+                incomingDate: formatTs(incomingTs)
+            }));
+            if (!confirmed) return false;
+        }
+
+        if (!this.katexStyles) {
+            await this.loadExternalStyles();
+        }
+
+        if (parsed.zipContents) {
+            const assetMimeMap = {
+                pdf: 'application/pdf',
+                png: 'image/png',
+                jpg: 'image/jpeg',
+                jpeg: 'image/jpeg',
+                webp: 'image/webp',
+                gif: 'image/gif',
+                svg: 'image/svg+xml',
+                bmp: 'image/bmp',
+                avif: 'image/avif'
+            };
+            const assetIdMap = new Map();
+            const assetEntries = Object.keys(parsed.zipContents.files).filter(
+                name => name.startsWith('assets/') && !parsed.zipContents.files[name].dir
+            );
+            for (const assetPath of assetEntries) {
+                let assetBlob = await parsed.zipContents.file(assetPath).async('blob');
+                const filename = assetPath.replace('assets/', '');
+                const lastDotIdx = filename.lastIndexOf('.');
+                const oldAssetId = lastDotIdx > 0 ? filename.substring(0, lastDotIdx) : filename;
+                const ext = lastDotIdx > 0 ? filename.substring(lastDotIdx + 1).toLowerCase() : '';
+                if ((!assetBlob.type || assetBlob.type === 'application/octet-stream') && assetMimeMap[ext]) {
+                    assetBlob = new Blob([assetBlob], { type: assetMimeMap[ext] });
+                }
+                const newAssetId = 'asset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                const savedId = await FluxDB.saveAsset(newAssetId, assetBlob);
+                if (savedId) {
+                    assetIdMap.set(oldAssetId, savedId);
+                }
+                parsed.zipContents.remove(assetPath);
+                assetBlob = null;
+            }
+
+            for (const board of parsed.data.boards) {
+                if (!board || !Array.isArray(board.elements)) continue;
+                for (const el of board.elements) {
+                    if (el && (el.type === 'pdf' || el.type === 'image') && el.assetId) {
+                        const mappedId = assetIdMap.get(el.assetId);
+                        if (mappedId) {
+                            el.assetId = mappedId;
+                        } else {
+                            delete el.assetId;
+                        }
+                    }
+                }
+            }
+        }
+
+        await this.migrateLegacyEmbeddedAssets(parsed.data);
+        this.syncProjectThemeColors(parsed.data);
+
+        const boards = parsed.data.boards;
+        const activeBoardId = (parsed.data.activeBoardId && boards.some(b => b.id === parsed.data.activeBoardId))
+            ? parsed.data.activeBoardId
+            : (boards[0] ? boards[0].id : null);
+
+        const updatedProject = {
+            id: workspaceId,
+            parentId: targetNode.parentId ?? null,
+            name: targetNode.name,
+            createdAt: targetNode.createdAt || Date.now(),
+            activeBoardId,
+            boards,
+            contentUpdatedAt: incomingTs || Date.now(),
+            elementCount: incomingCount
+        };
+
+        const saved = await FluxDB.saveWorkspaceProject(workspaceId, updatedProject, null, null);
+        if (!saved) {
+            alert(t('app.alert.loadWorkspaceError'));
+            return false;
+        }
+
+        if (this.state.boardActive && this.state.activeWorkspaceId === workspaceId) {
+            this._teardownActiveWorkspaceUI();
+            await this.openWorkspace(workspaceId, false);
+        }
+
+        if (this.fs) await this.fs.refresh();
+        if (this.fsUI) this.fsUI.render();
+        await this.checkSavedProject();
+        await this.cleanupUnusedAssets();
+        this.showToast(t('fs.toast.updatedFromFile', { name: targetNode.name }));
+        return true;
+    }
+
     async loadProjectFromJSON(jsonString, projectName, targetFolderId = undefined, assetIdMap = null, options = {}) {
         try {
             if (!this.katexStyles) {

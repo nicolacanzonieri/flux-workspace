@@ -13,6 +13,7 @@ class FluxFileSystemUI {
         this._menuNodeId = null;
         this._nameModalState = null;
         this._pickerState = null;
+        this._pendingUpdateWorkspaceId = null;
     }
 
     init() {
@@ -57,7 +58,10 @@ class FluxFileSystemUI {
             pickerSubtitle: document.getElementById('fs-picker-subtitle'),
             pickerList: document.getElementById('fs-picker-list'),
             btnCancelPicker: document.getElementById('btn-cancel-fs-picker'),
-            btnConfirmPicker: document.getElementById('btn-confirm-fs-picker')
+            btnConfirmPicker: document.getElementById('btn-confirm-fs-picker'),
+
+            // Update workspace from file input
+            updateFileInput: document.getElementById('fs-update-file-input')
         };
     }
 
@@ -183,6 +187,17 @@ class FluxFileSystemUI {
         if (this.dom.pickerModal) {
             this.dom.pickerModal.addEventListener('click', (e) => {
                 if (e.target === this.dom.pickerModal) this.closePickerModal();
+            });
+        }
+
+        if (this.dom.updateFileInput) {
+            this.dom.updateFileInput.addEventListener('change', async (e) => {
+                const file = e.target.files && e.target.files[0];
+                const wsId = this._pendingUpdateWorkspaceId;
+                this._pendingUpdateWorkspaceId = null;
+                e.target.value = '';
+                if (!file || !wsId || !this.app || typeof this.app.updateWorkspaceFromFile !== 'function') return;
+                await this.app.updateWorkspaceFromFile(wsId, file);
             });
         }
 
@@ -465,6 +480,12 @@ class FluxFileSystemUI {
         } else {
             addOption(t('common.open'), 'workspace', () => this.app.openWorkspace(node.id, true));
             addOption(t('fs.menu.exportFlux'), 'exportFlux', () => this.app.exportWorkspaceAsFlux(node.id));
+            addOption(t('fs.menu.updateFromFile'), 'importFile', () => {
+                if (!this.dom.updateFileInput) return;
+                this._pendingUpdateWorkspaceId = node.id;
+                this.dom.updateFileInput.value = '';
+                this.dom.updateFileInput.click();
+            });
             addDivider();
             addOption(t('common.rename'), 'rename', () => this.promptRenameNode(node.id));
             addOption(t('common.duplicate'), 'duplicate', async () => {
