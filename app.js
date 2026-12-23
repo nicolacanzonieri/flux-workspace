@@ -773,7 +773,6 @@ class FluxApp {
                 shape: { color: 'auto', isAuto: true },
                 shapeFill: { color: 'transparent', isAuto: false },
                 text: { color: 'auto', isAuto: true },
-                formula: { color: 'auto', isAuto: true },
                 pdf: { color: 'auto', isAuto: true }
             },
             pdfNavMode: 'arrows',
@@ -1287,7 +1286,6 @@ class FluxApp {
 
         let editor = null;
         const isMdOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
-        const isFormulaOpen = this.dom.formulaOverlay && !this.dom.formulaOverlay.classList.contains('hidden');
         if (isMdOpen && this.state.editingElementId && this.dom.mdInput) {
             editor = {
                 type: 'markdown',
@@ -1299,15 +1297,6 @@ class FluxApp {
                 selectionStart: this.dom.mdInput.selectionStart || 0,
                 selectionEnd: this.dom.mdInput.selectionEnd || 0,
                 scrollTop: this.dom.mdInput.scrollTop || 0
-            };
-        } else if (isFormulaOpen && this.state.editingElementId && this.dom.formulaInput) {
-            editor = {
-                type: 'formula',
-                elementId: this.state.editingElementId,
-                text: this.dom.formulaInput.value,
-                selectionStart: this.dom.formulaInput.selectionStart || 0,
-                selectionEnd: this.dom.formulaInput.selectionEnd || 0,
-                scrollTop: this.dom.formulaInput.scrollTop || 0
             };
         }
 
@@ -1494,53 +1483,34 @@ class FluxApp {
                 if (editEl && editEl.type === 'text') {
                     this.whiteboard.interaction.selectedElements = [editEl];
                     this.updateEditBar();
-                    if (snapshot.editor.type === 'formula') {
-                        this.openFormulaEditor();
-                        if (this.dom.formulaInput) {
-                            this.dom.formulaInput.value = snapshot.editor.text ?? '';
-                            const s = snapshot.editor.selectionStart || 0;
-                            const end = snapshot.editor.selectionEnd || 0;
-                            const st = snapshot.editor.scrollTop || 0;
-                            setTimeout(() => {
-                                if (snapshot.pdf && snapshot.pdf.lastInteracted === 'pdf' && this.pdfViewer && this.pdfViewer.isSplit()) {
-                                    this.pdfViewer.focusViewer();
-                                } else {
-                                    this.dom.formulaInput.focus();
-                                }
-                                this.dom.formulaInput.setSelectionRange(s, end);
-                                this.dom.formulaInput.scrollTop = st;
-                            }, 120);
-                        }
-                    } else {
-                        if (snapshot.editor.textAlign) {
-                            editEl.textAlign = snapshot.editor.textAlign;
-                        }
-                        if (snapshot.editor.splitMode) {
-                            this.setEditorSplitMode(snapshot.editor.splitMode, true);
-                        }
-                        if (typeof snapshot.editor.coverTopbar === 'boolean') {
-                            this.setEditorCoverTopbar(snapshot.editor.coverTopbar, false);
-                        }
-                        this.openMarkdownEditor();
-                        if (this.dom.mdInput) {
-                            this.dom.mdInput.value = snapshot.editor.text ?? '';
-                            this.setTextAlignmentInEditor(snapshot.editor.textAlign || 'left', true);
-                            this.updateMarkdownHighlight();
-                            this.syncLiveTextPreview(true);
-                            const s = snapshot.editor.selectionStart || 0;
-                            const end = snapshot.editor.selectionEnd || 0;
-                            const st = snapshot.editor.scrollTop || 0;
-                            setTimeout(() => {
-                                if (snapshot.pdf && snapshot.pdf.lastInteracted === 'pdf' && this.pdfViewer && this.pdfViewer.isSplit()) {
-                                    this.pdfViewer.focusViewer();
-                                } else {
-                                    this.dom.mdInput.focus();
-                                }
-                                this.dom.mdInput.setSelectionRange(s, end);
-                                this.dom.mdInput.scrollTop = st;
-                                this.syncMarkdownBackdropScroll();
-                            }, 120);
-                        }
+                    if (snapshot.editor.textAlign) {
+                        editEl.textAlign = snapshot.editor.textAlign;
+                    }
+                    if (snapshot.editor.splitMode) {
+                        this.setEditorSplitMode(snapshot.editor.splitMode, true);
+                    }
+                    if (typeof snapshot.editor.coverTopbar === 'boolean') {
+                        this.setEditorCoverTopbar(snapshot.editor.coverTopbar, false);
+                    }
+                    this.openMarkdownEditor();
+                    if (this.dom.mdInput) {
+                        this.dom.mdInput.value = snapshot.editor.text ?? '';
+                        this.setTextAlignmentInEditor(snapshot.editor.textAlign || 'left', true);
+                        this.updateMarkdownHighlight();
+                        this.syncLiveTextPreview(true);
+                        const s = snapshot.editor.selectionStart || 0;
+                        const end = snapshot.editor.selectionEnd || 0;
+                        const st = snapshot.editor.scrollTop || 0;
+                        setTimeout(() => {
+                            if (snapshot.pdf && snapshot.pdf.lastInteracted === 'pdf' && this.pdfViewer && this.pdfViewer.isSplit()) {
+                                this.pdfViewer.focusViewer();
+                            } else {
+                                this.dom.mdInput.focus();
+                            }
+                            this.dom.mdInput.setSelectionRange(s, end);
+                            this.dom.mdInput.scrollTop = st;
+                            this.syncMarkdownBackdropScroll();
+                        }, 120);
                     }
                 }
             }
@@ -2124,8 +2094,7 @@ class FluxApp {
 
         const resetViewportScroll = () => {
             const isMdOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
-            const isFormulaOpen = this.dom.formulaOverlay && !this.dom.formulaOverlay.classList.contains('hidden');
-            const isEditorOpen = isMdOpen || isFormulaOpen;
+            const isEditorOpen = isMdOpen;
 
             const active = document.activeElement;
             const isTypingEl = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
@@ -2242,12 +2211,10 @@ class FluxApp {
                 }, { capture: true });
             }
         });
-        [this.dom.editorOverlay, this.dom.formulaOverlay].forEach(el => {
-            if (el) {
-                el.addEventListener('pointerdown', () => this.focusEditorOverlay(el), { capture: true });
-                el.addEventListener('focusin', () => this.focusEditorOverlay(el));
-            }
-        });
+        if (this.dom.editorOverlay) {
+            this.dom.editorOverlay.addEventListener('pointerdown', () => this.focusEditorOverlay(this.dom.editorOverlay), { capture: true });
+            this.dom.editorOverlay.addEventListener('focusin', () => this.focusEditorOverlay(this.dom.editorOverlay));
+        }
         
         if (this.dom.btnLibTabBoards) {
             this.dom.btnLibTabBoards.addEventListener('click', () => this.switchLibraryView('boards'));
@@ -2295,7 +2262,6 @@ class FluxApp {
             if(t === 'line') this.createLineAction();
             else if(t === 'shape') this.dom.shapesModal.classList.remove('hidden');
             else if(t === 'text') this.createTextAction();
-            else if(t === 'formula') this.createFormulaAction();
             else if(t === 'image') this.createImageAction();
             else if(t === 'attachment') this.createAttachmentAction();
             else {
@@ -2584,15 +2550,6 @@ class FluxApp {
                 }
             }, { passive: false });
         });
-        if (this.dom.formulaInput) {
-            this.dom.formulaInput.addEventListener('input', () => this.scheduleRuntimeSnapshot(1000));
-            this.dom.formulaInput.addEventListener('focus', () => {
-                this.scheduleEditorKeyboardSync();
-            });
-            this.dom.formulaInput.addEventListener('blur', () => {
-                this.scheduleEditorKeyboardSync();
-            });
-        }
         if (this.pdfViewer && this.pdfViewer.dom && this.pdfViewer.dom.commentTextarea) {
             this.pdfViewer.dom.commentTextarea.addEventListener('input', () => this.scheduleRuntimeSnapshot(1000));
         }
@@ -2645,14 +2602,7 @@ class FluxApp {
             }
         });
 
-        this.dom.btnCloseFormula.addEventListener('click', () => this.saveAndCloseFormulaEditor());
-        this.dom.latexBtns.forEach(btn => {
-            btn.addEventListener('mousedown', (e) => e.preventDefault());
-            btn.addEventListener('click', (e) => { e.preventDefault(); this.handleLatexButton(btn.getAttribute('data-latex')); });
-        });
-        
         this.enableTabSupport(this.dom.mdInput);
-        this.enableTabSupport(this.dom.formulaInput)
 
         // --- CUSTOM EVENTS ---
         this.dom.canvas.addEventListener('flux-doubleclick', (e) => {
@@ -4196,7 +4146,7 @@ class FluxApp {
 
     addPastedText(text) {
         if (!this.whiteboard || !text || !text.trim()) return false;
-        const c = this.getElementColorPreset(this.isPureFormulaContent(text) ? 'formula' : 'text');
+        const c = this.getElementColorPreset('text');
         this.whiteboard.addTextWithContent(text, c.color, c.isAuto);
         this.selectTool('select');
         this.scheduleAutoSave();
@@ -4402,17 +4352,11 @@ class FluxApp {
 
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
-        const content = (el.content || '').trim();
-        if (content.startsWith('$$') && content.endsWith('$$') && content.length >= 4 && content.indexOf('$$', 2) === content.length - 2) this.openFormulaEditor();
-        else this.openMarkdownEditor();
+        this.openMarkdownEditor();
     }
 
     isMarkdownEditorOpen() {
         return this.editorUI.isMarkdownOpen();
-    }
-
-    isFormulaEditorOpen() {
-        return this.editorUI.isFormulaOpen();
     }
 
     isEditorOptionsOpen() {
@@ -4946,11 +4890,6 @@ class FluxApp {
         }
     }
 
-    isPureFormulaContent(rawContent) {
-        const content = String(rawContent || '').trim();
-        return content.startsWith('$$') && content.endsWith('$$') && content.length >= 4 && content.indexOf('$$', 2) === content.length - 2;
-    }
-
     setRememberElementColors(enabled, persist = true) {
         const isEnabled = !!enabled;
         this.state.rememberElementColors = isEnabled;
@@ -4992,7 +4931,7 @@ class FluxApp {
             if (el.type === 'line') key = 'line';
             else if (el.type === 'shape') key = 'shape';
             else if (el.type === 'pdf') key = 'pdf';
-            else if (el.type === 'text') key = this.isPureFormulaContent(el.content) ? 'formula' : 'text';
+            else if (el.type === 'text') key = 'text';
         }
         if (!key) return;
 
@@ -6260,88 +6199,6 @@ class FluxApp {
         this.scheduleRuntimeSnapshot(1000);
     }
 
-    createFormulaAction() {
-        if (this.whiteboard) {
-            const c = this.getElementColorPreset('formula');
-            this.whiteboard.addFormula(c.color, c.isAuto);
-            this.openFormulaEditor();
-        }
-    }
-
-    openFormulaEditor() {
-        const el = this.whiteboard.interaction.selectedElements[0];
-        if (!el || el.type !== 'text') return;
-        this.state.editingElementId = el.id;
-        let content = el.content;
-        if (content.startsWith('$$') && content.endsWith('$$')) {
-            content = content.substring(2, content.length - 2).trim();
-        }
-        this.editorUI.showFormulaEditor(content);
-        this.focusEditorOverlay(this.dom.formulaOverlay);
-
-        setTimeout(() => {
-            this.dom.formulaInput.focus();
-            this.scheduleEditorKeyboardSync();
-        }, 100);
-        this.scheduleRuntimeSnapshot(1000);
-    }
-
-    saveAndCloseFormulaEditor() {
-        const rawLatex = this.dom.formulaInput.value;
-        const elId = this.state.editingElementId;
-        if (elId && this.whiteboard) {
-            const el = this.whiteboard.elements.find(e => e.id === elId);
-            if (el) {
-                const before = this.whiteboard.cloneCleanElement(el);
-                el.content = `$$ ${rawLatex} $$`;
-                if (!el.textAlign) el.textAlign = 'center';
-                if (this.whiteboard.releaseRenderedImage) this.whiteboard.releaseRenderedImage(el);
-                else el.renderedImage = null;
-                const after = this.whiteboard.cloneCleanElement(el);
-                if (before.content !== after.content || before.textAlign !== after.textAlign) {
-                    this.whiteboard.recordModify([before], [after]);
-                }
-                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
-                if (this.whiteboard.invalidateSelectionLayer) this.whiteboard.invalidateSelectionLayer();
-                this.whiteboard.render();
-            }
-        }
-        this.state.editingElementId = null;
-        this.editorUI.hideFormulaEditor();
-        const isPdfFullOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden') && !this.pdfViewer.isSplit();
-        if (!isPdfFullOpen && this.state.boardActive) {
-            this.dom.toolbar.classList.remove('hidden');
-        }
-        this.updateEditBar();
-        this.selectTool('select');
-        this.scheduleAutoSave();
-    }
-
-    handleLatexButton(latex) {
-        const input = this.dom.formulaInput;
-        const start = input.selectionStart;
-        const end = input.selectionEnd;
-        const selected = input.value.substring(start, end);
-        
-        let insertText = latex;
-        let cursorOffset = latex.length;
-
-        if (selected.length > 0 && latex.includes('{}')) {
-            insertText = latex.replace('{}', `{${selected}}`);
-            cursorOffset = insertText.length;
-        } else if (latex.includes('{}')) {
-            cursorOffset = latex.indexOf('{}') + 1;
-        } else if (latex.includes('  ')) {
-            cursorOffset = latex.indexOf('  ') + 1;
-        } else if (latex.endsWith('{}')) {
-            cursorOffset = latex.length - 1;
-        }
-
-        input.setRangeText(insertText, start, end, 'end');
-        input.focus();
-        input.setSelectionRange(start + cursorOffset, start + cursorOffset);
-    }
-
     enableTabSupport(textarea) {
         textarea.addEventListener('keydown', (e) => {
             if (e.key === 'Tab') {
@@ -6779,8 +6636,7 @@ class FluxApp {
     updateEditBar() {
         const isPdfOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden');
         const isMdOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
-        const isFormulaOpen = this.dom.formulaOverlay && !this.dom.formulaOverlay.classList.contains('hidden');
-        if (isFormulaOpen || (isMdOpen && !this.isEditorSplit()) || (isPdfOpen && !this.pdfViewer.isSplit()) || (isMdOpen && isPdfOpen)) {
+        if ((isMdOpen && !this.isEditorSplit()) || (isPdfOpen && !this.pdfViewer.isSplit()) || (isMdOpen && isPdfOpen)) {
             this.ui.hideEditBar();
             return;
         }
@@ -7844,7 +7700,6 @@ class FluxApp {
         this.setEditorSplitMode(null, true);
         this.state.lastEditorSplitMode = null;
         if (this.dom.editorOverlay) this.dom.editorOverlay.classList.add('hidden');
-        if (this.dom.formulaOverlay) this.dom.formulaOverlay.classList.add('hidden');
         this.state.editingElementId = null;
         this.closeLinkConfirmModal();
         this.updateEditorKeyboardViewport();

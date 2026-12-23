@@ -75,10 +75,6 @@ class FluxEditorUI {
         return !!(this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden'));
     }
 
-    isFormulaOpen() {
-        return !!(this.dom.formulaOverlay && !this.dom.formulaOverlay.classList.contains('hidden'));
-    }
-
     isOptionsOpen() {
         return !!(this.dom.editorOptionsModal && !this.dom.editorOptionsModal.classList.contains('hidden'));
     }
@@ -250,9 +246,8 @@ class FluxEditorUI {
 
     updateEditorKeyboardViewport() {
         const isMdOpen = this.isMarkdownOpen();
-        const isFormulaOpen = this.isFormulaOpen();
 
-        if ((!isMdOpen && !isFormulaOpen) || !window.visualViewport) {
+        if (!isMdOpen || !window.visualViewport) {
             document.documentElement.style.setProperty('--kb-inset', '0px');
             document.documentElement.style.setProperty('--kb-top-offset', '0px');
             document.body.classList.remove('editor-keyboard-open');
@@ -396,13 +391,9 @@ class FluxEditorUI {
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.remove('split-focused');
         }
-        if (this.dom.formulaOverlay) {
-            this.dom.formulaOverlay.classList.remove('split-focused');
-        }
         const active = document.activeElement;
         if (active && (
             active === this.dom.mdInput ||
-            active === this.dom.formulaInput ||
             (typeof active.closest === 'function' && active.closest('.editor-overlay'))
         )) {
             active.blur();
@@ -410,9 +401,9 @@ class FluxEditorUI {
     }
 
     focusOverlay(overlay) {
-        [this.dom.editorOverlay, this.dom.formulaOverlay].forEach(ov => {
-            if (ov) ov.classList.toggle('split-focused', ov === overlay);
-        });
+        if (this.dom.editorOverlay) {
+            this.dom.editorOverlay.classList.toggle('split-focused', this.dom.editorOverlay === overlay);
+        }
     }
 
     showMarkdownEditor({ value, placeholder, isMdEnabled }) {
@@ -444,25 +435,6 @@ class FluxEditorUI {
         }
     }
 
-    showFormulaEditor(content) {
-        if (!this.dom.formulaOverlay || !this.dom.formulaInput) return;
-        this.dom.formulaInput.value = content;
-        if (this.dom.formulaOverlay.parentElement !== document.body) {
-            document.body.appendChild(this.dom.formulaOverlay);
-        }
-        this.dom.formulaOverlay.classList.remove('hidden');
-        this.focusOverlay(this.dom.formulaOverlay);
-        if (this.dom.editBar) this.dom.editBar.classList.add('hidden');
-        if (this.dom.toolbar) this.dom.toolbar.classList.add('hidden');
-    }
-
-    hideFormulaEditor() {
-        if (this.dom.formulaOverlay) {
-            this.dom.formulaOverlay.classList.remove('split-focused');
-            this.dom.formulaOverlay.classList.add('hidden');
-        }
-        this.updateEditorKeyboardViewport();
-    }
 }
 
 window.FluxEditorUI = FluxEditorUI;

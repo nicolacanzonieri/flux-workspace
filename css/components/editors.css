@@ -1,6 +1,6 @@
 /* 
- * FLUX WORKSPACE - MARKDOWN & LATEX EDITORS
- * =========================================
+ * FLUX WORKSPACE - MARKDOWN & TEXT EDITOR
+ * =======================================
  */
 
 .editor-overlay {
@@ -19,69 +19,6 @@
     transition: opacity 0.3s ease, visibility 0.3s ease, padding-top 0.3s var(--ease-out), z-index 0s linear 0.28s;
 }
 .editor-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-
-/* Split Mode for Formula Editor (occupies the opposite half when PDF viewer is split) */
-body.pdf-split-left #formula-editor-overlay {
-    left: calc(50% + 7px) !important;
-    right: 14px !important;
-    width: calc(50% - 21px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
-    bottom: calc(14px + var(--kb-inset, 0px)) !important;
-    height: auto !important;
-    padding-top: 0 !important;
-    border-radius: var(--radius-panel);
-    border: 1px solid var(--border-color) !important;
-    overflow: hidden;
-    box-shadow: var(--shadow-split);
-    z-index: var(--z-split-active);
-}
-
-body.pdf-split-right #formula-editor-overlay {
-    left: 14px !important;
-    right: auto !important;
-    width: calc(50% - 21px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
-    bottom: calc(14px + var(--kb-inset, 0px)) !important;
-    height: auto !important;
-    padding-top: 0 !important;
-    border-radius: var(--radius-panel);
-    border: 1px solid var(--border-color) !important;
-    overflow: hidden;
-    box-shadow: var(--shadow-split);
-    z-index: var(--z-split-active);
-}
-
-body.pdf-split-top #formula-editor-overlay {
-    left: 14px !important;
-    right: 14px !important;
-    width: calc(100% - 28px) !important;
-    top: auto !important;
-    bottom: calc(14px + var(--kb-inset, 0px)) !important;
-    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
-    max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
-    padding-top: 0 !important;
-    border-radius: var(--radius-panel);
-    border: 1px solid var(--border-color) !important;
-    overflow: hidden;
-    box-shadow: var(--shadow-split);
-    z-index: var(--z-split-active);
-}
-
-body.pdf-split-bottom #formula-editor-overlay {
-    left: 14px !important;
-    right: 14px !important;
-    width: calc(100% - 28px) !important;
-    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) !important;
-    bottom: auto !important;
-    height: calc((100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px) - 28px) * 0.5) !important;
-    max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
-    padding-top: 0 !important;
-    border-radius: var(--radius-panel);
-    border: 1px solid var(--border-color) !important;
-    overflow: hidden;
-    box-shadow: var(--shadow-split);
-    z-index: var(--z-split-active);
-}
 
 /* Keep fullscreen Markdown Editor above split PDF viewer if expanded */
 body[class*="pdf-split-"] #markdown-editor-overlay:not(.split-mode) {
@@ -107,8 +44,7 @@ body[class*="pdf-split-"] .editor-overlay.split-focused {
     transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out), max-height 0.3s var(--ease-out), padding-top 0.3s var(--ease-out), z-index 0s linear 0s;
 }
 
-body.editor-keyboard-open .editor-overlay.split-mode,
-body.editor-keyboard-open #formula-editor-overlay {
+body.editor-keyboard-open .editor-overlay.split-mode {
     z-index: var(--z-editor-kb) !important;
     transition: opacity 0.3s var(--ease-out), visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out), max-height 0.3s var(--ease-out), padding-top 0.3s var(--ease-out), z-index 0s linear 0s;
 }
@@ -151,33 +87,28 @@ body.editor-keyboard-open #formula-editor-overlay {
     max-height: calc(100% - (var(--safe-top) + var(--effective-top-offset, 0px) + 75px + var(--kb-top-offset, 0px)) - var(--kb-inset, 0px) - 14px) !important;
 }
 
-body[class*="pdf-split-"] #formula-editor-overlay .editor-header,
 .editor-overlay.split-mode .editor-header {
     border-top-left-radius: var(--radius-panel);
     border-top-right-radius: var(--radius-panel);
     padding: 8px 12px;
 }
 
-body[class*="pdf-split-"] #formula-editor-overlay .editor-header .pdf-control-btn,
 .editor-overlay.split-mode .editor-header .pdf-control-btn {
     width: 32px;
     height: 32px;
     border-radius: var(--radius-xs);
 }
 
-body[class*="pdf-split-"] #formula-editor-overlay .editor-header .pdf-control-btn svg,
 .editor-overlay.split-mode .editor-header .pdf-control-btn svg {
     width: 16px;
     height: 16px;
 }
 
-body[class*="pdf-split-"] #formula-editor-overlay .editor-toolbar-bottom,
 .editor-overlay.split-mode .editor-toolbar-bottom {
     border-bottom-left-radius: var(--radius-panel);
     border-bottom-right-radius: var(--radius-panel);
 }
 
-body.pdf-split-bottom #formula-editor-overlay .editor-toolbar-bottom,
 .editor-overlay.split-top .editor-toolbar-bottom {
     padding-bottom: 10px;
 }
@@ -284,7 +215,7 @@ body.editor-keyboard-open .editor-toolbar-bottom {
     padding-bottom: 10px !important;
 }
 
-.md-btn, .latex-btn {
+.md-btn {
     background: var(--glass-bg);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-xs);
@@ -301,11 +232,11 @@ body.editor-keyboard-open .editor-toolbar-bottom {
     transition: all 0.2s;
     flex-shrink: 0;
 }
-.md-btn:active, .latex-btn:active { background: var(--btn-hover-bg); transform: scale(0.95); }
-.md-btn svg, .latex-btn svg {
+.md-btn:active { background: var(--btn-hover-bg); transform: scale(0.95); }
+.md-btn svg {
     pointer-events: none;
 }
-.md-btn.active, .latex-btn.active {
+.md-btn.active {
     background: var(--btn-hover-bg);
     color: var(--accent-color);
     border-color: var(--accent-color);

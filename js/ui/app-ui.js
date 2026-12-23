@@ -123,12 +123,6 @@ class FluxAppUI {
             btnCloseEditor: document.getElementById('btn-close-editor'),
             mdBtns: document.querySelectorAll('.md-btn'),
 
-            // Formula Editor
-            formulaOverlay: document.getElementById('formula-editor-overlay'),
-            formulaInput: document.getElementById('formula-input'),
-            btnCloseFormula: document.getElementById('btn-close-formula'),
-            latexBtns: document.querySelectorAll('.latex-btn'),
-
             // Property Controls
             btnCloseColor: document.getElementById('btn-close-color'),
             btnCloseStroke: document.getElementById('btn-close-stroke'),

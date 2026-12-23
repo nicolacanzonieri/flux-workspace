@@ -251,7 +251,7 @@ class FluxPdfUI {
         }
     }
 
-    setSplitModeUI(mode, { boardActive = false, isMdOpen = false, isFormulaOpen = false } = {}) {
+    setSplitModeUI(mode, { boardActive = false, isMdOpen = false } = {}) {
         document.body.classList.remove('pdf-split-left', 'pdf-split-right', 'pdf-split-top', 'pdf-split-bottom');
         this.dom.overlay.classList.remove('split-left', 'split-right', 'split-top', 'split-bottom', 'split-mode', 'split-focused');
 
@@ -270,7 +270,7 @@ class FluxPdfUI {
             }
 
             if (boardActive) {
-                if (isMdOpen || isFormulaOpen) {
+                if (isMdOpen) {
                     this.dom.bottomToolbar.classList.add('hidden');
                     if (window.flux && window.flux.dom.editBar) window.flux.dom.editBar.classList.add('hidden');
                 } else {

@@ -580,73 +580,6 @@
         </div>
     </div>
 
-    <!-- === FORMULA EDITOR OVERLAY (LaTeX) === -->
-    <div id="formula-editor-overlay" class="editor-overlay hidden" data-flux-region="formula-editor">
-        <div class="editor-header">
-            <span class="editor-title" data-i18n="editor.latex.title">LaTeX Equation Editor</span>
-            <button id="btn-close-formula" class="icon-btn pdf-control-btn danger-hover editor-close-btn" title="Save & Close" aria-label="Save and Close" data-i18n-title="editor.saveAndClose" data-i18n-aria="editor.saveAndCloseAria">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
-        </div>
-        <textarea id="formula-input" class="markdown-textarea" placeholder="Type LaTeX equation..." data-i18n-placeholder="editor.latex.placeholder" spellcheck="false"></textarea>
-        <div class="editor-toolbar-bottom">
-             <button class="latex-btn" data-latex="{" title="Open Brace" data-i18n-title="editor.latex.openBrace">{</button>
-             <button class="latex-btn" data-latex="}" title="Close Brace" data-i18n-title="editor.latex.closeBrace">}</button>
-             <button class="latex-btn" data-latex="\left(  \right)" title="Parentheses" data-i18n-title="editor.latex.parens">( · )</button>
-             <button class="latex-btn" data-latex="\left[  \right]" title="Brackets" data-i18n-title="editor.latex.brackets">[ · ]</button>
-             <button class="latex-btn" data-latex="\abs{}" title="Absolute Value" data-i18n-title="editor.latex.abs">|x|</button>
-             <button class="latex-btn" data-latex="\norm{}" title="Norm" data-i18n-title="editor.latex.norm">‖x‖</button>
-             <div class="md-separator"></div>
-             <button class="latex-btn" data-latex="\frac{}{}" title="Fraction" data-i18n-title="editor.latex.frac"><span style="font-family:serif; font-style:italic">a/b</span></button>
-             <button class="latex-btn" data-latex="\sqrt{}" title="Square Root" data-i18n-title="editor.latex.sqrt">√x</button>
-             <button class="latex-btn" data-latex="\sqrt[]{}" title="N-th Root" data-i18n-title="editor.latex.nthRoot">ⁿ√x</button>
-             <button class="latex-btn" data-latex="^{}" title="Power" data-i18n-title="editor.latex.power">xⁿ</button>
-             <button class="latex-btn" data-latex="_{}" title="Subscript" data-i18n-title="editor.latex.subscript">xₙ</button>
-             <div class="md-separator"></div>
-             <button class="latex-btn" data-latex="\begin{pmatrix} a & b \\ c & d \end{pmatrix}" title="Matrix 2x2" data-i18n-title="editor.latex.matrix">[M]</button>
-             <button class="latex-btn" data-latex="\begin{cases} x & \text{if } a \\ y & \text{if } b \end{cases}" title="Cases / Piecewise" data-i18n-title="editor.latex.cases">{cases}</button>
-             <button class="latex-btn" data-latex="\begin{aligned} a &= b \\ c &= d \end{aligned}" title="Aligned System" data-i18n-title="editor.latex.aligned">aligned</button>
-             <div class="md-separator"></div>
-             <button class="latex-btn" data-latex="\int_{}^{}" title="Definite Integral" data-i18n-title="editor.latex.integral">∫ₐᵇ</button>
-             <button class="latex-btn" data-latex="\sum_{}^{}" title="Summation" data-i18n-title="editor.latex.sum">∑</button>
-             <button class="latex-btn" data-latex="\prod_{}^{}" title="Product" data-i18n-title="editor.latex.prod">∏</button>
-             <button class="latex-btn" data-latex="\lim_{x \to 0}" title="Limit" data-i18n-title="editor.latex.lim">lim</button>
-             <button class="latex-btn" data-latex="\pdv{}{}" title="Partial Derivative" data-i18n-title="editor.latex.pdv">∂y/∂x</button>
-             <button class="latex-btn" data-latex="\partial" title="Partial" data-i18n-title="editor.latex.partial">∂</button>
-             <button class="latex-btn" data-latex="\nabla" title="Nabla / Gradient" data-i18n-title="editor.latex.nabla">∇</button>
-             <div class="md-separator"></div>
-             <button class="latex-btn" data-latex="\mathbb{R}" title="Real Numbers" data-i18n-title="editor.latex.reals">ℝ</button>
-             <button class="latex-btn" data-latex="\mathbb{N}" title="Natural Numbers" data-i18n-title="editor.latex.naturals">ℕ</button>
-             <button class="latex-btn" data-latex="\mathbb{Z}" title="Integers" data-i18n-title="editor.latex.integers">ℤ</button>
-             <button class="latex-btn" data-latex="\mathbb{C}" title="Complex Numbers" data-i18n-title="editor.latex.complex">ℂ</button>
-             <button class="latex-btn" data-latex="\vec{}" title="Vector" data-i18n-title="editor.latex.vec">v⃗</button>
-             <button class="latex-btn" data-latex="\mathbf{}" title="Bold Math" data-i18n-title="editor.latex.mathbf">\mathbf</button>
-             <button class="latex-btn" data-latex="\text{}" title="Text Mode" data-i18n-title="editor.latex.textMode">\text</button>
-             <div class="md-separator"></div>
-             <button class="latex-btn" data-latex="\infty" title="Infinity" data-i18n-title="editor.latex.infty">∞</button>
-             <button class="latex-btn" data-latex="\pm" title="Plus-Minus" data-i18n-title="editor.latex.pm">±</button>
-             <button class="latex-btn" data-latex="\times" title="Times" data-i18n-title="editor.latex.times">×</button>
-             <button class="latex-btn" data-latex="\cdot" title="Dot Product" data-i18n-title="editor.latex.cdot">·</button>
-             <button class="latex-btn" data-latex="=" title="Equals" data-i18n-title="editor.latex.equals">=</button>
-             <button class="latex-btn" data-latex="\neq" title="Not Equal" data-i18n-title="editor.latex.neq">≠</button>
-             <button class="latex-btn" data-latex="\approx" title="Approximately Equal" data-i18n-title="editor.latex.approx">≈</button>
-             <button class="latex-btn" data-latex="\le" title="Less or Equal" data-i18n-title="editor.latex.le">≤</button>
-             <button class="latex-btn" data-latex="\ge" title="Greater or Equal" data-i18n-title="editor.latex.ge">≥</button>
-             <button class="latex-btn" data-latex="\in" title="Element Of" data-i18n-title="editor.latex.in">∈</button>
-             <button class="latex-btn" data-latex="\to" title="Arrow Right" data-i18n-title="editor.latex.to">→</button>
-             <button class="latex-btn" data-latex="\implies" title="Implies" data-i18n-title="editor.latex.implies">⟹</button>
-             <div class="md-separator"></div>
-             <button class="latex-btn" data-latex="\pi" title="Pi" data-i18n-title="editor.latex.pi">π</button>
-             <button class="latex-btn" data-latex="\alpha" title="Alpha" data-i18n-title="editor.latex.alpha">α</button>
-             <button class="latex-btn" data-latex="\beta" title="Beta" data-i18n-title="editor.latex.beta">β</button>
-             <button class="latex-btn" data-latex="\gamma" title="Gamma" data-i18n-title="editor.latex.gamma">γ</button>
-             <button class="latex-btn" data-latex="\theta" title="Theta" data-i18n-title="editor.latex.theta">θ</button>
-             <button class="latex-btn" data-latex="\lambda" title="Lambda" data-i18n-title="editor.latex.lambda">λ</button>
-             <button class="latex-btn" data-latex="\sigma" title="Sigma" data-i18n-title="editor.latex.sigma">σ</button>
-             <button class="latex-btn" data-latex="\Delta" title="Delta" data-i18n-title="editor.latex.delta">Δ</button>
-        </div>
-    </div>
-
     <!-- === COLOR SELECTOR MODAL === -->
     <div id="color-modal" class="modal-overlay hidden">
         <div class="modal-content small-modal color-modal-content">
@@ -1621,10 +1554,6 @@
                                 <span class="shortcut-keys"><kbd>T</kbd></span>
                             </div>
                             <div class="shortcut-row">
-                                <span class="shortcut-desc" data-i18n="settings.shortcuts.latexFormula">LaTeX Formula</span>
-                                <span class="shortcut-keys"><kbd>E</kbd></span>
-                            </div>
-                            <div class="shortcut-row">
                                 <span class="shortcut-desc" data-i18n="settings.shortcuts.insertImage">Insert Image</span>
                                 <span class="shortcut-keys"><kbd>I</kbd></span>
                             </div>
@@ -1651,7 +1580,7 @@
                                 <span class="shortcut-keys"><kbd>Ctrl</kbd> + <span data-i18n="settings.shortcuts.keyScroll">Scroll</span></span>
                             </div>
                             <div class="shortcut-row">
-                                <span class="shortcut-desc" data-i18n="settings.shortcuts.editTextFormula">Edit Text / Formula</span>
+                                <span class="shortcut-desc" data-i18n="settings.shortcuts.editTextFormula">Edit Text</span>
                                 <span class="shortcut-keys" data-i18n="settings.shortcuts.keyDoubleClick">Double Click</span>
                             </div>
                             <div class="shortcut-row">
