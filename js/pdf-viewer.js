@@ -907,7 +907,7 @@ class FluxPdfViewer {
 
     captureEditorFocus() {
         const active = document.activeElement;
-        if (active && (active.id === 'md-input' || active.id === 'formula-input')) {
+        if (active && active.id === 'md-input') {
             this.lastActiveEditor = active;
             this.lastCaretStart = active.selectionStart;
             this.lastCaretEnd = active.selectionEnd;
@@ -1354,8 +1354,6 @@ class FluxPdfViewer {
 
         const isMdOpen = window.flux && window.flux.dom && window.flux.dom.editorOverlay &&
             !window.flux.dom.editorOverlay.classList.contains('hidden');
-        const isFormulaOpen = window.flux && window.flux.dom && window.flux.dom.formulaOverlay &&
-            !window.flux.dom.formulaOverlay.classList.contains('hidden');
 
         if (mode && isMdOpen && window.flux.setEditorSplitMode) {
             const oppositeMode = this.getOppositeSplitMode(mode);
@@ -1366,8 +1364,7 @@ class FluxPdfViewer {
 
         this.ui.setSplitModeUI(mode, {
             boardActive: !!(window.flux && window.flux.state.boardActive),
-            isMdOpen: !!isMdOpen,
-            isFormulaOpen: !!isFormulaOpen
+            isMdOpen: !!isMdOpen
         });
 
         if (!skipFit) {
@@ -1505,8 +1502,7 @@ class FluxPdfViewer {
         this.setSplitMode(null);
         this.ui.showClosedState();
         const isMdFullOpen = window.flux && window.flux.dom.editorOverlay && !window.flux.dom.editorOverlay.classList.contains('hidden') && !window.flux.isEditorSplit();
-        const isFormulaOpen = window.flux && window.flux.dom.formulaOverlay && !window.flux.dom.formulaOverlay.classList.contains('hidden');
-        if (window.flux && window.flux.state.boardActive && !isMdFullOpen && !isFormulaOpen) {
+        if (window.flux && window.flux.state.boardActive && !isMdFullOpen) {
             this.dom.bottomToolbar.classList.remove('hidden');
         } else {
             this.dom.bottomToolbar.classList.add('hidden');
@@ -1614,8 +1610,7 @@ class FluxPdfViewer {
 
         this.ui.showMinimizedState();
         const isMdFullOpen = window.flux && window.flux.dom.editorOverlay && !window.flux.dom.editorOverlay.classList.contains('hidden') && !window.flux.isEditorSplit();
-        const isFormulaOpen = window.flux && window.flux.dom.formulaOverlay && !window.flux.dom.formulaOverlay.classList.contains('hidden');
-        if (window.flux && window.flux.state.boardActive && !isMdFullOpen && !isFormulaOpen) {
+        if (window.flux && window.flux.state.boardActive && !isMdFullOpen) {
             this.dom.bottomToolbar.classList.remove('hidden');
         } else {
             this.dom.bottomToolbar.classList.add('hidden');

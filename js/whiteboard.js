@@ -2925,35 +2925,6 @@ class FluxWhiteboard {
         if (window.flux) window.flux.updateEditBar();
     }
 
-    addFormula(color, isAutoColor = true) {
-        const vCenter = this.getVisibleCenterScreen();
-        const center = this.screenToWorld(vCenter.x, vCenter.y);
-        const newFormula = { 
-            id: this.generateElementId(), 
-            type: 'text', 
-            content: "$$ x = 0 $$", 
-            x: center.x - 100, 
-            y: center.y - 50, 
-            width: 200, 
-            height: 100, 
-            color, 
-            isAutoColor: !!isAutoColor, 
-            fontSize: 16, 
-            textAlign: 'center',
-            renderedImage: null 
-        };
-        
-        this.elements.push(newFormula); 
-        newFormula._zIndex = this.elements.length - 1;
-        this.updateElementInBlocks(newFormula);
-        this.recordAdd([newFormula]);
-        this.interaction.selectedElements = [newFormula]; 
-        this.invalidateStaticLayer();
-        this.render(); 
-        
-        if(window.flux) window.flux.updateEditBar();
-    }
-
     addImage(src, assetId = null, blob = null) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
