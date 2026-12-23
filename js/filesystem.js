@@ -219,6 +219,11 @@ class FluxFileSystem {
             activeBoardId = initialBoardId;
         }
 
+        const elementCount = FluxDB.countElements(boards);
+        const contentUpdatedAt = (initialProjectData && typeof initialProjectData.contentUpdatedAt === 'number' && initialProjectData.contentUpdatedAt > 0)
+            ? initialProjectData.contentUpdatedAt
+            : now;
+
         const node = {
             id: wsId,
             type: 'workspace',
@@ -227,8 +232,10 @@ class FluxFileSystem {
             activeBoardId,
             boardIds: boards.map(b => b.id),
             boardCount: boards.length,
+            elementCount,
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            contentUpdatedAt
         };
 
         await FluxDB.putFsNode(node);
@@ -238,7 +245,9 @@ class FluxFileSystem {
             name: wsName,
             activeBoardId,
             boards,
-            createdAt: now
+            createdAt: now,
+            contentUpdatedAt,
+            elementCount
         }, null, null);
 
         if (!saved) {
@@ -394,6 +403,9 @@ class FluxFileSystem {
             ? sourceProject.activeBoardId
             : (clonedBoards[0] ? clonedBoards[0].id : null);
 
+        const elementCount = FluxDB.countElements(clonedBoards);
+        const contentUpdatedAt = sourceProject.contentUpdatedAt || sourceNode.contentUpdatedAt || now;
+
         const newNode = {
             id: newWsId,
             type: 'workspace',
@@ -402,8 +414,10 @@ class FluxFileSystem {
             activeBoardId,
             boardIds: clonedBoards.map(b => b.id),
             boardCount: clonedBoards.length,
+            elementCount,
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            contentUpdatedAt
         };
 
         await FluxDB.putFsNode(newNode);
@@ -413,7 +427,9 @@ class FluxFileSystem {
             name: newName,
             activeBoardId,
             boards: clonedBoards,
-            createdAt: now
+            createdAt: now,
+            contentUpdatedAt,
+            elementCount
         }, null, null);
 
         if (!saved) {

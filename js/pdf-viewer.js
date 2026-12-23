@@ -112,6 +112,7 @@ class FluxPdfViewer {
         this._lastMouseClientPos = null;
         this._lastPinchEndTime = 0;
         this._sizeInputHistory = { before: null, pushed: false };
+        this._annotationsDirty = false;
         this.init();
     }
 
@@ -534,7 +535,14 @@ class FluxPdfViewer {
             const liveElement = window.flux.whiteboard.elements.find(el => el.id === this.elementId);
             if (liveElement) liveElement.annotations = newAnnotations;
         }
-        if (window.flux && window.flux.scheduleAutoSave) {
+        if (this._annotationsDirty) {
+            this._annotationsDirty = false;
+            if (window.flux.markContentModified) {
+                window.flux.markContentModified();
+            } else if (window.flux.scheduleAutoSave) {
+                window.flux.scheduleAutoSave();
+            }
+        } else if (window.flux && window.flux.scheduleAutoSave) {
             window.flux.scheduleAutoSave();
         }
     }
@@ -747,6 +755,7 @@ class FluxPdfViewer {
                 if (pushHistory) this.pushHistoryState();
                 annot.height = nextNormH;
                 annot.y = Math.max(0, Math.min(1 - nextNormH, centerY - nextNormH / 2));
+                this._annotationsDirty = true;
                 this.renderAnnotations();
                 this.updateResizeBox();
                 this.saveAnnotations();
@@ -1000,6 +1009,7 @@ class FluxPdfViewer {
         this.state.annotations = element.annotations ? JSON.parse(JSON.stringify(element.annotations)) : [];
         this.state.undoStack = [];
         this.state.redoStack = [];
+        this._annotationsDirty = false;
         this.pageTextCache.clear();
         this.pageSearchCache.clear();
         this.closeSearch();
@@ -1154,6 +1164,7 @@ class FluxPdfViewer {
                         if (Array.isArray(parsed) && parsed.length > 0) {
                             this.state.annotations = parsed;
                             element.annotations = parsed;
+                            this._annotationsDirty = false;
                             this.saveAnnotations();
                         }
                     }
@@ -2612,6 +2623,7 @@ class FluxPdfViewer {
         annot.x = Math.max(halfW, Math.min(1 - halfW, annot.x));
         annot.y = Math.max(halfH, Math.min(1 - halfH, annot.y));
 
+        this._annotationsDirty = true;
         this.renderAnnotations();
         this.updateResizeBox();
         this.updateCommentSizeControl();
@@ -2716,6 +2728,7 @@ class FluxPdfViewer {
             }
         }
 
+        this._annotationsDirty = true;
         this.renderAnnotations();
         this.updateResizeBox();
         this.saveAnnotations();
@@ -2885,6 +2898,7 @@ class FluxPdfViewer {
         this.state.undoStack.push(JSON.stringify(this.state.annotations));
         if (this.state.undoStack.length > 60) this.state.undoStack.shift();
         this.state.redoStack = [];
+        this._annotationsDirty = true;
         this.syncHistoryUI();
     }
 
@@ -2892,6 +2906,7 @@ class FluxPdfViewer {
         if (this.state.undoStack.length === 0) return;
         this.state.redoStack.push(JSON.stringify(this.state.annotations));
         this.state.annotations = JSON.parse(this.state.undoStack.pop());
+        this._annotationsDirty = true;
         this.renderAnnotations();
         this.updateResizeBox();
         this.saveAnnotations();
@@ -2902,6 +2917,7 @@ class FluxPdfViewer {
         if (this.state.redoStack.length === 0) return;
         this.state.undoStack.push(JSON.stringify(this.state.annotations));
         this.state.annotations = JSON.parse(this.state.redoStack.pop());
+        this._annotationsDirty = true;
         this.renderAnnotations();
         this.updateResizeBox();
         this.saveAnnotations();

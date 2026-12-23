@@ -162,6 +162,16 @@ const FluxDB = {
         } catch (e) {}
     },
 
+    countElements(boards) {
+        if (!Array.isArray(boards)) return 0;
+        let total = 0;
+        for (let i = 0; i < boards.length; i++) {
+            const b = boards[i];
+            if (b && Array.isArray(b.elements)) total += b.elements.length;
+        }
+        return total;
+    },
+
     _stripRedundantAssetSrc(board) {
         if (!board || !Array.isArray(board.elements)) return;
         for (const el of board.elements) {
@@ -345,6 +355,7 @@ const FluxDB = {
             const isFullSave = !dirtyBoardIds;
             const knownSet = this._knownBoardsByWs.get(workspaceId) || new Set();
             const boardIds = boards.map(b => b.id);
+            const elementCount = this.countElements(boards);
 
             const boardsToWrite = [];
             for (const board of boards) {
@@ -374,8 +385,14 @@ const FluxDB = {
                             activeBoardId: project.activeBoardId || null,
                             boardIds,
                             boardCount: boards.length,
+                            elementCount,
                             createdAt: (existing && existing.createdAt) || project.createdAt || now,
-                            updatedAt: now
+                            updatedAt: now,
+                            contentUpdatedAt: (typeof project.contentUpdatedAt === 'number' && project.contentUpdatedAt > 0)
+                                ? project.contentUpdatedAt
+                                : ((existing && typeof existing.contentUpdatedAt === 'number' && existing.contentUpdatedAt > 0)
+                                    ? existing.contentUpdatedAt
+                                    : ((existing && existing.createdAt) || project.createdAt || now))
                         };
                         nodesStore.put(updatedNode);
                     };
@@ -472,7 +489,11 @@ const FluxDB = {
                             id: node.id,
                             name: node.name || 'Untitled Project',
                             activeBoardId: node.activeBoardId || null,
-                            boards: orderedBoards
+                            boards: orderedBoards,
+                            contentUpdatedAt: (typeof node.contentUpdatedAt === 'number' && node.contentUpdatedAt > 0)
+                                ? node.contentUpdatedAt
+                                : (node.updatedAt || node.createdAt || null),
+                            elementCount: this.countElements(orderedBoards)
                         };
                     };
                 }
@@ -574,8 +595,10 @@ const FluxDB = {
                 activeBoardId: legacy.activeBoardId || (legacy.boards[0] ? legacy.boards[0].id : null),
                 boardIds: legacy.boards.map(b => b.id),
                 boardCount: legacy.boards.length,
+                elementCount: this.countElements(legacy.boards),
                 createdAt: now,
-                updatedAt: now
+                updatedAt: now,
+                contentUpdatedAt: now
             };
 
             const savedNode = await this.putFsNode(rootNode);
@@ -759,7 +782,9 @@ class FluxApp {
         // Project Data Model
         this.project = {
             name: "Untitled Project",
-            boards: []
+            boards: [],
+            contentUpdatedAt: null,
+            elementCount: 0
         };
 
         this.RAM_SNAPSHOT_KEY = 'flux_ram_snapshot';
@@ -1138,6 +1163,20 @@ class FluxApp {
         );
     }
 
+    countWorkspaceElements(project = this.project) {
+        if (!project || !Array.isArray(project.boards)) return 0;
+        return FluxDB.countElements(project.boards);
+    }
+
+    markContentModified(boardId = null) {
+        if (this.isResetting || this._skipSaveOnReturn) return;
+        if (!this.project) return;
+        this.project.contentUpdatedAt = Date.now();
+        this.project.elementCount = this.countWorkspaceElements(this.project);
+        this._projectMetaDirty = true;
+        this.scheduleAutoSave(boardId);
+    }
+
     scheduleAutoSave(boardId = null) {
         this._projectDirty = true;
         const targetId = boardId || this.state.activeBoardId;
@@ -1176,25 +1215,34 @@ class FluxApp {
         const dirtyIds = forceAll ? null : new Set(this._dirtyBoardIds);
         const deletedIds = this._deletedBoardIds.size > 0 ? new Set(this._deletedBoardIds) : null;
         const wsId = this.state.activeWorkspaceId;
+        const node = (wsId && this.fs) ? this.fs.getWorkspaceNode(wsId) : null;
         const projectSnapshot = {
             ...this.project,
             boards: this.project.boards.map(b => ({ ...b }))
         };
+        const elementCount = this.countWorkspaceElements(projectSnapshot);
+        projectSnapshot.elementCount = elementCount;
+        projectSnapshot.contentUpdatedAt = (typeof this.project.contentUpdatedAt === 'number' && this.project.contentUpdatedAt > 0)
+            ? this.project.contentUpdatedAt
+            : ((node && typeof node.contentUpdatedAt === 'number' && node.contentUpdatedAt > 0)
+                ? node.contentUpdatedAt
+                : Date.now());
+        this.project.elementCount = elementCount;
+        this.project.contentUpdatedAt = projectSnapshot.contentUpdatedAt;
 
         this._projectDirty = false;
         this._projectMetaDirty = false;
         this._dirtyBoardIds.clear();
         this._deletedBoardIds.clear();
 
-        if (wsId && this.fs) {
-            const node = this.fs.getWorkspaceNode(wsId);
-            if (node) {
-                node.name = projectSnapshot.name || node.name;
-                node.activeBoardId = projectSnapshot.activeBoardId || null;
-                node.boardIds = projectSnapshot.boards.map(b => b.id);
-                node.boardCount = projectSnapshot.boards.length;
-                node.updatedAt = Date.now();
-            }
+        if (node) {
+            node.name = projectSnapshot.name || node.name;
+            node.activeBoardId = projectSnapshot.activeBoardId || null;
+            node.boardIds = projectSnapshot.boards.map(b => b.id);
+            node.boardCount = projectSnapshot.boards.length;
+            node.elementCount = elementCount;
+            node.updatedAt = Date.now();
+            node.contentUpdatedAt = projectSnapshot.contentUpdatedAt;
         }
 
         this._saveChain = (this._saveChain || Promise.resolve()).then(async () => {
@@ -3394,12 +3442,16 @@ class FluxApp {
 
                     if (projectJsonName) {
                         let manifestName = null;
+                        let manifestContentUpdatedAt = null;
                         const manifestEntry = contents.file('manifest.json');
                         if (manifestEntry) {
                             try {
                                 const manifestObj = JSON.parse(await manifestEntry.async("string"));
                                 if (manifestObj && manifestObj.name) {
                                     manifestName = manifestObj.name;
+                                }
+                                if (manifestObj && typeof manifestObj.contentUpdatedAt === 'number' && manifestObj.contentUpdatedAt > 0) {
+                                    manifestContentUpdatedAt = manifestObj.contentUpdatedAt;
                                 }
                             } catch (_) {}
                         }
@@ -3411,7 +3463,7 @@ class FluxApp {
                             manifestName || baseFileName,
                             resolvedFolderId,
                             assetIdMap,
-                            options
+                            { ...options, manifestContentUpdatedAt }
                         );
                     } else {
                         throw new Error(t('app.alert.noJsonInArchive'));
@@ -3531,13 +3583,23 @@ class FluxApp {
 
             this.syncProjectThemeColors(data);
 
+            const manifestContentUpdatedAt = (options && typeof options.manifestContentUpdatedAt === 'number' && options.manifestContentUpdatedAt > 0)
+                ? options.manifestContentUpdatedAt
+                : null;
+            data.contentUpdatedAt = (typeof data.contentUpdatedAt === 'number' && data.contentUpdatedAt > 0)
+                ? data.contentUpdatedAt
+                : (manifestContentUpdatedAt || Date.now());
+            data.elementCount = FluxDB.countElements(data.boards);
+
             if (this.fs) {
                 const resolvedFolderId = targetFolderId !== undefined
                     ? targetFolderId
                     : this.fs.currentFolderId;
                 const createdNode = await this.fs.createWorkspace(resolvedName, resolvedFolderId, {
                     activeBoardId: data.activeBoardId,
-                    boards: data.boards
+                    boards: data.boards,
+                    contentUpdatedAt: data.contentUpdatedAt,
+                    elementCount: data.elementCount
                 });
                 if (createdNode) {
                     if (this.fsUI && typeof this.fsUI.render === 'function') {
@@ -3661,10 +3723,17 @@ class FluxApp {
                 return cloned;
             });
 
+            const elementCount = FluxDB.countElements(cleanBoards);
+            const contentUpdatedAt = (typeof projectDataObj.contentUpdatedAt === 'number' && projectDataObj.contentUpdatedAt > 0)
+                ? projectDataObj.contentUpdatedAt
+                : Date.now();
+
             const cleanProject = {
                 name: displayName,
                 activeBoardId: projectDataObj.activeBoardId || (cleanBoards[0] ? cleanBoards[0].id : null),
-                boards: cleanBoards
+                boards: cleanBoards,
+                contentUpdatedAt,
+                elementCount
             };
             const exportedAssetIds = new Set();
 
@@ -3772,6 +3841,8 @@ class FluxApp {
                 version: 2,
                 name: cleanProject.name,
                 activeBoardId: cleanProject.activeBoardId,
+                contentUpdatedAt,
+                elementCount,
                 exportedAt: Date.now()
             };
 
@@ -6601,6 +6672,7 @@ class FluxApp {
             this.applyEffectiveGrid(board);
         }
 
+        this.markContentModified(board.id);
         this.autoSaveProject();
     }
 
@@ -6612,6 +6684,7 @@ class FluxApp {
             this._dirtyBoardIds.add(board.id);
             this._projectMetaDirty = true;
             this.renderLibrary();
+            this.markContentModified(board.id);
             this.autoSaveProject();
         }
     }
@@ -6652,6 +6725,7 @@ class FluxApp {
                 } else {
                     this.renderLibrary();
                 }
+                this.markContentModified();
                 await this.autoSaveProject();
                 await this.cleanupUnusedAssets();
             })();
@@ -6730,6 +6804,7 @@ class FluxApp {
         board.scenes.push(newScene);
         this._dirtyBoardIds.add(board.id);
         this.renderScenesLibrary();
+        this.markContentModified(board.id);
         this.autoSaveProject();
         this.showToast(t('library.toastSceneSaved', { name: newScene.name }));
     }
@@ -6792,6 +6867,7 @@ class FluxApp {
                     scene.scale = viewPos.scale;
                     this._dirtyBoardIds.add(board.id);
                     this.renderScenesLibrary();
+                    this.markContentModified(board.id);
                     this.autoSaveProject();
                     this.showToast(t('library.toastSceneUpdated', { name: scene.name }));
                 });
@@ -6806,6 +6882,7 @@ class FluxApp {
                         scene.name = newName.trim();
                         this._dirtyBoardIds.add(board.id);
                         this.renderScenesLibrary();
+                        this.markContentModified(board.id);
                         this.autoSaveProject();
                     }
                 });
@@ -6819,6 +6896,7 @@ class FluxApp {
                         board.scenes = board.scenes.filter(s => s.id !== scene.id);
                         this._dirtyBoardIds.add(board.id);
                         this.renderScenesLibrary();
+                        this.markContentModified(board.id);
                         this.autoSaveProject();
                     }
                 });
@@ -7361,7 +7439,7 @@ class FluxApp {
         this.state.activeBoardId = null;
         this._dirtyBoardIds.clear();
         this._deletedBoardIds.clear();
-        this.project = { name: name || t('common.untitledProject'), boards: [] };
+        this.project = { name: name || t('common.untitledProject'), boards: [], contentUpdatedAt: null, elementCount: 0 };
         this.addNewBoardToProject(t('common.initialBoard'));
         this.state.boardActive = true;
         this.ui.showBoardShell();
@@ -7401,6 +7479,7 @@ class FluxApp {
             this.applyEffectiveGrid(newBoard);
         }
         this.renderLibrary();
+        this.markContentModified(id);
         this.autoSaveProject();
         if (this.state.boardActive) {
             this.playBoardSwitchAnimation();
@@ -7435,7 +7514,7 @@ class FluxApp {
         this._deletedBoardIds.clear();
         this._projectDirty = false;
         this._projectMetaDirty = false;
-        this.project = { name: "Untitled Project", boards: [] };
+        this.project = { name: "Untitled Project", boards: [], contentUpdatedAt: null, elementCount: 0 };
         this.state.activeWorkspaceId = null;
         this.state.activeBoardId = null;
         this.state.boardActive = false;
@@ -7543,7 +7622,7 @@ class FluxApp {
             this._projectDirty = false;
             this._projectMetaDirty = false;
             this.state.boardActive = false;
-            this.project = { name: "Untitled Project", boards: [] };
+            this.project = { name: "Untitled Project", boards: [], contentUpdatedAt: null, elementCount: 0 };
             this.savedProject = null;
 
             await FluxDB.deleteDatabase();
