@@ -536,9 +536,9 @@ class FluxPdfUI {
         }
     }
 
-    openZoomPopoverUI(zoom) {
+    openZoomPopoverUI(zoom, minZoom = 0.05) {
         if (!this.dom.zoomPopover) return;
-        this.updateZoomIndicator(zoom);
+        this.updateZoomIndicator(zoom, minZoom);
         this.dom.zoomPopover.classList.remove('hidden');
         if (this.dom.btnZoomMenu) this.dom.btnZoomMenu.classList.add('active');
         this.positionZoomPopover();
