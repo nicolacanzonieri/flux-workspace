@@ -2702,7 +2702,7 @@ class FluxWhiteboard {
         return { x: sx, y: sy };
     }
 
-    addLine(color, snapAngle = false, snapEndpoints = false) {
+    addLine(color, snapAngle = false, snapEndpoints = false, isAutoColor = true) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newLine = { 
@@ -2711,7 +2711,7 @@ class FluxWhiteboard {
             p1: { x: center.x - 50, y: center.y }, 
             p2: { x: center.x + 50, y: center.y }, 
             color, 
-            isAutoColor: true, 
+            isAutoColor: !!isAutoColor, 
             width: 3, 
             strokeWidth: 3,
             dashStyle: 'solid', 
@@ -2819,7 +2819,7 @@ class FluxWhiteboard {
         document.body.classList.add('is-drawing');
     }
 
-    addShape(shapeType, color) {
+    addShape(shapeType, color, isAutoColor = true, fillColor = 'transparent', isAutoFill = false) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newShape = { 
@@ -2831,9 +2831,9 @@ class FluxWhiteboard {
             width: 200, 
             height: 200, 
             color, 
-            fillColor: 'transparent', 
-            isAutoColor: true, 
-            isAutoFill: false, 
+            fillColor: fillColor || 'transparent', 
+            isAutoColor: !!isAutoColor, 
+            isAutoFill: !!isAutoFill, 
             strokeWidth: 3, 
             dashStyle: 'solid' 
         };
@@ -2849,7 +2849,7 @@ class FluxWhiteboard {
         if(window.flux) window.flux.updateEditBar();
     }
 
-    addText(color) {
+    addText(color, isAutoColor = true) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const isMd = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
@@ -2863,7 +2863,7 @@ class FluxWhiteboard {
             width: 250, 
             height: 150, 
             color, 
-            isAutoColor: true, 
+            isAutoColor: !!isAutoColor, 
             fontSize: 16, 
             textAlign: 'left',
             renderedImage: null 
@@ -2880,7 +2880,7 @@ class FluxWhiteboard {
         if(window.flux) window.flux.updateEditBar();
     }
 
-    addTextWithContent(content, color) {
+    addTextWithContent(content, color, isAutoColor = true) {
         const normalized = String(content || '').replace(/\r\n?/g, '\n');
         const trimmed = normalized.trim();
         const isPureMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
@@ -2908,7 +2908,7 @@ class FluxWhiteboard {
             width,
             height,
             color,
-            isAutoColor: true,
+            isAutoColor: !!isAutoColor,
             fontSize,
             textAlign: isPureMath ? 'center' : 'left',
             renderedImage: null
@@ -2925,7 +2925,7 @@ class FluxWhiteboard {
         if (window.flux) window.flux.updateEditBar();
     }
 
-    addFormula(color) {
+    addFormula(color, isAutoColor = true) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         const newFormula = { 
@@ -2937,7 +2937,7 @@ class FluxWhiteboard {
             width: 200, 
             height: 100, 
             color, 
-            isAutoColor: true, 
+            isAutoColor: !!isAutoColor, 
             fontSize: 16, 
             textAlign: 'center',
             renderedImage: null 
@@ -3040,7 +3040,7 @@ class FluxWhiteboard {
      * Note: This does NOT render the PDF pages on the board directly to avoid memory issues.
      * It renders a preview card, and opens the full reader on double click.
      */
-    addPDF(fileName, fileUrl, assetId = null) {
+    addPDF(fileName, fileUrl, assetId = null, color = null, isAutoColor = true) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
         
@@ -3055,8 +3055,8 @@ class FluxWhiteboard {
             y: center.y - 45,  
             width: 310,
             height: 90, 
-            color: autoColor,
-            isAutoColor: true,
+            color: color || autoColor,
+            isAutoColor: !!isAutoColor,
             renderedImage: null,
             annotations: [] // Stores highlights/drawings relative to the PDF pages
         };
