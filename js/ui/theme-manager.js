@@ -71,7 +71,11 @@ class FluxThemeManager {
         if (this._initialized) return this.tokens;
         this._initialized = true;
 
-        const savedStyle = localStorage.getItem(this.UI_STYLE_KEY) || 'default';
+        let savedStyle = localStorage.getItem(this.UI_STYLE_KEY) || 'default';
+        if (savedStyle === 'orange') {
+            savedStyle = 'analog';
+            localStorage.setItem(this.UI_STYLE_KEY, 'analog');
+        }
         this.activeStyleId = this.styles.has(savedStyle) ? savedStyle : 'default';
 
         const savedMode = localStorage.getItem(this.THEME_MODE_KEY) || 'dark';

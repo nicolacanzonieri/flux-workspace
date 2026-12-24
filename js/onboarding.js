@@ -58,7 +58,6 @@ class FluxOnboarding {
             controls: document.getElementById('onboarding-controls'),
             preview: document.getElementById('onboarding-preview'),
             btnBack: document.getElementById('btn-onboarding-back'),
-            dots: document.getElementById('onboarding-dots'),
             btnNext: document.getElementById('btn-onboarding-next'),
             nextLabel: document.getElementById('onboarding-next-label'),
             nextIcon: document.getElementById('onboarding-next-icon')
@@ -321,15 +320,6 @@ class FluxOnboarding {
         }
         if (this.dom.nextIcon) {
             this.dom.nextIcon.style.display = isLast ? 'none' : '';
-        }
-
-        if (this.dom.dots) {
-            this.dom.dots.innerHTML = '';
-            for (let i = 0; i < total; i++) {
-                const dot = document.createElement('span');
-                dot.className = `ob-dot${i === this.currentStep ? ' active' : (i < this.currentStep ? ' done' : '')}`;
-                this.dom.dots.appendChild(dot);
-            }
         }
 
         if (this.dom.topRefBar) {
