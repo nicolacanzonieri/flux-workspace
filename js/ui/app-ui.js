@@ -142,7 +142,7 @@ class FluxAppUI {
             topMarginNumber: document.getElementById('input-top-margin-number'),
             btnTopMarginMinus: document.getElementById('btn-top-margin-minus'),
             btnTopMarginPlus: document.getElementById('btn-top-margin-plus'),
-            topMarginModeBtns: document.querySelectorAll('.margin-mode-btn'),
+            topMarginModeBtns: document.querySelectorAll('.margin-mode-btn[data-mode]'),
             geminiBtnToggle: document.getElementById('gemini-btn-toggle'),
             gridToggle: document.getElementById('grid-toggle'),
             gridSettingsControls: document.getElementById('grid-settings-controls'),
