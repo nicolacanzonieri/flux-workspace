@@ -305,6 +305,11 @@ document.addEventListener('keydown', (e) => {
                 app.pdfViewer.closeSearch();
                 return;
             }
+            if (app.pdfViewer.isEdgeWidthControlOpen && app.pdfViewer.isEdgeWidthControlOpen()) {
+                e.preventDefault();
+                app.pdfViewer.closeEdgeWidthControl();
+                return;
+            }
             if (app.pdfViewer.state.activeTool) {
                 e.preventDefault();
                 app.pdfViewer.selectTool(null);
