@@ -757,12 +757,41 @@ class FluxSettingsUI {
         return this._t('settings.appearance.themeDark');
     }
 
+    _resolveStyleMeta(style) {
+        if (!style) return { label: 'Flux Glass', desc: '' };
+        const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(style.id) : null;
+        const translateIfFound = (key) => {
+            if (!key) return null;
+            const res = this._t(key);
+            return (res && res !== key) ? res : null;
+        };
+
+        const label =
+            translateIfFound(preset && preset.labelKey) ||
+            translateIfFound(style.labelKey) ||
+            translateIfFound(`preset.${style.id}.label`) ||
+            (preset && preset.label) ||
+            style.label ||
+            style.id;
+
+        const desc =
+            translateIfFound(preset && preset.descriptionKey) ||
+            translateIfFound(preset && preset.descKey) ||
+            translateIfFound(style.descriptionKey) ||
+            translateIfFound(style.descKey) ||
+            translateIfFound(`preset.${style.id}.desc`) ||
+            (preset && preset.description) ||
+            style.description ||
+            '';
+
+        return { label, desc };
+    }
+
     _getActiveStyleLabel() {
         if (!window.fluxTheme) return 'Flux Glass';
         const activeStyle = window.fluxTheme.getActiveStyle();
         if (!activeStyle) return 'Flux Glass';
-        const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(activeStyle.id) : null;
-        return (preset && preset.labelKey) ? this._t(preset.labelKey) : (activeStyle.label || activeStyle.id);
+        return this._resolveStyleMeta(activeStyle).label;
     }
 
     _getLanguageMode() {
@@ -1140,9 +1169,7 @@ class FluxSettingsUI {
                 const styles = window.fluxTheme ? window.fluxTheme.getRegisteredStyles() : [];
 
                 styles.forEach(style => {
-                    const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(style.id) : null;
-                    const label = (preset && preset.labelKey) ? this._t(preset.labelKey) : style.label;
-                    const desc = (preset && preset.descKey) ? this._t(preset.descKey) : (style.description || '');
+                    const { label, desc } = this._resolveStyleMeta(style);
 
                     const card = document.createElement('button');
                     card.type = 'button';
