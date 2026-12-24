@@ -1683,8 +1683,7 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
     position: absolute;
     top: 0;
     bottom: 50px;
-    width: min(var(--pdf-edge-zone-width, 64px), 35%);
-    min-width: 24px;
+    width: clamp(5%, var(--pdf-edge-zone-width, 15%), 45%);
     z-index: 95;
     pointer-events: none;
     display: flex;
@@ -1784,4 +1783,48 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
 
 .pdf-overlay.split-mode .pdf-edge-hint-title {
     font-size: 0.74rem;
+}
+
+.pdf-edge-width-control {
+    z-index: 112;
+    gap: 8px;
+}
+
+.pdf-edge-done-btn {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: var(--accent-contrast);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .pdf-edge-done-btn:hover:not(:disabled) {
+        background: var(--accent-color);
+        border-color: var(--accent-color);
+        color: var(--accent-contrast);
+        opacity: 0.9;
+    }
+}
+
+.pdf-overlay.edge-adjusting .pdf-edge-hint {
+    opacity: 1 !important;
+    visibility: visible !important;
+    transition: width 0.08s ease-out, opacity 0.2s var(--ease-out), visibility 0.2s var(--ease-out);
+}
+
+.pdf-overlay.edge-adjusting .pdf-edge-hint.is-disabled {
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+
+.pdf-overlay.edge-adjusting .pdf-edge-hint-text {
+    display: none;
+}
+
+.pdf-overlay.edge-adjusting .pdf-edge-hint-badge {
+    padding: 8px;
+    border-radius: 50%;
+}
+
+#btn-adjust-edge-zone-pdf.hidden {
+    display: none;
 }

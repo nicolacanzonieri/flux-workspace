@@ -1737,7 +1737,7 @@ class FluxSettingsUI {
                 arrowR.style.display = isEdges ? 'none' : '';
                 edgeL.style.display = isEdges ? '' : 'none';
                 edgeR.style.display = isEdges ? '' : 'none';
-                const pct = Math.min(35, Math.max(10, Math.round((edgeWidth / 180) * 35)));
+                const pct = Math.min(45, Math.max(5, Number(edgeWidth) || 15));
                 edgeL.style.width = `${pct}%`;
                 edgeR.style.width = `${pct}%`;
             }
@@ -1749,7 +1749,7 @@ class FluxSettingsUI {
 
             if (showNav && !showToolbar) {
                 capEl.textContent = navMode === 'edges'
-                    ? this._t('settings.preview.pdfEdges', { px: edgeWidth })
+                    ? this._t('settings.preview.pdfEdges', { pct: Math.min(45, Math.max(5, Number(edgeWidth) || 15)) })
                     : this._t('settings.preview.pdfArrows');
             } else if (showToolbar && !showNav) {
                 capEl.textContent = toolbarPos === 'top'
@@ -2644,11 +2644,13 @@ class FluxSettingsUI {
                 edgeRow.className = 'settings-row';
                 const edgeStepper = this.createStepperSlider({
                     label: this._t('settings.row.edgeZoneWidth'),
-                    value: (this.app && this.app.state && this.app.state.pdfEdgeZoneWidth) || 64,
-                    min: 24,
-                    max: 180,
-                    step: 4,
-                    formatValue: (v) => `${v}px`,
+                    value: (this.app && this.app.state && Number.isFinite(this.app.state.pdfEdgeZoneWidth))
+                        ? this.app.state.pdfEdgeZoneWidth
+                        : 15,
+                    min: 5,
+                    max: 45,
+                    step: 1,
+                    formatValue: (v) => `${v}%`,
                     onInput: (v) => {
                         if (this.app && typeof this.app.setPdfEdgeZoneWidth === 'function') {
                             this.app.setPdfEdgeZoneWidth(v, true);
@@ -2672,8 +2674,9 @@ class FluxSettingsUI {
                     timeoutRow.style.display = mode === 'edges' ? 'none' : '';
                     edgeRow.style.display = mode === 'edges' ? '' : 'none';
                     timeoutStepper.setValue(Number.isFinite(st.pdfNavDelaySec) ? st.pdfNavDelaySec : 3);
-                    edgeStepper.setValue(st.pdfEdgeZoneWidth || 64);
-                    preview.update({ navMode: mode, edgeWidth: st.pdfEdgeZoneWidth || 64 });
+                    const edgePct = Number.isFinite(st.pdfEdgeZoneWidth) ? st.pdfEdgeZoneWidth : 15;
+                    edgeStepper.setValue(edgePct);
+                    preview.update({ navMode: mode, edgeWidth: edgePct });
                 };
 
                 ctx.registerRefresher(syncState);

@@ -1247,6 +1247,24 @@
                 </div>
             </div>
 
+            <!-- PDF Edge Tap Zone Live Width Control -->
+            <div id="pdf-edge-width-control" class="pdf-comment-size-control pdf-edge-width-control hidden">
+                <span class="comment-size-label" data-i18n="pdf.edgeControl.label">Edge Zone</span>
+                <button type="button" id="btn-pdf-edge-minus" class="comment-step-btn" title="Decrease Edge Zone Width" aria-label="Decrease Edge Zone Width" data-i18n-title="pdf.edgeControl.minus" data-i18n-aria="pdf.edgeControl.minus">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <div class="pdf-size-input-wrap">
+                    <input type="number" id="input-pdf-edge-width" class="pdf-size-number-input" min="5" max="45" step="1" value="15" aria-label="Edge zone width percentage" data-i18n-aria="pdf.edgeControl.inputAria">
+                    <span class="pdf-size-unit">%</span>
+                </div>
+                <button type="button" id="btn-pdf-edge-plus" class="comment-step-btn" title="Increase Edge Zone Width" aria-label="Increase Edge Zone Width" data-i18n-title="pdf.edgeControl.plus" data-i18n-aria="pdf.edgeControl.plus">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <button type="button" id="btn-pdf-edge-done" class="comment-step-btn pdf-edge-done-btn" title="Done" aria-label="Done" data-i18n-title="pdf.edgeControl.done" data-i18n-aria="pdf.edgeControl.done">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+            </div>
+
             <!-- PDF Floating Toolbar -->
             <div class="pdf-toolbar">
                 <button class="pdf-tool-btn active" data-pdf-tool="select" title="Select Text" data-i18n-title="pdf.tool.selectText">
@@ -1388,6 +1406,13 @@
                     </svg>
                     <span class="label" data-i18n="editor.coverTopbar">Cover Top Bar</span>
                     <span id="pdf-cover-topbar-status" class="pdf-option-status" data-i18n="common.off">Off</span>
+                </button>
+                <button type="button" id="btn-adjust-edge-zone-pdf" class="flux-btn image-source-btn pdf-option-btn hidden">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-svg">
+                        <path d="M4 4v16"/><path d="M20 4v16"/><path d="M8 12h8"/><path d="m10 10-2 2 2 2"/><path d="m14 10 2 2-2 2"/>
+                    </svg>
+                    <span class="label" data-i18n="pdf.options.edgeZoneWidth">Edge Tap Zone</span>
+                    <span id="pdf-edge-zone-option-status" class="pdf-option-status">15%</span>
                 </button>
             </div>
         </div>
