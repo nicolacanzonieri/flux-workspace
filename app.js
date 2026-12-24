@@ -1865,8 +1865,8 @@ class FluxApp {
         if (savedLod && this.whiteboard) {
             const val = parseFloat(savedLod);
             this.whiteboard.config.lodThreshold = val;
-            this.dom.lodSlider.value = val;
-            this.dom.lodValueDisplay.textContent = val.toFixed(2);
+            if (this.dom.lodSlider) this.dom.lodSlider.value = val;
+            if (this.dom.lodValueDisplay) this.dom.lodValueDisplay.textContent = val.toFixed(2);
         }
 
         const savedPenColor = localStorage.getItem('flux-pen-color');
@@ -2400,16 +2400,18 @@ class FluxApp {
         }
         window.addEventListener('paste', (e) => this.handleWindowPaste(e));
 
-        this.dom.lodSlider.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            this.dom.lodValueDisplay.textContent = val.toFixed(2);
-            if (this.whiteboard) {
-                this.whiteboard.config.lodThreshold = val;
-                if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
-                this.whiteboard.render(); // Aggiorna subito la vista
-            }
-            localStorage.setItem('flux-lod-threshold', val);
-        });
+        if (this.dom.lodSlider) {
+            this.dom.lodSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (this.dom.lodValueDisplay) this.dom.lodValueDisplay.textContent = val.toFixed(2);
+                if (this.whiteboard) {
+                    this.whiteboard.config.lodThreshold = val;
+                    if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
+                    this.whiteboard.render(); // Aggiorna subito la vista
+                }
+                localStorage.setItem('flux-lod-threshold', val);
+            });
+        }
 
         // --- TEXT EDITING & ALIGNMENT ---
         this.dom.btnEditText.addEventListener('click', () => {
@@ -2998,7 +3000,9 @@ class FluxApp {
         if (this.dom.btnSoftUpdate) {
             this.dom.btnSoftUpdate.addEventListener('click', () => this.checkForUpdatesAndKeepData());
         }
-        this.dom.btnHardReset.addEventListener('click', () => this.hardResetApp());
+        if (this.dom.btnHardReset) {
+            this.dom.btnHardReset.addEventListener('click', () => this.hardResetApp());
+        }
 
         // --- ATTRIBUTE HANDLERS ---
         this.dom.colorDots.forEach(dot => dot.addEventListener('click', () => {
