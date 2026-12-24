@@ -757,12 +757,41 @@ class FluxSettingsUI {
         return this._t('settings.appearance.themeDark');
     }
 
+    _resolveStyleMeta(style) {
+        if (!style) return { label: 'Flux Glass', desc: '' };
+        const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(style.id) : null;
+        const translateIfFound = (key) => {
+            if (!key) return null;
+            const res = this._t(key);
+            return (res && res !== key) ? res : null;
+        };
+
+        const label =
+            translateIfFound(preset && preset.labelKey) ||
+            translateIfFound(style.labelKey) ||
+            translateIfFound(`preset.${style.id}.label`) ||
+            (preset && preset.label) ||
+            style.label ||
+            style.id;
+
+        const desc =
+            translateIfFound(preset && preset.descriptionKey) ||
+            translateIfFound(preset && preset.descKey) ||
+            translateIfFound(style.descriptionKey) ||
+            translateIfFound(style.descKey) ||
+            translateIfFound(`preset.${style.id}.desc`) ||
+            (preset && preset.description) ||
+            style.description ||
+            '';
+
+        return { label, desc };
+    }
+
     _getActiveStyleLabel() {
         if (!window.fluxTheme) return 'Flux Glass';
         const activeStyle = window.fluxTheme.getActiveStyle();
         if (!activeStyle) return 'Flux Glass';
-        const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(activeStyle.id) : null;
-        return (preset && preset.labelKey) ? this._t(preset.labelKey) : (activeStyle.label || activeStyle.id);
+        return this._resolveStyleMeta(activeStyle).label;
     }
 
     _getLanguageMode() {
@@ -1140,9 +1169,7 @@ class FluxSettingsUI {
                 const styles = window.fluxTheme ? window.fluxTheme.getRegisteredStyles() : [];
 
                 styles.forEach(style => {
-                    const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(style.id) : null;
-                    const label = (preset && preset.labelKey) ? this._t(preset.labelKey) : style.label;
-                    const desc = (preset && preset.descKey) ? this._t(preset.descKey) : (style.description || '');
+                    const { label, desc } = this._resolveStyleMeta(style);
 
                     const card = document.createElement('button');
                     card.type = 'button';
@@ -1710,7 +1737,7 @@ class FluxSettingsUI {
                 arrowR.style.display = isEdges ? 'none' : '';
                 edgeL.style.display = isEdges ? '' : 'none';
                 edgeR.style.display = isEdges ? '' : 'none';
-                const pct = Math.min(35, Math.max(10, Math.round((edgeWidth / 180) * 35)));
+                const pct = Math.min(45, Math.max(5, Number(edgeWidth) || 15));
                 edgeL.style.width = `${pct}%`;
                 edgeR.style.width = `${pct}%`;
             }
@@ -1722,7 +1749,7 @@ class FluxSettingsUI {
 
             if (showNav && !showToolbar) {
                 capEl.textContent = navMode === 'edges'
-                    ? this._t('settings.preview.pdfEdges', { px: edgeWidth })
+                    ? this._t('settings.preview.pdfEdges', { pct: Math.min(45, Math.max(5, Number(edgeWidth) || 15)) })
                     : this._t('settings.preview.pdfArrows');
             } else if (showToolbar && !showNav) {
                 capEl.textContent = toolbarPos === 'top'
@@ -2617,11 +2644,13 @@ class FluxSettingsUI {
                 edgeRow.className = 'settings-row';
                 const edgeStepper = this.createStepperSlider({
                     label: this._t('settings.row.edgeZoneWidth'),
-                    value: (this.app && this.app.state && this.app.state.pdfEdgeZoneWidth) || 64,
-                    min: 24,
-                    max: 180,
-                    step: 4,
-                    formatValue: (v) => `${v}px`,
+                    value: (this.app && this.app.state && Number.isFinite(this.app.state.pdfEdgeZoneWidth))
+                        ? this.app.state.pdfEdgeZoneWidth
+                        : 15,
+                    min: 5,
+                    max: 45,
+                    step: 1,
+                    formatValue: (v) => `${v}%`,
                     onInput: (v) => {
                         if (this.app && typeof this.app.setPdfEdgeZoneWidth === 'function') {
                             this.app.setPdfEdgeZoneWidth(v, true);
@@ -2645,8 +2674,9 @@ class FluxSettingsUI {
                     timeoutRow.style.display = mode === 'edges' ? 'none' : '';
                     edgeRow.style.display = mode === 'edges' ? '' : 'none';
                     timeoutStepper.setValue(Number.isFinite(st.pdfNavDelaySec) ? st.pdfNavDelaySec : 3);
-                    edgeStepper.setValue(st.pdfEdgeZoneWidth || 64);
-                    preview.update({ navMode: mode, edgeWidth: st.pdfEdgeZoneWidth || 64 });
+                    const edgePct = Number.isFinite(st.pdfEdgeZoneWidth) ? st.pdfEdgeZoneWidth : 15;
+                    edgeStepper.setValue(edgePct);
+                    preview.update({ navMode: mode, edgeWidth: edgePct });
                 };
 
                 ctx.registerRefresher(syncState);

@@ -42,7 +42,7 @@ class FluxPdfViewer {
             totalPages: 0,
             activeTool: 'select',
             navMode: 'arrows',
-            edgeZoneWidthPx: 64,
+            edgeZoneWidthPct: 15,
             toolbarPosition: localStorage.getItem('flux-pdf-toolbar-pos') === 'top' ? 'top' : 'bottom',
             splitMode: null, // null | 'left' | 'right' | 'top' | 'bottom'
             lastSplitMode: null,
@@ -142,6 +142,66 @@ class FluxPdfViewer {
             this.closePdfOptionsModal();
             this.exportAnnotatedPDF();
         });
+        if (this.dom.btnAdjustEdgeZone) {
+            this.dom.btnAdjustEdgeZone.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.closePdfOptionsModal();
+                this.openEdgeWidthControl();
+            });
+        }
+        if (this.dom.edgeWidthControl) {
+            this.dom.edgeWidthControl.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.edgeWidthControl.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnEdgeWidthMinus) {
+            this.dom.btnEdgeWidthMinus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeEdgeZoneWidth(-1);
+            });
+        }
+        if (this.dom.btnEdgeWidthPlus) {
+            this.dom.btnEdgeWidthPlus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeEdgeZoneWidth(1);
+            });
+        }
+        if (this.dom.btnEdgeWidthDone) {
+            this.dom.btnEdgeWidthDone.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.closeEdgeWidthControl();
+            });
+        }
+        if (this.dom.edgeWidthInput) {
+            const inputEl = this.dom.edgeWidthInput;
+            inputEl.addEventListener('focus', () => {
+                try { inputEl.select(); } catch (_) {}
+            });
+            inputEl.addEventListener('input', () => {
+                const raw = inputEl.value.trim();
+                if (!raw) return;
+                const parsed = parseInt(raw, 10);
+                if (!Number.isFinite(parsed)) return;
+                const clamped = Math.min(45, Math.max(5, parsed));
+                this.applyEdgeZoneWidthPct(clamped);
+            });
+            const commitEdgeInput = () => {
+                const raw = inputEl.value.trim();
+                const parsed = parseInt(raw, 10);
+                const fallback = Number.isFinite(this.state.edgeZoneWidthPct) ? this.state.edgeZoneWidthPct : 15;
+                const clamped = Number.isFinite(parsed) ? Math.min(45, Math.max(5, parsed)) : fallback;
+                this.applyEdgeZoneWidthPct(clamped);
+                inputEl.value = clamped;
+            };
+            inputEl.addEventListener('change', commitEdgeInput);
+            inputEl.addEventListener('blur', commitEdgeInput);
+            inputEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitEdgeInput();
+                    inputEl.blur();
+                }
+            });
+        }
 
         if (this.dom.btnSearch) {
             this.dom.btnSearch.addEventListener('click', (e) => {
@@ -407,11 +467,11 @@ class FluxPdfViewer {
                 this.state.navMode = window.flux.state.pdfNavMode;
             }
             if (Number.isFinite(window.flux.state.pdfEdgeZoneWidth)) {
-                this.state.edgeZoneWidthPx = window.flux.state.pdfEdgeZoneWidth;
+                this.state.edgeZoneWidthPct = window.flux.state.pdfEdgeZoneWidth;
             }
         }
         this.setNavMode(this.state.navMode);
-        this.setEdgeZoneWidth(this.state.edgeZoneWidthPx);
+        this.setEdgeZoneWidth(this.state.edgeZoneWidthPct);
         this.updateSplitIcon();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot(1000);
@@ -1280,7 +1340,7 @@ class FluxPdfViewer {
 
     openPdfOptionsModal() {
         if (!this.pdfDoc) return;
-        this.ui.openOptionsModal(this.fileName, this.state.coverTopbar);
+        this.ui.openOptionsModal(this.fileName, this.state.coverTopbar, this.state.navMode, this.state.edgeZoneWidthPct);
     }
 
     closePdfOptionsModal() {
@@ -1422,6 +1482,9 @@ class FluxPdfViewer {
         const valid = mode === 'edges' ? 'edges' : 'arrows';
         this.state.navMode = valid;
         this.ui.setNavModeUI(valid);
+        if (valid !== 'edges') {
+            this.closeEdgeWidthControl();
+        }
         if (valid === 'edges') {
             this.clearNavArrowsTimer();
         } else if (this.isOpen()) {
@@ -1429,14 +1492,53 @@ class FluxPdfViewer {
         }
     }
 
-    setEdgeZoneWidth(px) {
-        const parsed = parseInt(px, 10);
-        const clamped = Math.min(180, Math.max(24, Number.isFinite(parsed) ? parsed : 64));
-        this.state.edgeZoneWidthPx = clamped;
+    isEdgeWidthControlOpen() {
+        return this.ui.isEdgeWidthControlOpen();
+    }
+
+    openEdgeWidthControl() {
+        if (this.state.navMode !== 'edges') return;
+        if (this.isSearchOpen()) this.closeSearch();
+        this.ui.openEdgeWidthControl(this.state.edgeZoneWidthPct);
+    }
+
+    closeEdgeWidthControl() {
+        if (this.dom.edgeWidthInput && document.activeElement === this.dom.edgeWidthInput) {
+            this.dom.edgeWidthInput.blur();
+        }
+        this.ui.closeEdgeWidthControl();
+    }
+
+    applyEdgeZoneWidthPct(val) {
+        const parsed = parseInt(val, 10);
+        const clamped = Math.min(45, Math.max(5, Number.isFinite(parsed) ? parsed : 15));
+        if (window.flux && typeof window.flux.setPdfEdgeZoneWidth === 'function') {
+            window.flux.setPdfEdgeZoneWidth(clamped, true);
+        } else {
+            this.setEdgeZoneWidth(clamped);
+            localStorage.setItem('flux-pdf-edge-width-pct', String(clamped));
+        }
+    }
+
+    changeEdgeZoneWidth(delta) {
+        if (this.dom.edgeWidthInput && document.activeElement === this.dom.edgeWidthInput) {
+            this.dom.edgeWidthInput.blur();
+        }
+        const cur = Number.isFinite(this.state.edgeZoneWidthPct) ? this.state.edgeZoneWidthPct : 15;
+        const next = Math.min(45, Math.max(5, cur + delta));
+        if (next === cur) return;
+        this.applyEdgeZoneWidthPct(next);
+    }
+
+    setEdgeZoneWidth(pct) {
+        const parsed = parseInt(pct, 10);
+        const clamped = Math.min(45, Math.max(5, Number.isFinite(parsed) ? parsed : 15));
+        this.state.edgeZoneWidthPct = clamped;
         this.ui.setEdgeZoneWidthUI(clamped);
     }
 
     tryHandleEdgePageTap(e, distDragged) {
+        if (this.isEdgeWidthControlOpen()) return false;
         if (this.state.navMode !== 'edges' || !this.pdfDoc || !this.dom.container) return false;
         if (Date.now() - this._lastPinchEndTime < 300) return false;
         if (distDragged >= 8) return false;
@@ -1452,7 +1554,8 @@ class FluxPdfViewer {
 
         const rect = this.dom.container.getBoundingClientRect();
         const relX = e.clientX - rect.left;
-        const zoneW = Math.min(Math.max(24, this.state.edgeZoneWidthPx || 64), rect.width * 0.35);
+        const pct = Math.min(45, Math.max(5, Number(this.state.edgeZoneWidthPct) || 15));
+        const zoneW = rect.width * (pct / 100);
         if (relX <= zoneW) {
             if (this.state.currentPage > 1) {
                 this.onPrevPage();
@@ -1520,6 +1623,7 @@ class FluxPdfViewer {
 
         this.saveAnnotations();
         this.closePdfOptionsModal();
+        this.closeEdgeWidthControl();
         this.closeSearch();
         this.closeZoomPopover();
         this.closeHighlightColorPopup();
@@ -1619,6 +1723,7 @@ class FluxPdfViewer {
         }
         this.saveAnnotations();
         this.closePdfOptionsModal();
+        this.closeEdgeWidthControl();
         this.closeZoomPopover();
         if (this.state.splitMode) {
             this.state.lastSplitMode = this.state.splitMode;
@@ -1943,6 +2048,7 @@ class FluxPdfViewer {
     }
 
     openSearch() {
+        if (this.isEdgeWidthControlOpen()) this.closeEdgeWidthControl();
         this.ui.openSearchUI();
     }
 
@@ -2385,6 +2491,7 @@ class FluxPdfViewer {
     }
 
     openZoomPopover() {
+        if (this.isEdgeWidthControlOpen()) this.closeEdgeWidthControl();
         this.ui.openZoomPopoverUI(this.state.zoom, this.getMinZoom());
     }
 

@@ -777,7 +777,7 @@ class FluxApp {
                 pdf: { color: 'auto', isAuto: true }
             },
             pdfNavMode: 'arrows',
-            pdfEdgeZoneWidth: 64,
+            pdfEdgeZoneWidth: 15,
             pdfNavDelaySec: 3,
             pdfToolbarPosition: 'bottom',
             markdownEditorEnabled: false,
@@ -1828,8 +1828,9 @@ class FluxApp {
         const savedPdfNavMode = localStorage.getItem('flux-pdf-nav-mode') || this.getDefaultPdfNavMode();
         this.setPdfNavMode(savedPdfNavMode, false);
 
-        const savedPdfEdgeWidth = parseInt(localStorage.getItem('flux-pdf-edge-width'), 10);
-        this.setPdfEdgeZoneWidth(Number.isFinite(savedPdfEdgeWidth) ? savedPdfEdgeWidth : 64, false);
+        const savedPdfEdgeWidthRaw = localStorage.getItem('flux-pdf-edge-width-pct');
+        const savedPdfEdgeWidth = savedPdfEdgeWidthRaw !== null ? parseInt(savedPdfEdgeWidthRaw, 10) : NaN;
+        this.setPdfEdgeZoneWidth(Number.isFinite(savedPdfEdgeWidth) ? savedPdfEdgeWidth : 15, false);
 
         const savedPdfNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
         this.setPdfNavDelay(Number.isFinite(savedPdfNavDelay) ? savedPdfNavDelay : 3);
@@ -4625,17 +4626,16 @@ class FluxApp {
         }
     }
 
-    setPdfEdgeZoneWidth(px, persist = true) {
-        const parsed = parseInt(px, 10);
-        const clamped = Math.min(180, Math.max(24, Number.isFinite(parsed) ? parsed : 64));
-        const snapped = Math.round(clamped / 4) * 4;
-        this.state.pdfEdgeZoneWidth = snapped;
+    setPdfEdgeZoneWidth(pct, persist = true) {
+        const parsed = parseInt(pct, 10);
+        const clamped = Math.min(45, Math.max(5, Number.isFinite(parsed) ? parsed : 15));
+        this.state.pdfEdgeZoneWidth = clamped;
         if (persist) {
-            localStorage.setItem('flux-pdf-edge-width', snapped);
+            localStorage.setItem('flux-pdf-edge-width-pct', String(clamped));
         }
-        this.ui.setPdfEdgeWidthUI(snapped);
+        this.ui.setPdfEdgeWidthUI(clamped);
         if (this.pdfViewer && this.pdfViewer.setEdgeZoneWidth) {
-            this.pdfViewer.setEdgeZoneWidth(snapped);
+            this.pdfViewer.setEdgeZoneWidth(clamped);
         }
     }
 

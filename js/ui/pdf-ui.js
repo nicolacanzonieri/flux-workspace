@@ -75,6 +75,12 @@ class FluxPdfUI {
             btnHlSelHeightMinus: document.getElementById('btn-hl-sel-height-minus'),
             btnHlSelHeightPlus: document.getElementById('btn-hl-sel-height-plus'),
 
+            edgeWidthControl: document.getElementById('pdf-edge-width-control'),
+            btnEdgeWidthMinus: document.getElementById('btn-pdf-edge-minus'),
+            btnEdgeWidthPlus: document.getElementById('btn-pdf-edge-plus'),
+            edgeWidthInput: document.getElementById('input-pdf-edge-width'),
+            btnEdgeWidthDone: document.getElementById('btn-pdf-edge-done'),
+
             gotoModal: document.getElementById('pdf-goto-modal'),
             gotoInput: document.getElementById('input-goto-page'),
             gotoConfirm: document.getElementById('btn-confirm-goto'),
@@ -85,6 +91,8 @@ class FluxPdfUI {
             btnCloseOptions: document.getElementById('btn-close-pdf-options'),
             optionsFilename: document.getElementById('pdf-options-filename'),
             coverTopbarStatus: document.getElementById('pdf-cover-topbar-status'),
+            btnAdjustEdgeZone: document.getElementById('btn-adjust-edge-zone-pdf'),
+            edgeZoneOptionStatus: document.getElementById('pdf-edge-zone-option-status'),
 
             commentModal: document.getElementById('pdf-comment-modal'),
             commentTextarea: document.getElementById('pdf-comment-textarea'),
@@ -140,6 +148,10 @@ class FluxPdfUI {
 
     isZoomPopoverOpen() {
         return !!(this.dom.zoomPopover && !this.dom.zoomPopover.classList.contains('hidden'));
+    }
+
+    isEdgeWidthControlOpen() {
+        return !!(this.dom.edgeWidthControl && !this.dom.edgeWidthControl.classList.contains('hidden'));
     }
 
     showOpenState(fileName, focusOverlay = true) {
@@ -350,10 +362,61 @@ class FluxPdfUI {
         }
     }
 
-    setEdgeZoneWidthUI(px) {
+    setEdgeZoneWidthUI(pct) {
+        const safePct = Math.min(45, Math.max(5, Number(pct) || 15));
         if (this.dom.overlay) {
-            this.dom.overlay.style.setProperty('--pdf-edge-zone-width', `${px}px`);
+            this.dom.overlay.style.setProperty('--pdf-edge-zone-width', `${safePct}%`);
         }
+        this.updateEdgeWidthControlUI(safePct);
+    }
+
+    updateEdgeWidthControlUI(pct) {
+        const safePct = Math.min(45, Math.max(5, Number(pct) || 15));
+        if (this.dom.edgeWidthInput && document.activeElement !== this.dom.edgeWidthInput) {
+            this.dom.edgeWidthInput.value = safePct;
+        }
+        if (this.dom.btnEdgeWidthMinus) {
+            this.dom.btnEdgeWidthMinus.disabled = safePct <= 5;
+        }
+        if (this.dom.btnEdgeWidthPlus) {
+            this.dom.btnEdgeWidthPlus.disabled = safePct >= 45;
+        }
+        if (this.dom.edgeZoneOptionStatus) {
+            this.dom.edgeZoneOptionStatus.textContent = `${safePct}%`;
+        }
+    }
+
+    openEdgeWidthControl(pct) {
+        this.closeZoomPopoverUI();
+        this.closeSearchUI();
+        this.closeHighlightColorPopup();
+        this.closeHighlightHeightPopup();
+        this.closeHighlightSizeControl();
+        this.updateCommentSizeControlUI(false, 28);
+        this.clearEdgeHintTimer();
+        this.updateEdgeWidthControlUI(pct);
+
+        if (this.dom.edgeWidthControl) {
+            this.dom.edgeWidthControl.classList.remove('hidden');
+        }
+        if (this.dom.overlay) {
+            this.dom.overlay.classList.add('edge-adjusting');
+        }
+        [this.dom.edgeHintLeft, this.dom.edgeHintRight].forEach(el => {
+            if (!el) return;
+            el.classList.remove('hidden', 'is-disabled');
+            el.classList.add('visible');
+        });
+    }
+
+    closeEdgeWidthControl() {
+        if (this.dom.edgeWidthControl) {
+            this.dom.edgeWidthControl.classList.add('hidden');
+        }
+        if (this.dom.overlay) {
+            this.dom.overlay.classList.remove('edge-adjusting');
+        }
+        this.hideEdgeHints();
     }
 
     clearEdgeHintTimer() {
@@ -373,6 +436,7 @@ class FluxPdfUI {
     }
 
     showEdgeHints(currentPage, totalPages, durationMs = 2000) {
+        if (this.isEdgeWidthControlOpen()) return;
         this.clearEdgeHintTimer();
         if (!this.dom.edgeHintLeft && !this.dom.edgeHintRight) return;
         if (!totalPages || totalPages <= 1) {
@@ -417,7 +481,7 @@ class FluxPdfUI {
 
     // --- MODALS & POPOVERS ---
 
-    openOptionsModal(fileName, coverTopbar) {
+    openOptionsModal(fileName, coverTopbar, navMode = 'arrows', edgeZoneWidthPct = 15) {
         if (!this.dom.optionsModal) return;
         if (this.dom.optionsModal.parentElement !== document.body) {
             document.body.appendChild(this.dom.optionsModal);
@@ -432,6 +496,13 @@ class FluxPdfUI {
             this.dom.coverTopbarStatus.textContent = typeof window.t === 'function'
                 ? window.t(coverTopbar ? 'common.on' : 'common.off')
                 : (coverTopbar ? 'On' : 'Off');
+        }
+        if (this.dom.btnAdjustEdgeZone) {
+            this.dom.btnAdjustEdgeZone.classList.toggle('hidden', navMode !== 'edges');
+        }
+        if (this.dom.edgeZoneOptionStatus) {
+            const safePct = Math.min(45, Math.max(5, Number(edgeZoneWidthPct) || 15));
+            this.dom.edgeZoneOptionStatus.textContent = `${safePct}%`;
         }
         this.dom.optionsModal.classList.remove('hidden');
     }
