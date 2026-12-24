@@ -18,7 +18,7 @@ const CORE_ASSETS = [
     './css/themes/light.css',
     './css/themes/minimal-crisp.css',
     './css/themes/compact-pro.css',
-    './css/themes/flux-orange.css',
+    './css/themes/analog.css',
     './css/base.css',
     './css/layout.css',
     './css/components/library.css',

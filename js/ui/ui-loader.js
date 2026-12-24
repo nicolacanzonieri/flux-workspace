@@ -182,15 +182,15 @@ class FluxUILoader {
         });
 
         this.registerPreset({
-            id: 'orange',
-            label: 'Flux Orange',
-            description: 'White or dark workspace with warm orange accents',
-            labelKey: 'preset.orange.label',
-            descriptionKey: 'preset.orange.desc',
-            cssHref: 'css/themes/flux-orange.css',
+            id: 'analog',
+            label: 'Analog',
+            description: 'Solid opaque white or dark workspace with warm orange accents',
+            labelKey: 'preset.analog.label',
+            descriptionKey: 'preset.analog.desc',
+            cssHref: 'css/themes/analog.css',
             preview: {
-                dark: { bg: '#111010', surface: '#1b1918', accent: '#ff7a18', text: '#ffffff', border: 'rgba(255,255,255,0.14)', grid: 'rgba(255,255,255,0.22)', radius: '12px', pillRadius: '99px' },
-                light: { bg: '#f7f6f4', surface: '#ffffff', accent: '#ea580c', text: '#1a1817', border: 'rgba(26,24,23,0.12)', grid: 'rgba(26,24,23,0.18)', radius: '12px', pillRadius: '99px' }
+                dark: { bg: '#111010', surface: '#1b1918', accent: '#ff7a18', text: '#ffffff', border: '#34302e', grid: '#3d3936', radius: '12px', pillRadius: '99px' },
+                light: { bg: '#f7f6f4', surface: '#ffffff', accent: '#ea580c', text: '#1a1817', border: '#e1ddd8', grid: '#c8c2ba', radius: '12px', pillRadius: '99px' }
             }
         });
     }

@@ -338,8 +338,8 @@ class FluxI18n {
                 'preset.sharp.desc': 'Clean flat surfaces with sharp corners and crisp hairlines',
                 'preset.compact.label': 'Compact Pro',
                 'preset.compact.desc': 'High-density compact toolbars and controls',
-                'preset.orange.label': 'Flux Orange',
-                'preset.orange.desc': 'White or dark workspace with warm orange accents',
+                'preset.analog.label': 'Analog',
+                'preset.analog.desc': 'Solid opaque white or dark workspace with warm orange accents',
 
                 // Settings -> Board
                 'settings.board.showGrid': 'Show Background Grid',
@@ -1131,8 +1131,8 @@ class FluxI18n {
                 'preset.sharp.desc': 'Superfici pulite e piatte con angoli netti e linee sottili',
                 'preset.compact.label': 'Compact Pro',
                 'preset.compact.desc': 'Barre e controlli compatti ad alta densità',
-                'preset.orange.label': 'Flux Orange',
-                'preset.orange.desc': 'Spazio di lavoro chiaro o scuro con accenti arancioni caldi',
+                'preset.analog.label': 'Analog',
+                'preset.analog.desc': 'Spazio di lavoro opaco chiaro o scuro con accenti arancioni caldi',
 
                 // Settings -> Board
                 'settings.board.showGrid': 'Mostra griglia di sfondo',
