@@ -22,6 +22,7 @@ class FluxSettingsUI {
         this._initialized = false;
 
         this._registerPart1Pages();
+        this._registerPart2Pages();
     }
 
     init() {
@@ -31,6 +32,22 @@ class FluxSettingsUI {
         this.backBtn = document.getElementById('btn-settings-back');
         this.backLabelEl = document.getElementById('settings-back-label');
         this._initialized = !!(this.modal && this.viewport);
+
+        if (!this._themeUnsub && window.fluxTheme && typeof window.fluxTheme.onChange === 'function') {
+            this._themeUnsub = window.fluxTheme.onChange(() => {
+                this.refresh();
+            });
+        }
+        if (!this._i18nUnsub && window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
+            this._i18nUnsub = window.fluxI18n.onChange(() => {
+                if (this.stack.length > 0) {
+                    this.rebuildCurrentStack();
+                } else {
+                    this._syncHeader();
+                }
+            });
+        }
+
         return this._initialized;
     }
 
