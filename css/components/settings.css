@@ -1287,70 +1287,276 @@
     color: var(--text-primary);
 }
 
-/* Hold-to-Select Animated Preview */
-.st-pv-hold-stage {
+/* Selection Method Animated Preview (Toolbar Select vs Hold to Select) */
+.st-pv-sel-stage {
     position: relative;
     width: 100%;
-    height: 112px;
+    height: 152px;
     border-radius: var(--radius-sm-card);
     background-color: var(--bg-color);
     background-image: radial-gradient(var(--grid-dot-color) 1px, transparent 1px);
     background-size: 16px 16px;
     border: 1px solid var(--border-color);
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    overflow: hidden;
+    user-select: none;
 }
 
-.st-pv-hold-target {
+.st-pv-sel-scene {
     position: relative;
-    width: 82px;
-    height: 44px;
+    width: 230px;
+    height: 144px;
+    flex-shrink: 0;
+}
+
+/* Note Card (selection target) at exact center (82, 51) */
+.st-pv-sel-note {
+    position: absolute;
+    left: 34px;
+    top: 24px;
+    width: 96px;
+    height: 54px;
     border-radius: var(--radius-xs);
     background: var(--surface-color);
     border: 1px solid var(--border-color);
+    padding: 12px 11px;
     display: flex;
-    align-items: center;
+    flex-direction: column;
     justify-content: center;
+    gap: 7px;
+    box-sizing: border-box;
 }
 
-.st-pv-hold-target.selected {
-    border-color: var(--accent-color);
-    background: var(--btn-hover-bg);
+.st-pv-sel-note-line {
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--text-secondary);
+    opacity: 0.45;
 }
 
-.st-pv-ring {
-    width: 36px;
-    height: 36px;
+.st-pv-sel-note-line.title {
+    width: 68%;
+    background: var(--text-primary);
+    opacity: 0.75;
+}
+
+.st-pv-sel-note-line.body {
+    width: 92%;
+}
+
+/* Selection bounding box + 4 handles around the note */
+.st-pv-sel-outline {
+    position: absolute;
+    inset: -5px;
+    border: 1.5px solid var(--canvas-selection-color);
+    background: var(--selection-bg);
+    border-radius: 6px;
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.95);
+}
+
+.st-pv-sel-handle {
+    position: absolute;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    border: 3px solid var(--canvas-lp-track);
-    border-top-color: var(--accent-color);
-    animation: st-pv-spin 1.3s linear infinite;
+    background: var(--bg-color);
+    border: 1.5px solid var(--canvas-selection-color);
+    box-sizing: border-box;
 }
 
-.st-pv-ring.fade {
-    animation: st-pv-spin 1.3s linear infinite, st-pv-pulse 1.8s ease-in-out infinite;
+.st-pv-sel-handle.nw { top: -4px; left: -4px; }
+.st-pv-sel-handle.ne { top: -4px; right: -4px; }
+.st-pv-sel-handle.sw { bottom: -4px; left: -4px; }
+.st-pv-sel-handle.se { bottom: -4px; right: -4px; }
+
+/* Secondary passive shape for whiteboard context */
+.st-pv-sel-shape {
+    position: absolute;
+    left: 150px;
+    top: 29px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--surface-color);
+    border: 1.5px solid var(--border-color);
+    box-sizing: border-box;
 }
 
-.st-pv-ring.none {
-    border-color: var(--accent-color);
-    animation: none;
-    opacity: 0.55;
-}
-
-.st-pv-toolbar-chip {
+/* Mini bottom toolbar */
+.st-pv-sel-toolbar {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    height: 28px;
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 12px;
-    border-radius: var(--radius-pill);
-    background: var(--surface-color);
-    border: 1px solid var(--accent-color);
+    box-sizing: border-box;
+}
+
+.st-pv-sel-tool {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.st-pv-sel-tool svg {
+    width: 13px;
+    height: 13px;
+}
+
+.st-pv-sel-tool.is-pan {
     color: var(--accent-color);
-    font-size: 0.74rem;
-    font-weight: 600;
+    background: var(--btn-hover-bg);
+}
+
+/* SVG radial hold progress ring centered at (82, 51) */
+.st-pv-hold-ring {
+    position: absolute;
+    left: 61px;
+    top: 30px;
+    width: 42px;
+    height: 42px;
+    pointer-events: none;
+    transform: rotate(-90deg);
+    opacity: 0;
+    z-index: 3;
+}
+
+.st-pv-hold-ring-track {
+    fill: none;
+    stroke: var(--canvas-lp-track);
+    stroke-width: 3.5;
+}
+
+.st-pv-hold-ring-arc {
+    fill: none;
+    stroke: var(--accent-color);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    stroke-dasharray: 107;
+    stroke-dashoffset: 107;
+}
+
+/* Expanding tap / confirmation ripple */
+.st-pv-sel-ripple {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    border-radius: 50%;
+    border: 2px solid var(--accent-color);
+    pointer-events: none;
+    opacity: 0;
+    z-index: 2;
+}
+
+/* Pointer / touch dot */
+.st-pv-sel-pointer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    border: 2px solid var(--accent-color);
+    box-shadow: var(--shadow-btn);
+    pointer-events: none;
+    opacity: 0;
+    z-index: 4;
+    box-sizing: border-box;
+}
+
+/* Mode visibility toggles */
+.st-pv-sel-stage.mode-tool .st-pv-hold-ring {
+    display: none;
+}
+
+.st-pv-sel-stage.mode-tool .st-pv-sel-tool.is-pan {
+    color: var(--text-secondary);
+    background: transparent;
+}
+
+.st-pv-sel-stage.mode-hold .st-pv-sel-tool.is-select {
+    display: none;
+}
+
+/* --- Animations: Toolbar Select Mode (4.4s loop) --- */
+.st-pv-sel-stage.mode-tool .st-pv-sel-pointer {
+    animation: st-pv-tool-cursor 4.4s var(--ease-out) infinite;
+}
+
+.st-pv-sel-stage.mode-tool .st-pv-sel-tool.is-select {
+    animation: st-pv-tool-btn-active 4.4s ease infinite;
+}
+
+.st-pv-sel-stage.mode-tool .st-pv-sel-ripple.on-tool {
+    left: 70px;
+    top: 118px;
+    animation: st-pv-tool-ripple-btn 4.4s var(--ease-out) infinite;
+}
+
+.st-pv-sel-stage.mode-tool .st-pv-sel-ripple.on-note {
+    left: 82px;
+    top: 51px;
+    animation: st-pv-tool-ripple-note 4.4s var(--ease-out) infinite;
+}
+
+.st-pv-sel-stage.mode-tool .st-pv-sel-outline {
+    animation: st-pv-tool-outline 4.4s var(--ease-out) infinite;
+}
+
+/* --- Animations: Hold to Select Mode (4.4s loop) --- */
+.st-pv-sel-stage.mode-hold .st-pv-sel-pointer {
+    animation: st-pv-hold-cursor 4.4s var(--ease-out) infinite;
+}
+
+.st-pv-sel-stage.mode-hold .st-pv-sel-ripple.on-tool {
+    display: none;
+}
+
+.st-pv-sel-stage.mode-hold .st-pv-sel-ripple.on-note {
+    left: 82px;
+    top: 51px;
+    animation: st-pv-hold-confirm 4.4s var(--ease-out) infinite;
+}
+
+.st-pv-sel-stage.mode-hold .st-pv-sel-outline {
+    animation: st-pv-hold-outline 4.4s var(--ease-out) infinite;
+}
+
+.st-pv-sel-stage.mode-hold.ind-fade .st-pv-hold-ring {
+    animation: st-pv-ring-vis-fade 4.4s ease infinite;
+}
+
+.st-pv-sel-stage.mode-hold.ind-instant .st-pv-hold-ring {
+    animation: st-pv-ring-vis-instant 4.4s ease infinite;
+}
+
+.st-pv-sel-stage.mode-hold.ind-none .st-pv-hold-ring {
+    display: none;
+}
+
+.st-pv-sel-stage.mode-hold .st-pv-hold-ring-arc {
+    animation: st-pv-ring-fill 4.4s linear infinite;
 }
 
 /* Hold-to-Straighten SVG Animated Preview */
@@ -1682,14 +1888,81 @@
 }
 
 /* --- Preview Keyframes --- */
-@keyframes st-pv-spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
+@keyframes st-pv-tool-cursor {
+    0%   { transform: translate(164px, 86px) scale(1); opacity: 0; }
+    8%   { transform: translate(164px, 86px) scale(1); opacity: 1; }
+    23%  { transform: translate(70px, 118px) scale(1); opacity: 1; }
+    27%  { transform: translate(70px, 118px) scale(0.72); opacity: 1; }
+    32%  { transform: translate(70px, 118px) scale(1); opacity: 1; }
+    50%  { transform: translate(82px, 51px) scale(1); opacity: 1; }
+    54%  { transform: translate(82px, 51px) scale(0.72); opacity: 1; }
+    60%  { transform: translate(82px, 51px) scale(1); opacity: 1; }
+    84%  { transform: translate(82px, 51px) scale(1); opacity: 1; }
+    92%, 100% { transform: translate(82px, 51px) scale(1); opacity: 0; }
 }
 
-@keyframes st-pv-pulse {
-    0%, 100% { opacity: 0.25; }
-    50% { opacity: 1; }
+@keyframes st-pv-tool-btn-active {
+    0%, 24% { background: transparent; color: var(--text-secondary); }
+    27%, 88% { background: var(--accent-color); color: var(--accent-contrast); }
+    94%, 100% { background: transparent; color: var(--text-secondary); }
+}
+
+@keyframes st-pv-tool-ripple-btn {
+    0%, 25% { opacity: 0; transform: scale(0.4); }
+    28% { opacity: 0.9; transform: scale(0.65); }
+    40%, 100% { opacity: 0; transform: scale(1.45); }
+}
+
+@keyframes st-pv-tool-ripple-note {
+    0%, 52% { opacity: 0; transform: scale(0.4); }
+    55% { opacity: 0.9; transform: scale(0.65); }
+    68%, 100% { opacity: 0; transform: scale(1.6); }
+}
+
+@keyframes st-pv-tool-outline {
+    0%, 54% { opacity: 0; transform: scale(0.95); }
+    59%, 86% { opacity: 1; transform: scale(1); }
+    93%, 100% { opacity: 0; transform: scale(0.96); }
+}
+
+@keyframes st-pv-hold-cursor {
+    0%   { transform: translate(162px, 86px) scale(1); opacity: 0; }
+    8%   { transform: translate(162px, 86px) scale(1); opacity: 1; }
+    21%  { transform: translate(82px, 51px) scale(1); opacity: 1; }
+    24%, 56% { transform: translate(82px, 51px) scale(0.8); opacity: 1; }
+    60%  { transform: translate(82px, 51px) scale(1.06); opacity: 1; }
+    64%, 84% { transform: translate(82px, 51px) scale(1); opacity: 1; }
+    92%, 100% { transform: translate(82px, 51px) scale(1); opacity: 0; }
+}
+
+@keyframes st-pv-ring-vis-fade {
+    0%, 23% { opacity: 0; }
+    50%, 56% { opacity: 1; }
+    61%, 100% { opacity: 0; }
+}
+
+@keyframes st-pv-ring-vis-instant {
+    0%, 22% { opacity: 0; }
+    24%, 56% { opacity: 1; }
+    61%, 100% { opacity: 0; }
+}
+
+@keyframes st-pv-ring-fill {
+    0%, 23% { stroke-dashoffset: 107; }
+    56%, 80% { stroke-dashoffset: 0; }
+    81%, 100% { stroke-dashoffset: 107; }
+}
+
+@keyframes st-pv-hold-confirm {
+    0%, 55% { opacity: 0; transform: scale(0.5); }
+    58% { opacity: 0.95; transform: scale(1.1); }
+    70%, 100% { opacity: 0; transform: scale(2.1); }
+}
+
+@keyframes st-pv-hold-outline {
+    0%, 55% { opacity: 0; transform: scale(0.94); }
+    59%, 86% { opacity: 1; transform: scale(1); }
+    93%, 100% { opacity: 0; transform: scale(0.96); }
 }
 
 @keyframes st-pv-curve-out {
@@ -1748,10 +2021,33 @@
     .settings-choice-check,
     .settings-style-card,
     .settings-style-card-check,
-    .st-pv-ring,
+    .st-pv-sel-pointer,
+    .st-pv-sel-ripple,
+    .st-pv-sel-tool.is-select,
+    .st-pv-sel-outline,
+    .st-pv-hold-ring,
+    .st-pv-hold-ring-arc,
     .st-pv-straighten-curve,
     .st-pv-straighten-line {
         transition: none !important;
         animation: none !important;
+    }
+
+    .st-pv-sel-outline {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    .st-pv-sel-stage.mode-tool .st-pv-sel-tool.is-select {
+        background: var(--accent-color);
+        color: var(--accent-contrast);
+    }
+
+    .st-pv-sel-stage.mode-hold:not(.ind-none) .st-pv-hold-ring {
+        opacity: 1;
+    }
+
+    .st-pv-sel-stage.mode-hold:not(.ind-none) .st-pv-hold-ring-arc {
+        stroke-dashoffset: 24;
     }
 }

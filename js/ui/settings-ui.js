@@ -2130,20 +2130,67 @@ class FluxSettingsUI {
             parent: 'input',
             build: (ctx) => {
                 const stage = document.createElement('div');
-                stage.className = 'st-pv-hold-stage';
+                stage.className = 'st-pv-sel-stage mode-tool';
 
-                const targetBox = document.createElement('div');
-                targetBox.className = 'st-pv-hold-target selected';
-                const ring = document.createElement('span');
-                ring.className = 'st-pv-ring fade';
-                targetBox.appendChild(ring);
+                const scene = document.createElement('div');
+                scene.className = 'st-pv-sel-scene';
 
-                const toolbarChip = document.createElement('div');
-                toolbarChip.className = 'st-pv-toolbar-chip';
-                toolbarChip.textContent = this._t('toolbar.select');
+                const note = document.createElement('div');
+                note.className = 'st-pv-sel-note';
+                note.innerHTML =
+                    '<span class="st-pv-sel-note-line title"></span>' +
+                    '<span class="st-pv-sel-note-line body"></span>' +
+                    '<div class="st-pv-sel-outline">' +
+                        '<span class="st-pv-sel-handle nw"></span>' +
+                        '<span class="st-pv-sel-handle ne"></span>' +
+                        '<span class="st-pv-sel-handle sw"></span>' +
+                        '<span class="st-pv-sel-handle se"></span>' +
+                    '</div>';
 
-                stage.appendChild(targetBox);
-                stage.appendChild(toolbarChip);
+                const shape = document.createElement('div');
+                shape.className = 'st-pv-sel-shape';
+
+                const toolbar = document.createElement('div');
+                toolbar.className = 'st-pv-sel-toolbar';
+                toolbar.innerHTML =
+                    '<span class="st-pv-sel-tool is-select" aria-hidden="true">' +
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>' +
+                    '</span>' +
+                    '<span class="st-pv-sel-tool is-pan" aria-hidden="true">' +
+                        this._icon('hand') +
+                    '</span>' +
+                    '<span class="st-pv-sel-tool" aria-hidden="true">' +
+                        this._icon('stylus') +
+                    '</span>' +
+                    '<span class="st-pv-sel-tool" aria-hidden="true">' +
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>' +
+                    '</span>';
+
+                const holdRing = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                holdRing.setAttribute('class', 'st-pv-hold-ring');
+                holdRing.setAttribute('viewBox', '0 0 42 42');
+                holdRing.setAttribute('aria-hidden', 'true');
+                holdRing.innerHTML =
+                    '<circle class="st-pv-hold-ring-track" cx="21" cy="21" r="17"/>' +
+                    '<circle class="st-pv-hold-ring-arc" cx="21" cy="21" r="17"/>';
+
+                const rippleTool = document.createElement('span');
+                rippleTool.className = 'st-pv-sel-ripple on-tool';
+
+                const rippleNote = document.createElement('span');
+                rippleNote.className = 'st-pv-sel-ripple on-note';
+
+                const pointer = document.createElement('span');
+                pointer.className = 'st-pv-sel-pointer';
+
+                scene.appendChild(note);
+                scene.appendChild(shape);
+                scene.appendChild(toolbar);
+                scene.appendChild(holdRing);
+                scene.appendChild(rippleTool);
+                scene.appendChild(rippleNote);
+                scene.appendChild(pointer);
+                stage.appendChild(scene);
 
                 const caption = document.createElement('div');
                 caption.className = 'settings-preview-caption';
@@ -2212,17 +2259,21 @@ class FluxSettingsUI {
                 });
                 ctx.el.appendChild(adv.el);
 
+                let lastPreviewSig = '';
                 const syncPreview = () => {
                     const st = (this.app && this.app.state) || {};
                     const enabled = !!st.longPressSelectEnabled;
                     const delay = st.longPressDelay || 450;
                     const indicator = st.longPressIndicatorMode || 'fade';
 
-                    targetBox.style.display = enabled ? '' : 'none';
-                    toolbarChip.style.display = enabled ? 'none' : '';
-                    ring.className = 'st-pv-ring';
-                    if (indicator === 'fade') ring.classList.add('fade');
-                    else if (indicator === 'none') ring.classList.add('none');
+                    const nextSig = `${enabled ? 'hold' : 'tool'}:${indicator}`;
+                    if (nextSig !== lastPreviewSig) {
+                        stage.className = 'st-pv-sel-stage';
+                        void stage.offsetWidth;
+                        stage.classList.add(enabled ? 'mode-hold' : 'mode-tool');
+                        stage.classList.add(`ind-${indicator}`);
+                        lastPreviewSig = nextSig;
+                    }
 
                     caption.textContent = enabled
                         ? this._t('settings.preview.holdOn', { ms: delay })
