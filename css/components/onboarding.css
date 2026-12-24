@@ -594,32 +594,6 @@ body.onboarding-active #home-menu {
     flex-shrink: 0;
 }
 
-.ob-dots {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-
-.ob-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-pill);
-    background: var(--border-color);
-    transition: width 0.25s var(--ease-out), background-color 0.2s ease;
-}
-
-.ob-dot.done {
-    background: var(--text-secondary);
-    opacity: 0.55;
-}
-
-.ob-dot.active {
-    width: 18px;
-    background: var(--accent-color);
-}
-
 .ob-nav-btn {
     min-height: 44px;
     padding: 10px 18px;
