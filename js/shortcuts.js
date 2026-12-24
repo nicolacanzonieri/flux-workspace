@@ -218,8 +218,20 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
-    // Escape key: Deselect current tool, close comment modal, or close viewer
+    // Escape key: Navigate back / close settings, deselect tool, close modals, or close viewer
     if (e.key === 'Escape') {
+        if (app.isSettingsOpen && app.isSettingsOpen()) {
+            e.preventDefault();
+            if (app.goBackSettings && app.goBackSettings()) {
+                return;
+            }
+            if (app.closeSettingsModal) {
+                app.closeSettingsModal();
+            } else if (app.dom.settingsModal) {
+                app.dom.settingsModal.classList.add('hidden');
+            }
+            return;
+        }
         if (app.isLinkConfirmOpen && app.isLinkConfirmOpen()) {
             e.preventDefault();
             app.closeLinkConfirmModal();

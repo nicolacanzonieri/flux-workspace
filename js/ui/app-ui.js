@@ -84,14 +84,9 @@ class FluxAppUI {
             // Modals & Tools
             btnCloseSettings: document.getElementById('btn-close-settings'),
             btnSettingsBack: document.getElementById('btn-settings-back'),
+            settingsBackLabel: document.getElementById('settings-back-label'),
             settingsTitle: document.getElementById('settings-modal-title'),
-            settingsScrollArea: document.getElementById('settings-scroll-area'),
-            settingsPageHome: document.getElementById('settings-page-home'),
-            settingsPageDetail: document.getElementById('settings-page-detail'),
-            settingsCategoryBtns: document.querySelectorAll('.settings-category-btn'),
-            settingsSections: document.querySelectorAll('#settings-page-detail .setting-section'),
-            btnHardReset: document.getElementById('btn-hard-reset'),
-            btnSoftUpdate: document.getElementById('btn-soft-update'),
+            settingsStackViewport: document.getElementById('settings-stack-viewport'),
             toolBtns: document.querySelectorAll('.bottom-toolbar .tool-btn'),
 
             settingsModal: document.getElementById('settings-modal'),
@@ -128,76 +123,6 @@ class FluxAppUI {
             btnCloseStroke: document.getElementById('btn-close-stroke'),
             btnCloseShapes: document.getElementById('btn-close-shapes'),
 
-            themeModeBtns: document.querySelectorAll('.theme-mode-btn'),
-            langModeBtns: document.querySelectorAll('.lang-mode-btn'),
-            uiStyleGroup: document.getElementById('ui-style-group'),
-            btnOpenUiStyle: document.getElementById('btn-open-ui-style'),
-            uiStyleCurrentLabel: document.getElementById('ui-style-current-label'),
-            uiStyleSelector: document.getElementById('ui-style-selector'),
-            topBarLayoutBtns: document.querySelectorAll('.top-bar-layout-btn'),
-            topMarginToggle: document.getElementById('top-margin-toggle'),
-            topMarginControls: document.getElementById('top-margin-controls'),
-            topMarginValue: document.getElementById('top-margin-value'),
-            topMarginSlider: document.getElementById('input-top-margin-slider'),
-            topMarginNumber: document.getElementById('input-top-margin-number'),
-            btnTopMarginMinus: document.getElementById('btn-top-margin-minus'),
-            btnTopMarginPlus: document.getElementById('btn-top-margin-plus'),
-            topMarginModeBtns: document.querySelectorAll('.margin-mode-btn[data-mode]'),
-            geminiBtnToggle: document.getElementById('gemini-btn-toggle'),
-            gridToggle: document.getElementById('grid-toggle'),
-            gridSettingsControls: document.getElementById('grid-settings-controls'),
-            gridStyleBtns: document.querySelectorAll('.grid-style-btn'),
-            gridSpacingLabel: document.getElementById('grid-spacing-label'),
-            gridSpacingValue: document.getElementById('grid-spacing-value'),
-            gridSpacingDesc: document.getElementById('grid-spacing-desc'),
-            gridSpacingSlider: document.getElementById('input-grid-spacing-slider'),
-            gridSpacingNumber: document.getElementById('input-grid-spacing-number'),
-            btnGridSpacingMinus: document.getElementById('btn-grid-spacing-minus'),
-            btnGridSpacingPlus: document.getElementById('btn-grid-spacing-plus'),
-            gridOpacityLabel: document.getElementById('grid-opacity-label'),
-            gridOpacityValue: document.getElementById('grid-opacity-value'),
-            gridOpacitySlider: document.getElementById('input-grid-opacity-slider'),
-            gridOpacityNumber: document.getElementById('input-grid-opacity-number'),
-            btnGridOpacityMinus: document.getElementById('btn-grid-opacity-minus'),
-            btnGridOpacityPlus: document.getElementById('btn-grid-opacity-plus'),
-            measurementUnitValue: document.getElementById('measurement-unit-value'),
-            unitModeBtns: document.querySelectorAll('.unit-mode-btn'),
-            longPressSelectToggle: document.getElementById('long-press-select-toggle'),
-            longPressDelayControls: document.getElementById('long-press-delay-controls'),
-            longPressDelayValue: document.getElementById('long-press-delay-value'),
-            longPressDelaySlider: document.getElementById('input-long-press-delay-slider'),
-            longPressDelayNumber: document.getElementById('input-long-press-delay-number'),
-            btnLongPressDelayMinus: document.getElementById('btn-long-press-delay-minus'),
-            btnLongPressDelayPlus: document.getElementById('btn-long-press-delay-plus'),
-            longPressIndicatorBtns: document.querySelectorAll('.lp-indicator-btn'),
-            holdStraightenToggle: document.getElementById('hold-straighten-toggle'),
-            holdStraightenDelayControls: document.getElementById('hold-straighten-delay-controls'),
-            holdStraightenDelayValue: document.getElementById('hold-straighten-delay-value'),
-            holdStraightenDelaySlider: document.getElementById('input-hold-straighten-delay-slider'),
-            holdStraightenDelayNumber: document.getElementById('input-hold-straighten-delay-number'),
-            btnHoldStraightenDelayMinus: document.getElementById('btn-hold-straighten-delay-minus'),
-            btnHoldStraightenDelayPlus: document.getElementById('btn-hold-straighten-delay-plus'),
-            rememberColorsToggle: document.getElementById('remember-element-colors-toggle'),
-            pdfNavModeBtns: document.querySelectorAll('.pdf-nav-mode-btn'),
-            pdfNavArrowsControls: document.getElementById('pdf-nav-arrows-controls'),
-            pdfEdgeZoneControls: document.getElementById('pdf-edge-zone-controls'),
-            pdfEdgeWidthValue: document.getElementById('pdf-edge-width-value'),
-            pdfEdgeWidthSlider: document.getElementById('input-pdf-edge-width-slider'),
-            pdfEdgeWidthNumber: document.getElementById('input-pdf-edge-width-number'),
-            btnPdfEdgeWidthMinus: document.getElementById('btn-pdf-edge-width-minus'),
-            btnPdfEdgeWidthPlus: document.getElementById('btn-pdf-edge-width-plus'),
-            pdfNavDelayValue: document.getElementById('pdf-nav-delay-value'),
-            pdfNavDelaySlider: document.getElementById('input-pdf-nav-delay-slider'),
-            pdfNavDelayNumber: document.getElementById('input-pdf-nav-delay-number'),
-            btnPdfNavDelayMinus: document.getElementById('btn-pdf-nav-delay-minus'),
-            btnPdfNavDelayPlus: document.getElementById('btn-pdf-nav-delay-plus'),
-            pdfToolbarPosBtns: document.querySelectorAll('.pdf-toolbar-pos-btn'),
-            markdownEditorToggle: document.getElementById('markdown-editor-toggle'),
-            syntaxHighlightGroup: document.getElementById('syntax-highlight-row-group'),
-            syntaxHighlightToggle: document.getElementById('syntax-highlight-toggle'),
-            blockGridToggle: document.getElementById('block-grid-toggle'),
-            lodSlider: document.getElementById('input-lod-threshold'),
-            lodValueDisplay: document.getElementById('lod-value'),
             fileInput: document.getElementById('file-input'),
             imageInput: document.getElementById('image-input'),
             pdfInput: document.getElementById('pdf-input'),
@@ -274,7 +199,6 @@ class FluxAppUI {
             boardGridBtns: document.querySelectorAll('#board-options-modal .board-grid-btn'),
             btnBoardOptRename: document.getElementById('btn-board-opt-rename'),
             btnBoardOptDelete: document.getElementById('btn-board-opt-delete'),
-            palmModeBtns: document.querySelectorAll('.palm-mode-btn'),
             btnLock: document.getElementById('btn-lock'),
             btnDuplicate: document.getElementById('btn-duplicate'),
             btnDelete: document.getElementById('btn-delete'),
@@ -499,27 +423,13 @@ class FluxAppUI {
     }
 
     showSettingsHome() {
-        if (this.dom.settingsPageHome) this.dom.settingsPageHome.classList.remove('hidden');
-        if (this.dom.settingsPageDetail) this.dom.settingsPageDetail.classList.add('hidden');
         if (this.dom.btnSettingsBack) this.dom.btnSettingsBack.classList.add('hidden');
         if (this.dom.settingsTitle) this.dom.settingsTitle.textContent = t('settings.title');
-        if (this.dom.settingsSections) {
-            this.dom.settingsSections.forEach(sec => sec.classList.add('hidden'));
-        }
-        if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
     }
 
     openSettingsSection(sectionKey, title) {
-        if (this.dom.settingsPageHome) this.dom.settingsPageHome.classList.add('hidden');
-        if (this.dom.settingsPageDetail) this.dom.settingsPageDetail.classList.remove('hidden');
         if (this.dom.btnSettingsBack) this.dom.btnSettingsBack.classList.remove('hidden');
         if (this.dom.settingsTitle) this.dom.settingsTitle.textContent = title || t('settings.title');
-        if (this.dom.settingsSections) {
-            this.dom.settingsSections.forEach(sec => {
-                sec.classList.toggle('hidden', sec.getAttribute('data-settings-section') !== sectionKey);
-            });
-        }
-        if (this.dom.settingsScrollArea) this.dom.settingsScrollArea.scrollTop = 0;
     }
 
     showUpdateModal() {
@@ -576,267 +486,71 @@ class FluxAppUI {
         }
     }
 
-    // --- SETTINGS UI SYNC ---
+    // --- SETTINGS UI SYNC (Global classes, CSS vars & non-modal controls only) ---
 
-    syncThemeModeButtons(mode) {
-        if (this.dom.themeModeBtns) {
-            this.dom.themeModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-theme-mode') === mode);
-            });
-        }
-    }
+    syncThemeModeButtons() {}
 
-    syncLanguageModeButtons(mode) {
-        if (this.dom.langModeBtns) {
-            this.dom.langModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-lang-mode') === mode);
-            });
-        }
-    }
+    syncLanguageModeButtons() {}
 
-    renderUIStyleSelector() {
-        if (!this.dom.uiStyleGroup || !this.dom.uiStyleSelector || !window.fluxTheme) return;
-        const styles = window.fluxTheme.getRegisteredStyles();
-        if (styles.length <= 1) {
-            this.dom.uiStyleGroup.classList.add('hidden');
-            return;
-        }
-        this.dom.uiStyleGroup.classList.remove('hidden');
-        this.dom.uiStyleSelector.innerHTML = '';
-        const activeStyle = window.fluxTheme.getActiveStyle();
-        const isLight = !!window.fluxTheme.isLight;
+    renderUIStyleSelector() {}
 
-        styles.forEach(style => {
-            const btn = window.fluxUI
-                ? window.fluxUI.createTemplate('uiStyleButton', {
-                    style,
-                    isActive: !!(activeStyle && activeStyle.id === style.id),
-                    isLight
-                })
-                : document.createElement('button');
-            if (!window.fluxUI) {
-                btn.type = 'button';
-                btn.className = `ui-style-card${activeStyle && activeStyle.id === style.id ? ' active' : ''}`;
-                btn.setAttribute('data-ui-style', style.id);
-                btn.textContent = style.label;
-                if (style.description) btn.title = style.description;
-            }
-            btn.addEventListener('click', () => {
-                window.fluxTheme.setStyle(style.id, true);
-            });
-            this.dom.uiStyleSelector.appendChild(btn);
-        });
+    syncUIStyleLauncher() {}
 
-        this.syncUIStyleLauncher(activeStyle, isLight);
-    }
-
-    syncUIStyleLauncher(activeStyle) {
-        if (!activeStyle) return;
-        if (this.dom.uiStyleCurrentLabel) {
-            const preset = window.fluxUILoader ? window.fluxUILoader.getPreset(activeStyle.id) : null;
-            this.dom.uiStyleCurrentLabel.textContent = (preset && preset.labelKey)
-                ? t(preset.labelKey)
-                : activeStyle.label;
-        }
-    }
-
-    syncUIStyleButtons() {
-        if (!this.dom.uiStyleSelector || !window.fluxTheme) return;
-        const activeStyle = window.fluxTheme.getActiveStyle();
-        const activeId = activeStyle ? activeStyle.id : 'default';
-        const isLight = !!window.fluxTheme.isLight;
-        this.dom.uiStyleSelector.querySelectorAll('[data-ui-style]').forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-ui-style') === activeId);
-        });
-        this.syncUIStyleLauncher(activeStyle, isLight);
-    }
+    syncUIStyleButtons() {}
 
     setTopBarLayoutUI(validLayout) {
         document.body.classList.toggle('top-bars-swapped', validLayout === 'swapped');
-        if (this.dom.topBarLayoutBtns) {
-            this.dom.topBarLayoutBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-top-bar-layout') === validLayout);
-            });
-        }
     }
 
     setTopMarginEnabledUI(enabled) {
         document.body.classList.toggle('top-margin-active', !!enabled);
-        if (this.dom.topMarginControls) {
-            this.dom.topMarginControls.classList.toggle('hidden', !enabled);
-        }
     }
 
     setTopMarginModeUI(validMode) {
         document.body.classList.remove('margin-mode-portrait', 'margin-mode-landscape', 'margin-mode-both');
         document.body.classList.add(`margin-mode-${validMode}`);
-        if (this.dom.topMarginModeBtns) {
-            this.dom.topMarginModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-mode') === validMode);
-            });
-        }
     }
 
     setTopMarginValueUI(num) {
         document.documentElement.style.setProperty('--custom-top-offset', `${num}px`);
-        if (this.dom.topMarginNumber) this.dom.topMarginNumber.value = num;
-        if (this.dom.topMarginSlider) this.dom.topMarginSlider.value = num;
-        if (this.dom.topMarginValue) this.dom.topMarginValue.textContent = `${num}px`;
     }
 
-    setGridEnabledUI(isEnabled) {
-        if (this.dom.gridToggle) this.dom.gridToggle.checked = isEnabled;
-        if (this.dom.gridSettingsControls) {
-            this.dom.gridSettingsControls.classList.toggle('hidden', !isEnabled);
-        }
-    }
+    setGridEnabledUI() {}
 
-    setGridStyleUI(validStyle, spacing, opacity) {
-        if (this.dom.gridStyleBtns) {
-            this.dom.gridStyleBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-grid-style') === validStyle);
-            });
-        }
-        const meta = {
-            dots: {
-                label: t('settings.board.dotSpacing'),
-                desc: t('settings.board.dotSpacingDesc'),
-                visLabel: t('settings.board.dotVisibility')
-            },
-            squares: {
-                label: t('settings.board.squareSize'),
-                desc: t('settings.board.squareSizeDesc'),
-                visLabel: t('settings.board.squareVisibility')
-            },
-            lines: {
-                label: t('settings.board.lineSpacing'),
-                desc: t('settings.board.lineSpacingDesc'),
-                visLabel: t('settings.board.lineVisibility')
-            }
-        }[validStyle];
+    setGridStyleUI() {}
 
-        if (this.dom.gridSpacingLabel) this.dom.gridSpacingLabel.textContent = meta.label;
-        if (this.dom.gridSpacingDesc) this.dom.gridSpacingDesc.textContent = meta.desc;
-        if (this.dom.gridSpacingNumber) this.dom.gridSpacingNumber.value = spacing;
-        if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = spacing;
-        if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${spacing}px`;
+    setGridSpacingUI() {}
 
-        const resolvedOpacity = (opacity !== undefined && opacity !== null) ? opacity : 10;
-        if (this.dom.gridOpacityLabel) this.dom.gridOpacityLabel.textContent = meta.visLabel;
-        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = resolvedOpacity;
-        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = resolvedOpacity;
-        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${resolvedOpacity}%`;
-    }
+    setGridOpacityUI() {}
 
-    setGridSpacingUI(num) {
-        if (this.dom.gridSpacingNumber) this.dom.gridSpacingNumber.value = num;
-        if (this.dom.gridSpacingSlider) this.dom.gridSpacingSlider.value = num;
-        if (this.dom.gridSpacingValue) this.dom.gridSpacingValue.textContent = `${num}px`;
-    }
-
-    setGridOpacityUI(num) {
-        if (this.dom.gridOpacityNumber) this.dom.gridOpacityNumber.value = num;
-        if (this.dom.gridOpacitySlider) this.dom.gridOpacitySlider.value = num;
-        if (this.dom.gridOpacityValue) this.dom.gridOpacityValue.textContent = `${num}%`;
-    }
-
-    setMeasurementUnitUI(valid, unitMap) {
-        if (this.dom.unitModeBtns) {
-            this.dom.unitModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-unit') === valid);
-            });
-        }
-        if (this.dom.measurementUnitValue && unitMap && unitMap[valid]) {
-            const unitKey = `settings.board.unitName.${valid}`;
-            const localizedName = t(unitKey);
-            const displayName = (localizedName && localizedName !== unitKey) ? localizedName : unitMap[valid].name;
-            this.dom.measurementUnitValue.textContent = `${displayName} (${unitMap[valid].label})`;
-        }
-    }
+    setMeasurementUnitUI() {}
 
     setLongPressSelectUI(isEnabled) {
-        if (this.dom.longPressSelectToggle) this.dom.longPressSelectToggle.checked = isEnabled;
-        if (this.dom.longPressDelayControls) {
-            this.dom.longPressDelayControls.classList.toggle('hidden', !isEnabled);
-        }
         const selectToolBtn = document.querySelector('.bottom-toolbar .tool-btn[data-tool="select"]');
         if (selectToolBtn) {
-            selectToolBtn.classList.toggle('hidden', isEnabled);
+            selectToolBtn.classList.toggle('hidden', !!isEnabled);
         }
     }
 
-    setLongPressDelayUI(snapped) {
-        if (this.dom.longPressDelayNumber) this.dom.longPressDelayNumber.value = snapped;
-        if (this.dom.longPressDelaySlider) this.dom.longPressDelaySlider.value = snapped;
-        if (this.dom.longPressDelayValue) this.dom.longPressDelayValue.textContent = `${snapped}ms`;
-    }
+    setLongPressDelayUI() {}
 
-    setLongPressIndicatorUI(valid) {
-        if (this.dom.longPressIndicatorBtns) {
-            this.dom.longPressIndicatorBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-lp-indicator') === valid);
-            });
-        }
-    }
+    setLongPressIndicatorUI() {}
 
-    setHoldStraightenUI(isEnabled) {
-        if (this.dom.holdStraightenToggle) this.dom.holdStraightenToggle.checked = isEnabled;
-        if (this.dom.holdStraightenDelayControls) {
-            this.dom.holdStraightenDelayControls.classList.toggle('hidden', !isEnabled);
-        }
-    }
+    setHoldStraightenUI() {}
 
-    setHoldStraightenDelayUI(snapped) {
-        if (this.dom.holdStraightenDelayNumber) this.dom.holdStraightenDelayNumber.value = snapped;
-        if (this.dom.holdStraightenDelaySlider) this.dom.holdStraightenDelaySlider.value = snapped;
-        if (this.dom.holdStraightenDelayValue) this.dom.holdStraightenDelayValue.textContent = `${snapped}ms`;
-    }
+    setHoldStraightenDelayUI() {}
 
-    setRememberColorsUI(isEnabled) {
-        if (this.dom.rememberColorsToggle) {
-            this.dom.rememberColorsToggle.checked = !!isEnabled;
-        }
-    }
+    setRememberColorsUI() {}
 
-    setPdfNavModeUI(mode) {
-        if (this.dom.pdfNavModeBtns) {
-            this.dom.pdfNavModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-pdf-nav-mode') === mode);
-            });
-        }
-        if (this.dom.pdfNavArrowsControls) {
-            this.dom.pdfNavArrowsControls.classList.toggle('hidden', mode === 'edges');
-        }
-        if (this.dom.pdfEdgeZoneControls) {
-            this.dom.pdfEdgeZoneControls.classList.toggle('hidden', mode !== 'edges');
-        }
-    }
+    setPdfNavModeUI() {}
 
-    setPdfEdgeWidthUI(clamped) {
-        if (this.dom.pdfEdgeWidthNumber) this.dom.pdfEdgeWidthNumber.value = clamped;
-        if (this.dom.pdfEdgeWidthSlider) this.dom.pdfEdgeWidthSlider.value = clamped;
-        if (this.dom.pdfEdgeWidthValue) this.dom.pdfEdgeWidthValue.textContent = `${clamped}px`;
-    }
+    setPdfEdgeWidthUI() {}
 
-    setPdfNavDelayUI(clamped) {
-        if (this.dom.pdfNavDelayNumber) this.dom.pdfNavDelayNumber.value = clamped;
-        if (this.dom.pdfNavDelaySlider) this.dom.pdfNavDelaySlider.value = clamped;
-        if (this.dom.pdfNavDelayValue) {
-            this.dom.pdfNavDelayValue.textContent = clamped === 0 ? t('settings.pdf.alwaysVisible') : `${clamped}s`;
-        }
-    }
+    setPdfNavDelayUI() {}
 
-    setPdfToolbarPositionUI(valid) {
-        if (this.dom.pdfToolbarPosBtns) {
-            this.dom.pdfToolbarPosBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-pdf-toolbar-pos') === valid);
-            });
-        }
-    }
+    setPdfToolbarPositionUI() {}
 
     setMarkdownEditorUI(isEnabled, placeholderText) {
-        if (this.dom.markdownEditorToggle) this.dom.markdownEditorToggle.checked = isEnabled;
-        if (this.dom.syntaxHighlightGroup) this.dom.syntaxHighlightGroup.classList.toggle('hidden', !isEnabled);
         if (this.dom.editorOverlay) this.dom.editorOverlay.classList.toggle('plain-text-mode', !isEnabled);
         const editorTitle = t(isEnabled ? 'editor.markdownTitle' : 'editor.textTitle');
         if (this.dom.editorTitle) this.dom.editorTitle.textContent = editorTitle;
@@ -847,17 +561,10 @@ class FluxAppUI {
     }
 
     setSyntaxHighlightUI(isEnabled) {
-        if (this.dom.syntaxHighlightToggle) this.dom.syntaxHighlightToggle.checked = isEnabled;
         document.body.classList.toggle('syntax-highlight-off', !isEnabled);
     }
 
-    setPalmRejectionUI(valid) {
-        if (this.dom.palmModeBtns) {
-            this.dom.palmModeBtns.forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-palm-mode') === valid);
-            });
-        }
-    }
+    setPalmRejectionUI() {}
 
     setPenTypeUI(valid) {
         if (this.dom.penTypeBtns) {

@@ -696,6 +696,7 @@ class FluxApp {
     constructor() {
         this.ui = new FluxAppUI(this);
         this.dom = this.ui.dom;
+        this.settingsUI = typeof FluxSettingsUI !== 'undefined' ? new FluxSettingsUI(this) : null;
         this.editorUI = new FluxEditorUI(this.dom);
         this.onboarding = typeof FluxOnboarding !== 'undefined' ? new FluxOnboarding(this) : null;
         this.fs = typeof FluxFileSystem !== 'undefined' ? new FluxFileSystem(this) : null;
@@ -840,6 +841,9 @@ class FluxApp {
         if(typeof FluxPdfViewer !== 'undefined') this.pdfViewer = new FluxPdfViewer();
         
         this.loadSettings();
+        if (this.settingsUI) {
+            this.settingsUI.init();
+        }
         if (this.fs) {
             await this.fs.init();
         }
@@ -1332,8 +1336,10 @@ class FluxApp {
             lastEditorSplitMode: this.state.lastEditorSplitMode || null,
             pdf,
             lastPdfSplitMode: (this.pdfViewer && this.pdfViewer.state.lastClosedSplitMode) || null,
-            settingsOpen: !!(this.dom.settingsModal && !this.dom.settingsModal.classList.contains('hidden')),
-            settingsSection: this._activeSettingsSection || null
+            settingsOpen: this.isSettingsOpen(),
+            settingsSection: this.settingsUI
+                ? this.settingsUI.getActivePageId()
+                : (this._activeSettingsSection || null)
         };
     }
 
@@ -1516,15 +1522,7 @@ class FluxApp {
             }
 
             if (snapshot.settingsOpen && this.dom.settingsModal) {
-                if (snapshot.settingsSection) {
-                    const catBtn = Array.from(this.dom.settingsCategoryBtns || []).find(
-                        b => b.getAttribute('data-target') === snapshot.settingsSection
-                    );
-                    this.openSettingsSection(snapshot.settingsSection, catBtn ? catBtn.getAttribute('data-title') : 'Settings');
-                } else {
-                    this.showSettingsHome();
-                }
-                this.dom.settingsModal.classList.remove('hidden');
+                this.openSettingsModal(snapshot.settingsSection || 'root');
             }
         } catch (err) {
             console.warn('Error restoring RAM snapshot:', err);
@@ -1731,9 +1729,6 @@ class FluxApp {
 
         const savedTopMargin = localStorage.getItem('flux-top-margin-enabled') ?? localStorage.getItem('flux-portrait-margin-enabled');
         const isMarginEnabled = savedTopMargin === 'true';
-        if (this.dom.topMarginToggle) {
-            this.dom.topMarginToggle.checked = isMarginEnabled;
-        }
 
         const savedMarginVal = localStorage.getItem('flux-top-margin-value') ?? localStorage.getItem('flux-portrait-margin-value');
         const marginVal = savedMarginVal !== null ? parseInt(savedMarginVal, 10) : 0;
@@ -1852,21 +1847,16 @@ class FluxApp {
         this.setEditorCoverTopbar(savedEditorCoverTopbar, false);
 
         const savedBlockGrid = localStorage.getItem('flux-block-grid');
-        if (savedBlockGrid !== null) {
-            const isEnabled = savedBlockGrid === 'true';
-            if (this.dom.blockGridToggle) this.dom.blockGridToggle.checked = isEnabled;
-            if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(isEnabled);
-        } else {
-            if (this.dom.blockGridToggle) this.dom.blockGridToggle.checked = false;
-            if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(false);
+        if (this.whiteboard) {
+            this.whiteboard.setBlockBordersEnabled(savedBlockGrid === 'true');
         }
 
         const savedLod = localStorage.getItem('flux-lod-threshold');
         if (savedLod && this.whiteboard) {
             const val = parseFloat(savedLod);
-            this.whiteboard.config.lodThreshold = val;
-            if (this.dom.lodSlider) this.dom.lodSlider.value = val;
-            if (this.dom.lodValueDisplay) this.dom.lodValueDisplay.textContent = val.toFixed(2);
+            if (Number.isFinite(val)) {
+                this.whiteboard.config.lodThreshold = val;
+            }
         }
 
         const savedPenColor = localStorage.getItem('flux-pen-color');
@@ -2276,28 +2266,27 @@ class FluxApp {
         // --- SETTINGS & MODALS ---
         this.dom.btnSettings.addEventListener('click', () => {
             this.closeTopNavMenu();
-            this.showSettingsHome();
-            this.dom.settingsModal.classList.remove('hidden');
+            this.openSettingsModal('root');
         });
         if (this.dom.btnSettingsBack) {
             this.dom.btnSettingsBack.addEventListener('click', () => this.goBackSettings());
         }
-        if (this.dom.btnOpenUiStyle) {
-            this.dom.btnOpenUiStyle.addEventListener('click', () => {
-                this.openSettingsSection('ui-style', 'UI Style', true);
+        if (this.dom.btnCloseSettings) {
+            this.dom.btnCloseSettings.addEventListener('click', () => this.closeSettingsModal());
+        }
+        if (this.dom.settingsModal) {
+            let settingsBackdropDown = false;
+            this.dom.settingsModal.addEventListener('pointerdown', (e) => {
+                settingsBackdropDown = (e.target === this.dom.settingsModal);
+            });
+            this.dom.settingsModal.addEventListener('click', (e) => {
+                if (settingsBackdropDown && e.target === this.dom.settingsModal) {
+                    this.closeSettingsModal();
+                }
+                settingsBackdropDown = false;
             });
         }
-        if (this.dom.settingsCategoryBtns) {
-            this.dom.settingsCategoryBtns.forEach(btn => {
-                if (btn === this.dom.btnOpenUiStyle) return;
-                btn.addEventListener('click', () => {
-                    const target = btn.getAttribute('data-target');
-                    const title = btn.getAttribute('data-title');
-                    this.openSettingsSection(target, title, false);
-                });
-            });
-        }
-        this.dom.btnColorPicker.addEventListener('click', () => { 
+        this.dom.btnColorPicker.addEventListener('click', () => {
             this.state.pickingMode = 'stroke'; 
             const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
             const allPdf = sel.length > 0 && sel.every(el => el.type === 'pdf');
@@ -2330,7 +2319,7 @@ class FluxApp {
             this.dom.strokeModal.classList.remove('hidden');
         });
         
-        [this.dom.btnCloseSettings, this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage, this.dom.btnClosePenPos, this.dom.btnClosePenType].forEach(b => {
+        [this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage, this.dom.btnClosePenPos, this.dom.btnClosePenType].forEach(b => {
             if (b) b.addEventListener('click', () => {
                 const modal = b.closest('.modal-overlay');
                 if (modal === this.dom.colorModal) {
@@ -2338,9 +2327,6 @@ class FluxApp {
                     return;
                 }
                 modal.classList.add('hidden');
-                if (modal === this.dom.settingsModal) {
-                    setTimeout(() => this.showSettingsHome(), 250);
-                }
             });
         });
 
@@ -2399,19 +2385,6 @@ class FluxApp {
             });
         }
         window.addEventListener('paste', (e) => this.handleWindowPaste(e));
-
-        if (this.dom.lodSlider) {
-            this.dom.lodSlider.addEventListener('input', (e) => {
-                const val = parseFloat(e.target.value);
-                if (this.dom.lodValueDisplay) this.dom.lodValueDisplay.textContent = val.toFixed(2);
-                if (this.whiteboard) {
-                    this.whiteboard.config.lodThreshold = val;
-                    if (this.whiteboard.invalidateStaticLayer) this.whiteboard.invalidateStaticLayer();
-                    this.whiteboard.render(); // Aggiorna subito la vista
-                }
-                localStorage.setItem('flux-lod-threshold', val);
-            });
-        }
 
         // --- TEXT EDITING & ALIGNMENT ---
         this.dom.btnEditText.addEventListener('click', () => {
@@ -2651,319 +2624,6 @@ class FluxApp {
             }
         });
 
-        // --- PREFERENCES ---
-        if (this.dom.themeModeBtns) {
-            this.dom.themeModeBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.setThemeMode(btn.getAttribute('data-theme-mode'));
-                });
-            });
-        }
-
-        if (this.dom.langModeBtns) {
-            this.dom.langModeBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    if (window.fluxI18n) {
-                        window.fluxI18n.setLanguage(btn.getAttribute('data-lang-mode'));
-                    }
-                });
-            });
-        }
-
-        if (this.dom.topBarLayoutBtns) {
-            this.dom.topBarLayoutBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.setTopBarLayout(btn.getAttribute('data-top-bar-layout'));
-                });
-            });
-        }
-
-        if (this.dom.topMarginToggle) {
-            this.dom.topMarginToggle.addEventListener('change', e => {
-                this.setTopMarginEnabled(e.target.checked);
-            });
-        }
-
-        if (this.dom.topMarginModeBtns) {
-            this.dom.topMarginModeBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const mode = btn.getAttribute('data-mode');
-                    this.setTopMarginMode(mode);
-                });
-            });
-        }
-
-        if (this.dom.topMarginSlider) {
-            this.dom.topMarginSlider.addEventListener('input', e => {
-                this.setTopMarginValue(e.target.value);
-            });
-        }
-
-        if (this.dom.topMarginNumber) {
-            this.dom.topMarginNumber.addEventListener('change', e => {
-                this.setTopMarginValue(e.target.value);
-            });
-        }
-
-        if (this.dom.btnTopMarginMinus) {
-            this.dom.btnTopMarginMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.topMarginNumber.value, 10) || 0;
-                this.setTopMarginValue(current - 5);
-            });
-        }
-
-        if (this.dom.btnTopMarginPlus) {
-            this.dom.btnTopMarginPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.topMarginNumber.value, 10) || 0;
-                this.setTopMarginValue(current + 5);
-            });
-        }
-
-        if (this.dom.geminiBtnToggle) {
-            this.dom.geminiBtnToggle.addEventListener('change', e => {
-                this.setGeminiButtonEnabled(e.target.checked);
-            });
-        }
-
-        if (this.dom.gridToggle) {
-            this.dom.gridToggle.addEventListener('change', e => {
-                this.setGridEnabled(e.target.checked);
-            });
-        }
-
-        if (this.dom.gridStyleBtns) {
-            this.dom.gridStyleBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.setGridStyle(btn.getAttribute('data-grid-style'));
-                });
-            });
-        }
-
-        if (this.dom.gridSpacingSlider) {
-            this.dom.gridSpacingSlider.addEventListener('input', e => {
-                this.setGridSpacing(e.target.value);
-            });
-        }
-
-        if (this.dom.gridSpacingNumber) {
-            this.dom.gridSpacingNumber.addEventListener('change', e => {
-                this.setGridSpacing(e.target.value);
-            });
-        }
-
-        if (this.dom.btnGridSpacingMinus) {
-            this.dom.btnGridSpacingMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.gridSpacingNumber.value, 10) || 40;
-                this.setGridSpacing(current - 5);
-            });
-        }
-
-        if (this.dom.btnGridSpacingPlus) {
-            this.dom.btnGridSpacingPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.gridSpacingNumber.value, 10) || 40;
-                this.setGridSpacing(current + 5);
-            });
-        }
-
-        if (this.dom.gridOpacitySlider) {
-            this.dom.gridOpacitySlider.addEventListener('input', e => {
-                this.setGridOpacity(e.target.value);
-            });
-        }
-
-        if (this.dom.gridOpacityNumber) {
-            this.dom.gridOpacityNumber.addEventListener('change', e => {
-                this.setGridOpacity(e.target.value);
-            });
-        }
-
-        if (this.dom.btnGridOpacityMinus) {
-            this.dom.btnGridOpacityMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 10;
-                this.setGridOpacity(current - 5);
-            });
-        }
-
-        if (this.dom.btnGridOpacityPlus) {
-            this.dom.btnGridOpacityPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.gridOpacityNumber.value, 10) || 10;
-                this.setGridOpacity(current + 5);
-            });
-        }
-
-        if (this.dom.unitModeBtns) {
-            this.dom.unitModeBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.setMeasurementUnit(btn.getAttribute('data-unit'));
-                });
-            });
-        }
-
-        if (this.dom.longPressSelectToggle) {
-            this.dom.longPressSelectToggle.addEventListener('change', e => {
-                this.setLongPressSelectEnabled(e.target.checked);
-            });
-        }
-
-        if (this.dom.longPressDelaySlider) {
-            this.dom.longPressDelaySlider.addEventListener('input', e => {
-                this.setLongPressDelay(e.target.value);
-            });
-        }
-
-        if (this.dom.longPressDelayNumber) {
-            this.dom.longPressDelayNumber.addEventListener('change', e => {
-                this.setLongPressDelay(e.target.value);
-            });
-        }
-
-        if (this.dom.btnLongPressDelayMinus) {
-            this.dom.btnLongPressDelayMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.longPressDelayNumber.value, 10) || 450;
-                this.setLongPressDelay(current - 50);
-            });
-        }
-
-        if (this.dom.btnLongPressDelayPlus) {
-            this.dom.btnLongPressDelayPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.longPressDelayNumber.value, 10) || 450;
-                this.setLongPressDelay(current + 50);
-            });
-        }
-
-        if (this.dom.longPressIndicatorBtns) {
-            this.dom.longPressIndicatorBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.setLongPressIndicatorMode(btn.getAttribute('data-lp-indicator'));
-                });
-            });
-        }
-
-        if (this.dom.holdStraightenToggle) {
-            this.dom.holdStraightenToggle.addEventListener('change', e => {
-                this.setHoldStraightenEnabled(e.target.checked);
-            });
-        }
-
-        if (this.dom.holdStraightenDelaySlider) {
-            this.dom.holdStraightenDelaySlider.addEventListener('input', e => {
-                this.setHoldStraightenDelay(e.target.value);
-            });
-        }
-
-        if (this.dom.holdStraightenDelayNumber) {
-            this.dom.holdStraightenDelayNumber.addEventListener('change', e => {
-                this.setHoldStraightenDelay(e.target.value);
-            });
-        }
-
-        if (this.dom.btnHoldStraightenDelayMinus) {
-            this.dom.btnHoldStraightenDelayMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
-                this.setHoldStraightenDelay(current - 50);
-            });
-        }
-
-        if (this.dom.btnHoldStraightenDelayPlus) {
-            this.dom.btnHoldStraightenDelayPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.holdStraightenDelayNumber.value, 10) || 500;
-                this.setHoldStraightenDelay(current + 50);
-            });
-        }
-
-        if (this.dom.rememberColorsToggle) {
-            this.dom.rememberColorsToggle.addEventListener('change', e => {
-                this.setRememberElementColors(e.target.checked);
-            });
-        }
-
-        if (this.dom.pdfNavModeBtns) {
-            this.dom.pdfNavModeBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.setPdfNavMode(btn.getAttribute('data-pdf-nav-mode'));
-                });
-            });
-        }
-
-        if (this.dom.pdfEdgeWidthSlider) {
-            this.dom.pdfEdgeWidthSlider.addEventListener('input', e => {
-                this.setPdfEdgeZoneWidth(e.target.value);
-            });
-        }
-
-        if (this.dom.pdfEdgeWidthNumber) {
-            this.dom.pdfEdgeWidthNumber.addEventListener('change', e => {
-                this.setPdfEdgeZoneWidth(e.target.value);
-            });
-        }
-
-        if (this.dom.btnPdfEdgeWidthMinus) {
-            this.dom.btnPdfEdgeWidthMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.pdfEdgeWidthNumber.value, 10);
-                this.setPdfEdgeZoneWidth((Number.isFinite(current) ? current : 64) - 4);
-            });
-        }
-
-        if (this.dom.btnPdfEdgeWidthPlus) {
-            this.dom.btnPdfEdgeWidthPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.pdfEdgeWidthNumber.value, 10);
-                this.setPdfEdgeZoneWidth((Number.isFinite(current) ? current : 64) + 4);
-            });
-        }
-
-        if (this.dom.pdfNavDelaySlider) {
-            this.dom.pdfNavDelaySlider.addEventListener('input', e => {
-                this.setPdfNavDelay(e.target.value);
-            });
-        }
-
-        if (this.dom.pdfNavDelayNumber) {
-            this.dom.pdfNavDelayNumber.addEventListener('change', e => {
-                this.setPdfNavDelay(e.target.value);
-            });
-        }
-
-        if (this.dom.btnPdfNavDelayMinus) {
-            this.dom.btnPdfNavDelayMinus.addEventListener('click', () => {
-                const current = parseInt(this.dom.pdfNavDelayNumber.value, 10);
-                this.setPdfNavDelay((Number.isFinite(current) ? current : 3) - 1);
-            });
-        }
-
-        if (this.dom.btnPdfNavDelayPlus) {
-            this.dom.btnPdfNavDelayPlus.addEventListener('click', () => {
-                const current = parseInt(this.dom.pdfNavDelayNumber.value, 10);
-                this.setPdfNavDelay((Number.isFinite(current) ? current : 3) + 1);
-            });
-        }
-
-        if (this.dom.pdfToolbarPosBtns) {
-            this.dom.pdfToolbarPosBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.setPdfToolbarPosition(btn.getAttribute('data-pdf-toolbar-pos'));
-                });
-            });
-        }
-
-        if (this.dom.markdownEditorToggle) {
-            this.dom.markdownEditorToggle.addEventListener('change', e => {
-                this.setMarkdownEditorEnabled(e.target.checked);
-            });
-        }
-
-        if (this.dom.syntaxHighlightToggle) {
-            this.dom.syntaxHighlightToggle.addEventListener('change', e => {
-                this.setSyntaxHighlightEnabled(e.target.checked);
-            });
-        }
-
-        if (this.dom.blockGridToggle) {
-            this.dom.blockGridToggle.addEventListener('change', e => {
-                localStorage.setItem('flux-block-grid', e.target.checked);
-                if (this.whiteboard) this.whiteboard.setBlockBordersEnabled(e.target.checked);
-            });
-        }
-        
         // --- UPDATE MODAL HANDLERS ---
         if (this.dom.btnCloseUpdateModal) {
             this.dom.btnCloseUpdateModal.addEventListener('click', () => this.dismissUpdateModal());
@@ -2995,13 +2655,6 @@ class FluxApp {
                     this.whiteboard.launchExternalLink(url);
                 }
             });
-        }
-
-        if (this.dom.btnSoftUpdate) {
-            this.dom.btnSoftUpdate.addEventListener('click', () => this.checkForUpdatesAndKeepData());
-        }
-        if (this.dom.btnHardReset) {
-            this.dom.btnHardReset.addEventListener('click', () => this.hardResetApp());
         }
 
         // --- ATTRIBUTE HANDLERS ---
@@ -3227,15 +2880,6 @@ class FluxApp {
                     : null;
                 this.closeBoardOptionsModal();
                 if (board) this.deleteBoard(board);
-            });
-        }
-
-        if (this.dom.palmModeBtns) {
-            this.dom.palmModeBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const mode = btn.getAttribute('data-palm-mode');
-                    this.setPalmRejectionMode(mode);
-                });
             });
         }
 
@@ -4705,9 +4349,6 @@ class FluxApp {
     setGeminiButtonEnabled(enabled) {
         const isEnabled = !!enabled;
         this.state.geminiButtonEnabled = isEnabled;
-        if (this.dom.geminiBtnToggle) {
-            this.dom.geminiBtnToggle.checked = isEnabled;
-        }
         localStorage.setItem('flux-gemini-button', isEnabled ? 'true' : 'false');
         this.syncGeminiButtonVisibility();
     }
@@ -4716,10 +4357,54 @@ class FluxApp {
         this.ui.syncGeminiButtonVisibility(this.state.boardActive, this.state.geminiButtonEnabled);
     }
 
-    showSettingsHome() {
+    _normalizeSettingsPageId(sectionKey) {
+        if (!sectionKey || sectionKey === 'home') return 'root';
+        const legacyMap = {
+            'ui-style': 'appearance/style',
+            system: 'reset'
+        };
+        const mapped = legacyMap[sectionKey] || sectionKey;
+        if (this.settingsUI && this.settingsUI.pages && this.settingsUI.pages.has(mapped)) {
+            return mapped;
+        }
+        return 'root';
+    }
+
+    isSettingsOpen() {
+        if (this.settingsUI && typeof this.settingsUI.isOpen === 'function') {
+            return this.settingsUI.isOpen();
+        }
+        return !!(this.dom.settingsModal && !this.dom.settingsModal.classList.contains('hidden'));
+    }
+
+    openSettingsModal(pageId = 'root') {
+        const target = this._normalizeSettingsPageId(pageId);
+        this._activeSettingsSection = target;
+        if (this.settingsUI) {
+            this.settingsUI.open(target);
+        } else if (this.dom.settingsModal) {
+            this.dom.settingsModal.classList.remove('hidden');
+        }
+    }
+
+    closeSettingsModal() {
+        if (this.settingsUI) {
+            this.settingsUI.close();
+        } else if (this.dom.settingsModal) {
+            this.dom.settingsModal.classList.add('hidden');
+        }
         this._activeSettingsSection = null;
         this._settingsStack = [];
-        this.ui.showSettingsHome();
+    }
+
+    showSettingsHome() {
+        this._activeSettingsSection = 'root';
+        this._settingsStack = [];
+        if (this.settingsUI) {
+            this.settingsUI.resetToRoot();
+        } else {
+            this.ui.showSettingsHome();
+        }
     }
 
     getSettingsSectionTitle(sectionKey, fallbackTitle = null) {
@@ -4732,37 +4417,28 @@ class FluxApp {
 
     openSettingsSection(sectionKey, title, pushToStack = false) {
         if (!sectionKey) return;
-        const resolvedTitle = this.getSettingsSectionTitle(sectionKey, title);
-        const appearanceTitle = this.getSettingsSectionTitle('appearance', 'Appearance');
-        if (pushToStack) {
-            if (this._settingsStack.length === 0 && sectionKey === 'ui-style') {
-                this._settingsStack.push({ key: 'appearance', title: appearanceTitle });
+        const target = this._normalizeSettingsPageId(sectionKey);
+        this._activeSettingsSection = target;
+        if (this.settingsUI) {
+            if (pushToStack && this.settingsUI.isOpen()) {
+                this.settingsUI.push(target);
+            } else {
+                this.settingsUI.goTo(target);
             }
-            const top = this._settingsStack[this._settingsStack.length - 1];
-            if (!top || top.key !== sectionKey) {
-                this._settingsStack.push({ key: sectionKey, title: resolvedTitle });
-            }
-        } else {
-            this._settingsStack = sectionKey === 'ui-style'
-                ? [{ key: 'appearance', title: appearanceTitle }, { key: 'ui-style', title: resolvedTitle }]
-                : [{ key: sectionKey, title: resolvedTitle }];
+            return;
         }
-        this._activeSettingsSection = sectionKey;
-        if (sectionKey === 'ui-style') {
-            this.renderUIStyleSelector();
-        }
-        this.ui.openSettingsSection(sectionKey, resolvedTitle);
+        this.ui.openSettingsSection(sectionKey, this.getSettingsSectionTitle(sectionKey, title));
     }
 
     goBackSettings() {
-        if (this._settingsStack.length > 1) {
-            this._settingsStack.pop();
-            const parent = this._settingsStack[this._settingsStack.length - 1];
-            this._activeSettingsSection = parent.key;
-            this.ui.openSettingsSection(parent.key, this.getSettingsSectionTitle(parent.key, parent.title));
-        } else {
-            this.showSettingsHome();
+        if (this.settingsUI) {
+            const popped = this.settingsUI.pop();
+            if (popped) {
+                this._activeSettingsSection = this.settingsUI.getActivePageId();
+            }
+            return popped;
         }
+        return false;
     }
 
     refreshLocalizedUI() {
@@ -4773,32 +4449,9 @@ class FluxApp {
             }
         }
 
-        if (this._activeSettingsSection) {
-            this.ui.openSettingsSection(
-                this._activeSettingsSection,
-                this.getSettingsSectionTitle(this._activeSettingsSection)
-            );
-        } else if (this.dom.settingsTitle) {
-            this.dom.settingsTitle.textContent = t('settings.title');
-        }
-
-        const gStyle = this.state.gridStyle || 'dots';
-        const spacing = (this.state.gridSpacings && this.state.gridSpacings[gStyle]) || (gStyle === 'lines' ? 36 : 40);
-        const opacity = (this.state.gridOpacities && this.state.gridOpacities[gStyle] !== undefined)
-            ? this.state.gridOpacities[gStyle]
-            : 10;
-        this.ui.setGridStyleUI(gStyle, spacing, opacity);
-
-        const unitMap = (typeof FluxWhiteboard !== 'undefined' && FluxWhiteboard.MEASUREMENT_UNITS)
-            ? FluxWhiteboard.MEASUREMENT_UNITS
-            : null;
-        this.ui.setMeasurementUnitUI(this.state.measurementUnit || 'px', unitMap);
-        this.ui.setPdfNavDelayUI(this.state.pdfNavDelaySec ?? 3);
-
         const mdEnabled = !!this.state.markdownEditorEnabled;
         this.ui.setMarkdownEditorUI(mdEnabled, t(mdEnabled ? 'editor.mdPlaceholder' : 'editor.plainPlaceholder'));
         this.ui.setPenTypeUI(this.state.penType || 'pen');
-        this.renderUIStyleSelector();
         this.updateEditBar();
 
         if (this.state.boardActive) {
@@ -7372,7 +7025,7 @@ class FluxApp {
             return;
         }
 
-        const btn = this.dom.btnSoftUpdate;
+        const btn = document.querySelector('#settings-modal [data-settings-page="updates"] .settings-action-btn.primary');
         const originalHTML = btn ? btn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
@@ -7548,11 +7201,15 @@ class FluxApp {
     }
 
     renderUIStyleSelector() {
-        this.ui.renderUIStyleSelector();
+        if (this.settingsUI) {
+            this.settingsUI.refresh();
+        }
     }
 
     syncUIStyleButtons() {
-        this.ui.syncUIStyleButtons();
+        if (this.settingsUI) {
+            this.settingsUI.refresh();
+        }
     }
 
     setThemeMode(mode, persist = true, isInitialLoad = false) {
