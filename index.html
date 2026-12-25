@@ -1505,23 +1505,48 @@
 
     <!-- Application Scripts -->
     <script src="js/ui/theme-manager.js"></script>
-    <script src="js/i18n.js"></script>
+    <script src="js/core/i18n.js"></script>
+    <script src="js/locales/en.js"></script>
+    <script src="js/locales/it.js"></script>
+    <script>window.fluxI18n.init();</script>
+    <script src="js/core/color-utils.js"></script>
+    <script src="js/core/geometry.js"></script>
+    <script src="js/core/markdown-parser.js"></script>
+    <script src="js/storage/flux-db.js"></script>
+    <script src="js/storage/katex-service.js"></script>
     <script src="js/ui/icons.js"></script>
     <script src="js/ui/ui-registry.js"></script>
     <script src="js/ui/ui-loader.js"></script>
     <script src="js/ui/app-ui.js"></script>
+    <script src="js/ui/settings-pages-general.js"></script>
+    <script src="js/ui/settings-pages-workspace.js"></script>
     <script src="js/ui/settings-ui.js"></script>
     <script src="js/ui/editor-ui.js"></script>
     <script src="js/ui/pdf-ui.js"></script>
     <script src="js/ui/timers-ui.js"></script>
     <script src="js/ui/filesystem-ui.js"></script>
     <script src="js/filesystem.js"></script>
-    <script src="js/whiteboard.js"></script>
-    <script src="js/pdf-viewer.js"></script>
+    <script src="js/engine/whiteboard/spatial-index.js"></script>
+    <script src="js/engine/whiteboard/bitmap-cache.js"></script>
+    <script src="js/engine/whiteboard/history.js"></script>
+    <script src="js/engine/whiteboard/text-renderer.js"></script>
+    <script src="js/engine/whiteboard/renderer.js"></script>
+    <script src="js/engine/whiteboard/elements.js"></script>
+    <script src="js/engine/whiteboard/interaction.js"></script>
+    <script src="js/engine/whiteboard/whiteboard.js"></script>
+    <script src="js/engine/pdf/pdf-exporter.js"></script>
+    <script src="js/engine/pdf/pdf-search.js"></script>
+    <script src="js/engine/pdf/pdf-annotations.js"></script>
+    <script src="js/engine/pdf/pdf-viewer.js"></script>
     <script src="js/gemini-viewer.js"></script>
     <script src="js/shortcuts.js"></script>
     <script src="js/timers.js"></script>
     <script src="js/onboarding.js"></script>
+    <script src="js/storage/project-io.js"></script>
+    <script src="js/app/clipboard-service.js"></script>
+    <script src="js/app/runtime-snapshot.js"></script>
+    <script src="js/app/settings-controller.js"></script>
+    <script src="js/app/editor-commands.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
