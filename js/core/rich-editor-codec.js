@@ -1,0 +1,1340 @@
+/**
+ * @object FluxRichEditorCodec
+ * @description Bidirectional, error-proof, cached codec converting between canonical
+ * Markdown + LaTeX (stored in element.content) and clean semantic HTML for the
+ * unified WYSIWYG rich text editor. Also handles safe HTML paste sanitization.
+ */
+const FluxRichEditorCodec = {
+    _katexCache: new Map(),
+    _KATEX_CACHE_MAX: 250,
+
+    _getMacros() {
+        if (typeof FluxWhiteboard !== 'undefined' && FluxWhiteboard.KATEX_MACROS) {
+            return FluxWhiteboard.KATEX_MACROS;
+        }
+        return {};
+    },
+
+    /**
+     * Renders a LaTeX expression to HTML via KaTeX with bounded caching and zero throws.
+     */
+    renderKatex(rawTex, displayMode = false) {
+        const cleanTex = (typeof FluxMarkdownParser !== 'undefined' && FluxMarkdownParser.normalizeLatex)
+            ? FluxMarkdownParser.normalizeLatex(rawTex || '')
+            : String(rawTex || '').trim();
+
+        if (!cleanTex) {
+            return '<span class="re-math-empty">∅</span>';
+        }
+
+        const cacheKey = `${displayMode ? 'D' : 'I'}:${cleanTex}`;
+        const cached = this._katexCache.get(cacheKey);
+        if (cached !== undefined) {
+            return cached;
+        }
+
+        let html = '';
+        if (window.katex && typeof window.katex.renderToString === 'function') {
+            try {
+                html = window.katex.renderToString(cleanTex, {
+                    displayMode: !!displayMode,
+                    throwOnError: false,
+                    errorColor: '#ff4757',
+                    strict: false,
+                    trust: false,
+                    macros: this._getMacros()
+                });
+            } catch (_) {
+                html = `<span class="re-math-fallback">${this._escapeHtml(cleanTex)}</span>`;
+            }
+        } else {
+            html = `<span class="re-math-fallback">${this._escapeHtml(cleanTex)}</span>`;
+        }
+
+        if (this._katexCache.size >= this._KATEX_CACHE_MAX) {
+            const firstKey = this._katexCache.keys().next().value;
+            this._katexCache.delete(firstKey);
+        }
+        this._katexCache.set(cacheKey, html);
+        return html;
+    },
+
+    _escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
+    _sanitizeUrl(href) {
+        if (typeof FluxMarkdownParser !== 'undefined' && FluxMarkdownParser.sanitizeLinkUrl) {
+            return FluxMarkdownParser.sanitizeLinkUrl(href);
+        }
+        if (!href || typeof href !== 'string') return null;
+        const trimmed = href.trim();
+        if (!trimmed || trimmed.startsWith('#')) return null;
+        if (/^(https?:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return null;
+        if (trimmed.startsWith('//')) return `https:${trimmed}`;
+        if (trimmed.startsWith('/') || trimmed.startsWith('./') || trimmed.startsWith('../')) return null;
+        return `https://${trimmed}`;
+    },
+
+    /**
+     * Single-pass O(n) extractor for code spans/blocks and LaTeX math delimiters.
+     * Avoids regex lookbehind (for older WebKit/Safari safety) and backtracking.
+     */
+    _extractProtectedRegions(source) {
+        const codeTokens = [];
+        const displayMath = [];
+        const inlineMath = [];
+        let out = '';
+        const len = source.length;
+        let i = 0;
+
+        while (i < len) {
+            const ch = source[i];
+            const atLineStart = i === 0 || source[i - 1] === '\n';
+
+            // 1. Fenced code block (``` or ~~~) at line start
+            if (atLineStart && (ch === '`' || ch === '~')) {
+                let indentEnd = i;
+                while (indentEnd < len && (source[indentEnd] === ' ' || source[indentEnd] === '\t') && indentEnd - i < 3) {
+                    indentEnd++;
+                }
+                const fc = source[indentEnd];
+                if (fc === '`' || fc === '~') {
+                    let run = 0;
+                    while (indentEnd + run < len && source[indentEnd + run] === fc) run++;
+                    if (run >= 3) {
+                        const nl = source.indexOf('\n', indentEnd + run);
+                        const fenceInfo = nl === -1 ? source.slice(indentEnd + run) : source.slice(indentEnd + run, nl);
+                        if (!(fc === '`' && fenceInfo.includes('`'))) {
+                            const closeRx = new RegExp(`\\n[ \\t]{0,3}${fc}{${run},}[ \\t]*(?=\\n|$)`);
+                            const searchStart = nl === -1 ? len : nl;
+                            const rest = source.slice(searchStart);
+                            const cm = rest.match(closeRx);
+                            let endIdx;
+                            if (cm) {
+                                endIdx = searchStart + cm.index + cm[0].length;
+                            } else {
+                                endIdx = len;
+                            }
+                            const token = `FLXCODE${codeTokens.length}Z`;
+                            codeTokens.push(source.slice(i, endIdx));
+                            out += token;
+                            i = endIdx;
+                            continue;
+                        }
+                    }
+                }
+            }
+
+            // 2. Inline code span (`...`)
+            if (ch === '`') {
+                let ticks = 0;
+                while (i + ticks < len && source[i + ticks] === '`') ticks++;
+                const opener = '`'.repeat(ticks);
+                let j = i + ticks;
+                let found = -1;
+                while (j < len) {
+                    if (source[j] === '`') {
+                        let closeTicks = 0;
+                        while (j + closeTicks < len && source[j + closeTicks] === '`') closeTicks++;
+                        if (closeTicks === ticks) {
+                            found = j;
+                            break;
+                        }
+                        j += closeTicks;
+                        continue;
+                    }
+                    if (source[j] === '\n' && source[j + 1] === '\n') break;
+                    j++;
+                }
+                if (found !== -1) {
+                    const token = `FLXCODE${codeTokens.length}Z`;
+                    codeTokens.push(source.slice(i, found + ticks));
+                    out += token;
+                    i = found + ticks;
+                    continue;
+                }
+                out += opener;
+                i += ticks;
+                continue;
+            }
+
+            // 3. Escaped characters (\$, \\, \[, \()
+            if (ch === '\\' && i + 1 < len) {
+                const next = source[i + 1];
+                if (next === '[') {
+                    const closeIdx = this._findUnescaped(source, '\\]', i + 2, len);
+                    if (closeIdx !== -1) {
+                        const rawTex = source.slice(i + 2, closeIdx);
+                        const token = `FLXDMATH${displayMath.length}Z`;
+                        displayMath.push(rawTex.trim());
+                        out += `\n\n${token}\n\n`;
+                        i = closeIdx + 2;
+                        continue;
+                    }
+                } else if (next === '(') {
+                    const closeIdx = this._findUnescaped(source, '\\)', i + 2, len);
+                    if (closeIdx !== -1) {
+                        const rawTex = source.slice(i + 2, closeIdx);
+                        if (rawTex.trim()) {
+                            const token = `FLXIMATH${inlineMath.length}Z`;
+                            inlineMath.push(rawTex.trim());
+                            out += token;
+                            i = closeIdx + 2;
+                            continue;
+                        }
+                    }
+                }
+                out += source.slice(i, i + 2);
+                i += 2;
+                continue;
+            }
+
+            // 4. Display math $$...$$
+            if (ch === '$' && source[i + 1] === '$') {
+                const closeIdx = this._findUnescaped(source, '$$', i + 2, len);
+                if (closeIdx !== -1) {
+                    const rawTex = source.slice(i + 2, closeIdx);
+                    const token = `FLXDMATH${displayMath.length}Z`;
+                    displayMath.push(rawTex.trim());
+                    out += `\n\n${token}\n\n`;
+                    i = closeIdx + 2;
+                    continue;
+                }
+            }
+
+            // 5. Inline math $...$
+            if (ch === '$' && source[i + 1] !== '$') {
+                const lineEnd = source.indexOf('\n', i + 1);
+                const limit = lineEnd === -1 ? len : lineEnd;
+                const closeIdx = this._findUnescaped(source, '$', i + 1, limit);
+                if (closeIdx !== -1 && closeIdx > i + 1) {
+                    const rawTex = source.slice(i + 1, closeIdx);
+                    if (rawTex.trim()) {
+                        const token = `FLXIMATH${inlineMath.length}Z`;
+                        inlineMath.push(rawTex);
+                        out += token;
+                        i = closeIdx + 1;
+                        continue;
+                    }
+                }
+            }
+
+            out += ch;
+            i++;
+        }
+
+        // Restore code tokens before Marked parses markdown
+        out = out.replace(/FLXCODE(\d+)Z/g, (_, idx) => codeTokens[Number(idx)] || '');
+        return { text: out, displayMath, inlineMath };
+    },
+
+    _findUnescaped(str, token, start, limit) {
+        let j = start;
+        while (j <= limit - token.length) {
+            if (str.startsWith(token, j)) {
+                return j;
+            }
+            if (str[j] === '\\') {
+                j += 2;
+                continue;
+            }
+            j++;
+        }
+        return -1;
+    },
+
+    createMathNode(tex, displayMode, doc = document) {
+        const cleanTex = String(tex || '').trim();
+        const tag = displayMode ? 'div' : 'span';
+        const el = doc.createElement(tag);
+        el.className = displayMode ? 're-math-block' : 're-math-inline';
+        el.setAttribute('contenteditable', 'false');
+        el.setAttribute('data-tex', cleanTex);
+        el.setAttribute('role', 'button');
+        el.setAttribute('tabindex', '-1');
+        el.innerHTML = this.renderKatex(cleanTex, displayMode);
+        return el;
+    },
+
+    createTaskItem(checked, contentFragment, nestedLists, doc = document) {
+        const li = doc.createElement('li');
+        li.className = `re-task-item${checked ? ' is-checked' : ''}`;
+        li.setAttribute('data-task', 'true');
+        li.setAttribute('data-checked', checked ? 'true' : 'false');
+
+        const checkWrap = doc.createElement('span');
+        checkWrap.className = 're-task-check-wrap';
+        checkWrap.setAttribute('contenteditable', 'false');
+
+        const cb = doc.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 're-task-checkbox';
+        cb.checked = !!checked;
+        if (checked) cb.setAttribute('checked', 'checked');
+        checkWrap.appendChild(cb);
+
+        const textSpan = doc.createElement('span');
+        textSpan.className = 're-task-text';
+        if (contentFragment) {
+            // Remove empty text nodes so <br> is properly inserted for empty items
+            Array.from(contentFragment.childNodes).forEach(n => {
+                if (n.nodeType === Node.TEXT_NODE && !n.nodeValue) n.remove();
+            });
+        }
+        const hasContent = contentFragment && (
+            contentFragment.textContent.length > 0 ||
+            !!contentFragment.querySelector?.('.re-math-inline, br, code, a, strong, em, u, s')
+        );
+        if (hasContent) {
+            textSpan.appendChild(contentFragment);
+        } else {
+            textSpan.appendChild(doc.createElement('br'));
+        }
+
+        li.appendChild(checkWrap);
+        li.appendChild(textSpan);
+        if (Array.isArray(nestedLists)) {
+            nestedLists.forEach(nl => li.appendChild(nl));
+        }
+        return li;
+    },
+
+    createHrBlock(doc = document) {
+        const wrap = doc.createElement('div');
+        wrap.className = 're-hr-block';
+        wrap.setAttribute('contenteditable', 'false');
+        const hr = doc.createElement('hr');
+        wrap.appendChild(hr);
+        return wrap;
+    },
+
+    createTableWrap(headers, bodyRows, alignments = [], doc = document) {
+        const wrap = doc.createElement('div');
+        wrap.className = 're-table-wrap';
+        const table = doc.createElement('table');
+        table.className = 're-table';
+
+        const colCount = Math.max(
+            1,
+            headers.length,
+            ...bodyRows.map(r => r.length)
+        );
+
+        const thead = doc.createElement('thead');
+        const htr = doc.createElement('tr');
+        for (let c = 0; c < colCount; c++) {
+            const th = doc.createElement('th');
+            const align = alignments[c] || 'left';
+            th.setAttribute('data-align', align);
+            th.style.textAlign = align;
+            const cellVal = headers[c];
+            if (cellVal instanceof Node) {
+                th.appendChild(cellVal);
+            } else if (cellVal) {
+                th.textContent = String(cellVal);
+            } else {
+                th.appendChild(doc.createElement('br'));
+            }
+            htr.appendChild(th);
+        }
+        thead.appendChild(htr);
+        table.appendChild(thead);
+
+        const tbody = doc.createElement('tbody');
+        const rowsToBuild = bodyRows.length > 0 ? bodyRows : [new Array(colCount).fill('')];
+        rowsToBuild.forEach(row => {
+            const tr = doc.createElement('tr');
+            for (let c = 0; c < colCount; c++) {
+                const td = doc.createElement('td');
+                const align = alignments[c] || 'left';
+                td.setAttribute('data-align', align);
+                td.style.textAlign = align;
+                const cellVal = row[c];
+                if (cellVal instanceof Node) {
+                    td.appendChild(cellVal);
+                } else if (cellVal) {
+                    td.textContent = String(cellVal);
+                } else {
+                    td.appendChild(doc.createElement('br'));
+                }
+                tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        return wrap;
+    },
+
+    /**
+     * Converts Markdown + LaTeX string into a sanitized HTML string
+     * ready to be placed inside the rich editor root.
+     */
+    markdownToHtml(markdown) {
+        const raw = String(markdown || '').replace(/\r\n?/g, '\n');
+        if (!raw.trim()) {
+            return '<p><br></p>';
+        }
+
+        const { text, displayMath, inlineMath } = this._extractProtectedRegions(raw);
+
+        if (window.marked && typeof window.marked.setOptions === 'function') {
+            window.marked.setOptions({ breaks: true, gfm: true });
+        }
+        const parsedHtml = window.marked
+            ? window.marked.parse(text)
+            : `<p>${this._escapeHtml(text).replace(/\n/g, '<br>')}</p>`;
+
+        const parser = new DOMParser();
+        const srcDoc = parser.parseFromString(`<!DOCTYPE html><html><body>${parsedHtml}</body></html>`, 'text/html');
+        const outDoc = document.implementation.createHTMLDocument('');
+        const container = outDoc.createElement('div');
+
+        const sentinelRegex = /(FLXDMATH\d+Z|FLXIMATH\d+Z)/g;
+
+        const appendTextWithMath = (parent, str) => {
+            if (!str) return;
+            let lastIdx = 0;
+            sentinelRegex.lastIndex = 0;
+            let match;
+            while ((match = sentinelRegex.exec(str)) !== null) {
+                if (match.index > lastIdx) {
+                    parent.appendChild(outDoc.createTextNode(str.slice(lastIdx, match.index)));
+                }
+                const tok = match[1];
+                if (tok.startsWith('FLXDMATH')) {
+                    const idx = Number(tok.slice(8, -1));
+                    parent.appendChild(this.createMathNode(displayMath[idx] || '', true, outDoc));
+                } else {
+                    const idx = Number(tok.slice(8, -1));
+                    parent.appendChild(this.createMathNode(inlineMath[idx] || '', false, outDoc));
+                }
+                lastIdx = match.index + tok.length;
+            }
+            if (lastIdx < str.length) {
+                parent.appendChild(outDoc.createTextNode(str.slice(lastIdx)));
+            }
+        };
+
+        const convertInlineChildren = (srcNode, destParent) => {
+            const nodes = Array.from(srcNode.childNodes);
+            nodes.forEach(node => {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    appendTextWithMath(destParent, node.nodeValue || '');
+                    return;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+                const tag = node.tagName.toLowerCase();
+                if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed') return;
+                if (tag === 'input' && node.type === 'checkbox') return;
+
+                if (tag === 'br') {
+                    destParent.appendChild(outDoc.createElement('br'));
+                    return;
+                }
+                if (tag === 'strong' || tag === 'b') {
+                    const el = outDoc.createElement('strong');
+                    convertInlineChildren(node, el);
+                    if (el.childNodes.length > 0) destParent.appendChild(el);
+                    return;
+                }
+                if (tag === 'em' || tag === 'i') {
+                    const el = outDoc.createElement('em');
+                    convertInlineChildren(node, el);
+                    if (el.childNodes.length > 0) destParent.appendChild(el);
+                    return;
+                }
+                if (tag === 'u' || tag === 'ins') {
+                    const el = outDoc.createElement('u');
+                    convertInlineChildren(node, el);
+                    if (el.childNodes.length > 0) destParent.appendChild(el);
+                    return;
+                }
+                if (tag === 'del' || tag === 's' || tag === 'strike') {
+                    const el = outDoc.createElement('s');
+                    convertInlineChildren(node, el);
+                    if (el.childNodes.length > 0) destParent.appendChild(el);
+                    return;
+                }
+                if (tag === 'code') {
+                    const el = outDoc.createElement('code');
+                    el.textContent = node.textContent || '';
+                    destParent.appendChild(el);
+                    return;
+                }
+                if (tag === 'a') {
+                    const safeHref = this._sanitizeUrl(node.getAttribute('href') || '');
+                    if (safeHref) {
+                        const a = outDoc.createElement('a');
+                        a.href = safeHref;
+                        a.setAttribute('data-href', safeHref);
+                        a.setAttribute('rel', 'noopener noreferrer');
+                        convertInlineChildren(node, a);
+                        if (a.childNodes.length === 0) a.textContent = safeHref;
+                        destParent.appendChild(a);
+                    } else {
+                        convertInlineChildren(node, destParent);
+                    }
+                    return;
+                }
+                if (tag === 'p') {
+                    convertInlineChildren(node, destParent);
+                    return;
+                }
+                // Unwrap unknown inline containers safely
+                convertInlineChildren(node, destParent);
+            });
+        };
+
+        const convertList = (srcList) => {
+            const ordered = srcList.tagName.toLowerCase() === 'ol';
+            const destList = outDoc.createElement(ordered ? 'ol' : 'ul');
+            if (ordered) {
+                const startAttr = parseInt(srcList.getAttribute('start') || '1', 10);
+                if (Number.isFinite(startAttr) && startAttr !== 1) {
+                    destList.setAttribute('start', String(startAttr));
+                }
+            }
+
+            const items = Array.from(srcList.children).filter(c => c.tagName && c.tagName.toLowerCase() === 'li');
+            items.forEach(srcLi => {
+                const cb = srcLi.querySelector(':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]');
+                const isTask = !!cb;
+                const isChecked = isTask && (cb.checked || cb.hasAttribute('checked'));
+
+                const nestedLists = [];
+                const frag = outDoc.createDocumentFragment();
+                Array.from(srcLi.childNodes).forEach(child => {
+                    if (child.nodeType === Node.ELEMENT_NODE) {
+                        const cTag = child.tagName.toLowerCase();
+                        if (cTag === 'ul' || cTag === 'ol') {
+                            nestedLists.push(convertList(child));
+                            return;
+                        }
+                    }
+                    if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === 'p') {
+                        convertInlineChildren(child, frag);
+                    } else if (child.nodeType === Node.TEXT_NODE) {
+                        const val = child.nodeValue || '';
+                        // Avoid leading whitespace right after checkbox input
+                        if (isTask && frag.childNodes.length === 0) {
+                            appendTextWithMath(frag, val.replace(/^\s+/, ''));
+                        } else {
+                            appendTextWithMath(frag, val);
+                        }
+                    } else {
+                        const tmp = outDoc.createElement('span');
+                        convertInlineChildren({ childNodes: [child] }, tmp);
+                        while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+                    }
+                });
+
+                // Trim trailing pure-newline text nodes before nested lists
+                if (frag.lastChild && frag.lastChild.nodeType === Node.TEXT_NODE && nestedLists.length > 0) {
+                    frag.lastChild.nodeValue = frag.lastChild.nodeValue.replace(/\n+$/, '');
+                    if (!frag.lastChild.nodeValue) frag.lastChild.remove();
+                }
+
+                if (isTask) {
+                    destList.classList.add('re-task-list');
+                    destList.appendChild(this.createTaskItem(isChecked, frag, nestedLists, outDoc));
+                } else {
+                    const li = outDoc.createElement('li');
+                    if (frag.childNodes.length > 0) {
+                        li.appendChild(frag);
+                    } else {
+                        li.appendChild(outDoc.createElement('br'));
+                    }
+                    nestedLists.forEach(nl => li.appendChild(nl));
+                    destList.appendChild(li);
+                }
+            });
+
+            return destList;
+        };
+
+        const convertBlocks = (srcParent, destParent) => {
+            const children = Array.from(srcParent.childNodes);
+            children.forEach(node => {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const txt = (node.nodeValue || '').trim();
+                    if (!txt) return;
+                    const dMath = txt.match(/^FLXDMATH(\d+)Z$/);
+                    if (dMath) {
+                        destParent.appendChild(this.createMathNode(displayMath[Number(dMath[1])] || '', true, outDoc));
+                    } else {
+                        const p = outDoc.createElement('p');
+                        appendTextWithMath(p, txt);
+                        destParent.appendChild(p);
+                    }
+                    return;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+                const tag = node.tagName.toLowerCase();
+                if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed') return;
+
+                if (tag === 'p') {
+                    const rawText = (node.textContent || '').trim();
+                    const soleDisplayMath = rawText.match(/^FLXDMATH(\d+)Z$/);
+                    if (soleDisplayMath && node.children.length === 0) {
+                        destParent.appendChild(this.createMathNode(displayMath[Number(soleDisplayMath[1])] || '', true, outDoc));
+                        return;
+                    }
+                    // Paragraph might contain inline text AND a display math token
+                    const p = outDoc.createElement('p');
+                    convertInlineChildren(node, p);
+                    // Hoist any block math accidentally placed inside <p>
+                    const blockMaths = Array.from(p.querySelectorAll('.re-math-block'));
+                    if (blockMaths.length > 0) {
+                        const splitNodes = [];
+                        let curP = outDoc.createElement('p');
+                        Array.from(p.childNodes).forEach(child => {
+                            if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('re-math-block')) {
+                                if (curP.childNodes.length > 0 && curP.textContent.trim()) {
+                                    splitNodes.push(curP);
+                                    curP = outDoc.createElement('p');
+                                } else {
+                                    curP = outDoc.createElement('p');
+                                }
+                                splitNodes.push(child);
+                            } else {
+                                curP.appendChild(child);
+                            }
+                        });
+                        if (curP.childNodes.length > 0 && (curP.textContent.trim() || curP.querySelector('.re-math-inline, br'))) {
+                            splitNodes.push(curP);
+                        }
+                        splitNodes.forEach(n => destParent.appendChild(n));
+                    } else {
+                        if (p.childNodes.length === 0) p.appendChild(outDoc.createElement('br'));
+                        destParent.appendChild(p);
+                    }
+                    return;
+                }
+
+                if (/^h[1-6]$/.test(tag)) {
+                    const h = outDoc.createElement(tag);
+                    convertInlineChildren(node, h);
+                    if (h.childNodes.length === 0) h.appendChild(outDoc.createElement('br'));
+                    destParent.appendChild(h);
+                    return;
+                }
+
+                if (tag === 'ul' || tag === 'ol') {
+                    destParent.appendChild(convertList(node));
+                    return;
+                }
+
+                if (tag === 'blockquote') {
+                    const bq = outDoc.createElement('blockquote');
+                    convertBlocks(node, bq);
+                    if (bq.childNodes.length === 0) {
+                        const p = outDoc.createElement('p');
+                        p.appendChild(outDoc.createElement('br'));
+                        bq.appendChild(p);
+                    }
+                    destParent.appendChild(bq);
+                    return;
+                }
+
+                if (tag === 'pre') {
+                    const pre = outDoc.createElement('pre');
+                    pre.className = 're-code-block';
+                    const codeEl = node.querySelector('code');
+                    let lang = '';
+                    if (codeEl && codeEl.className) {
+                        const lm = codeEl.className.match(/language-([a-zA-Z0-9_+-]+)/);
+                        if (lm) lang = lm[1];
+                    }
+                    if (lang) pre.setAttribute('data-lang', lang);
+                    const newCode = outDoc.createElement('code');
+                    if (lang) newCode.className = `language-${lang}`;
+                    const codeText = (codeEl ? codeEl.textContent : node.textContent) || '';
+                    newCode.textContent = codeText.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+                    pre.appendChild(newCode);
+                    destParent.appendChild(pre);
+                    return;
+                }
+
+                if (tag === 'table') {
+                    const headerCells = [];
+                    const bodyRows = [];
+                    const alignments = [];
+
+                    const readAlign = (cell) => {
+                        const rawA = (cell.style && cell.style.textAlign) || cell.getAttribute('align') || 'left';
+                        return (rawA === 'center' || rawA === 'right') ? rawA : 'left';
+                    };
+
+                    const thead = node.querySelector('thead');
+                    if (thead) {
+                        const tr = thead.querySelector('tr');
+                        if (tr) {
+                            Array.from(tr.children).forEach(cell => {
+                                alignments.push(readAlign(cell));
+                                const frag = outDoc.createDocumentFragment();
+                                convertInlineChildren(cell, frag);
+                                headerCells.push(frag);
+                            });
+                        }
+                    }
+
+                    const trs = Array.from(node.querySelectorAll('tbody > tr, tfoot > tr, :scope > tr'));
+                    trs.forEach(tr => {
+                        const rowArr = [];
+                        Array.from(tr.children).forEach((cell, cIdx) => {
+                            if (headerCells.length === 0 && alignments.length <= cIdx) {
+                                alignments.push(readAlign(cell));
+                            }
+                            const frag = outDoc.createDocumentFragment();
+                            convertInlineChildren(cell, frag);
+                            rowArr.push(frag);
+                        });
+                        if (headerCells.length === 0) {
+                            rowArr.forEach(f => headerCells.push(f));
+                        } else {
+                            bodyRows.push(rowArr);
+                        }
+                    });
+
+                    if (headerCells.length > 0) {
+                        destParent.appendChild(this.createTableWrap(headerCells, bodyRows, alignments, outDoc));
+                    }
+                    return;
+                }
+
+                if (tag === 'hr') {
+                    destParent.appendChild(this.createHrBlock(outDoc));
+                    return;
+                }
+
+                // Fallback container
+                convertBlocks(node, destParent);
+            });
+        };
+
+        convertBlocks(srcDoc.body, container);
+
+        if (container.childNodes.length === 0) {
+            return '<p><br></p>';
+        }
+
+        return container.innerHTML;
+    },
+
+    /**
+     * Losslessly serializes the editor DOM back into clean canonical Markdown + LaTeX.
+     */
+    domToMarkdown(rootEl) {
+        if (!rootEl) return '';
+
+        const wrapInline = (inner, marker, isHtmlTag = false) => {
+            if (!inner) return '';
+            // Do not wrap pure whitespace
+            if (!inner.trim()) return inner;
+            const leadMatch = inner.match(/^(\s*)/);
+            const trailMatch = inner.match(/(\s*)$/);
+            const lead = leadMatch ? leadMatch[1] : '';
+            const trail = trailMatch ? trailMatch[1] : '';
+            const core = inner.slice(lead.length, inner.length - trail.length);
+            if (!core) return inner;
+            if (isHtmlTag) {
+                return `${lead}<${marker}>${core}</${marker}>${trail}`;
+            }
+            return `${lead}${marker}${core}${marker}${trail}`;
+        };
+
+        const serializeInline = (node, inTableCell = false) => {
+            if (!node) return '';
+            if (node.nodeType === Node.TEXT_NODE) {
+                let txt = (node.nodeValue || '').replace(/\u200B/g, '').replace(/\u00A0/g, ' ');
+                if (inTableCell) {
+                    txt = txt.replace(/\|/g, '\\|');
+                }
+                return txt;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+            const el = node;
+            const tag = el.tagName.toLowerCase();
+
+            if (el.classList.contains('re-task-check-wrap') || tag === 'input') {
+                return '';
+            }
+            if (el.classList.contains('re-math-inline')) {
+                const tex = (el.getAttribute('data-tex') || '').trim();
+                return tex ? `$${tex}$` : '';
+            }
+            if (el.classList.contains('re-math-block')) {
+                const tex = (el.getAttribute('data-tex') || '').trim();
+                if (!tex) return '';
+                return inTableCell ? `$${tex.replace(/\n+/g, ' ')}$` : `$$${tex}$$`;
+            }
+            if (tag === 'br') {
+                return inTableCell ? ' ' : '\n';
+            }
+
+            if (tag === 'code') {
+                const rawCode = (el.textContent || '').replace(/\u200B/g, '').replace(/\u00A0/g, ' ');
+                if (!rawCode) return '';
+                const code = inTableCell ? rawCode.replace(/\|/g, '\\|') : rawCode;
+                if (code.includes('`')) {
+                    const needsSpace = code.startsWith('`') || code.endsWith('`');
+                    return needsSpace ? `\`\` ${code} \`\`` : `\`\`${code}\`\``;
+                }
+                return `\`${code}\``;
+            }
+
+            const inner = Array.from(el.childNodes).map(c => serializeInline(c, inTableCell)).join('');
+
+            if (tag === 'strong' || tag === 'b') {
+                return wrapInline(inner, '**');
+            }
+            if (tag === 'em' || tag === 'i') {
+                return wrapInline(inner, '*');
+            }
+            if (tag === 'u' || tag === 'ins') {
+                return wrapInline(inner, 'u', true);
+            }
+            if (tag === 's' || tag === 'del' || tag === 'strike') {
+                return wrapInline(inner, '~~');
+            }
+            if (tag === 'a') {
+                const href = this._sanitizeUrl(el.getAttribute('data-href') || el.getAttribute('href') || '');
+                const label = inner.trim() || href || '';
+                if (!href) return inner;
+                return `[${label}](${href})`;
+            }
+            if (tag === 'span') {
+                let res = inner;
+                const fw = el.style && el.style.fontWeight;
+                const fs = el.style && el.style.fontStyle;
+                const td = el.style && el.style.textDecoration;
+                if (fw === 'bold' || parseInt(fw, 10) >= 600) res = wrapInline(res, '**');
+                if (fs === 'italic') res = wrapInline(res, '*');
+                if (td && td.includes('underline')) res = wrapInline(res, 'u', true);
+                if (td && td.includes('line-through')) res = wrapInline(res, '~~');
+                return res;
+            }
+            return inner;
+        };
+
+        const serializeList = (listEl, depth = 0) => {
+            const ordered = listEl.tagName.toLowerCase() === 'ol';
+            let counter = ordered ? (parseInt(listEl.getAttribute('start') || '1', 10) || 1) : 1;
+            const indent = '    '.repeat(depth);
+            const lines = [];
+
+            Array.from(listEl.children).forEach(child => {
+                if (!child.tagName || child.tagName.toLowerCase() !== 'li') return;
+
+                const isTask = child.getAttribute('data-task') === 'true' || child.classList.contains('re-task-item');
+                const cb = isTask ? child.querySelector(':scope > .re-task-check-wrap input[type="checkbox"], :scope > input[type="checkbox"]') : null;
+                const checked = isTask && ((cb && cb.checked) || child.getAttribute('data-checked') === 'true');
+
+                const nestedLists = [];
+                let itemText = '';
+                Array.from(child.childNodes).forEach(c => {
+                    if (c.nodeType === Node.ELEMENT_NODE) {
+                        const ct = c.tagName.toLowerCase();
+                        if (ct === 'ul' || ct === 'ol') {
+                            nestedLists.push(c);
+                            return;
+                        }
+                        if (c.classList.contains('re-task-check-wrap')) return;
+                    }
+                    itemText += serializeInline(c, false);
+                });
+
+                itemText = itemText.replace(/\n+$/, '').trimEnd();
+                const prefix = isTask
+                    ? `${indent}- [${checked ? 'x' : ' '}] `
+                    : (ordered ? `${indent}${counter++}. ` : `${indent}- `);
+
+                lines.push(`${prefix}${itemText}`);
+                nestedLists.forEach(nl => {
+                    const nestedStr = serializeList(nl, depth + 1);
+                    if (nestedStr) lines.push(nestedStr);
+                });
+            });
+
+            return lines.join('\n');
+        };
+
+        const serializeTable = (tableEl) => {
+            const theadRow = tableEl.querySelector('thead > tr');
+            const bodyRows = Array.from(tableEl.querySelectorAll('tbody > tr'));
+            let headerCells = [];
+            let alignments = [];
+            let rows = bodyRows;
+
+            if (theadRow) {
+                headerCells = Array.from(theadRow.children);
+            } else if (bodyRows.length > 0) {
+                headerCells = Array.from(bodyRows[0].children);
+                rows = bodyRows.slice(1);
+            }
+            if (headerCells.length === 0) return '';
+
+            const colCount = headerCells.length;
+            alignments = headerCells.map(cell => {
+                const a = cell.getAttribute('data-align') || (cell.style && cell.style.textAlign) || 'left';
+                return (a === 'center' || a === 'right') ? a : 'left';
+            });
+
+            const formatRow = (cells) => {
+                const vals = [];
+                for (let c = 0; c < colCount; c++) {
+                    const cell = cells[c];
+                    const txt = cell ? serializeInline(cell, true).replace(/\s*\n\s*/g, ' ').trim() : '';
+                    vals.push(txt);
+                }
+                return `| ${vals.join(' | ')} |`;
+            };
+
+            const sepRow = `| ${alignments.map(a => {
+                if (a === 'center') return ':---:';
+                if (a === 'right') return '---:';
+                return '---';
+            }).join(' | ')} |`;
+
+            const out = [formatRow(headerCells), sepRow];
+            rows.forEach(tr => {
+                out.push(formatRow(Array.from(tr.children)));
+            });
+            return out.join('\n');
+        };
+
+        const serializeBlocks = (parent) => {
+            const blocks = [];
+            let inlineRun = '';
+
+            const flushInlineRun = () => {
+                const trimmed = inlineRun.replace(/\n+$/, '');
+                if (trimmed.trim() || trimmed.includes('\n')) {
+                    blocks.push({ type: 'p', text: trimmed });
+                }
+                inlineRun = '';
+            };
+
+            Array.from(parent.childNodes).forEach(node => {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const txt = (node.nodeValue || '').replace(/\u200B/g, '').replace(/\u00A0/g, ' ');
+                    if (txt) inlineRun += txt;
+                    return;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+                const el = node;
+                const tag = el.tagName.toLowerCase();
+
+                if (el.classList.contains('re-math-block')) {
+                    flushInlineRun();
+                    const tex = (el.getAttribute('data-tex') || '').trim();
+                    if (tex) {
+                        const md = tex.includes('\n') ? `$$\n${tex}\n$$` : `$$${tex}$$`;
+                        blocks.push({ type: 'math', text: md });
+                    }
+                    return;
+                }
+
+                if (el.classList.contains('re-hr-block') || tag === 'hr') {
+                    flushInlineRun();
+                    blocks.push({ type: 'hr', text: '---' });
+                    return;
+                }
+
+                if (el.classList.contains('re-table-wrap')) {
+                    flushInlineRun();
+                    const tbl = el.querySelector('table');
+                    if (tbl) {
+                        const md = serializeTable(tbl);
+                        if (md) blocks.push({ type: 'table', text: md });
+                    }
+                    return;
+                }
+
+                if (tag === 'table') {
+                    flushInlineRun();
+                    const md = serializeTable(el);
+                    if (md) blocks.push({ type: 'table', text: md });
+                    return;
+                }
+
+                if (tag === 'pre') {
+                    flushInlineRun();
+                    const lang = (el.getAttribute('data-lang') || '').trim();
+                    const codeEl = el.querySelector('code');
+                    const codeText = (codeEl ? codeEl.textContent : el.textContent) || '';
+                    const maxTicks = Math.max(2, ...(codeText.match(/`+/g) || []).map(m => m.length));
+                    const fence = '`'.repeat(maxTicks + 1);
+                    blocks.push({ type: 'code', text: `${fence}${lang}\n${codeText}\n${fence}` });
+                    return;
+                }
+
+                if (tag === 'blockquote') {
+                    flushInlineRun();
+                    const inner = serializeBlocks(el);
+                    const quoted = (inner || '')
+                        .split('\n')
+                        .map(line => (line ? `> ${line}` : '>'))
+                        .join('\n');
+                    blocks.push({ type: 'quote', text: quoted });
+                    return;
+                }
+
+                if (/^h[1-6]$/.test(tag)) {
+                    flushInlineRun();
+                    const level = parseInt(tag[1], 10);
+                    const txt = serializeInline(el, false).replace(/\n+$/, '').trimEnd();
+                    blocks.push({ type: 'heading', text: txt ? `${'#'.repeat(level)} ${txt}` : '' });
+                    return;
+                }
+
+                if (tag === 'ul' || tag === 'ol') {
+                    flushInlineRun();
+                    const md = serializeList(el, 0);
+                    if (md) blocks.push({ type: 'list', text: md });
+                    return;
+                }
+
+                if (tag === 'p' || tag === 'div') {
+                    flushInlineRun();
+                    // Check if paragraph contains nested block elements (e.g. from browser paste)
+                    const hasBlockChild = Array.from(el.children).some(ch => {
+                        const ct = ch.tagName.toLowerCase();
+                        return ct === 'p' || ct === 'div' || ct === 'ul' || ct === 'ol' || ct === 'blockquote' ||
+                            ct === 'pre' || ct === 'table' || ct === 'hr' || /^h[1-6]$/.test(ct);
+                    });
+                    if (hasBlockChild) {
+                        const innerMd = serializeBlocks(el);
+                        if (innerMd) blocks.push({ type: 'p', text: innerMd });
+                    } else {
+                        let txt = serializeInline(el, false);
+                        // Browser adds a single trailing <br> in empty paragraphs
+                        if (el.childNodes.length === 1 && el.firstChild.nodeName === 'BR') {
+                            txt = '';
+                        } else {
+                            txt = txt.replace(/\n$/, '');
+                        }
+                        blocks.push({ type: 'p', text: txt });
+                    }
+                    return;
+                }
+
+                // Inline node directly inside root
+                inlineRun += serializeInline(el, false);
+            });
+
+            flushInlineRun();
+
+            // Trim trailing empty placeholder paragraphs
+            while (blocks.length > 0 && blocks[blocks.length - 1].text === '') {
+                blocks.pop();
+            }
+
+            if (blocks.length === 0) return '';
+
+            let result = '';
+            for (let i = 0; i < blocks.length; i++) {
+                const b = blocks[i];
+                if (i === 0) {
+                    result += b.text;
+                    continue;
+                }
+                const prev = blocks[i - 1];
+                // Preserve intentional blank lines as empty line separators
+                if (b.text === '') {
+                    result += '\n';
+                    continue;
+                }
+                if (prev.text === '') {
+                    result += '\n' + b.text;
+                    continue;
+                }
+                // Consecutive paragraphs or structural blocks get clean Markdown separation
+                const needBlankLine = (
+                    prev.type === 'heading' || b.type === 'heading' ||
+                    prev.type === 'hr' || b.type === 'hr' ||
+                    prev.type === 'table' || b.type === 'table' ||
+                    prev.type === 'code' || b.type === 'code' ||
+                    prev.type === 'math' || b.type === 'math' ||
+                    (prev.type === 'list' && b.type !== 'list') ||
+                    (prev.type !== 'list' && b.type === 'list') ||
+                    (prev.type === 'quote' && b.type !== 'quote') ||
+                    (prev.type !== 'quote' && b.type === 'quote') ||
+                    (prev.type === 'p' && b.type === 'p')
+                );
+                result += (needBlankLine ? '\n\n' : '\n') + b.text;
+            }
+            return result;
+        };
+
+        return serializeBlocks(rootEl);
+    },
+
+    /**
+     * Heuristic: returns true when pasted plain text contains Markdown or LaTeX constructs
+     * worth converting into rich visual blocks.
+     */
+    looksLikeMarkdown(text) {
+        if (!text || typeof text !== 'string') return false;
+        const s = text.trim();
+        if (!s) return false;
+        return (
+            /^#{1,6}[ \t]+\S/m.test(s) ||
+            /^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]+/m.test(s) ||
+            /^[ \t]*[-*+][ \t]+\S/m.test(s) ||
+            /^[ \t]*\d+\.[ \t]+\S/m.test(s) ||
+            /^[ \t]*>[ \t]+\S/m.test(s) ||
+            /^[ \t]*(?:---|\*\*\*|___)[ \t]*$/m.test(s) ||
+            /```[\s\S]*```/.test(s) ||
+            /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^\$\n]+?\$|\\\([\s\S]*?\\\)/.test(s) ||
+            /\*\*[^*\n]+\*\*|~~[^~\n]+~~|\[[^\]\n]+\]\(https?:\/\/[^)\n]+\)|`[^`\n]+`/.test(s) ||
+            /^\|.+\|\s*\n\|[ \t]*:?-{2,}:?[ \t]*\|/m.test(s)
+        );
+    },
+
+    /**
+     * Sanitizes pasted HTML (from Word, Google Docs, web pages) into our clean semantic subset.
+     */
+    sanitizePastedHtml(rawHtml) {
+        if (!rawHtml) return '';
+        const parser = new DOMParser();
+        const srcDoc = parser.parseFromString(`<!DOCTYPE html><html><body>${rawHtml}</body></html>`, 'text/html');
+        const outDoc = document.implementation.createHTMLDocument('');
+        const container = outDoc.createElement('div');
+
+        const isDangerousTag = (t) => (
+            t === 'script' || t === 'style' || t === 'meta' || t === 'link' ||
+            t === 'iframe' || t === 'object' || t === 'embed' || t === 'svg' ||
+            t === 'noscript' || t === 'head' || t === 'title'
+        );
+
+        const cleanInline = (srcNode, dest) => {
+            Array.from(srcNode.childNodes).forEach(node => {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    dest.appendChild(outDoc.createTextNode(node.nodeValue || ''));
+                    return;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+                const tag = node.tagName.toLowerCase();
+                if (isDangerousTag(tag)) return;
+
+                if (tag === 'br') {
+                    dest.appendChild(outDoc.createElement('br'));
+                    return;
+                }
+                if (tag === 'code') {
+                    const c = outDoc.createElement('code');
+                    c.textContent = node.textContent || '';
+                    dest.appendChild(c);
+                    return;
+                }
+                if (tag === 'a') {
+                    const safeHref = this._sanitizeUrl(node.getAttribute('href') || '');
+                    if (safeHref) {
+                        const a = outDoc.createElement('a');
+                        a.href = safeHref;
+                        a.setAttribute('data-href', safeHref);
+                        a.setAttribute('rel', 'noopener noreferrer');
+                        cleanInline(node, a);
+                        if (a.childNodes.length === 0) a.textContent = safeHref;
+                        dest.appendChild(a);
+                    } else {
+                        cleanInline(node, dest);
+                    }
+                    return;
+                }
+
+                const style = node.style || {};
+                const fw = style.fontWeight || '';
+                const isBold = tag === 'strong' || tag === 'b' || fw === 'bold' || parseInt(fw, 10) >= 600;
+                const isItalic = tag === 'em' || tag === 'i' || style.fontStyle === 'italic';
+                const td = (style.textDecoration || style.textDecorationLine || '').toLowerCase();
+                const isUnderline = tag === 'u' || tag === 'ins' || td.includes('underline');
+                const isStrike = tag === 's' || tag === 'del' || tag === 'strike' || td.includes('line-through');
+
+                let target = dest;
+                const wrappers = [];
+                if (isBold) wrappers.push('strong');
+                if (isItalic) wrappers.push('em');
+                if (isUnderline) wrappers.push('u');
+                if (isStrike) wrappers.push('s');
+
+                if (wrappers.length > 0) {
+                    const innerFrag = outDoc.createDocumentFragment();
+                    cleanInline(node, innerFrag);
+                    if (innerFrag.childNodes.length > 0) {
+                        let wrapped = innerFrag;
+                        for (let w = wrappers.length - 1; w >= 0; w--) {
+                            const el = outDoc.createElement(wrappers[w]);
+                            el.appendChild(wrapped);
+                            wrapped = el;
+                        }
+                        target.appendChild(wrapped);
+                    }
+                } else {
+                    cleanInline(node, target);
+                }
+            });
+        };
+
+        const cleanList = (srcList) => {
+            const ordered = srcList.tagName.toLowerCase() === 'ol';
+            const destList = outDoc.createElement(ordered ? 'ol' : 'ul');
+            Array.from(srcList.children).forEach(child => {
+                if (!child.tagName || child.tagName.toLowerCase() !== 'li') return;
+                const li = outDoc.createElement('li');
+                const nested = [];
+                Array.from(child.childNodes).forEach(c => {
+                    if (c.nodeType === Node.ELEMENT_NODE && (c.tagName.toLowerCase() === 'ul' || c.tagName.toLowerCase() === 'ol')) {
+                        nested.push(cleanList(c));
+                    } else if (c.nodeType === Node.ELEMENT_NODE && c.tagName.toLowerCase() === 'p') {
+                        cleanInline(c, li);
+                    } else {
+                        cleanInline({ childNodes: [c] }, li);
+                    }
+                });
+                if (li.childNodes.length === 0) li.appendChild(outDoc.createElement('br'));
+                nested.forEach(n => li.appendChild(n));
+                destList.appendChild(li);
+            });
+            return destList;
+        };
+
+        const cleanBlocks = (srcParent, destParent) => {
+            let inlineAcc = null;
+            const flushInline = () => {
+                if (inlineAcc && (inlineAcc.textContent.trim() || inlineAcc.querySelector('br'))) {
+                    destParent.appendChild(inlineAcc);
+                }
+                inlineAcc = null;
+            };
+
+            Array.from(srcParent.childNodes).forEach(node => {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const txt = node.nodeValue || '';
+                    if (!txt.trim()) return;
+                    if (!inlineAcc) inlineAcc = outDoc.createElement('p');
+                    inlineAcc.appendChild(outDoc.createTextNode(txt));
+                    return;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+                const tag = node.tagName.toLowerCase();
+                if (isDangerousTag(tag)) return;
+
+                if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article' || tag === 'main' || tag === 'header' || tag === 'footer') {
+                    flushInline();
+                    const hasBlockChild = Array.from(node.children).some(ch => {
+                        const ct = ch.tagName.toLowerCase();
+                        return ['p', 'div', 'ul', 'ol', 'blockquote', 'pre', 'table', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(ct);
+                    });
+                    if (hasBlockChild) {
+                        cleanBlocks(node, destParent);
+                    } else {
+                        const p = outDoc.createElement('p');
+                        cleanInline(node, p);
+                        if (p.childNodes.length > 0 && (p.textContent.trim() || p.querySelector('br'))) {
+                            destParent.appendChild(p);
+                        }
+                    }
+                    return;
+                }
+                if (/^h[1-6]$/.test(tag)) {
+                    flushInline();
+                    const h = outDoc.createElement(tag);
+                    cleanInline(node, h);
+                    if (h.childNodes.length > 0) destParent.appendChild(h);
+                    return;
+                }
+                if (tag === 'ul' || tag === 'ol') {
+                    flushInline();
+                    const list = cleanList(node);
+                    if (list.children.length > 0) destParent.appendChild(list);
+                    return;
+                }
+                if (tag === 'blockquote') {
+                    flushInline();
+                    const bq = outDoc.createElement('blockquote');
+                    cleanBlocks(node, bq);
+                    if (bq.children.length > 0) destParent.appendChild(bq);
+                    return;
+                }
+                if (tag === 'pre') {
+                    flushInline();
+                    const pre = outDoc.createElement('pre');
+                    pre.className = 're-code-block';
+                    const code = outDoc.createElement('code');
+                    code.textContent = (node.textContent || '').replace(/\r\n?/g, '\n');
+                    pre.appendChild(code);
+                    destParent.appendChild(pre);
+                    return;
+                }
+                if (tag === 'table') {
+                    flushInline();
+                    const trs = Array.from(node.querySelectorAll('tr'));
+                    if (trs.length > 0) {
+                        const toCells = (tr) => Array.from(tr.children)
+                            .filter(c => c.tagName && (c.tagName.toLowerCase() === 'th' || c.tagName.toLowerCase() === 'td'))
+                            .map(c => {
+                                const f = outDoc.createDocumentFragment();
+                                cleanInline(c, f);
+                                return f;
+                            });
+                        const hCells = toCells(trs[0]);
+                        const bRows = trs.slice(1).map(toCells);
+                        if (hCells.length > 0) {
+                            destParent.appendChild(this.createTableWrap(hCells, bRows, [], outDoc));
+                        }
+                    }
+                    return;
+                }
+                if (tag === 'hr') {
+                    flushInline();
+                    destParent.appendChild(this.createHrBlock(outDoc));
+                    return;
+                }
+
+                // Inline element at block level
+                if (!inlineAcc) inlineAcc = outDoc.createElement('p');
+                cleanInline({ childNodes: [node] }, inlineAcc);
+            });
+            flushInline();
+        };
+
+        cleanBlocks(srcDoc.body, container);
+        return container.innerHTML;
+    },
+
+    /**
+     * Collects H1–H3 headings directly from the live editor DOM for the headings index.
+     */
+    parseHeadingsFromDom(rootEl) {
+        if (!rootEl) return [];
+        const nodes = rootEl.querySelectorAll('h1, h2, h3');
+        const headings = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            const title = (el.textContent || '').replace(/\u200B/g, '').trim();
+            if (!title) continue;
+            headings.push({
+                level: parseInt(el.tagName[1], 10),
+                title,
+                element: el
+            });
+        }
+        return headings;
+    }
+};
+
+window.FluxRichEditorCodec = FluxRichEditorCodec;

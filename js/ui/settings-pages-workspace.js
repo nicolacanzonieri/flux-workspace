@@ -617,86 +617,35 @@ window.FluxSettingsPagesWorkspace = {
             }
         });
 
-        // EDITOR (Text Editor)
+        // EDITOR (Unified Rich Text Editor)
         this.registerPage('editor', {
             title: () => this._t('settings.page.editor'),
             parent: 'root',
             build: (ctx) => {
-                const panes = document.createElement('div');
-                panes.className = 'st-pv-editor-panes';
+                const docPreview = document.createElement('div');
+                docPreview.className = 'st-pv-editor-doc';
 
-                const codePane = document.createElement('div');
-                codePane.className = 'st-pv-editor-pane code';
-                const codeLabel = document.createElement('div');
-                codeLabel.className = 'st-pv-editor-pane-label';
-                codeLabel.textContent = this._t('settings.preview.editorInput');
-                const codeBody = document.createElement('div');
-                codePane.appendChild(codeLabel);
-                codePane.appendChild(codeBody);
+                const h = document.createElement('div');
+                h.className = 'st-pv-editor-h';
+                h.textContent = this._t('settings.preview.editorHeading');
 
-                const boardPane = document.createElement('div');
-                boardPane.className = 'st-pv-editor-pane';
-                const boardLabel = document.createElement('div');
-                boardLabel.className = 'st-pv-editor-pane-label';
-                boardLabel.textContent = this._t('settings.preview.editorBoard');
-                const boardBody = document.createElement('div');
-                boardPane.appendChild(boardLabel);
-                boardPane.appendChild(boardBody);
+                const p = document.createElement('div');
+                p.className = 'st-pv-editor-p';
+                p.innerHTML = this._t('settings.preview.editorBodyHtml');
 
-                panes.appendChild(codePane);
-                panes.appendChild(boardPane);
+                const checkRow = document.createElement('div');
+                checkRow.className = 'st-pv-editor-check';
+                checkRow.textContent = `☑ ${this._t('settings.preview.editorTask')}`;
+
+                docPreview.appendChild(h);
+                docPreview.appendChild(p);
+                docPreview.appendChild(checkRow);
+
                 ctx.el.appendChild(this.createPreviewCard({
                     caption: this._t('settings.preview.live'),
-                    content: panes,
+                    content: docPreview,
                     compact: true
                 }));
-
-                const modeList = this.createChoiceList({
-                    value: (this.app && this.app.state && this.app.state.markdownEditorEnabled) ? 'markdown' : 'plain',
-                    items: [
-                        {
-                            value: 'plain',
-                            label: this._t('settings.value.plainText'),
-                            description: this._t('settings.value.plainTextDesc')
-                        },
-                        {
-                            value: 'markdown',
-                            label: this._t('settings.value.markdownOption'),
-                            description: this._t('settings.value.markdownDesc')
-                        }
-                    ],
-                    onSelect: (val) => {
-                        const enabled = val === 'markdown';
-                        if (this.app && typeof this.app.setMarkdownEditorEnabled === 'function') {
-                            this.app.setMarkdownEditorEnabled(enabled);
-                        }
-                        syncState();
-                    }
-                });
-
-                const modeGroup = document.createElement('div');
-                modeGroup.className = 'settings-group';
-                const modeHeader = document.createElement('div');
-                modeHeader.className = 'settings-group-header';
-                modeHeader.textContent = this._t('settings.group.mode');
-                modeGroup.appendChild(modeHeader);
-                modeGroup.appendChild(modeList.el);
-                ctx.el.appendChild(modeGroup);
-
-                const syntaxToggle = this.createToggleRow({
-                    icon: 'palette',
-                    label: this._t('settings.editor.syntax'),
-                    sub: this._t('settings.editor.syntaxDesc'),
-                    checked: !(this.app && this.app.state && this.app.state.syntaxHighlightEnabled === false),
-                    onChange: (checked) => {
-                        if (this.app && typeof this.app.setSyntaxHighlightEnabled === 'function') {
-                            this.app.setSyntaxHighlightEnabled(checked);
-                        }
-                        syncPreview();
-                    }
-                });
-                const syntaxGroup = this.createGroup({ rows: [syntaxToggle] }).el;
-                ctx.el.appendChild(syntaxGroup);
 
                 const coverToggle = this.createToggleRow({
                     icon: 'layout',
@@ -709,60 +658,11 @@ window.FluxSettingsPagesWorkspace = {
                         }
                     }
                 });
-                ctx.el.appendChild(this.createAdvancedSection({
-                    title: this._t('settings.advanced'),
-                    children: [coverToggle],
-                    open: false
-                }).el);
-
-                const syncPreview = () => {
-                    const st = (this.app && this.app.state) || {};
-                    const isMd = !!st.markdownEditorEnabled;
-                    const isHl = st.syntaxHighlightEnabled !== false;
-
-                    codePane.classList.toggle('plain-hl', !isMd || !isHl);
-
-                    if (isMd) {
-                        const lines = this._t('settings.preview.editorSampleMd').split('\n');
-                        codeBody.innerHTML = '';
-                        const l1 = document.createElement('div');
-                        l1.className = 'st-pv-md-h';
-                        l1.textContent = lines[0] || '# Notes';
-                        const l2 = document.createElement('div');
-                        l2.innerHTML = lines[1] && lines[1].includes('Formula')
-                            ? '<span class="st-pv-md-b">**Formula**</span>: <span class="st-pv-md-f">$E = mc^2$</span>'
-                            : '<span class="st-pv-md-b">**Key**</span>: <span class="st-pv-md-f">$E = mc^2$</span>';
-                        codeBody.appendChild(l1);
-                        codeBody.appendChild(l2);
-
-                        boardBody.innerHTML = '';
-                        const bt = document.createElement('div');
-                        bt.style.fontWeight = '700';
-                        bt.style.fontSize = '0.82rem';
-                        bt.textContent = (lines[0] || '# Notes').replace(/^#+\s*/, '');
-                        const bf = document.createElement('div');
-                        bf.innerHTML = lines[1] && lines[1].includes('Formula')
-                            ? '<strong>Formula</strong>: <em>E = mc²</em>'
-                            : '<strong>Key</strong>: <em>E = mc²</em>';
-                        boardBody.appendChild(bt);
-                        boardBody.appendChild(bf);
-                    } else {
-                        const sample = this._t('settings.preview.editorSamplePlain');
-                        codeBody.style.whiteSpace = 'pre-line';
-                        codeBody.textContent = sample;
-                        boardBody.style.whiteSpace = 'pre-line';
-                        boardBody.textContent = sample;
-                    }
-                };
+                ctx.el.appendChild(this.createGroup({ rows: [coverToggle] }).el);
 
                 const syncState = () => {
                     const st = (this.app && this.app.state) || {};
-                    const isMd = !!st.markdownEditorEnabled;
-                    modeList.setValue(isMd ? 'markdown' : 'plain');
-                    syntaxGroup.style.display = isMd ? '' : 'none';
-                    syntaxToggle._setChecked(st.syntaxHighlightEnabled !== false);
                     coverToggle._setChecked(!!st.editorCoverTopbar);
-                    syncPreview();
                 };
 
                 ctx.registerRefresher(syncState);

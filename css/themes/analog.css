@@ -64,11 +64,6 @@ body[data-flux-style="analog"] {
     --canvas-pdf-card-btn-border: #5c5652;
     --meta-theme-color: #111010;
 
-    --md-hl-heading: #ff8c38;
-    --md-hl-hr: #ff8c38;
-    --md-hl-link: #ffa35c;
-    --md-hl-table-pipe: #ff8c38;
-
     --pdf-close-color: #ff4757;
     --pdf-close-bg: #371e20;
     --pdf-close-border: #6e2d33;
@@ -144,11 +139,6 @@ body.light-mode[data-flux-style="analog"] {
     --canvas-pdf-card-border: #d8d3cd;
     --canvas-pdf-card-btn-border: #b8b2aa;
     --meta-theme-color: #f7f6f4;
-
-    --md-hl-heading: #ea580c;
-    --md-hl-hr: #ea580c;
-    --md-hl-link: #c2410c;
-    --md-hl-table-pipe: #ea580c;
 
     --pdf-close-color: #e03131;
     --pdf-close-bg: #fceaea;

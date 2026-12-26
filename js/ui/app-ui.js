@@ -99,11 +99,28 @@ class FluxAppUI {
             btnImageClipboard: document.getElementById('btn-image-clipboard'),
             btnImageFile: document.getElementById('btn-image-file'),
 
-            // Markdown / Plain Text Editor
-            editorOverlay: document.getElementById('markdown-editor-overlay'),
+            // Unified WYSIWYG Text Editor
+            editorOverlay: document.getElementById('text-editor-overlay'),
             editorTitle: document.getElementById('editor-overlay-title'),
-            mdInput: document.getElementById('md-input'),
-            mdHighlightBackdrop: document.getElementById('md-highlight-backdrop'),
+            richEditorScroller: document.getElementById('rich-editor-scroller'),
+            richEditor: document.getElementById('rich-editor'),
+            editorTableBar: document.getElementById('editor-table-bar'),
+            editorMathPopover: document.getElementById('editor-math-popover'),
+            editorMathPreview: document.getElementById('editor-math-preview'),
+            editorMathInput: document.getElementById('editor-math-input'),
+            btnMathModeInline: document.getElementById('btn-math-mode-inline'),
+            btnMathModeBlock: document.getElementById('btn-math-mode-block'),
+            btnMathBackslash: document.getElementById('btn-math-backslash'),
+            btnMathDelete: document.getElementById('btn-math-delete'),
+            btnMathCancel: document.getElementById('btn-math-cancel'),
+            btnMathApply: document.getElementById('btn-math-apply'),
+            editorLinkPopover: document.getElementById('editor-link-popover'),
+            editorLinkText: document.getElementById('editor-link-text'),
+            editorLinkUrl: document.getElementById('editor-link-url'),
+            btnLinkOpen: document.getElementById('btn-link-open'),
+            btnLinkRemove: document.getElementById('btn-link-remove'),
+            btnLinkCancel: document.getElementById('btn-link-cancel'),
+            btnLinkApply: document.getElementById('btn-link-apply'),
             editorOptionsModal: document.getElementById('editor-options-modal'),
             editorOptionsTitle: document.getElementById('editor-options-title'),
             btnCloseEditorOptions: document.getElementById('btn-close-editor-options'),
@@ -550,18 +567,13 @@ class FluxAppUI {
 
     setPdfToolbarPositionUI() {}
 
-    setMarkdownEditorUI(isEnabled, placeholderText) {
-        if (this.dom.editorOverlay) this.dom.editorOverlay.classList.toggle('plain-text-mode', !isEnabled);
-        const editorTitle = t(isEnabled ? 'editor.markdownTitle' : 'editor.textTitle');
+    setEditorUI(placeholderText) {
+        const editorTitle = t('editor.title');
         if (this.dom.editorTitle) this.dom.editorTitle.textContent = editorTitle;
         if (this.dom.editorOptionsTitle) this.dom.editorOptionsTitle.textContent = editorTitle;
-        if (this.dom.mdInput && placeholderText) {
-            this.dom.mdInput.placeholder = placeholderText;
+        if (this.dom.richEditor && placeholderText) {
+            this.dom.richEditor.setAttribute('data-placeholder', placeholderText);
         }
-    }
-
-    setSyntaxHighlightUI(isEnabled) {
-        document.body.classList.toggle('syntax-highlight-off', !isEnabled);
     }
 
     setPalmRejectionUI() {}

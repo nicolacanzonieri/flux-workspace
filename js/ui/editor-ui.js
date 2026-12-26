@@ -1,23 +1,16 @@
 /**
  * @class FluxEditorUI
- * @description UI Presentation Adapter for Markdown & LaTeX Equation Editors.
+ * @description UI Presentation Adapter for the Unified WYSIWYG Text Editor.
  * Isolates overlay visibility, split-screen layout classes, keyboard viewport
- * calculations, syntax highlight backdrop syncing, headings popover, and
- * editor toolbar UI state from FluxApp's text/formula domain logic.
+ * calculations, headings popover, formula/link popovers, contextual table bar,
+ * and editor toolbar UI state from FluxApp's editing logic.
  */
 class FluxEditorUI {
     constructor(dom) {
         this.dom = dom;
-        this._safariReflowRaf = null;
-        this._fixedViewportProbe = null;
         this._kbSyncTimers = [];
-        this._lastIsMdEnabled = true;
         this._lastCoverTopbar = false;
         this._lastEditorSplitMode = null;
-        const ua = navigator.userAgent || '';
-        this.isWebKitBrowser = (/AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox|FxiOS/i.test(ua))
-            || /iPad|iPhone|iPod/i.test(ua)
-            || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
         if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
             this._unsubscribeI18n = window.fluxI18n.onChange(() => {
@@ -33,28 +26,21 @@ class FluxEditorUI {
         this.updateEditorSplitIcon(this._lastEditorSplitMode, pdfSplit);
         this.updateSplitButtonTitle(this._lastEditorSplitMode);
 
-        const isMd = (window.flux && window.flux.state && typeof window.flux.state.markdownEditorEnabled === 'boolean')
-            ? window.flux.state.markdownEditorEnabled
-            : this._lastIsMdEnabled;
         const tr = typeof window.t === 'function' ? window.t : null;
 
-        if (this.isMarkdownOpen()) {
+        if (this.isEditorOpen()) {
             if (this.dom.editorTitle) {
-                this.dom.editorTitle.textContent = tr
-                    ? tr(isMd ? 'editor.markdownTitle' : 'editor.textTitle')
-                    : (isMd ? 'Markdown Editor' : 'Text Editor');
+                this.dom.editorTitle.textContent = tr ? tr('editor.title') : 'Text Editor';
             }
-            if (this.dom.mdInput && tr) {
-                this.dom.mdInput.placeholder = tr(isMd ? 'editor.mdPlaceholder' : 'editor.plainPlaceholder');
+            if (this.dom.richEditor && tr) {
+                this.dom.richEditor.setAttribute('data-placeholder', tr('editor.placeholder'));
             }
             this.setCoverTopbarUI(this._lastCoverTopbar);
         }
 
         if (this.isOptionsOpen()) {
             if (this.dom.editorOptionsTitle) {
-                this.dom.editorOptionsTitle.textContent = tr
-                    ? tr(isMd ? 'editor.markdownTitle' : 'editor.textTitle')
-                    : (isMd ? 'Markdown Editor' : 'Text Editor');
+                this.dom.editorOptionsTitle.textContent = tr ? tr('editor.title') : 'Text Editor';
             }
             if (this.dom.editorCoverTopbarStatus) {
                 this.dom.editorCoverTopbarStatus.textContent = tr
@@ -71,8 +57,13 @@ class FluxEditorUI {
         }
     }
 
-    isMarkdownOpen() {
+    isEditorOpen() {
         return !!(this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden'));
+    }
+
+    // Backwards-friendly alias
+    isMarkdownOpen() {
+        return this.isEditorOpen();
     }
 
     isOptionsOpen() {
@@ -83,12 +74,17 @@ class FluxEditorUI {
         return !!(this.dom.editorHeadingsPopover && !this.dom.editorHeadingsPopover.classList.contains('hidden'));
     }
 
+    isMathPopoverOpen() {
+        return !!(this.dom.editorMathPopover && !this.dom.editorMathPopover.classList.contains('hidden'));
+    }
+
+    isLinkPopoverOpen() {
+        return !!(this.dom.editorLinkPopover && !this.dom.editorLinkPopover.classList.contains('hidden'));
+    }
+
     setTextAlignmentUI(align) {
-        if (this.dom.mdInput) {
-            this.dom.mdInput.style.textAlign = align;
-        }
-        if (this.dom.mdHighlightBackdrop) {
-            this.dom.mdHighlightBackdrop.style.textAlign = align;
+        if (this.dom.richEditor) {
+            this.dom.richEditor.style.textAlign = align;
         }
         if (this.dom.mdAlignBtns) {
             this.dom.mdAlignBtns.forEach(b => {
@@ -97,58 +93,102 @@ class FluxEditorUI {
         }
     }
 
-    scheduleSafariTextareaReflow(shouldRunFn) {
-        if (this._safariReflowRaf) {
-            cancelAnimationFrame(this._safariReflowRaf);
-        }
-        this._safariReflowRaf = requestAnimationFrame(() => {
-            this._safariReflowRaf = null;
-            const ta = this.dom.mdInput;
-            if (!ta || (shouldRunFn && !shouldRunFn())) return;
-            if (this.dom.editorOverlay && this.dom.editorOverlay.classList.contains('hidden')) return;
-            ta.style.setProperty('letter-spacing', '-0.001px', 'important');
-            void ta.offsetHeight;
-            ta.style.removeProperty('letter-spacing');
-            this.syncMarkdownBackdropScroll();
-        });
-    }
-
-    updateMarkdownHighlight(highlightedHtml, isHighlightActive) {
-        if (!this.dom.mdInput || !this.dom.mdHighlightBackdrop) return;
-        if (!isHighlightActive) {
-            if (this.dom.mdHighlightBackdrop.innerHTML !== '') {
-                this.dom.mdHighlightBackdrop.innerHTML = '';
-            }
-            return;
-        }
-        this.dom.mdHighlightBackdrop.innerHTML = highlightedHtml || '';
-        this.syncMarkdownBackdropScroll();
-        if (this.isWebKitBrowser) {
-            this.scheduleSafariTextareaReflow(() => isHighlightActive);
-        } else {
-            requestAnimationFrame(() => this.syncMarkdownBackdropScroll());
-        }
-    }
-
-    syncMarkdownBackdropScroll() {
-        const ta = this.dom.mdInput;
-        const bd = this.dom.mdHighlightBackdrop;
-        if (!ta || !bd) return;
-        if (ta.clientWidth > 0 && ta.clientHeight > 0) {
-            bd.style.width = `${ta.clientWidth}px`;
-            bd.style.height = `${ta.clientHeight}px`;
-        }
-        bd.scrollTop = ta.scrollTop;
-        bd.scrollLeft = ta.scrollLeft;
-    }
-
-    updateMarkdownToolbarState(activeMap) {
+    updateToolbarState(activeMap) {
         if (!this.dom.mdBtns) return;
         this.dom.mdBtns.forEach(btn => {
             if (btn.classList.contains('md-align-btn')) return;
             const key = btn.getAttribute('data-md');
             btn.classList.toggle('active', !!activeMap[key]);
         });
+    }
+
+    updateTableBarState(visible, activeAlign = 'left') {
+        if (!this.dom.editorTableBar) return;
+        this.dom.editorTableBar.classList.toggle('hidden', !visible);
+        if (visible) {
+            this.dom.editorTableBar.querySelectorAll('[data-table-op^="align-"]').forEach(btn => {
+                const op = btn.getAttribute('data-table-op');
+                btn.classList.toggle('active', op === `align-${activeAlign}`);
+            });
+        }
+    }
+
+    openMathPopover({ tex, displayMode, isNew }) {
+        if (!this.dom.editorMathPopover) return;
+        this.closeHeadingsPopover();
+        this.closeLinkPopover();
+        if (this.dom.editorMathInput) {
+            this.dom.editorMathInput.value = tex || '';
+        }
+        this.setMathModeUI(displayMode);
+        this.updateMathPreview(tex || '', displayMode);
+        if (this.dom.btnMathDelete) {
+            this.dom.btnMathDelete.style.display = isNew ? 'none' : '';
+        }
+        this.dom.editorMathPopover.classList.remove('hidden');
+        requestAnimationFrame(() => {
+            if (this.dom.editorMathInput) {
+                this.dom.editorMathInput.focus();
+                const len = this.dom.editorMathInput.value.length;
+                this.dom.editorMathInput.setSelectionRange(len, len);
+            }
+        });
+    }
+
+    closeMathPopover() {
+        if (this.dom.editorMathPopover) {
+            this.dom.editorMathPopover.classList.add('hidden');
+        }
+    }
+
+    setMathModeUI(displayMode) {
+        if (this.dom.btnMathModeInline) {
+            this.dom.btnMathModeInline.classList.toggle('active', !displayMode);
+        }
+        if (this.dom.btnMathModeBlock) {
+            this.dom.btnMathModeBlock.classList.toggle('active', !!displayMode);
+        }
+    }
+
+    updateMathPreview(tex, displayMode) {
+        if (!this.dom.editorMathPreview) return;
+        if (window.FluxRichEditorCodec) {
+            this.dom.editorMathPreview.innerHTML = window.FluxRichEditorCodec.renderKatex(tex, displayMode);
+        } else {
+            this.dom.editorMathPreview.textContent = tex || '';
+        }
+    }
+
+    openLinkPopover({ text, url, isExisting }) {
+        if (!this.dom.editorLinkPopover) return;
+        this.closeHeadingsPopover();
+        this.closeMathPopover();
+        if (this.dom.editorLinkText) {
+            this.dom.editorLinkText.value = text || '';
+        }
+        if (this.dom.editorLinkUrl) {
+            this.dom.editorLinkUrl.value = url || 'https://';
+        }
+        if (this.dom.btnLinkRemove) {
+            this.dom.btnLinkRemove.style.display = isExisting ? '' : 'none';
+        }
+        if (this.dom.btnLinkOpen) {
+            this.dom.btnLinkOpen.style.display = isExisting ? '' : 'none';
+        }
+        this.dom.editorLinkPopover.classList.remove('hidden');
+        requestAnimationFrame(() => {
+            const target = (!text && this.dom.editorLinkText) ? this.dom.editorLinkText : this.dom.editorLinkUrl;
+            if (target) {
+                target.focus();
+                target.select();
+            }
+        });
+    }
+
+    closeLinkPopover() {
+        if (this.dom.editorLinkPopover) {
+            this.dom.editorLinkPopover.classList.add('hidden');
+        }
     }
 
     updateSplitButtonTitle(mode) {
@@ -215,7 +255,7 @@ class FluxEditorUI {
                 this.updateSplitButtonTitle(null);
             }
 
-            if (this.isMarkdownOpen()) {
+            if (this.isEditorOpen()) {
                 if (this.dom.toolbar) this.dom.toolbar.classList.add('hidden');
                 if (this.dom.editBar) this.dom.editBar.classList.add('hidden');
             }
@@ -245,9 +285,9 @@ class FluxEditorUI {
     }
 
     updateEditorKeyboardViewport() {
-        const isMdOpen = this.isMarkdownOpen();
+        const isOpen = this.isEditorOpen();
 
-        if (!isMdOpen || !window.visualViewport) {
+        if (!isOpen || !window.visualViewport) {
             document.documentElement.style.setProperty('--kb-inset', '0px');
             document.documentElement.style.setProperty('--kb-top-offset', '0px');
             document.body.classList.remove('editor-keyboard-open');
@@ -280,23 +320,18 @@ class FluxEditorUI {
         document.documentElement.style.setProperty('--kb-inset', `${kbInset}px`);
         document.documentElement.style.setProperty('--kb-top-offset', `${kbTopOffset}px`);
         document.body.classList.toggle('editor-keyboard-open', isKeyboardOpen);
-
-        if (isMdOpen) {
-            requestAnimationFrame(() => this.syncMarkdownBackdropScroll());
-        }
     }
 
-    openOptionsModal(isMdEnabled, coverTopbar) {
+    openOptionsModal(coverTopbar) {
         if (!this.dom.editorOptionsModal) return;
-        this._lastIsMdEnabled = !!isMdEnabled;
         this._lastCoverTopbar = !!coverTopbar;
         if (this.dom.editorOptionsModal.parentElement !== document.body) {
             document.body.appendChild(this.dom.editorOptionsModal);
         }
         if (this.dom.editorOptionsTitle) {
             this.dom.editorOptionsTitle.textContent = typeof window.t === 'function'
-                ? window.t(isMdEnabled ? 'editor.markdownTitle' : 'editor.textTitle')
-                : (isMdEnabled ? 'Markdown Editor' : 'Text Editor');
+                ? window.t('editor.title')
+                : 'Text Editor';
         }
         if (this.dom.btnCoverTopbarEditor) {
             this.dom.btnCoverTopbarEditor.classList.toggle('active', !!coverTopbar);
@@ -317,6 +352,8 @@ class FluxEditorUI {
 
     openHeadingsPopover() {
         if (!this.dom.editorHeadingsPopover) return;
+        this.closeMathPopover();
+        this.closeLinkPopover();
         this.dom.editorHeadingsPopover.classList.remove('hidden');
         if (this.dom.btnEditorHeadings) {
             this.dom.btnEditorHeadings.classList.add('active');
@@ -383,8 +420,6 @@ class FluxEditorUI {
                 : (active ? 'On' : 'Off');
         }
         this.updateEditorKeyboardViewport();
-        requestAnimationFrame(() => this.syncMarkdownBackdropScroll());
-        setTimeout(() => this.syncMarkdownBackdropScroll(), 320);
     }
 
     blurSplitFocus() {
@@ -393,7 +428,7 @@ class FluxEditorUI {
         }
         const active = document.activeElement;
         if (active && (
-            active === this.dom.mdInput ||
+            active === this.dom.richEditor ||
             (typeof active.closest === 'function' && active.closest('.editor-overlay'))
         )) {
             active.blur();
@@ -406,19 +441,24 @@ class FluxEditorUI {
         }
     }
 
-    showMarkdownEditor({ value, placeholder, isMdEnabled }) {
-        if (!this.dom.editorOverlay || !this.dom.mdInput) return;
-        this._lastIsMdEnabled = !!isMdEnabled;
-        this.dom.mdInput.value = value;
-        this.dom.mdInput.placeholder = placeholder;
-        this.dom.mdInput.scrollTop = 0;
+    showEditor({ html, placeholder }) {
+        if (!this.dom.editorOverlay || !this.dom.richEditor) return;
+        this.dom.richEditor.innerHTML = html || '<p><br></p>';
+        if (placeholder) {
+            this.dom.richEditor.setAttribute('data-placeholder', placeholder);
+        }
+        if (this.dom.richEditorScroller) {
+            this.dom.richEditorScroller.scrollTop = 0;
+        }
         if (this.dom.editorTitle) {
             this.dom.editorTitle.textContent = typeof window.t === 'function'
-                ? window.t(isMdEnabled ? 'editor.markdownTitle' : 'editor.textTitle')
-                : (isMdEnabled ? 'Markdown Editor' : 'Text Editor');
+                ? window.t('editor.title')
+                : 'Text Editor';
         }
         this.closeHeadingsPopover();
-        this.dom.editorOverlay.classList.toggle('plain-text-mode', !isMdEnabled);
+        this.closeMathPopover();
+        this.closeLinkPopover();
+        this.updateTableBarState(false);
         if (this.dom.editorOverlay.parentElement !== document.body) {
             document.body.appendChild(this.dom.editorOverlay);
         }
@@ -426,15 +466,17 @@ class FluxEditorUI {
         this.focusOverlay(this.dom.editorOverlay);
     }
 
-    hideMarkdownEditor() {
+    hideEditor() {
         this.closeOptionsModal();
         this.closeHeadingsPopover();
+        this.closeMathPopover();
+        this.closeLinkPopover();
+        this.updateTableBarState(false);
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.remove('split-focused');
             this.dom.editorOverlay.classList.add('hidden');
         }
     }
-
 }
 
 window.FluxEditorUI = FluxEditorUI;

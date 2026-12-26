@@ -33,25 +33,58 @@ document.addEventListener('keydown', (e) => {
     // Detect platform-agnostic modifier key (Command on Mac, Control on Win/Linux)
     const isCmdOrCtrl = e.metaKey || e.ctrlKey;
 
-    // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U) ---
-    // These specific shortcuts must work EVEN IF the user is typing in a textarea.
-    const isMdOpen = app.isMarkdownEditorOpen ? app.isMarkdownEditorOpen() : !app.dom.editorOverlay.classList.contains('hidden');
+    // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U, K, Z, Shift+Z, Y, Escape) ---
+    const isEditorOpen = app.isEditorOpen ? app.isEditorOpen() : (app.dom.editorOverlay && !app.dom.editorOverlay.classList.contains('hidden'));
+    const isInRichEditor = isEditorOpen && app.dom.richEditor && (document.activeElement === app.dom.richEditor || app.dom.richEditor.contains(document.activeElement));
 
-    if (isCmdOrCtrl && !e.shiftKey && app.state.markdownEditorEnabled && isMdOpen && document.activeElement === app.dom.mdInput) {
+    if (e.key === 'Escape' && isEditorOpen && app.editorUI) {
+        if (app.editorUI.isMathPopoverOpen && app.editorUI.isMathPopoverOpen()) {
+            e.preventDefault();
+            app.closeMathPopover();
+            return;
+        }
+        if (app.editorUI.isLinkPopoverOpen && app.editorUI.isLinkPopoverOpen()) {
+            e.preventDefault();
+            app.closeLinkPopover();
+            return;
+        }
+        if (app.editorUI.isHeadingsOpen && app.editorUI.isHeadingsOpen()) {
+            e.preventDefault();
+            app.closeEditorHeadingsPopover();
+            return;
+        }
+    }
+
+    if (isCmdOrCtrl && isInRichEditor) {
         const k = e.key.toLowerCase();
-        if (k === 'b') {
+        if (!e.shiftKey && k === 'b') {
             e.preventDefault();
             app.handleMarkdownButton('bold');
             return;
         }
-        if (k === 'i') {
+        if (!e.shiftKey && k === 'i') {
             e.preventDefault();
             app.handleMarkdownButton('italic');
             return;
         }
-        if (k === 'u') {
+        if (!e.shiftKey && k === 'u') {
             e.preventDefault();
             app.handleMarkdownButton('underline');
+            return;
+        }
+        if (!e.shiftKey && k === 'k') {
+            e.preventDefault();
+            app.handleMarkdownButton('link');
+            return;
+        }
+        if (!e.shiftKey && k === 'z') {
+            e.preventDefault();
+            app.undoInEditor();
+            return;
+        }
+        if ((e.shiftKey && k === 'z') || (!e.shiftKey && k === 'y')) {
+            e.preventDefault();
+            app.redoInEditor();
             return;
         }
     }
@@ -63,10 +96,14 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.saveCommentModal();
             return;
         }
-        // Case B: Markdown Editor is open
-        if (isMdOpen) {
+        // Case B: Formula popover is open -> let popover handler apply it
+        if (isEditorOpen && app.editorUI && app.editorUI.isMathPopoverOpen && app.editorUI.isMathPopoverOpen()) {
+            return;
+        }
+        // Case C: Text Editor is open
+        if (isEditorOpen) {
             e.preventDefault();
-            app.saveAndCloseMarkdownEditor();
+            app.saveAndCloseEditor();
             return;
         }
     }
@@ -140,6 +177,7 @@ document.addEventListener('keydown', (e) => {
 
     // Lock / Unlock Selected Elements (Cmd/Ctrl + K)
     if (isCmdOrCtrl && (e.key === 'k' || e.key === 'K')) {
+        if (isInRichEditor) return;
         e.preventDefault(); // Prevent browser search bar focus
         if (app.state.boardActive && !isTyping) {
             if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {

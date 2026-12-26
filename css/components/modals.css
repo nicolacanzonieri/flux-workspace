@@ -45,8 +45,7 @@
 #long-press-delay-controls.hidden,
 #hold-straighten-delay-controls.hidden,
 #pdf-nav-arrows-controls.hidden,
-#pdf-edge-zone-controls.hidden,
-#syntax-highlight-row-group.hidden { display: none !important; }
+#pdf-edge-zone-controls.hidden { display: none !important; }
 
 .slider-group { width: 100%; padding: 0 10px; }
 .slider-group input[type="range"] { width: 100%; height: 6px; }
@@ -802,20 +801,17 @@ body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-mod
 .toggle-wrapper input:checked + .grid-toggle-label,
 #grid-toggle:checked + .grid-toggle-label,
 #block-grid-toggle:checked + .grid-toggle-label,
-#top-margin-toggle:checked + .grid-toggle-label,
-#markdown-editor-toggle:checked + .grid-toggle-label { background: var(--accent-color); }
+#top-margin-toggle:checked + .grid-toggle-label { background: var(--accent-color); }
 
 .toggle-wrapper input:checked + .grid-toggle-label .grid-pattern,
 #grid-toggle:checked + .grid-toggle-label .grid-pattern,
 #block-grid-toggle:checked + .grid-toggle-label .grid-pattern,
-#top-margin-toggle:checked + .grid-toggle-label .grid-pattern,
-#markdown-editor-toggle:checked + .grid-toggle-label .grid-pattern { opacity: 0.4; }
+#top-margin-toggle:checked + .grid-toggle-label .grid-pattern { opacity: 0.4; }
 
 .toggle-wrapper input:checked + .grid-toggle-label .grid-knob,
 #grid-toggle:checked + .grid-toggle-label .grid-knob,
 #block-grid-toggle:checked + .grid-toggle-label .grid-knob,
-#top-margin-toggle:checked + .grid-toggle-label .grid-knob,
-#markdown-editor-toggle:checked + .grid-toggle-label .grid-knob { transform: translateX(28px); }
+#top-margin-toggle:checked + .grid-toggle-label .grid-knob { transform: translateX(28px); }
 
 /* Orientation / Mode Selector Buttons */
 .margin-mode-selector {

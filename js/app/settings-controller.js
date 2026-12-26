@@ -191,12 +191,6 @@ window.FluxAppSettings = {
         const savedPdfToolbarPos = localStorage.getItem('flux-pdf-toolbar-pos') || 'bottom';
         this.setPdfToolbarPosition(savedPdfToolbarPos);
 
-        const savedMarkdownEditor = localStorage.getItem('flux-markdown-editor');
-        this.setMarkdownEditorEnabled(savedMarkdownEditor === 'true');
-
-        const savedSyntaxHighlight = localStorage.getItem('flux-syntax-highlight');
-        this.setSyntaxHighlightEnabled(savedSyntaxHighlight !== 'false');
-
         const savedEditorCoverTopbar = localStorage.getItem('flux-editor-cover-topbar') === 'true';
         this.setEditorCoverTopbar(savedEditorCoverTopbar, false);
 
@@ -587,36 +581,6 @@ window.FluxAppSettings = {
         if (this.pdfViewer && this.pdfViewer.setToolbarPosition) {
             this.pdfViewer.setToolbarPosition(valid);
         }
-    },
-
-    setMarkdownEditorEnabled(enabled) {
-        const isEnabled = !!enabled;
-        this.state.markdownEditorEnabled = isEnabled;
-        if (!isEnabled) {
-            this.closeEditorHeadingsPopover();
-        }
-        const placeholderText = t(isEnabled ? 'editor.mdPlaceholder' : 'editor.plainPlaceholder');
-
-        this.ui.setMarkdownEditorUI(isEnabled, placeholderText);
-        localStorage.setItem('flux-markdown-editor', isEnabled ? 'true' : 'false');
-        this.updateMarkdownHighlight();
-        if (this.whiteboard) {
-            this.whiteboard.elements.forEach(el => {
-                if (el.type === 'text') {
-                    this.whiteboard.releaseRenderedImage(el);
-                }
-            });
-            this.whiteboard.invalidateStaticLayer();
-            this.whiteboard.render();
-        }
-    },
-
-    setSyntaxHighlightEnabled(enabled) {
-        const isEnabled = !!enabled;
-        this.state.syntaxHighlightEnabled = isEnabled;
-        this.ui.setSyntaxHighlightUI(isEnabled);
-        localStorage.setItem('flux-syntax-highlight', isEnabled ? 'true' : 'false');
-        this.updateMarkdownHighlight();
     },
 
     setTopBarLayout(layout, persist = true) {

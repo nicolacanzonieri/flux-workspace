@@ -1601,51 +1601,39 @@
     opacity: 0;
 }
 
-/* Editor Split Panes Preview */
-.st-pv-editor-panes {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-}
-
-.st-pv-editor-pane {
+/* Unified Rich Text Editor Preview */
+.st-pv-editor-doc {
     background: var(--bg-color);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-sm-card);
-    padding: 10px;
-    min-height: 82px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 0.75rem;
-    line-height: 1.4;
+    gap: 5px;
     color: var(--text-primary);
-}
-
-.st-pv-editor-pane.code {
-    font-family: var(--font-ui-mono);
-    font-size: 0.7rem;
-}
-
-.st-pv-editor-pane-label {
     font-family: var(--font-sans);
-    font-size: 0.64rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-secondary);
-    margin-bottom: 2px;
 }
 
-.st-pv-md-h { color: var(--md-hl-heading); font-weight: 700; }
-.st-pv-md-b { color: var(--md-hl-bold); font-weight: 700; }
-.st-pv-md-f { color: var(--md-hl-formula); }
+.st-pv-editor-h {
+    font-size: 0.96rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
 
-.st-pv-editor-pane.plain-hl .st-pv-md-h,
-.st-pv-editor-pane.plain-hl .st-pv-md-b,
-.st-pv-editor-pane.plain-hl .st-pv-md-f {
+.st-pv-editor-p {
+    font-size: 0.78rem;
+    line-height: 1.45;
     color: var(--text-primary);
-    font-weight: 400;
+}
+
+.st-pv-editor-p em {
+    font-family: Georgia, serif;
+}
+
+.st-pv-editor-check {
+    font-size: 0.74rem;
+    color: var(--accent-color);
+    font-weight: 500;
 }
 
 /* Mini PDF Viewer Preview */

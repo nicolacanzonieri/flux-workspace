@@ -848,9 +848,7 @@ class FluxSettingsUI {
     }
 
     _getEditorSummary() {
-        return (this.app && this.app.state && this.app.state.markdownEditorEnabled)
-            ? this._t('settings.value.markdown')
-            : this._t('settings.value.plainText');
+        return this._t('settings.value.richEditor');
     }
 
     _getPdfSummary() {

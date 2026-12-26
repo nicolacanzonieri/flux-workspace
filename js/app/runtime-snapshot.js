@@ -12,18 +12,16 @@ window.FluxAppSnapshot = {
             : [];
 
         let editor = null;
-        const isMdOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
-        if (isMdOpen && this.state.editingElementId && this.dom.mdInput) {
+        const isEditorOpen = this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden');
+        if (isEditorOpen && this.state.editingElementId && this.dom.richEditor) {
             editor = {
-                type: 'markdown',
+                type: 'rich',
                 elementId: this.state.editingElementId,
-                text: this.dom.mdInput.value,
+                text: this._serializeEditorContent ? this._serializeEditorContent() : '',
                 textAlign: this.state.editingTextAlignment || 'left',
                 splitMode: this.state.editorSplitMode || null,
                 coverTopbar: !!this.state.editorCoverTopbar,
-                selectionStart: this.dom.mdInput.selectionStart || 0,
-                selectionEnd: this.dom.mdInput.selectionEnd || 0,
-                scrollTop: this.dom.mdInput.scrollTop || 0
+                scrollTop: this.dom.richEditorScroller ? (this.dom.richEditorScroller.scrollTop || 0) : 0
             };
         }
 
@@ -216,29 +214,29 @@ window.FluxAppSnapshot = {
                         editEl.textAlign = snapshot.editor.textAlign;
                     }
                     if (snapshot.editor.splitMode) {
-                        this.setEditorSplitMode(snapshot.editor.splitMode, true);
+                        this.setEditorSplitMode(snapshot.editor.splitMode);
                     }
                     if (typeof snapshot.editor.coverTopbar === 'boolean') {
                         this.setEditorCoverTopbar(snapshot.editor.coverTopbar, false);
                     }
-                    this.openMarkdownEditor();
-                    if (this.dom.mdInput) {
-                        this.dom.mdInput.value = snapshot.editor.text ?? '';
+                    this.openEditor();
+                    if (this.dom.richEditor && window.FluxRichEditorCodec) {
+                        this.dom.richEditor.innerHTML = window.FluxRichEditorCodec.markdownToHtml(snapshot.editor.text ?? '');
+                        this._ensureRootNormalized();
+                        this._resetEditorHistory();
                         this.setTextAlignmentInEditor(snapshot.editor.textAlign || 'left', true);
-                        this.updateMarkdownHighlight();
                         this.syncLiveTextPreview(true);
-                        const s = snapshot.editor.selectionStart || 0;
-                        const end = snapshot.editor.selectionEnd || 0;
                         const st = snapshot.editor.scrollTop || 0;
                         setTimeout(() => {
                             if (snapshot.pdf && snapshot.pdf.lastInteracted === 'pdf' && this.pdfViewer && this.pdfViewer.isSplit()) {
                                 this.pdfViewer.focusViewer();
                             } else {
-                                this.dom.mdInput.focus();
+                                try { this.dom.richEditor.focus({ preventScroll: true }); } catch (_) { this.dom.richEditor.focus(); }
                             }
-                            this.dom.mdInput.setSelectionRange(s, end);
-                            this.dom.mdInput.scrollTop = st;
-                            this.syncMarkdownBackdropScroll();
+                            if (this.dom.richEditorScroller) {
+                                this.dom.richEditorScroller.scrollTop = st;
+                            }
+                            this.scheduleEditorToolbarUpdate();
                         }, 120);
                     }
                 }

@@ -152,12 +152,11 @@ window.FluxWBElements = {
     addText(color, isAutoColor = true) {
         const vCenter = this.getVisibleCenterScreen();
         const center = this.screenToWorld(vCenter.x, vCenter.y);
-        const isMd = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
         const newText = {
             id: this.generateElementId(),
             type: 'text',
             content: "",
-            placeholder: isMd ? this.getDefaultTextPlaceholder() : this.getDefaultPlainPlaceholder(),
+            placeholder: this.getDefaultTextPlaceholder(),
             x: center.x - 125,
             y: center.y - 75,
             width: 250,
@@ -523,7 +522,6 @@ window.FluxWBElements = {
 
     getLinkHit(mouse) {
         if (this.view.scale < this.config.lodThreshold) return null;
-        if (window.flux && window.flux.state && !window.flux.state.markdownEditorEnabled) return null;
 
         for (let i = this.elements.length - 1; i >= 0; i--) {
             const el = this.elements[i];

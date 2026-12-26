@@ -375,7 +375,6 @@ class FluxWhiteboard {
 
     handleLanguageChange() {
         let changed = false;
-        const isMd = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
         for (let i = 0; i < this.elements.length; i++) {
             const el = this.elements[i];
             if (!el) continue;
@@ -387,7 +386,7 @@ class FluxWhiteboard {
                     ? el._liveContent
                     : (el.content || '');
                 if (this.isDefaultPlaceholderContent(raw)) {
-                    el.placeholder = isMd ? this.getDefaultTextPlaceholder() : this.getDefaultPlainPlaceholder();
+                    el.placeholder = this.getDefaultTextPlaceholder();
                     this.releaseRenderedImage(el);
                     changed = true;
                 }
