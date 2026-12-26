@@ -837,66 +837,182 @@ window.FluxSettingsPagesWorkspace = {
             }
         });
 
-        // KEYBOARD SHORTCUTS
+        // KEYBOARD SHORTCUTS (Hub)
         this.registerPage('shortcuts', {
             title: () => this._t('settings.page.shortcuts'),
             parent: 'root',
             build: (ctx) => {
+                ctx.el.appendChild(this.createGroup({
+                    rows: [
+                        this.createNavRow({
+                            icon: 'keyboard',
+                            label: this._t('settings.shortcuts.general'),
+                            sub: this._t('settings.shortcuts.generalDesc'),
+                            target: 'shortcuts/general'
+                        }),
+                        this.createNavRow({
+                            icon: 'brush',
+                            label: this._t('settings.shortcuts.tools'),
+                            sub: this._t('settings.shortcuts.toolsDesc'),
+                            target: 'shortcuts/tools'
+                        }),
+                        this.createNavRow({
+                            icon: 'grid',
+                            label: this._t('settings.shortcuts.canvasSelection'),
+                            sub: this._t('settings.shortcuts.canvasDesc'),
+                            target: 'shortcuts/canvas'
+                        }),
+                        this.createNavRow({
+                            icon: 'editor',
+                            label: this._t('settings.page.editor'),
+                            sub: this._t('settings.shortcuts.editorDesc'),
+                            target: 'shortcuts/editor'
+                        }),
+                        this.createNavRow({
+                            icon: 'file',
+                            label: this._t('settings.shortcuts.pdfViewer'),
+                            sub: this._t('settings.shortcuts.pdfDesc'),
+                            target: 'shortcuts/pdf'
+                        })
+                    ]
+                }).el);
+            }
+        });
+
+        // SHORTCUTS / GENERAL
+        this.registerPage('shortcuts/general', {
+            title: () => this._t('settings.shortcuts.general'),
+            parent: 'shortcuts',
+            build: (ctx) => {
+                ctx.el.appendChild(this.createGroup({
+                    rows: [
+                        this._buildShortcutRow(this._t('settings.shortcuts.saveProject'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'S' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.toggleLibrary'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'L' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.undo'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'Z' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.redo'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: this._t('settings.shortcuts.keyShift') }, { text: ' + ' }, { kbd: 'Z' }, { text: ' · ' }, { kbd: 'Y' }])
+                    ]
+                }).el);
+            }
+        });
+
+        // SHORTCUTS / TOOLS
+        this.registerPage('shortcuts/tools', {
+            title: () => this._t('settings.shortcuts.tools'),
+            parent: 'shortcuts',
+            build: (ctx) => {
+                ctx.el.appendChild(this.createGroup({
+                    rows: [
+                        this._buildShortcutRow(this._t('settings.shortcuts.selectTool'), [{ kbd: '1' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.panTool'), [{ kbd: '2' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.penTool'), [{ kbd: '3' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.lineTool'), [{ kbd: 'L' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.shapesWhenEmpty'), [{ kbd: 'S' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.textNote'), [{ kbd: 'T' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.insertImage'), [{ kbd: 'I' }])
+                    ]
+                }).el);
+            }
+        });
+
+        // SHORTCUTS / CANVAS & SELECTION
+        this.registerPage('shortcuts/canvas', {
+            title: () => this._t('settings.shortcuts.canvasSelection'),
+            parent: 'shortcuts',
+            build: (ctx) => {
+                ctx.el.appendChild(this.createGroup({
+                    rows: [
+                        this._buildShortcutRow(this._t('settings.shortcuts.copySelected'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'C' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.paste'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'V' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.duplicateSelected'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'D' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.lockUnlock'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'K' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.changeColor'), [{ kbd: 'C' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.changeSizeThickness'), [{ kbd: 'S' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.deleteSelected'), [{ kbd: 'Del' }, { text: ' / ' }, { kbd: 'Backspace' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.panCanvas'), [{ kbd: this._t('settings.shortcuts.keyShift') }, { text: ' + ' }, { text: this._t('settings.shortcuts.keyDrag') }, { text: ' / ' }, { kbd: this._t('settings.shortcuts.keyMiddleClick') }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.zoomCanvas'), [{ kbd: 'Ctrl' }, { text: ' + ' }, { text: this._t('settings.shortcuts.keyScroll') }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.editTextFormula'), [{ text: this._t('settings.shortcuts.keyDoubleClick') }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.deselectCancel'), [{ kbd: 'Esc' }])
+                    ]
+                }).el);
+            }
+        });
+
+        // SHORTCUTS / EDITOR
+        this.registerPage('shortcuts/editor', {
+            title: () => this._t('settings.page.editor'),
+            parent: 'shortcuts',
+            build: (ctx) => {
+                const enter = this._t('settings.shortcuts.keyEnter');
+                const space = this._t('settings.shortcuts.keySpace');
+                const shift = this._t('settings.shortcuts.keyShift');
+
                 const groups = [
                     {
-                        title: this._t('settings.shortcuts.general'),
+                        title: this._t('settings.shortcuts.editorGroupActions'),
                         rows: [
-                            this._buildShortcutRow(this._t('settings.shortcuts.saveProject'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'S' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.toggleLibrary'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'L' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.undo'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'Z' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.redo'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'Shift' }, { text: ' + ' }, { kbd: 'Z' }])
+                            this._buildShortcutRow(this._t('settings.shortcuts.saveCloseEditor'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: enter }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.bold'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'B' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.italic'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'I' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.underline'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'U' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.insertEditLink'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'K' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.undoInEditor'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'Z' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.redoInEditor'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: shift }, { text: ' + ' }, { kbd: 'Z' }, { text: ' · ' }, { kbd: 'Y' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.indentNextCell'), [{ kbd: 'Tab' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.outdentPrevCell'), [{ kbd: shift }, { text: ' + ' }, { kbd: 'Tab' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.closePopover'), [{ kbd: 'Esc' }])
                         ]
                     },
                     {
-                        title: this._t('settings.shortcuts.tools'),
+                        title: this._t('settings.shortcuts.editorGroupLive'),
                         rows: [
-                            this._buildShortcutRow(this._t('settings.shortcuts.selectTool'), [{ kbd: '1' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.panTool'), [{ kbd: '2' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.penTool'), [{ kbd: '3' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.lineTool'), [{ kbd: 'L' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.shapes'), [{ kbd: 'S' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.textNote'), [{ kbd: 'T' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.insertImage'), [{ kbd: 'I' }])
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveHeadings'), [{ kbd: '#' }, { text: ' / ' }, { kbd: '##' }, { text: ' / ' }, { kbd: '###' }, { text: ' + ' }, { kbd: space }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveBulletList'), [{ kbd: '-' }, { text: ' / ' }, { kbd: '*' }, { text: ' + ' }, { kbd: space }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveOrderedList'), [{ kbd: '1.' }, { text: ' + ' }, { kbd: space }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveTaskList'), [{ kbd: '[]' }, { text: ' / ' }, { kbd: '[x]' }, { text: ' + ' }, { kbd: space }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveQuote'), [{ kbd: '>' }, { text: ' + ' }, { kbd: space }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveDivider'), [{ kbd: '---' }, { text: ' + ' }, { kbd: enter }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveCodeBlock'), [{ kbd: '```' }, { text: ' + ' }, { kbd: enter }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveMathBlock'), [{ kbd: '$$' }, { text: ' + ' }, { kbd: enter }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveBold'), [{ kbd: '**text**' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveStrike'), [{ kbd: '~~text~~' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveInlineCode'), [{ kbd: '`code`' }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.liveMathInline'), [{ kbd: '$formula$' }])
                         ]
                     },
                     {
-                        title: this._t('settings.shortcuts.canvasSelection'),
+                        title: this._t('settings.shortcuts.editorGroupPopovers'),
                         rows: [
-                            this._buildShortcutRow(this._t('settings.shortcuts.duplicateSelected'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'D' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.lockUnlock'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'K' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.deleteSelected'), [{ kbd: 'Del' }, { text: ' / ' }, { kbd: 'Backspace' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.panCanvas'), [{ kbd: this._t('settings.shortcuts.keySpace') }, { text: ' + ' + this._t('settings.shortcuts.keyDrag') }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.zoomCanvas'), [{ kbd: 'Ctrl' }, { text: ' + ' + this._t('settings.shortcuts.keyScroll') }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.editTextFormula'), [{ text: this._t('settings.shortcuts.keyDoubleClick') }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.deselectCancel'), [{ kbd: 'Esc' }])
-                        ]
-                    },
-                    {
-                        title: this._t('settings.shortcuts.editorsComments'),
-                        rows: [
-                            this._buildShortcutRow(this._t('settings.shortcuts.saveCloseEditor'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'Enter' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.indent4'), [{ kbd: 'Tab' }])
-                        ]
-                    },
-                    {
-                        title: this._t('settings.shortcuts.pdfViewer'),
-                        rows: [
-                            this._buildShortcutRow(this._t('settings.shortcuts.minimizeRestore'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'M' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.nextPrevPage'), [{ kbd: '→' }, { text: ' / ' }, { kbd: '←' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.deleteAnnotation'), [{ kbd: 'Del' }, { text: ' / ' }, { kbd: 'Backspace' }]),
-                            this._buildShortcutRow(this._t('settings.shortcuts.closeViewer'), [{ kbd: 'Esc' }])
+                            this._buildShortcutRow(this._t('settings.shortcuts.applyInlineFormula'), [{ kbd: enter }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.applyBlockFormula'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: enter }]),
+                            this._buildShortcutRow(this._t('settings.shortcuts.savePdfComment'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: enter }])
                         ]
                     }
                 ];
 
-                groups.forEach(g => {
-                    ctx.el.appendChild(this.createGroup(g).el);
-                });
+                groups.forEach(g => ctx.el.appendChild(this.createGroup(g).el));
+            }
+        });
+
+        // SHORTCUTS / PDF VIEWER
+        this.registerPage('shortcuts/pdf', {
+            title: () => this._t('settings.shortcuts.pdfViewer'),
+            parent: 'shortcuts',
+            build: (ctx) => {
+                const enter = this._t('settings.shortcuts.keyEnter');
+                const shift = this._t('settings.shortcuts.keyShift');
+
+                ctx.el.appendChild(this.createGroup({
+                    rows: [
+                        this._buildShortcutRow(this._t('settings.shortcuts.findInPdf'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'F' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.searchNav'), [{ kbd: enter }, { text: ' / ' }, { kbd: shift }, { text: ' + ' }, { kbd: enter }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.minimizeRestore'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'M' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.nextPrevPage'), [{ kbd: '→' }, { text: ' / ' }, { kbd: '←' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.undoAnnotation'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'Z' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.redoAnnotation'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: shift }, { text: ' + ' }, { kbd: 'Z' }, { text: ' · ' }, { kbd: 'Y' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.deleteAnnotation'), [{ kbd: 'Del' }, { text: ' / ' }, { kbd: 'Backspace' }]),
+                        this._buildShortcutRow(this._t('settings.shortcuts.closePopoverTool'), [{ kbd: 'Esc' }])
+                    ]
+                }).el);
             }
         });
 
