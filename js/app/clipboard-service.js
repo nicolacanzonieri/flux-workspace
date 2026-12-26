@@ -223,7 +223,52 @@ window.FluxAppClipboard = {
         }
     },
 
-    async copySelectedElements() {
+    writeTextToClipboardFallback(text) {
+        const prevActive = document.activeElement;
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.cssText = 'position: fixed; left: -9999px; top: 0; opacity: 0; pointer-events: none;';
+        document.body.appendChild(textarea);
+        try {
+            textarea.select();
+            document.execCommand('copy');
+        } catch (_) {
+            // Ignore execCommand failures in restricted environments
+        } finally {
+            textarea.remove();
+            if (prevActive && typeof prevActive.focus === 'function') {
+                try {
+                    prevActive.focus({ preventScroll: true });
+                } catch (_) {
+                    try { prevActive.focus(); } catch (__) {}
+                }
+            }
+        }
+    },
+
+    handleWindowCopy(e) {
+        const target = e.target;
+        const isTyping = !!(target && (
+            target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable ||
+            (target.closest && target.closest('[contenteditable="true"]'))
+        ));
+        if (isTyping || !this.state.boardActive || !this.whiteboard) return;
+
+        const isPdfFocused = this.pdfViewer &&
+            !this.pdfViewer.dom.overlay.classList.contains('hidden') &&
+            (!this.pdfViewer.isSplit() || this.pdfViewer.state.lastInteracted === 'pdf');
+        if (isPdfFocused) return;
+
+        if (window.getSelection && window.getSelection().toString().length > 0) return;
+        if (this.whiteboard.interaction.selectedElements.length === 0) return;
+
+        this.copySelectedElements(e);
+    },
+
+    copySelectedElements(nativeEvent = null) {
         if (!this.whiteboard || this.whiteboard.interaction.selectedElements.length === 0) {
             this.showToast(t('app.toast.selectToCopy'));
             return;
@@ -250,14 +295,17 @@ window.FluxAppClipboard = {
             console.warn("Could not save to localStorage:", e);
         }
 
-        // Secondary asynchronous write to system clipboard if allowed
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            try {
-                await navigator.clipboard.writeText(jsonStr);
-            } catch (_) {}
-        }
-
         this.showToast(selected.length === 1 ? t('app.toast.copiedOne') : t('app.toast.copiedMany', { count: selected.length }));
+
+        // Non-blocking secondary write to system clipboard
+        if (nativeEvent && nativeEvent.clipboardData && typeof nativeEvent.clipboardData.setData === 'function') {
+            nativeEvent.clipboardData.setData('text/plain', jsonStr);
+            nativeEvent.preventDefault();
+        } else if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(jsonStr).catch(() => {});
+        } else {
+            this.writeTextToClipboardFallback(jsonStr);
+        }
     },
 
     async pasteElements() {
