@@ -24,9 +24,11 @@ I built Flux because I was tired of switching between separate apps every time I
 
 ### Rich Notes, Markdown & LaTeX
 
-- **Dual editor modes:** Switch between a distraction-free plain text editor and a Markdown + LaTeX editor with syntax highlighting.
-- **Structured writing:** Formatting toolbar for bold, italic, underline, strikethrough, headings (`H1`–`H3`), bullet/numbered/task lists, indentation, blockquotes, inline code, code blocks, tables, links, horizontal dividers, and text alignment.
-- **Navigation & Split View:** Headings index popover to jump directly to sections, plus a split-screen editor mode with live canvas preview.
+- **Unified WYSIWYG Editor:** Live, Word-like visual editing with canonical Markdown + LaTeX storage (`FluxRichEditorCodec`), plus dedicated undo/redo (`Cmd/Ctrl + Z`, `Cmd/Ctrl + Shift + Z` / `Y`).
+- **Structured Writing & Toolbar:** Formatting toolbar for bold (`Cmd/Ctrl + B`), italic (`Cmd/Ctrl + I`), underline (`Cmd/Ctrl + U`), strikethrough, headings (`H1`–`H3`), bullet/numbered/interactive task lists, indent/outdent (`Tab` / `Shift + Tab`), blockquotes, inline code, code blocks, tables, links (`Cmd/Ctrl + K`), horizontal dividers, and text alignment.
+- **Live Shortcuts & Smart Paste:** Type Markdown triggers inline (`# `, `## `, `### `, `- `, `* `, `1. `, `[] ` / `[x] `, `> ` on Space; `---`, ```` ``` ````, `$$` on Enter; `**bold**`, `~~strike~~`, `` `code` ``, and `$expr$` auto-format inline). Smart paste converts Markdown/LaTeX into rich blocks, sanitizes pasted HTML, and pastes plain text inside code blocks and single-line text inside table cells.
+- **Interactive Popovers & Contextual Tools:** Click formulas to edit them in a live-preview **LaTeX Formula Popover** (inline/block toggle, backslash button), click links to edit/open/remove them in the **Link Popover**, and edit tables using the **Contextual Table Toolbar** (add/delete rows & columns, column alignment, delete table, `Tab` cell navigation with auto-row append).
+- **Navigation & Split View:** Headings index popover (`H1`–`H3`) to jump directly to sections, optional **Cover Top Bar** mode, and split-screen editing with live canvas preview.
 - **Bundled Math Rendering:** Powered by KaTeX with self-hosted fonts and extended macros for calculus, linear algebra, probability, and European trigonometric notations.
 
 ### PDF Reader & Annotator
@@ -45,7 +47,7 @@ I built Flux because I was tired of switching between separate apps every time I
 
 ### Customization & Accessibility
 
-- **Interactive Onboarding:** Guided setup wizard with live previews for language, device type, safe-area top margin, theme, layout, grid, gestures, editor mode, and PDF toolbar position.
+- **Interactive Onboarding:** Guided setup wizard with live previews for language, device type, safe-area top margin, theme and UI style, top bar layout, Gemini shortcut, grid and measurement units, selection method, drawing gestures (palm rejection and Hold to Straighten), contextual toolbar position, and PDF toolbar position.
 - **Themes & UI Styles:** Dark, Light, and System polarity paired with four interface presets: **Flux Glass**, **Minimal Crisp**, **Compact Pro**, and **Analog**.
 - **Flexible Chrome:** Swap top bar layout (Library left or right), add custom top margin for camera notches/status bars, and toggle the optional Gemini Companion quick-launch button.
 - **Localization:** English and Italian included, with automatic system language detection.
@@ -111,7 +113,7 @@ flux-workspace/
 │   └── components/     # Feature stylesheets (whiteboard, PDF, editors, VFS, settings)
 ├── js/
 │   ├── app/            # Clipboard, editor commands, snapshots, settings controller
-│   ├── core/           # Color utils, geometry, i18n, Markdown/LaTeX parser
+│   ├── core/           # Color utils, geometry, i18n, Markdown/LaTeX parser & rich editor codec
 │   ├── engine/         # Whiteboard engine and PDF viewer/search/annotations/exporter
 │   ├── locales/        # English and Italian translation dictionaries
 │   ├── storage/        # IndexedDB wrapper, KaTeX font service, .flux I/O
