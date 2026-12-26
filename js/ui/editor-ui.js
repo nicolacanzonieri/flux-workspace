@@ -411,6 +411,7 @@ class FluxEditorUI {
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.toggle('cover-topbar', active);
         }
+        document.body.classList.toggle('editor-cover-topbar', !!active && this.isEditorOpen());
         if (this.dom.btnCoverTopbarEditor) {
             this.dom.btnCoverTopbarEditor.classList.toggle('active', active);
         }
@@ -463,6 +464,7 @@ class FluxEditorUI {
             document.body.appendChild(this.dom.editorOverlay);
         }
         this.dom.editorOverlay.classList.remove('hidden');
+        document.body.classList.toggle('editor-cover-topbar', !!this._lastCoverTopbar);
         this.focusOverlay(this.dom.editorOverlay);
     }
 
@@ -472,6 +474,7 @@ class FluxEditorUI {
         this.closeMathPopover();
         this.closeLinkPopover();
         this.updateTableBarState(false);
+        document.body.classList.remove('editor-cover-topbar');
         if (this.dom.editorOverlay) {
             this.dom.editorOverlay.classList.remove('split-focused');
             this.dom.editorOverlay.classList.add('hidden');

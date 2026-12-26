@@ -1331,9 +1331,9 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
     border-radius: var(--radius-pill);
     box-shadow: var(--shadow-nav);
     cursor: pointer;
-    transition: all 0.5s var(--ease-out);
+    transition: opacity 0.25s var(--ease-out), visibility 0.25s var(--ease-out), transform 0.35s var(--ease-out), background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
     color: var(--text-primary);
-    max-width: 300px;
+    max-width: min(300px, calc(100vw - 360px - var(--safe-left) - var(--safe-right)));
 }
 
 .pdf-pill:active {
@@ -1349,6 +1349,55 @@ body.editor-split-bottom .edit-toolbar.pen-pos-top.hidden {
 }
 
 .pdf-pill.hidden { opacity: 0; pointer-events: none; transform: translateY(-20px) translateZ(0); }
+
+body.editor-split-left.editor-cover-topbar .pdf-pill {
+    left: calc(50% + 14px);
+    right: auto;
+    margin-left: 0;
+    margin-right: 0;
+    max-width: min(300px, calc(50% - 212px - var(--safe-right)));
+}
+
+body.editor-split-right.editor-cover-topbar .pdf-pill {
+    left: auto;
+    right: calc(50% + 14px);
+    margin-left: 0;
+    margin-right: 0;
+    max-width: min(300px, calc(50% - 212px - var(--safe-left)));
+}
+
+body.editor-split-top.editor-cover-topbar .pdf-pill {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+@media (max-width: 780px) {
+    body.editor-split-left.editor-cover-topbar .pdf-pill,
+    body.editor-split-right.editor-cover-topbar .pdf-pill {
+        width: 42px;
+        height: 42px;
+        padding: 0;
+        border-radius: 50%;
+        justify-content: center;
+        gap: 0;
+        max-width: 42px;
+    }
+    body.editor-split-left.editor-cover-topbar .pdf-pill .pill-text,
+    body.editor-split-right.editor-cover-topbar .pdf-pill .pill-text {
+        display: none !important;
+    }
+    body.editor-split-left.editor-cover-topbar .pdf-pill svg,
+    body.editor-split-right.editor-cover-topbar .pdf-pill svg {
+        margin: auto;
+    }
+    body[data-flux-style="compact"].editor-split-left.editor-cover-topbar .pdf-pill,
+    body[data-flux-style="compact"].editor-split-right.editor-cover-topbar .pdf-pill {
+        width: 36px;
+        height: 36px;
+        max-width: 36px;
+    }
+}
 
 .pdf-pill svg {
     flex-shrink: 0;
