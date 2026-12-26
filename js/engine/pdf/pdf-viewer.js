@@ -686,10 +686,8 @@ class FluxPdfViewer {
 
     captureEditorFocus() {
         const active = document.activeElement;
-        if (active && active.id === 'md-input') {
+        if (active && (active.id === 'rich-editor' || (typeof active.closest === 'function' && active.closest('#text-editor-overlay')))) {
             this.lastActiveEditor = active;
-            this.lastCaretStart = active.selectionStart;
-            this.lastCaretEnd = active.selectionEnd;
         } else {
             this.lastActiveEditor = null;
         }

@@ -95,8 +95,6 @@ class FluxApp {
             pdfEdgeZoneWidth: 15,
             pdfNavDelaySec: 3,
             pdfToolbarPosition: 'bottom',
-            markdownEditorEnabled: false,
-            syntaxHighlightEnabled: true,
             geminiButtonEnabled: true,
             spectrumH: 191,
             spectrumS: 1,
@@ -1114,38 +1112,116 @@ class FluxApp {
                 this.setEditorSplitMode(null);
             });
         }
-        this.dom.btnCloseEditor.addEventListener('click', () => this.saveAndCloseMarkdownEditor());
-        if (this.dom.mdInput) {
-            this.dom.mdInput.addEventListener('pointerdown', () => {
-                this.closeEditorHeadingsPopover();
-            });
-            this.dom.mdInput.addEventListener('input', () => {
-                this.updateMarkdownHighlight();
-                this.updateMarkdownToolbarState();
-                if (this.isEditorHeadingsOpen()) {
-                    this.renderEditorHeadingsList();
+        this.dom.btnCloseEditor.addEventListener('click', () => this.saveAndCloseEditor());
+        if (this.dom.richEditorScroller) {
+            this.dom.richEditorScroller.addEventListener('mousedown', (e) => {
+                if (e.target === this.dom.richEditorScroller && this.dom.richEditor) {
+                    e.preventDefault();
+                    try { this.dom.richEditor.focus({ preventScroll: true }); } catch (_) { this.dom.richEditor.focus(); }
+                    const last = this.dom.richEditor.lastElementChild || this.dom.richEditor;
+                    this._placeCaret(last, true);
+                    this.scheduleEditorToolbarUpdate();
                 }
-                this.scheduleLiveTextPreview();
-                this.scheduleRuntimeSnapshot(1000);
             });
-            this.dom.mdInput.addEventListener('scroll', () => this.syncMarkdownBackdropScroll());
-            ['keyup', 'mouseup', 'touchend', 'focus', 'select'].forEach(evt => {
-                this.dom.mdInput.addEventListener(evt, () => {
-                    this.syncMarkdownBackdropScroll();
-                    this.updateMarkdownToolbarState();
-                });
+        }
+        if (this.dom.richEditor) {
+            this.dom.richEditor.addEventListener('input', (e) => this.handleEditorInput(e));
+            this.dom.richEditor.addEventListener('keydown', (e) => this.handleEditorKeydown(e));
+            this.dom.richEditor.addEventListener('paste', (e) => this.handleEditorPaste(e));
+            this.dom.richEditor.addEventListener('click', (e) => this.handleEditorClick(e));
+            ['keyup', 'mouseup', 'touchend', 'focus'].forEach(evt => {
+                this.dom.richEditor.addEventListener(evt, () => this.scheduleEditorToolbarUpdate());
             });
             document.addEventListener('selectionchange', () => {
-                if (document.activeElement === this.dom.mdInput) {
-                    this.updateMarkdownToolbarState();
+                if (this.dom.richEditor && (document.activeElement === this.dom.richEditor || this.dom.richEditor.contains(document.activeElement))) {
+                    this.scheduleEditorToolbarUpdate();
                 }
             });
-            this.dom.mdInput.addEventListener('focus', () => {
-                this.scheduleEditorKeyboardSync();
+            this.dom.richEditor.addEventListener('focus', () => this.scheduleEditorKeyboardSync());
+            this.dom.richEditor.addEventListener('blur', () => this.scheduleEditorKeyboardSync());
+        }
+
+        // Contextual Table Toolbar
+        if (this.dom.editorTableBar) {
+            this.dom.editorTableBar.addEventListener('mousedown', (e) => e.preventDefault());
+            this.dom.editorTableBar.querySelectorAll('[data-table-op]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.handleTableOperation(btn.getAttribute('data-table-op'));
+                });
             });
-            this.dom.mdInput.addEventListener('blur', () => {
-                this.scheduleEditorKeyboardSync();
+        }
+
+        // Formula (LaTeX) Popover Events
+        if (this.dom.editorMathPopover) {
+            ['pointerdown', 'mousedown', 'click'].forEach(evt => {
+                this.dom.editorMathPopover.addEventListener(evt, (e) => e.stopPropagation());
             });
+        }
+        if (this.dom.editorMathInput) {
+            this.dom.editorMathInput.addEventListener('input', () => {
+                this.editorUI.updateMathPreview(this.dom.editorMathInput.value, this._reMathDisplayMode);
+            });
+            this.dom.editorMathInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeMathPopover();
+                } else if (e.key === 'Enter' && (!this._reMathDisplayMode && !e.shiftKey || (e.metaKey || e.ctrlKey))) {
+                    e.preventDefault();
+                    this.applyMathPopover(true);
+                }
+            });
+        }
+        if (this.dom.btnMathModeInline) {
+            this.dom.btnMathModeInline.addEventListener('click', () => this.setMathPopoverMode(false));
+        }
+        if (this.dom.btnMathModeBlock) {
+            this.dom.btnMathModeBlock.addEventListener('click', () => this.setMathPopoverMode(true));
+        }
+        if (this.dom.btnMathBackslash) {
+            this.dom.btnMathBackslash.addEventListener('mousedown', (e) => e.preventDefault());
+            this.dom.btnMathBackslash.addEventListener('click', () => this.insertBackslashInMathInput());
+        }
+        if (this.dom.btnMathDelete) {
+            this.dom.btnMathDelete.addEventListener('click', () => this.deleteMathFromPopover());
+        }
+        if (this.dom.btnMathCancel) {
+            this.dom.btnMathCancel.addEventListener('click', () => this.closeMathPopover());
+        }
+        if (this.dom.btnMathApply) {
+            this.dom.btnMathApply.addEventListener('click', () => this.applyMathPopover(true));
+        }
+
+        // Link Popover Events
+        if (this.dom.editorLinkPopover) {
+            ['pointerdown', 'mousedown', 'click'].forEach(evt => {
+                this.dom.editorLinkPopover.addEventListener(evt, (e) => e.stopPropagation());
+            });
+        }
+        [this.dom.editorLinkText, this.dom.editorLinkUrl].forEach(inp => {
+            if (!inp) return;
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeLinkPopover();
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.applyLinkPopover();
+                }
+            });
+        });
+        if (this.dom.btnLinkOpen) {
+            this.dom.btnLinkOpen.addEventListener('click', () => this.openLinkFromPopover());
+        }
+        if (this.dom.btnLinkRemove) {
+            this.dom.btnLinkRemove.addEventListener('click', () => this.removeLinkFromPopover());
+        }
+        if (this.dom.btnLinkCancel) {
+            this.dom.btnLinkCancel.addEventListener('click', () => this.closeLinkPopover());
+        }
+        if (this.dom.btnLinkApply) {
+            this.dom.btnLinkApply.addEventListener('click', () => this.applyLinkPopover());
         }
         document.querySelectorAll('.editor-toolbar-bottom').forEach(bar => {
             bar.addEventListener('wheel', (e) => {
@@ -1206,7 +1282,6 @@ class FluxApp {
                 }
                 if (w > 0) this._lastEditorViewportWidth = w;
                 this.updateEditorSplitIcon();
-                this.syncMarkdownBackdropScroll();
             }
         };
         window.addEventListener('resize', syncEditorOrientationLayout);
@@ -1221,8 +1296,6 @@ class FluxApp {
                 btn.addEventListener('click', (e) => { e.preventDefault(); this.handleMarkdownButton(btn.getAttribute('data-md')); });
             }
         });
-
-        this.enableTabSupport(this.dom.mdInput);
 
         // --- CUSTOM EVENTS ---
         this.dom.canvas.addEventListener('flux-doubleclick', (e) => {
@@ -1715,8 +1788,7 @@ class FluxApp {
             }
         }
 
-        const mdEnabled = !!this.state.markdownEditorEnabled;
-        this.ui.setMarkdownEditorUI(mdEnabled, t(mdEnabled ? 'editor.mdPlaceholder' : 'editor.plainPlaceholder'));
+        this.ui.setEditorUI(t('editor.placeholder'));
         this.ui.setPenTypeUI(this.state.penType || 'pen');
         this.updateEditBar();
 

@@ -187,7 +187,6 @@ window.FluxWBTextRenderer = {
         const renderSpec = spec || this.getTextRenderSpec(el);
         if (!renderSpec) return;
 
-        const isMdEnabled = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
         const rawContent = (el._liveContent !== undefined && el._liveContent !== null)
             ? el._liveContent
             : ((el.content !== undefined && el.content !== null) ? el.content : "");
@@ -199,193 +198,15 @@ window.FluxWBTextRenderer = {
             return;
         }
 
-        const defaultMdPlaceholder = this.getDefaultTextPlaceholder();
-        const defaultPlainPlaceholder = this.getDefaultPlainPlaceholder();
+        const defaultPlaceholder = this.getDefaultTextPlaceholder();
         const isPlaceholder = !trimmed || this.isDefaultPlaceholderContent(rawContent);
-        const content = isPlaceholder
-            ? (isMdEnabled ? defaultMdPlaceholder : defaultPlainPlaceholder)
-            : rawContent;
+        const content = isPlaceholder ? defaultPlaceholder : rawContent;
 
-        if (!isMdEnabled) {
-            this.renderPlainTextToCanvas(el, content, isPlaceholder, renderSpec);
-        } else if (FluxMarkdownParser.contentHasMath(content)) {
+        if (FluxMarkdownParser.contentHasMath(content)) {
             this.renderMarkdownToSvgImage(el, content, isPlaceholder, renderSpec);
         } else {
             this.renderMarkdownToCanvas(el, content, isPlaceholder, renderSpec);
         }
-    },
-
-    renderPlainTextToCanvas(el, content, isPlaceholder, renderSpec = null) {
-        const spec = renderSpec || this.getTextRenderSpec(el);
-        if (!spec) return;
-
-        el._renderTicket = (el._renderTicket || 0) + 1;
-        el.isRendering = false;
-        el._needsRerender = false;
-
-        const textAlign = el._liveTextAlign || el.textAlign || 'left';
-        const baseFontSize = el.fontSize || 16;
-        const autoColor = this.themeColors.autoColor;
-        const color = el.isAutoColor ? autoColor : (el.color || autoColor);
-
-        const sansFont = this.themeColors.noteFont || '"Helvetica Neue", Helvetica, Arial, sans-serif';
-        const font = `${baseFontSize}px ${sansFont}`;
-
-        const w = Math.max(1, Math.round(el.width));
-        const h = Math.max(1, Math.round(el.height));
-        const crop = spec.crop;
-        const cropX = crop.x;
-        const cropY = crop.y;
-        const cropW = crop.width;
-        const cropH = crop.height;
-        const renderScale = spec.scale;
-        const targetPxW = Math.max(1, Math.round(cropW * renderScale));
-        const targetPxH = Math.max(1, Math.round(cropH * renderScale));
-        const actualScaleX = targetPxW / cropW;
-        const actualScaleY = targetPxH / cropH;
-
-        let offCanvas = null;
-        if (
-            el.renderedImage instanceof HTMLCanvasElement &&
-            el.renderedImage.width === targetPxW &&
-            el.renderedImage.height === targetPxH
-        ) {
-            offCanvas = el.renderedImage;
-        } else {
-            offCanvas = document.createElement('canvas');
-            offCanvas.width = targetPxW;
-            offCanvas.height = targetPxH;
-        }
-        const ctx = offCanvas.getContext('2d');
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, targetPxW, targetPxH);
-        ctx.save();
-        ctx.setTransform(actualScaleX, 0, 0, actualScaleY, 0, 0);
-        ctx.translate(-cropX, -cropY);
-        ctx.beginPath();
-        ctx.rect(cropX, cropY, cropW, cropH);
-        ctx.clip();
-
-        if (isPlaceholder) {
-            ctx.globalAlpha = 0.6;
-        }
-
-        const mCtx = this.getMeasureCtx();
-        mCtx.font = font;
-
-        const padX = 8;
-        const padY = 4;
-        const maxWidth = Math.max(10, w - padX * 2);
-        const lh = baseFontSize * 1.45;
-
-        const normalized = (content || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
-        const rawLines = normalized.split('\n');
-        const wrappedLines = [];
-
-        for (let i = 0; i < rawLines.length; i++) {
-            const line = rawLines[i];
-            if (line.length === 0) {
-                wrappedLines.push({ text: '', width: 0 });
-                continue;
-            }
-
-            const pieces = line.match(/\S+|\s+/g) || [line];
-            let currentText = '';
-            let currentW = 0;
-
-            for (let p = 0; p < pieces.length; p++) {
-                const piece = pieces[p];
-                const isSpace = /^\s+$/.test(piece);
-                const pw = mCtx.measureText(piece).width;
-
-                if (isSpace) {
-                    if (currentText.length === 0) {
-                        if (pw <= maxWidth) {
-                            currentText += piece;
-                            currentW += pw;
-                        }
-                        continue;
-                    }
-                    if (currentW + pw <= maxWidth) {
-                        currentText += piece;
-                        currentW += pw;
-                    } else {
-                        wrappedLines.push({ text: currentText, width: currentW });
-                        currentText = '';
-                        currentW = 0;
-                    }
-                    continue;
-                }
-
-                if (currentText.length > 0 && currentW + pw > maxWidth) {
-                    const trimmedLine = currentText.replace(/\s+$/, '');
-                    wrappedLines.push({ text: trimmedLine, width: mCtx.measureText(trimmedLine).width });
-                    currentText = '';
-                    currentW = 0;
-                }
-
-                if (pw <= maxWidth) {
-                    currentText += piece;
-                    currentW += pw;
-                } else {
-                    const chars = Array.from(piece);
-                    let chunk = '';
-                    for (let c = 0; c < chars.length; c++) {
-                        const testChunk = chunk + chars[c];
-                        const testW = mCtx.measureText(testChunk).width;
-                        if (chunk.length > 0 && currentW + testW > maxWidth) {
-                            const fullLine = currentText + chunk;
-                            wrappedLines.push({ text: fullLine, width: mCtx.measureText(fullLine).width });
-                            currentText = '';
-                            currentW = 0;
-                            chunk = chars[c];
-                        } else {
-                            chunk = testChunk;
-                        }
-                    }
-                    if (chunk.length > 0) {
-                        currentText += chunk;
-                        currentW = mCtx.measureText(currentText).width;
-                    }
-                }
-            }
-
-            if (currentText.length > 0) {
-                wrappedLines.push({ text: currentText, width: currentW });
-            }
-        }
-
-        ctx.font = font;
-        ctx.fillStyle = color;
-        ctx.textBaseline = 'alphabetic';
-
-        let y = padY;
-        for (let i = 0; i < wrappedLines.length; i++) {
-            const line = wrappedLines[i];
-            if (y + lh < cropY || y > cropY + cropH) {
-                y += lh;
-                continue;
-            }
-            let x = padX;
-            if (textAlign === 'center') {
-                x = padX + (maxWidth - line.width) / 2;
-            } else if (textAlign === 'right') {
-                x = padX + (maxWidth - line.width);
-            }
-            const baselineY = y + lh / 2 + baseFontSize * 0.33;
-            if (line.text.length > 0) {
-                ctx.fillText(line.text, x, baselineY);
-            }
-            y += lh;
-        }
-
-        ctx.restore();
-        el.renderedImage = offCanvas;
-        el.renderedScale = renderScale;
-        el.renderedCrop = { x: cropX, y: cropY, width: cropW, height: cropH };
-        el.isRendering = false;
-        el._linkRegions = null;
-        this.registerBitmapCache(el, offCanvas);
     },
 
     /**
@@ -1121,7 +942,7 @@ window.FluxWBTextRenderer = {
             .flux-measure-root hr { border: none; border-top: 1px solid currentColor; margin: ${em045}px 0; }
             .flux-measure-root table { border-collapse: collapse; width: auto; max-width: 100%; margin: 0 ${textAlign === 'right' ? '0' : 'auto'} ${em05}px ${textAlign === 'left' ? '0' : 'auto'}; font-size: ${fontSize}px; line-height: ${lh}px; }
             .flux-measure-root th, .flux-measure-root td { border: 1px solid currentColor; padding: ${Math.max(4, Math.round(fontSize * 0.35))}px ${Math.max(6, Math.round(fontSize * 0.55))}px; }
-            .flux-measure-root .katex-block-wrapper { display: flex; width: 100%; margin: ${em045}px 0; }
+            .flux-measure-root .katex-block-wrapper { display: flex; justify-content: center; align-items: center; width: 100%; margin: ${em045}px 0; }
             .flux-measure-root .katex-display { display: block; margin: ${em025}px 0; width: 100%; }
             .flux-measure-root .katex { font-size: ${fontSize * 1.05}px; line-height: ${fontSize * 1.2}px; }
             .flux-measure-root .katex .katex-html { line-height: ${fontSize * 1.2}px; }
@@ -1406,9 +1227,16 @@ window.FluxWBTextRenderer = {
                         tbody tr:nth-child(even) td {
                             background: rgba(127, 127, 127, 0.06);
                         }
-                        .pure-formula-container, .katex-block-wrapper {
+                        .pure-formula-container {
                             display: flex;
                             justify-content: ${justifyVal};
+                            align-items: center;
+                            width: 100%;
+                            margin: ${em045}px 0 !important;
+                        }
+                        .katex-block-wrapper {
+                            display: flex;
+                            justify-content: center;
                             align-items: center;
                             width: 100%;
                             margin: ${em045}px 0 !important;
@@ -1416,9 +1244,10 @@ window.FluxWBTextRenderer = {
                         .katex-display { 
                             display: block !important; 
                             margin: ${em025}px 0 !important; 
-                            text-align: ${textAlign} !important; 
+                            text-align: center !important; 
                             width: 100%;
                         }
+                        .pure-formula-container .katex-display { text-align: ${textAlign} !important; }
                         .katex-display > .katex { text-align: initial; }
                         .katex {
                             font-size: ${fontSize * 1.05}px !important;
@@ -1542,7 +1371,6 @@ window.FluxWBTextRenderer = {
 
     getTextBoxCharLayout(el) {
         if (!el || el.type !== 'text') return [];
-        const isMdEnabled = !!(window.flux && window.flux.state && window.flux.state.markdownEditorEnabled);
         const rawContent = (el._liveContent !== undefined && el._liveContent !== null)
             ? el._liveContent
             : (el.content || '');
@@ -1552,132 +1380,10 @@ window.FluxWBTextRenderer = {
         }
 
         const isPureDisplayMath = trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length >= 4 && trimmed.indexOf('$$', 2) === trimmed.length - 2;
-        if (isPureDisplayMath || (isMdEnabled && FluxMarkdownParser.contentHasMath(rawContent))) {
+        if (isPureDisplayMath || FluxMarkdownParser.contentHasMath(rawContent)) {
             return this.measureSvgTextBoxCharLayout(el, rawContent, isPureDisplayMath);
         }
-        if (isMdEnabled) {
-            return this.measureMarkdownCanvasCharLayout(el, rawContent);
-        }
-        return this.measurePlainTextCharLayout(el, rawContent);
-    },
-
-    measurePlainTextCharLayout(el, content) {
-        const chars = [];
-        const textAlign = el._liveTextAlign || el.textAlign || 'left';
-        const baseFontSize = el.fontSize || 16;
-        const sansFont = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-        const font = `${baseFontSize}px ${sansFont}`;
-        const mCtx = this.getMeasureCtx();
-        mCtx.font = font;
-
-        const w = Math.max(1, Math.round(el.width));
-        const h = Math.max(1, Math.round(el.height));
-        const padX = 8;
-        const padY = 4;
-        const maxWidth = Math.max(10, w - padX * 2);
-        const lh = baseFontSize * 1.45;
-
-        const normalized = (content || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
-        const rawLines = normalized.split('\n');
-        const wrappedLines = [];
-
-        for (let i = 0; i < rawLines.length; i++) {
-            const line = rawLines[i];
-            if (line.length === 0) {
-                wrappedLines.push({ text: '', width: 0 });
-                continue;
-            }
-            const pieces = line.match(/\S+|\s+/g) || [line];
-            let currentText = '';
-            let currentW = 0;
-
-            for (let p = 0; p < pieces.length; p++) {
-                const piece = pieces[p];
-                const isSpace = /^\s+$/.test(piece);
-                const pw = mCtx.measureText(piece).width;
-
-                if (isSpace) {
-                    if (currentText.length === 0) {
-                        if (pw <= maxWidth) {
-                            currentText += piece;
-                            currentW += pw;
-                        }
-                        continue;
-                    }
-                    if (currentW + pw <= maxWidth) {
-                        currentText += piece;
-                        currentW += pw;
-                    } else {
-                        wrappedLines.push({ text: currentText, width: currentW });
-                        currentText = '';
-                        currentW = 0;
-                    }
-                    continue;
-                }
-
-                if (currentText.length > 0 && currentW + pw > maxWidth) {
-                    const trimmedLine = currentText.replace(/\s+$/, '');
-                    wrappedLines.push({ text: trimmedLine, width: mCtx.measureText(trimmedLine).width });
-                    currentText = '';
-                    currentW = 0;
-                }
-
-                if (pw <= maxWidth) {
-                    currentText += piece;
-                    currentW += pw;
-                } else {
-                    const glyphs = Array.from(piece);
-                    let chunk = '';
-                    for (let c = 0; c < glyphs.length; c++) {
-                        const testChunk = chunk + glyphs[c];
-                        const testW = mCtx.measureText(testChunk).width;
-                        if (chunk.length > 0 && currentW + testW > maxWidth) {
-                            const fullLine = currentText + chunk;
-                            wrappedLines.push({ text: fullLine, width: mCtx.measureText(fullLine).width });
-                            currentText = '';
-                            currentW = 0;
-                            chunk = glyphs[c];
-                        } else {
-                            chunk = testChunk;
-                        }
-                    }
-                    if (chunk.length > 0) {
-                        currentText += chunk;
-                        currentW = mCtx.measureText(currentText).width;
-                    }
-                }
-            }
-            if (currentText.length > 0) {
-                wrappedLines.push({ text: currentText, width: currentW });
-            }
-        }
-
-        let y = padY;
-        let lineIdx = 0;
-        for (let i = 0; i < wrappedLines.length; i++) {
-            const line = wrappedLines[i];
-            if (y > h) break;
-            let x = padX;
-            if (textAlign === 'center') x = padX + (maxWidth - line.width) / 2;
-            else if (textAlign === 'right') x = padX + (maxWidth - line.width);
-
-            const glyphs = Array.from(line.text);
-            let curX = x;
-            for (let g = 0; g < glyphs.length; g++) {
-                const gw = mCtx.measureText(glyphs[g]).width;
-                chars.push({
-                    x: el.x + curX,
-                    y: el.y + y,
-                    width: Math.max(0.5, gw),
-                    height: lh,
-                    lineIdx
-                });
-                curX += gw;
-            }
-            if (glyphs.length > 0) lineIdx++;
-            y += lh;
-        }
-        return chars;
+        return this.measureMarkdownCanvasCharLayout(el, rawContent);
     },
 
     measureMarkdownCanvasCharLayout(el, content) {
@@ -2076,7 +1782,7 @@ window.FluxWBTextRenderer = {
             .flux-measure-root table { border-collapse: collapse; width: auto; max-width: 100%; margin: 0 ${textAlign === 'right' ? '0' : 'auto'} ${em05}px ${textAlign === 'left' ? '0' : 'auto'}; font-size: ${fontSize}px; line-height: ${lh}px; }
             .flux-measure-root th, .flux-measure-root td { border: 1px solid currentColor; padding: ${Math.max(4, Math.round(fontSize * 0.35))}px ${Math.max(6, Math.round(fontSize * 0.55))}px; }
             .flux-measure-root .pure-formula-container,
-            .flux-measure-root .katex-block-wrapper { display: flex; justify-content: ${justifyVal}; align-items: center; width: 100%; margin: ${em045}px 0; }
+            .flux-measure-root .katex-block-wrapper { display: flex; justify-content: center; align-items: center; width: 100%; margin: ${em045}px 0; }
             .flux-measure-root .katex-display { display: block; margin: ${em025}px 0; width: 100%; text-align: ${textAlign}; }
             .flux-measure-root .katex { font-size: ${fontSize * 1.05}px; line-height: ${fontSize * 1.2}px; }
             .flux-measure-root .katex .katex-html { line-height: ${fontSize * 1.2}px; }

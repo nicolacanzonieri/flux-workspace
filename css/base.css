@@ -94,7 +94,7 @@ input, textarea, [contenteditable="true"] {
 .library-content,
 .settings-scroll-area,
 .menu-container,
-.markdown-textarea,
+.rich-editor-scroller,
 .pdf-comment-textarea,
 .editor-headings-list {
     touch-action: pan-y;

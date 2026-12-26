@@ -30,7 +30,6 @@ class FluxOnboarding {
             'selectionMethod',
             'drawing',
             'toolBarPos',
-            'editor',
             'pdfToolbar'
         ];
 
@@ -359,7 +358,6 @@ class FluxOnboarding {
             selectionMethod: { title: 'onboarding.selection.title', subtitle: 'onboarding.selection.subtitle' },
             drawing: { title: 'onboarding.drawing.title', subtitle: 'onboarding.drawing.subtitle' },
             toolBarPos: { title: 'onboarding.toolBarPos.title', subtitle: 'onboarding.toolBarPos.subtitle' },
-            editor: { title: 'onboarding.editor.title', subtitle: 'onboarding.editor.subtitle' },
             pdfToolbar: { title: 'onboarding.pdf.title', subtitle: 'onboarding.pdf.subtitle' }
         };
         return map[stepKey] || { title: '', subtitle: '' };
@@ -401,7 +399,6 @@ class FluxOnboarding {
             case 'selectionMethod': this.renderSelectionMethodStep(); break;
             case 'drawing': this.renderDrawingStep(); break;
             case 'toolBarPos': this.renderToolBarPosStep(); break;
-            case 'editor': this.renderEditorStep(); break;
             case 'pdfToolbar': this.renderPdfToolbarStep(); break;
         }
     }
@@ -1215,118 +1212,6 @@ class FluxOnboarding {
             </div>
             <span class="ob-pv-status-caption">${this.escapeHtml(this.tr('onboarding.toolBarPos.previewStatus', { pos: this.tr('modal.toolbarPos.' + currentPos) }))}</span>
         `;
-    }
-
-    // ---------------------------------------------------------
-    // STEP 10: TEXT EDITOR & SYNTAX HIGHLIGHTING
-    // ---------------------------------------------------------
-    renderEditorStep() {
-        const mdEnabled = !!this.app.state.markdownEditorEnabled;
-        const syntaxOn = !!this.app.state.syntaxHighlightEnabled;
-
-        const list = document.createElement('div');
-        list.className = 'ob-option-list';
-
-        list.appendChild(this.createOptionCard({
-            title: this.tr('onboarding.editor.plainTitle'),
-            desc: this.tr('onboarding.editor.plainDesc'),
-            active: !mdEnabled,
-            onClick: () => {
-                this.app.setMarkdownEditorEnabled(false);
-                this.renderStepControlsAndPreview();
-            }
-        }));
-
-        list.appendChild(this.createOptionCard({
-            title: this.tr('onboarding.editor.markdownTitle'),
-            desc: this.tr('onboarding.editor.markdownDesc'),
-            active: mdEnabled,
-            onClick: () => {
-                this.app.setMarkdownEditorEnabled(true);
-                this.renderStepControlsAndPreview();
-            }
-        }));
-
-        this.dom.controls.appendChild(list);
-
-        if (mdEnabled) {
-            const sub = document.createElement('div');
-            sub.className = 'ob-subpanel';
-            const label = document.createElement('span');
-            label.className = 'ob-section-label';
-            label.textContent = this.tr('onboarding.editor.syntaxLabel');
-            sub.appendChild(label);
-
-            const desc = document.createElement('span');
-            desc.className = 'ob-option-desc';
-            desc.textContent = this.tr('onboarding.editor.syntaxDesc');
-            sub.appendChild(desc);
-
-            const row = document.createElement('div');
-            row.className = 'ob-segmented-row';
-            [
-                { val: true, label: this.tr('common.on') },
-                { val: false, label: this.tr('common.off') }
-            ].forEach(opt => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = `ob-seg-btn${syntaxOn === opt.val ? ' active' : ''}`;
-                btn.textContent = opt.label;
-                btn.addEventListener('click', () => {
-                    this.app.setSyntaxHighlightEnabled(opt.val);
-                    this.renderStepControlsAndPreview();
-                });
-                row.appendChild(btn);
-            });
-            sub.appendChild(row);
-            this.dom.controls.appendChild(sub);
-        }
-
-        // Live Preview
-        if (!mdEnabled) {
-            const plainSample = this.tr('onboarding.editor.previewSamplePlain');
-            this.dom.preview.innerHTML = `
-                <div class="ob-pv-editor-wrap">
-                    <div class="ob-pv-editor-pane">
-                        <span class="ob-pv-pane-tag">${this.escapeHtml(this.tr('onboarding.editor.previewCodeLabel'))}</span>
-                        <div class="ob-pv-code-sample">${this.escapeHtml(plainSample)}</div>
-                    </div>
-                    <div class="ob-pv-editor-pane">
-                        <span class="ob-pv-pane-tag">${this.escapeHtml(this.tr('onboarding.editor.previewResultLabel'))}</span>
-                        <div class="ob-pv-rendered-sample">${this.escapeHtml(plainSample).replace(/\n/g, '<br>')}</div>
-                    </div>
-                </div>
-            `;
-        } else {
-            const mdRaw = this.tr('onboarding.editor.previewSampleMarkdown');
-            const lines = mdRaw.split('\n');
-            const headingLine = lines[0] || '# Study Notes';
-            const bodyLine = lines[1] || 'Key **formula**: $E = mc^2$';
-            const headingClean = headingLine.replace(/^#+\s*/, '');
-            const renderedBodyHtml = this.escapeHtml(bodyLine)
-                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-                .replace(/\$(.+?)\$/g, '<span class="r-math">$1</span>');
-            const highlightedCodeHtml = this.escapeHtml(mdRaw)
-                .replace(/^(#[^\n]*)/m, '<span class="hl-h">$1</span>')
-                .replace(/(\*\*[^*]+\*\*)/g, '<span class="hl-b">$1</span>')
-                .replace(/(\$[^$]+\$)/g, '<span class="hl-m">$1</span>');
-
-            this.dom.preview.innerHTML = `
-                <div class="ob-pv-editor-wrap">
-                    <div class="ob-pv-editor-pane">
-                        <span class="ob-pv-pane-tag">${this.escapeHtml(this.tr('onboarding.editor.previewCodeLabel'))}</span>
-                        <div class="ob-pv-code-sample${syntaxOn ? ' hl-on' : ''}">${highlightedCodeHtml}</div>
-                    </div>
-                    <div class="ob-pv-editor-pane">
-                        <span class="ob-pv-pane-tag">${this.escapeHtml(this.tr('onboarding.editor.previewResultLabel'))}</span>
-                        <div class="ob-pv-rendered-sample">
-                            <span class="r-h">${this.escapeHtml(headingClean)}</span>
-                            <span>${renderedBodyHtml}</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }
     }
 
     // ---------------------------------------------------------

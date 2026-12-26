@@ -1264,62 +1264,6 @@ body.onboarding-active #home-menu {
     100% { opacity: 0; }
 }
 
-/* Step 9: Text Editor & Syntax Highlight Preview */
-.ob-pv-editor-wrap {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 8px;
-}
-
-.ob-pv-editor-pane {
-    padding: 10px 12px;
-    border-radius: var(--radius-control);
-    background: var(--surface-color);
-    border: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.ob-pv-pane-tag {
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: var(--text-secondary);
-}
-
-.ob-pv-code-sample {
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    line-height: 1.45;
-    color: var(--text-primary);
-    white-space: pre-wrap;
-}
-
-.ob-pv-code-sample.hl-on .hl-h { color: var(--md-hl-heading); font-weight: 700; }
-.ob-pv-code-sample.hl-on .hl-b { color: var(--md-hl-bold); font-weight: 700; }
-.ob-pv-code-sample.hl-on .hl-m { color: var(--md-hl-formula); }
-
-.ob-pv-rendered-sample {
-    font-size: 0.84rem;
-    line-height: 1.45;
-    color: var(--text-primary);
-}
-
-.ob-pv-rendered-sample .r-h {
-    display: block;
-    font-size: 1rem;
-    font-weight: 700;
-    margin-bottom: 2px;
-}
-
-.ob-pv-rendered-sample .r-math {
-    font-family: Georgia, serif;
-    font-style: italic;
-}
-
 /* Step 10: PDF Viewer Toolbar Position Preview */
 .ob-pv-pdf-stage {
     width: 100%;
