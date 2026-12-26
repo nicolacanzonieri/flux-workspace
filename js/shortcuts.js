@@ -26,9 +26,12 @@ document.addEventListener('keydown', (e) => {
     // Detect if the user is interacting with a text input field to avoid
     // triggering shortcuts while typing (e.g. pressing 'L' in a text box).
     const target = e.target;
-    const isTyping = target.tagName === 'INPUT' || 
-                     target.tagName === 'TEXTAREA' || 
-                     target.isContentEditable;
+    const isTyping = !!(target && (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable ||
+        (target.closest && target.closest('[contenteditable="true"]'))
+    ));
 
     // Detect platform-agnostic modifier key (Command on Mac, Control on Win/Linux)
     const isCmdOrCtrl = e.metaKey || e.ctrlKey;
@@ -111,6 +114,7 @@ document.addEventListener('keydown', (e) => {
     // --- 2. GLOBAL SYSTEM SHORTCUTS ---
 
     const isPdfOpen = !!(app.pdfViewer && (app.pdfViewer.isOpen ? app.pdfViewer.isOpen() : !app.pdfViewer.dom.overlay.classList.contains('hidden')));
+    const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
 
     // Undo (Cmd/Ctrl + Z)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
@@ -140,8 +144,8 @@ document.addEventListener('keydown', (e) => {
     }
     
     // Copy (Cmd/Ctrl + C)
-    if (isCmdOrCtrl && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
-        if (app.state.boardActive && !isTyping && !isPdfOpen) {
+    if (isCmdOrCtrl && !e.shiftKey && !e.altKey && (e.key === 'c' || e.key === 'C')) {
+        if (app.state.boardActive && !isTyping && !isPdfFocused) {
             e.preventDefault();
             app.copySelectedElements();
             return;
@@ -224,8 +228,6 @@ document.addEventListener('keydown', (e) => {
     
     // --- 3. PDF VIEWER CONTEXT SHORTCUTS ---
     const isPdfModalOpen = !!(app.pdfViewer && (app.pdfViewer.isAnyModalOpen ? app.pdfViewer.isAnyModalOpen() : false));
-
-    const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
 
     // Find in PDF (Cmd/Ctrl + F)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'f' || e.key === 'F')) {
@@ -332,6 +334,36 @@ document.addEventListener('keydown', (e) => {
             app.closeBoardOptionsModal();
             return;
         }
+        if (app.dom.colorModal && !app.dom.colorModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.closeColorModal();
+            return;
+        }
+        if (app.dom.strokeModal && !app.dom.strokeModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.strokeModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.shapesModal && !app.dom.shapesModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.shapesModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.imageModal && !app.dom.imageModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.imageModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.penTypeModal && !app.dom.penTypeModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.penTypeModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.penPositionModal && !app.dom.penPositionModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.penPositionModal.classList.add('hidden');
+            return;
+        }
         if (isPdfFocused) {
             if (app.pdfViewer.isZoomPopoverOpen && app.pdfViewer.isZoomPopoverOpen()) {
                 e.preventDefault();
@@ -386,6 +418,12 @@ document.addEventListener('keydown', (e) => {
     // Tool Shortcuts (only active if no modifiers are pressed)
     // Prevents conflict with browser shortcuts like Ctrl+T (New Tab).
     if (!app.state.boardActive || isCmdOrCtrl || e.altKey || e.shiftKey) return;
+    if (isPdfFocused) return;
+    if ((app.isSettingsOpen && app.isSettingsOpen()) ||
+        (app.fsUI && app.fsUI.isModalOpen && app.fsUI.isModalOpen()) ||
+        (app.isAnyToolbarModalOpen && app.isAnyToolbarModalOpen())) {
+        return;
+    }
 
     switch (e.key.toLowerCase()) {
         case '1':
@@ -397,14 +435,35 @@ document.addEventListener('keydown', (e) => {
         case '3':
             app.selectTool('pen');
             break;
+        case 'c': {
+            const sel = app.whiteboard ? app.whiteboard.interaction.selectedElements : [];
+            if (sel.length > 0 && sel.some(el => el.type !== 'image')) {
+                e.preventDefault();
+                app.openColorModalForSelection();
+            }
+            break;
+        }
         case 'l':
             // L = Line Tool
             app.createLineAction();
             break;
-        case 's':
-            // S = Shape Tool (Opens selection modal)
-            app.dom.shapesModal.classList.remove('hidden');
+        case 's': {
+            const sel = app.whiteboard ? app.whiteboard.interaction.selectedElements : [];
+            if (sel.length > 0) {
+                const isSelText = sel.every(el => el.type === 'text');
+                const isSelLineHl = sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
+                const hasStroke = sel.some(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
+                if (isSelText || isSelLineHl || hasStroke) {
+                    e.preventDefault();
+                    app.openStrokeModalForSelection();
+                }
+            } else {
+                // S = Shape Tool (Opens selection modal)
+                e.preventDefault();
+                app.dom.shapesModal.classList.remove('hidden');
+            }
             break;
+        }
         case 't':
             // T = Text Tool
             app.createTextAction();

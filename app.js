@@ -930,12 +930,7 @@ class FluxApp {
             });
         }
         this.dom.btnColorPicker.addEventListener('click', () => {
-            this.state.pickingMode = 'stroke';
-            const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
-            const allPdf = sel.length > 0 && sel.every(el => el.type === 'pdf');
-            document.getElementById('color-modal-title').textContent = t(allPdf ? 'edit.borderColor' : 'modal.color.title');
-            this.syncColorModalSelection('stroke');
-            this.dom.colorModal.classList.remove('hidden');
+            this.openColorModalForSelection();
         });
         this.dom.btnFillPicker.addEventListener('click', () => {
             this.state.pickingMode = 'fill';
@@ -944,22 +939,7 @@ class FluxApp {
             this.dom.colorModal.classList.remove('hidden');
         });
         this.dom.btnStrokePicker.addEventListener('click', () => {
-            const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
-            const isSelHlHeight = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
-            const isToolHlHeight = sel.length === 0 && this.state.activeTool === 'pen' && this.state.penType === 'highlighter';
-            const isHlHeight = isSelHlHeight || isToolHlHeight;
-            const strokeTitle = this.dom.strokeModal ? this.dom.strokeModal.querySelector('h2') : null;
-            if (strokeTitle) strokeTitle.textContent = t(isHlHeight ? 'common.height' : 'common.thickness');
-            if (isSelHlHeight) {
-                const currentVal = Math.min(120, Math.max(4, Math.round(sel[0].height || 24)));
-                this.syncStrokeUI(currentVal, 4, 120);
-            } else if (isToolHlHeight) {
-                this.syncStrokeUI(this.state.highlighterHeight || 24, 4, 120);
-            } else {
-                const currentVal = parseInt(this.dom.strokeNumber.value, 10) || this.state.penWidth || 3;
-                this.syncStrokeUI(currentVal, 1, 50);
-            }
-            this.dom.strokeModal.classList.remove('hidden');
+            this.openStrokeModalForSelection();
         });
 
         [this.dom.btnCloseColor, this.dom.btnCloseStroke, this.dom.btnCloseShapes, this.dom.btnCloseImage, this.dom.btnClosePenPos, this.dom.btnClosePenType].forEach(b => {
@@ -1028,6 +1008,7 @@ class FluxApp {
             });
         }
         window.addEventListener('paste', (e) => this.handleWindowPaste(e));
+        window.addEventListener('copy', (e) => this.handleWindowCopy(e));
 
         // --- TEXT EDITING & ALIGNMENT ---
         this.dom.btnEditText.addEventListener('click', () => {
@@ -1385,11 +1366,12 @@ class FluxApp {
 
         const handleWidth = v => {
             const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
+            const isSelText = sel.length > 0 && sel.every(el => el.type === 'text');
             const isSelHlHeight = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
             const isToolHlHeight = sel.length === 0 && this.state.activeTool === 'pen' && this.state.penType === 'highlighter';
             const isHlHeight = isSelHlHeight || isToolHlHeight;
-            const minV = isHlHeight ? 4 : 1;
-            const maxV = isHlHeight ? 120 : 50;
+            const minV = isSelText ? 8 : (isHlHeight ? 4 : 1);
+            const maxV = isSelText ? 200 : (isHlHeight ? 120 : 50);
             const parsed = parseInt(v, 10);
             const n = Math.min(Math.max(Number.isFinite(parsed) ? parsed : minV, minV), maxV);
             if (sel.length > 0) {
@@ -1403,6 +1385,13 @@ class FluxApp {
                         const centerY = el.y + (el.height || n) / 2;
                         el.height = n;
                         el.y = centerY - n / 2;
+                    } else if (el.type === 'text') {
+                        el.fontSize = n;
+                        if (this.whiteboard && this.whiteboard.releaseRenderedImage) {
+                            this.whiteboard.releaseRenderedImage(el);
+                        } else {
+                            el.renderedImage = null;
+                        }
                     }
                 });
             } else if (this.state.activeTool === 'pen') {
@@ -1675,6 +1664,63 @@ class FluxApp {
 
     isBoardOptionsOpen() {
         return !!(this.dom.boardOptionsModal && !this.dom.boardOptionsModal.classList.contains('hidden'));
+    }
+
+    isAnyToolbarModalOpen() {
+        const modals = [
+            this.dom.colorModal,
+            this.dom.strokeModal,
+            this.dom.shapesModal,
+            this.dom.imageModal,
+            this.dom.penTypeModal,
+            this.dom.penPositionModal,
+            this.dom.boardOptionsModal,
+            this.dom.linkConfirmModal,
+            this.dom.updateModal
+        ];
+        return modals.some(m => !!(m && !m.classList.contains('hidden')));
+    }
+
+    openColorModalForSelection() {
+        this.state.pickingMode = 'stroke';
+        const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
+        const allPdf = sel.length > 0 && sel.every(el => el.type === 'pdf');
+        const allShape = sel.length > 0 && sel.every(el => el.type === 'shape');
+        document.getElementById('color-modal-title').textContent = t((allPdf || allShape) ? 'edit.borderColor' : 'modal.color.title');
+        this.syncColorModalSelection('stroke');
+        this.dom.colorModal.classList.remove('hidden');
+    }
+
+    openStrokeModalForSelection() {
+        const sel = this.whiteboard ? this.whiteboard.interaction.selectedElements : [];
+        const isSelText = sel.length > 0 && sel.every(el => el.type === 'text');
+        const isSelHlHeight = sel.length > 0 && sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
+        const isToolHlHeight = sel.length === 0 && this.state.activeTool === 'pen' && this.state.penType === 'highlighter';
+        const hasStrokeSel = sel.some(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
+        const strokeTitle = this.dom.strokeModal ? this.dom.strokeModal.querySelector('h2') : null;
+
+        if (isSelText) {
+            if (strokeTitle) strokeTitle.textContent = t('common.size');
+            const currentVal = Math.min(200, Math.max(8, Math.round(sel[0].fontSize || 16)));
+            this.syncStrokeUI(currentVal, 8, 200);
+        } else if (isSelHlHeight) {
+            if (strokeTitle) strokeTitle.textContent = t('common.height');
+            const currentVal = Math.min(120, Math.max(4, Math.round(sel[0].height || 24)));
+            this.syncStrokeUI(currentVal, 4, 120);
+        } else if (isToolHlHeight) {
+            if (strokeTitle) strokeTitle.textContent = t('common.height');
+            this.syncStrokeUI(this.state.highlighterHeight || 24, 4, 120);
+        } else if (hasStrokeSel) {
+            if (strokeTitle) strokeTitle.textContent = t('common.thickness');
+            const firstStroke = sel.find(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
+            const currentVal = firstStroke.type === 'shape' ? (firstStroke.strokeWidth || 3) : (firstStroke.strokeWidth || firstStroke.width || 3);
+            this.syncStrokeUI(Math.min(50, Math.max(1, Math.round(currentVal))), 1, 50);
+        } else {
+            if (strokeTitle) strokeTitle.textContent = t('common.thickness');
+            const currentVal = parseInt(this.dom.strokeNumber.value, 10) || this.state.penWidth || 3;
+            this.syncStrokeUI(currentVal, 1, 50);
+        }
+        this.dom.strokeModal.classList.remove('hidden');
     }
 
     hasSelection() {
