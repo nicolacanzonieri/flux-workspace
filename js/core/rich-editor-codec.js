@@ -767,6 +767,10 @@ const FluxRichEditorCodec = {
             const el = node;
             const tag = el.tagName.toLowerCase();
 
+            if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'link' ||
+                tag === 'title' || tag === 'head' || tag === 'noscript') {
+                return '';
+            }
             if (el.classList.contains('re-task-check-wrap') || tag === 'input') {
                 return '';
             }
@@ -937,6 +941,11 @@ const FluxRichEditorCodec = {
                 const el = node;
                 const tag = el.tagName.toLowerCase();
 
+                if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'link' ||
+                    tag === 'title' || tag === 'head' || tag === 'noscript') {
+                    return;
+                }
+
                 if (el.classList.contains('re-math-block')) {
                     flushInlineRun();
                     const tex = (el.getAttribute('data-tex') || '').trim();
@@ -1080,6 +1089,21 @@ const FluxRichEditorCodec = {
         };
 
         return serializeBlocks(rootEl);
+    },
+
+    /**
+     * Extracts canonical Markdown + LaTeX from HTML copied inside Flux,
+     * providing a reliable fallback when Safari/iPadOS strips custom MIME types.
+     */
+    extractFluxPayloadFromHtml(rawHtml) {
+        if (!rawHtml || typeof rawHtml !== 'string') return null;
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(`<!DOCTYPE html><html><body>${rawHtml}</body></html>`, 'text/html');
+        const root = doc.querySelector('[data-flux-rich-root]') ||
+            (doc.querySelector('.re-math-inline[data-tex], .re-math-block[data-tex]') ? doc.body : null);
+        if (!root) return null;
+        const md = this.domToMarkdown(root);
+        return md ? md : null;
     },
 
     /**
