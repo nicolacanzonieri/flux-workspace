@@ -1106,20 +1106,47 @@ class FluxApp {
             });
         }
         if (this.dom.richEditor) {
+            this.dom.richEditor.addEventListener('beforeinput', (e) => this.handleEditorBeforeInput(e));
             this.dom.richEditor.addEventListener('input', (e) => this.handleEditorInput(e));
             this.dom.richEditor.addEventListener('keydown', (e) => this.handleEditorKeydown(e));
             this.dom.richEditor.addEventListener('paste', (e) => this.handleEditorPaste(e));
             this.dom.richEditor.addEventListener('click', (e) => this.handleEditorClick(e));
+            this.dom.richEditor.addEventListener('pointerdown', () => this.clearInlineCodeExitState());
+            this.dom.richEditor.addEventListener('compositionend', (e) => this.handleEditorCompositionEnd(e));
             ['keyup', 'mouseup', 'touchend', 'focus'].forEach(evt => {
                 this.dom.richEditor.addEventListener(evt, () => this.scheduleEditorToolbarUpdate());
             });
             document.addEventListener('selectionchange', () => {
                 if (this.dom.richEditor && (document.activeElement === this.dom.richEditor || this.dom.richEditor.contains(document.activeElement))) {
+                    this._saveEditorSelection();
+                    this._syncInlineCodeExitState();
                     this.scheduleEditorToolbarUpdate();
                 }
             });
             this.dom.richEditor.addEventListener('focus', () => this.scheduleEditorKeyboardSync());
             this.dom.richEditor.addEventListener('blur', () => this.scheduleEditorKeyboardSync());
+
+            // Track genuine physical Shift key state (capture phase) so mobile soft-keyboard
+            // autocapitalization/latched Shift never turns Tab into Shift+Tab.
+            const isShiftKeyEvent = (e) => !!(e && (
+                e.key === 'Shift' ||
+                e.code === 'ShiftLeft' ||
+                e.code === 'ShiftRight' ||
+                e.keyCode === 16 ||
+                e.which === 16
+            ));
+            window.addEventListener('keydown', (e) => {
+                if (isShiftKeyEvent(e)) this._rePhysicalShiftDown = true;
+            }, true);
+            window.addEventListener('keyup', (e) => {
+                if (isShiftKeyEvent(e)) this._rePhysicalShiftDown = false;
+            }, true);
+            window.addEventListener('blur', () => {
+                this._rePhysicalShiftDown = false;
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') this._rePhysicalShiftDown = false;
+            });
         }
 
         // Contextual Table Toolbar
