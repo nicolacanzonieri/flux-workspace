@@ -114,7 +114,24 @@ class FluxPdfUI {
             btnHighlightColor: document.getElementById('btn-pdf-highlight-color'),
             highlightColorDot: document.getElementById('pdf-highlight-color-dot'),
             highlightColorPopup: document.getElementById('pdf-highlight-color-popup'),
-            hlColorOpts: document.querySelectorAll('.pdf-hl-color-opt')
+            hlColorOpts: document.querySelectorAll('.pdf-hl-color-opt'),
+
+            textStyleControl: document.getElementById('pdf-text-style-control'),
+            textSizeInput: document.getElementById('input-pdf-text-size'),
+            btnTextSizeMinus: document.getElementById('btn-pdf-text-size-minus'),
+            btnTextSizePlus: document.getElementById('btn-pdf-text-size-plus'),
+            textColorOpts: document.querySelectorAll('.pdf-text-color-opt'),
+            btnTextEdit: document.getElementById('btn-pdf-text-edit'),
+
+            textModal: document.getElementById('pdf-text-modal'),
+            btnCloseTextModal: document.getElementById('btn-close-pdf-text'),
+            btnModalTextSizeMinus: document.getElementById('btn-pdf-modal-text-size-minus'),
+            modalTextSizeInput: document.getElementById('input-pdf-modal-text-size'),
+            btnModalTextSizePlus: document.getElementById('btn-pdf-modal-text-size-plus'),
+            modalTextColorOpts: document.querySelectorAll('.pdf-modal-text-color-opt'),
+            textTextarea: document.getElementById('pdf-text-textarea'),
+            btnDeleteText: document.getElementById('btn-delete-pdf-text'),
+            btnSaveText: document.getElementById('btn-save-pdf-text')
         };
     }
 
@@ -138,8 +155,12 @@ class FluxPdfUI {
         return !!(this.dom.optionsModal && !this.dom.optionsModal.classList.contains('hidden'));
     }
 
+    isTextModalOpen() {
+        return !!(this.dom.textModal && !this.dom.textModal.classList.contains('hidden'));
+    }
+
     isAnyModalOpen() {
-        return this.isCommentModalOpen() || this.isGotoModalOpen() || this.isOptionsModalOpen();
+        return this.isCommentModalOpen() || this.isTextModalOpen() || this.isGotoModalOpen() || this.isOptionsModalOpen();
     }
 
     isSearchOpen() {
@@ -209,8 +230,9 @@ class FluxPdfUI {
         });
 
         if (this.dom.container) {
-            this.dom.container.classList.remove('tool-select', 'tool-pan', 'tool-move', 'tool-highlight', 'tool-comment', 'tool-resize', 'tool-eraser');
-            if (tool && (tool === 'select' || tool === 'pan' || tool === 'move' || tool === 'highlight' || tool === 'comment' || tool === 'resize' || tool === 'eraser')) {
+            const toolClasses = ['tool-select', 'tool-pan', 'tool-transform', 'tool-highlight', 'tool-comment', 'tool-text', 'tool-resize', 'tool-move', 'tool-eraser'];
+            this.dom.container.classList.remove(...toolClasses);
+            if (tool && toolClasses.includes(`tool-${tool}`)) {
                 this.dom.container.classList.add(`tool-${tool}`);
             }
         }
@@ -393,6 +415,7 @@ class FluxPdfUI {
         this.closeHighlightHeightPopup();
         this.closeHighlightSizeControl();
         this.updateCommentSizeControlUI(false, 28);
+        this.updateTextStyleControlUI(false);
         this.clearEdgeHintTimer();
         this.updateEdgeWidthControlUI(pct);
 
@@ -544,6 +567,68 @@ class FluxPdfUI {
     closeCommentModal() {
         if (this.dom.commentModal) {
             this.dom.commentModal.classList.add('hidden');
+        }
+    }
+
+    openTextModal({ text = '', fontSize = 16, color = '#111827', isExisting = false } = {}) {
+        if (!this.dom.textModal) return;
+        if (this.dom.textModal.parentElement !== document.body) {
+            document.body.appendChild(this.dom.textModal);
+        }
+        if (this.dom.textTextarea) {
+            this.dom.textTextarea.value = text || '';
+        }
+        this.updateModalTextStyleUI({ fontSize, color });
+        if (this.dom.btnDeleteText) {
+            this.dom.btnDeleteText.classList.toggle('hidden', !isExisting);
+        }
+        this.dom.textModal.classList.remove('hidden');
+        setTimeout(() => {
+            if (this.dom.textTextarea) this.dom.textTextarea.focus();
+        }, 60);
+    }
+
+    closeTextModal() {
+        if (this.dom.textModal) {
+            this.dom.textModal.classList.add('hidden');
+        }
+    }
+
+    updateTextStyleControlUI(visible, { fontSize = 16, color = '#111827' } = {}) {
+        if (!this.dom.textStyleControl) return;
+        if (!visible) {
+            this.dom.textStyleControl.classList.add('hidden');
+            return;
+        }
+        const safeSize = Math.min(96, Math.max(8, Math.round(fontSize || 16)));
+        const safeColor = String(color || '#111827').toLowerCase();
+        if (this.dom.textSizeInput && document.activeElement !== this.dom.textSizeInput) {
+            this.dom.textSizeInput.value = safeSize;
+        }
+        if (this.dom.btnTextSizeMinus) this.dom.btnTextSizeMinus.disabled = safeSize <= 8;
+        if (this.dom.btnTextSizePlus) this.dom.btnTextSizePlus.disabled = safeSize >= 96;
+        if (this.dom.textColorOpts) {
+            this.dom.textColorOpts.forEach(btn => {
+                const c = (btn.getAttribute('data-text-color') || '').toLowerCase();
+                btn.classList.toggle('active', c === safeColor);
+            });
+        }
+        this.dom.textStyleControl.classList.remove('hidden');
+    }
+
+    updateModalTextStyleUI({ fontSize = 16, color = '#111827' } = {}) {
+        const safeSize = Math.min(96, Math.max(8, Math.round(fontSize || 16)));
+        const safeColor = String(color || '#111827').toLowerCase();
+        if (this.dom.modalTextSizeInput && document.activeElement !== this.dom.modalTextSizeInput) {
+            this.dom.modalTextSizeInput.value = safeSize;
+        }
+        if (this.dom.btnModalTextSizeMinus) this.dom.btnModalTextSizeMinus.disabled = safeSize <= 8;
+        if (this.dom.btnModalTextSizePlus) this.dom.btnModalTextSizePlus.disabled = safeSize >= 96;
+        if (this.dom.modalTextColorOpts) {
+            this.dom.modalTextColorOpts.forEach(btn => {
+                const c = (btn.getAttribute('data-text-color') || '').toLowerCase();
+                btn.classList.toggle('active', c === safeColor);
+            });
         }
     }
 
@@ -753,23 +838,31 @@ class FluxPdfUI {
         if (!this.dom.resizeBox) return;
         if (!annot) {
             this.dom.resizeBox.style.display = 'none';
-            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode', 'line-selected');
+            this.dom.resizeBox.classList.remove('comment-selected', 'move-mode', 'transform-mode', 'line-selected', 'text-selected');
             return;
         }
 
-        this.dom.resizeBox.classList.toggle('move-mode', activeTool === 'move');
+        this.dom.resizeBox.classList.remove('move-mode');
+        this.dom.resizeBox.classList.toggle('transform-mode', activeTool === 'transform');
 
         let pxLeft, pxTop, pxW, pxH;
         if (annot.type === 'highlight') {
-            this.dom.resizeBox.classList.remove('comment-selected');
+            this.dom.resizeBox.classList.remove('comment-selected', 'text-selected');
             this.dom.resizeBox.classList.toggle('line-selected', annot.highlightMode === 'line');
+            pxLeft = annot.x * currentW;
+            pxTop = annot.y * currentH;
+            pxW = annot.width * currentW;
+            pxH = annot.height * currentH;
+        } else if (annot.type === 'text') {
+            this.dom.resizeBox.classList.remove('comment-selected', 'line-selected');
+            this.dom.resizeBox.classList.add('text-selected');
             pxLeft = annot.x * currentW;
             pxTop = annot.y * currentH;
             pxW = annot.width * currentW;
             pxH = annot.height * currentH;
         } else if (annot.type === 'comment') {
             this.dom.resizeBox.classList.add('comment-selected');
-            this.dom.resizeBox.classList.remove('line-selected');
+            this.dom.resizeBox.classList.remove('line-selected', 'text-selected');
             const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
             pxLeft = annot.x * currentW - curSize / 2;
             pxTop = annot.y * currentH - curSize / 2;
@@ -784,7 +877,7 @@ class FluxPdfUI {
         this.dom.resizeBox.style.height = `${pxH}px`;
     }
 
-    renderAnnotations(currentAnnots, currentW, currentH, getRgbaFn, handlers) {
+    renderAnnotations(currentAnnots, currentW, currentH, getRgbaFn, handlers, renderedZoom = 1) {
         if (!this.dom.annotationLayer) return;
         this.dom.annotationLayer.innerHTML = '';
 
@@ -800,6 +893,22 @@ class FluxPdfUI {
                 el.dataset.id = annot.id;
 
                 el.addEventListener('click', (e) => handlers.onHighlightClick(e, annot));
+                this.dom.annotationLayer.appendChild(el);
+            } else if (annot.type === 'text') {
+                const el = document.createElement('div');
+                el.className = 'annotation-text';
+                el.style.left = `${annot.x * currentW}px`;
+                el.style.top = `${annot.y * currentH}px`;
+                el.style.width = `${annot.width * currentW}px`;
+                el.style.height = `${annot.height * currentH}px`;
+                el.style.fontSize = `${Math.max(4, (annot.fontSize || 16) * (renderedZoom || 1))}px`;
+                el.style.color = annot.color || '#111827';
+                el.textContent = annot.text || '';
+                el.dataset.id = annot.id;
+
+                el.addEventListener('click', (e) => {
+                    if (handlers.onTextClick) handlers.onTextClick(e, annot);
+                });
                 this.dom.annotationLayer.appendChild(el);
             } else if (annot.type === 'comment') {
                 const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);

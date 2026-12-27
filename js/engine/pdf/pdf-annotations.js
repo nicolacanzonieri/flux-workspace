@@ -319,8 +319,9 @@ window.FluxPdfAnnotations = {
 
     renderAnnotations() {
         const currentAnnots = this.state.annotations.filter(a => a.page === this.state.currentPage);
-        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
-        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+        const renderedZoom = this.state.renderedZoom || this.state.zoom || 1;
+        const currentW = this.state.pageWidth * renderedZoom;
+        const currentH = this.state.pageHeight * renderedZoom;
 
         this.ui.renderAnnotations(
             currentAnnots,
@@ -330,21 +331,41 @@ window.FluxPdfAnnotations = {
             {
                 onHighlightClick: (e, annot) => {
                     if (Date.now() - this._lastPinchEndTime < 300) return;
-                    if (this.state.activeTool === 'resize' || this.state.activeTool === 'move') {
+                    if (this.state.activeTool === 'transform') {
                         e.stopPropagation();
                         this.selectAnnotationForResize(annot.id);
+                    }
+                },
+                onTextClick: (e, annot) => {
+                    if (Date.now() - this._lastPinchEndTime < 300) return;
+                    if (this.state.activeTool === 'transform') {
+                        e.stopPropagation();
+                        const now = Date.now();
+                        if (this.state.lastTextTapId === annot.id && (now - this.state.lastTextTapTime) < 320) {
+                            this.state.lastTextTapId = null;
+                            this.state.lastTextTapTime = 0;
+                            this.openTextModal(annot.id);
+                        } else {
+                            this.state.lastTextTapId = annot.id;
+                            this.state.lastTextTapTime = now;
+                            this.selectAnnotationForResize(annot.id);
+                        }
+                    } else if (this.state.activeTool === 'text') {
+                        e.stopPropagation();
+                        this.openTextModal(annot.id);
                     }
                 },
                 onCommentClick: (e, annot) => {
                     e.stopPropagation();
                     if (Date.now() - this._lastPinchEndTime < 300) return;
-                    if (this.state.activeTool === 'resize' || this.state.activeTool === 'move') {
+                    if (this.state.activeTool === 'transform') {
                         this.selectAnnotationForResize(annot.id);
                     } else {
                         this.openCommentModal(annot.id, annot.text);
                     }
                 }
-            }
+            },
+            renderedZoom
         );
     },
 
@@ -391,10 +412,369 @@ window.FluxPdfAnnotations = {
         this.saveAnnotations();
     },
 
+    // --- PDF TEXT ANNOTATIONS ---
+
+    measurePdfTextBoxNormSize(text, fontSize, pageW, pageH, fixedWidthNorm = null) {
+        const safeW = pageW || 600;
+        const safeH = pageH || 800;
+        const safeFont = Math.min(96, Math.max(8, fontSize || 16));
+        const padX = 12;
+        const padY = 8;
+        const lineHeight = safeFont * 1.25;
+
+        const canvas = this._textMeasureCanvas || (this._textMeasureCanvas = document.createElement('canvas'));
+        const ctx = canvas.getContext('2d');
+        ctx.font = `${safeFont}px Helvetica, Arial, sans-serif`;
+
+        const rawLines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+        let maxRawLineW = 0;
+        for (let i = 0; i < rawLines.length; i++) {
+            const w = ctx.measureText(rawLines[i] || ' ').width;
+            if (w > maxRawLineW) maxRawLineW = w;
+        }
+
+        const boxW = fixedWidthNorm
+            ? Math.max(48, fixedWidthNorm * safeW)
+            : Math.min(Math.max(60, safeW * 0.85), Math.max(48, maxRawLineW + padX + 4));
+        const maxInnerW = Math.max(20, boxW - padX);
+
+        let totalLines = 0;
+        for (let i = 0; i < rawLines.length; i++) {
+            const line = rawLines[i];
+            if (!line) {
+                totalLines++;
+                continue;
+            }
+            const words = line.split(/\s+/);
+            let cur = '';
+            for (let w = 0; w < words.length; w++) {
+                const candidate = cur ? `${cur} ${words[w]}` : words[w];
+                if (ctx.measureText(candidate).width <= maxInnerW || !cur) {
+                    cur = candidate;
+                } else {
+                    totalLines++;
+                    cur = words[w];
+                }
+            }
+            totalLines++;
+        }
+
+        const boxH = Math.max(lineHeight + padY, totalLines * lineHeight + padY);
+        return {
+            width: Math.min(1, boxW / safeW),
+            height: Math.min(1, boxH / safeH)
+        };
+    },
+
+    openTextModal(annotId = null, restoreDraft = null) {
+        let text = '';
+        let fontSize = this.state.defaultTextFontSize || 16;
+        let color = this.state.defaultTextColor || '#111827';
+        let isExisting = false;
+
+        if (annotId) {
+            const annot = this.state.annotations.find(a => a.id === annotId && a.type === 'text');
+            if (annot) {
+                text = annot.text || '';
+                fontSize = Math.min(96, Math.max(8, Math.round(annot.fontSize || fontSize)));
+                color = annot.color || color;
+                this.state.activeEditingTextId = annotId;
+                this.state.pendingTextCoord = null;
+                isExisting = true;
+            } else {
+                this.state.activeEditingTextId = null;
+            }
+        } else {
+            this.state.activeEditingTextId = null;
+        }
+
+        if (restoreDraft) {
+            if (typeof restoreDraft.text === 'string') text = restoreDraft.text;
+            if (Number.isFinite(restoreDraft.fontSize)) fontSize = Math.min(96, Math.max(8, Math.round(restoreDraft.fontSize)));
+            if (restoreDraft.color) color = restoreDraft.color;
+        }
+
+        this.state.modalTextFontSize = fontSize;
+        this.state.modalTextColor = color;
+        this.ui.openTextModal({ text, fontSize, color, isExisting });
+    },
+
+    closeTextModal() {
+        this.ui.closeTextModal();
+        this.state.activeEditingTextId = null;
+        this.state.pendingTextCoord = null;
+        this.clearAllTouchState();
+    },
+
+    saveTextModal() {
+        const rawText = (this.dom.textTextarea ? this.dom.textTextarea.value : '').replace(/\r\n?/g, '\n');
+        if (!rawText.trim()) {
+            if (this.state.activeEditingTextId) {
+                const targetId = this.state.activeEditingTextId;
+                this.pushHistoryState();
+                this.state.annotations = this.state.annotations.filter(a => a.id !== targetId);
+                if (this.state.selectedAnnotId === targetId) this.state.selectedAnnotId = null;
+                this.closeTextModal();
+                this.renderAnnotations();
+                this.updateResizeBox();
+                this.saveAnnotations();
+            } else {
+                this.closeTextModal();
+            }
+            return;
+        }
+
+        const fontSize = Math.min(96, Math.max(8, Math.round(this.state.modalTextFontSize || 16)));
+        const color = this.state.modalTextColor || '#111827';
+        this.state.defaultTextFontSize = fontSize;
+        this.state.defaultTextColor = color;
+        try {
+            localStorage.setItem('flux-pdf-text-size', String(fontSize));
+            localStorage.setItem('flux-pdf-text-color', color);
+        } catch (_) {}
+
+        const pageW = this.state.pageWidth || 600;
+        const pageH = this.state.pageHeight || 800;
+
+        this.pushHistoryState();
+        if (this.state.activeEditingTextId) {
+            const annot = this.state.annotations.find(a => a.id === this.state.activeEditingTextId && a.type === 'text');
+            if (annot) {
+                annot.text = rawText;
+                annot.fontSize = fontSize;
+                annot.color = color;
+                const measured = this.measurePdfTextBoxNormSize(rawText, fontSize, pageW, pageH, annot.width);
+                annot.height = Math.max(annot.height, measured.height);
+                if (annot.y + annot.height > 1) {
+                    annot.y = Math.max(0, 1 - annot.height);
+                }
+            }
+        } else if (this.state.pendingTextCoord) {
+            const { width, height } = this.measurePdfTextBoxNormSize(rawText, fontSize, pageW, pageH);
+            const x = Math.max(0, Math.min(1 - width, this.state.pendingTextCoord.x));
+            const y = Math.max(0, Math.min(1 - height, this.state.pendingTextCoord.y));
+            const newAnnot = {
+                id: 'txt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                type: 'text',
+                page: this.state.currentPage,
+                x,
+                y,
+                width,
+                height,
+                text: rawText,
+                fontSize,
+                color
+            };
+            this.state.annotations.push(newAnnot);
+        }
+
+        this.closeTextModal();
+        this.renderAnnotations();
+        this.updateResizeBox();
+        this.saveAnnotations();
+    },
+
+    deleteTextFromModal() {
+        const targetId = this.state.activeEditingTextId;
+        if (!targetId) {
+            this.closeTextModal();
+            return;
+        }
+        this.pushHistoryState();
+        this.state.annotations = this.state.annotations.filter(a => a.id !== targetId);
+        if (this.state.selectedAnnotId === targetId) this.state.selectedAnnotId = null;
+        this.closeTextModal();
+        this.renderAnnotations();
+        this.updateResizeBox();
+        this.saveAnnotations();
+    },
+
+    updateTextStyleControl() {
+        if (this.state.activeTool !== 'transform' || !this.state.selectedAnnotId) {
+            this.ui.updateTextStyleControlUI(false);
+            return;
+        }
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'text') {
+            this.ui.updateTextStyleControlUI(false);
+            return;
+        }
+        this.ui.updateTextStyleControlUI(true, {
+            fontSize: annot.fontSize || 16,
+            color: annot.color || '#111827'
+        });
+    },
+
+    changeSelectedTextFontSize(delta) {
+        if (this.dom.textSizeInput && document.activeElement === this.dom.textSizeInput) {
+            this.dom.textSizeInput.blur();
+        }
+        if (!this.state.selectedAnnotId) return;
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'text') return;
+        const cur = Math.min(96, Math.max(8, Math.round(annot.fontSize || 16)));
+        const next = Math.min(96, Math.max(8, cur + delta));
+        if (next === cur) return;
+        this.applySelectedTextFontSizePx(next, true);
+    },
+
+    applySelectedTextFontSizePx(val, pushHistory = true) {
+        if (!this.state.selectedAnnotId) return;
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'text') return;
+
+        const target = Math.min(96, Math.max(8, Math.round(val)));
+        this.state.defaultTextFontSize = target;
+        try { localStorage.setItem('flux-pdf-text-size', String(target)); } catch (_) {}
+
+        if (pushHistory) this.pushHistoryState();
+        annot.fontSize = target;
+        const measured = this.measurePdfTextBoxNormSize(annot.text || '', target, this.state.pageWidth || 600, this.state.pageHeight || 800, annot.width);
+        annot.height = Math.max(annot.height, measured.height);
+        if (annot.y + annot.height > 1) {
+            annot.y = Math.max(0, 1 - annot.height);
+        }
+
+        this._annotationsDirty = true;
+        this.renderAnnotations();
+        this.updateResizeBox();
+        this.saveAnnotations();
+        this.syncHistoryUI();
+    },
+
+    applySelectedTextColor(hex) {
+        if (!hex || !this.state.selectedAnnotId) return;
+        const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+        if (!annot || annot.type !== 'text') return;
+
+        this.state.defaultTextColor = hex;
+        try { localStorage.setItem('flux-pdf-text-color', hex); } catch (_) {}
+
+        this.pushHistoryState();
+        annot.color = hex;
+        this._annotationsDirty = true;
+        this.renderAnnotations();
+        this.updateTextStyleControl();
+        this.saveAnnotations();
+    },
+
+    setupTextEvents() {
+        if (this.dom.textStyleControl) {
+            this.dom.textStyleControl.addEventListener('pointerdown', (e) => e.stopPropagation());
+            this.dom.textStyleControl.addEventListener('mousedown', (e) => e.stopPropagation());
+        }
+        if (this.dom.btnTextSizeMinus) {
+            this.dom.btnTextSizeMinus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeSelectedTextFontSize(-2);
+            });
+        }
+        if (this.dom.btnTextSizePlus) {
+            this.dom.btnTextSizePlus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeSelectedTextFontSize(2);
+            });
+        }
+        if (this.dom.textSizeInput) {
+            this.bindDirectSizeInput(
+                this.dom.textSizeInput,
+                () => {
+                    const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+                    return annot && annot.type === 'text' ? Math.round(annot.fontSize || 16) : 16;
+                },
+                (val, pushHist) => this.applySelectedTextFontSizePx(val, pushHist),
+                () => 96
+            );
+        }
+        if (this.dom.textColorOpts) {
+            this.dom.textColorOpts.forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const hex = btn.getAttribute('data-text-color');
+                    if (hex) this.applySelectedTextColor(hex);
+                });
+            });
+        }
+        if (this.dom.btnTextEdit) {
+            this.dom.btnTextEdit.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (this.state.selectedAnnotId) {
+                    this.openTextModal(this.state.selectedAnnotId);
+                }
+            });
+        }
+
+        if (this.dom.textModal) {
+            this.dom.textModal.addEventListener('click', (e) => {
+                if (e.target === this.dom.textModal) this.closeTextModal();
+            });
+        }
+        if (this.dom.btnCloseTextModal) {
+            this.dom.btnCloseTextModal.addEventListener('click', () => this.closeTextModal());
+        }
+        if (this.dom.btnSaveText) {
+            this.dom.btnSaveText.addEventListener('click', () => this.saveTextModal());
+        }
+        if (this.dom.btnDeleteText) {
+            this.dom.btnDeleteText.addEventListener('click', () => this.deleteTextFromModal());
+        }
+
+        const updateModalSize = (val) => {
+            const clamped = Math.min(96, Math.max(8, Math.round(val)));
+            this.state.modalTextFontSize = clamped;
+            this.ui.updateModalTextStyleUI({
+                fontSize: clamped,
+                color: this.state.modalTextColor || '#111827'
+            });
+        };
+        if (this.dom.btnModalTextSizeMinus) {
+            this.dom.btnModalTextSizeMinus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                updateModalSize((this.state.modalTextFontSize || 16) - 2);
+            });
+        }
+        if (this.dom.btnModalTextSizePlus) {
+            this.dom.btnModalTextSizePlus.addEventListener('click', (e) => {
+                e.stopPropagation();
+                updateModalSize((this.state.modalTextFontSize || 16) + 2);
+            });
+        }
+        if (this.dom.modalTextSizeInput) {
+            this.dom.modalTextSizeInput.addEventListener('input', () => {
+                const parsed = parseInt(this.dom.modalTextSizeInput.value, 10);
+                if (Number.isFinite(parsed) && parsed >= 8) {
+                    updateModalSize(parsed);
+                }
+            });
+            const commitModalSize = () => {
+                const parsed = parseInt(this.dom.modalTextSizeInput.value, 10);
+                updateModalSize(Number.isFinite(parsed) ? parsed : (this.state.modalTextFontSize || 16));
+                this.dom.modalTextSizeInput.value = this.state.modalTextFontSize;
+            };
+            this.dom.modalTextSizeInput.addEventListener('change', commitModalSize);
+            this.dom.modalTextSizeInput.addEventListener('blur', commitModalSize);
+        }
+        if (this.dom.modalTextColorOpts) {
+            this.dom.modalTextColorOpts.forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const hex = btn.getAttribute('data-text-color');
+                    if (hex) {
+                        this.state.modalTextColor = hex;
+                        this.ui.updateModalTextStyleUI({
+                            fontSize: this.state.modalTextFontSize || 16,
+                            color: hex
+                        });
+                    }
+                });
+            });
+        }
+    },
+
     selectAnnotationForResize(annotId) {
         const changed = this.state.selectedAnnotId !== annotId;
         this.state.selectedAnnotId = annotId;
-        if (changed && this.state.activeTool === 'resize') {
+        if (changed && this.state.activeTool === 'transform') {
             this.closeHighlightColorPopup();
         }
         this.updateResizeBox();
@@ -403,8 +783,7 @@ window.FluxPdfAnnotations = {
     updateResizeBox() {
         if (!this.dom.resizeBox) return;
         const canShowResizeBox = (
-            this.state.activeTool === 'resize' ||
-            this.state.activeTool === 'move' ||
+            this.state.activeTool === 'transform' ||
             this.state.activeTool === 'highlight'
         );
         let annot = null;
@@ -424,6 +803,7 @@ window.FluxPdfAnnotations = {
 
         this.updateCommentSizeControl();
         this.updateHighlightSizeControl();
+        this.updateTextStyleControl();
         this.syncHighlightColorVisibility();
     },
 
@@ -431,10 +811,10 @@ window.FluxPdfAnnotations = {
         if (!this.dom.highlightColorSection) return;
 
         const isHighlightTool = this.state.activeTool === 'highlight';
-        const isResizeOrMove = this.state.activeTool === 'resize' || this.state.activeTool === 'move';
+        const isTransform = this.state.activeTool === 'transform';
 
         let selectedHighlight = null;
-        if (isResizeOrMove && this.state.selectedAnnotId) {
+        if (isTransform && this.state.selectedAnnotId) {
             const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
             if (annot && annot.type === 'highlight') {
                 selectedHighlight = annot;
@@ -458,9 +838,6 @@ window.FluxPdfAnnotations = {
             this.dom.highlightColorSection.classList.remove('hidden');
             this.state.highlightColor = selectedHighlight.color || 'yellow';
             this.updateHighlightColorUI();
-            if (this.state.activeTool === 'move') {
-                this.openHighlightColorPopup();
-            }
         } else {
             this.dom.highlightColorSection.classList.add('hidden');
             this.closeHighlightColorPopup();
@@ -476,7 +853,7 @@ window.FluxPdfAnnotations = {
     },
 
     updateCommentSizeControl() {
-        if (this.state.activeTool !== 'resize' || !this.state.selectedAnnotId) {
+        if (this.state.activeTool !== 'transform' || !this.state.selectedAnnotId) {
             this.ui.updateCommentSizeControlUI(false, 28);
             return;
         }
@@ -547,7 +924,7 @@ window.FluxPdfAnnotations = {
 
     updateHighlightSizeControl() {
         const isColorPopupOpen = this.dom.highlightColorPopup && !this.dom.highlightColorPopup.classList.contains('hidden');
-        if (this.state.activeTool !== 'resize' || !this.state.selectedAnnotId || isColorPopupOpen) {
+        if (this.state.activeTool !== 'transform' || !this.state.selectedAnnotId || isColorPopupOpen) {
             this.ui.updateHighlightSizeControlUI(false);
             return;
         }
@@ -645,7 +1022,7 @@ window.FluxPdfAnnotations = {
 
         for (let i = pageAnnots.length - 1; i >= 0; i--) {
             const ann = pageAnnots[i];
-            if (ann.type === 'highlight') {
+            if (ann.type === 'highlight' || ann.type === 'text') {
                 if (normX >= ann.x && normX <= ann.x + ann.width && normY >= ann.y && normY <= ann.y + ann.height) {
                     return ann;
                 }
@@ -671,7 +1048,7 @@ window.FluxPdfAnnotations = {
         const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
 
         let left, top, width, height;
-        if (annot.type === 'highlight') {
+        if (annot.type === 'highlight' || annot.type === 'text') {
             left = annot.x * currentW;
             top = annot.y * currentH;
             width = annot.width * currentW;
@@ -768,7 +1145,7 @@ window.FluxPdfAnnotations = {
         const finalLeft = Math.max(0, Math.min(currentW - b.width, b.left + dx));
         const finalTop = Math.max(0, Math.min(currentH - b.height, b.top + dy));
 
-        if (annot.type === 'highlight') {
+        if (annot.type === 'highlight' || annot.type === 'text') {
             annot.x = finalLeft / currentW;
             annot.y = finalTop / currentH;
         } else if (annot.type === 'comment') {

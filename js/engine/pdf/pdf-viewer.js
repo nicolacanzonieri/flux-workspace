@@ -40,7 +40,7 @@ class FluxPdfViewer {
         this.state = {
             currentPage: 1,
             totalPages: 0,
-            activeTool: 'select',
+            activeTool: 'pan',
             navMode: 'arrows',
             edgeZoneWidthPct: 15,
             toolbarPosition: localStorage.getItem('flux-pdf-toolbar-pos') === 'top' ? 'top' : 'bottom',
@@ -77,6 +77,13 @@ class FluxPdfViewer {
             pendingCommentCoord: null,
             activeEditingCommentId: null,
 
+            pendingTextCoord: null,
+            activeEditingTextId: null,
+            defaultTextFontSize: Math.min(96, Math.max(8, parseInt(localStorage.getItem('flux-pdf-text-size'), 10) || 16)),
+            defaultTextColor: localStorage.getItem('flux-pdf-text-color') || '#111827',
+            modalTextFontSize: 16,
+            modalTextColor: '#111827',
+
             highlightColor: localStorage.getItem('flux-pdf-highlight-color') || 'yellow',
             highlightMode: (() => {
                 const m = localStorage.getItem('flux-pdf-highlight-mode');
@@ -90,13 +97,21 @@ class FluxPdfViewer {
             preGestureSelectedAnnotId: null,
             isResizing: false,
             isMovingSelected: false,
-            moveToolPendingDeselect: false,
-            resizeToolPendingDeselect: false,
+            transformPendingDeselect: false,
             highlightToolPendingDeselect: false,
             hasPushedHistoryForDrag: false,
             activeResizeHandle: null,
             resizeStartClient: { x: 0, y: 0 },
-            resizeInitialBounds: null
+            resizeInitialBounds: null,
+
+            lastTextTapTime: 0,
+            lastTextTapId: null,
+
+            activePenId: null,
+            lastPenActivityTime: 0,
+            isTouchHighlightTentative: false,
+            touchHighlightStartTime: 0,
+            pendingTouchPan: null
         };
 
         const savedNavDelay = parseInt(localStorage.getItem('flux-pdf-nav-delay'), 10);
@@ -439,7 +454,7 @@ class FluxPdfViewer {
             }, { capture: true });
             this.dom.overlay.addEventListener('pointerup', (e) => {
                 // Defer arrow reveal past synthetic click dispatch so WebKit doesn't suppress button clicks
-                if (!e.target.closest('.pdf-toolbar, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control')) {
+                if (!e.target.closest('.pdf-toolbar, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control, .pdf-text-style-control')) {
                     setTimeout(() => {
                         if (this.dom.overlay && !this.dom.overlay.classList.contains('hidden')) {
                             this.showNavArrows();
@@ -461,6 +476,7 @@ class FluxPdfViewer {
         this.setupResizeBoxEvents();
         this.setupHighlightColorEvents();
         this.setupHighlightModeEvents();
+        this.setupTextEvents();
         this.setToolbarPosition(this.state.toolbarPosition);
         if (window.flux && window.flux.state) {
             if (window.flux.state.pdfNavMode) {
@@ -664,6 +680,7 @@ class FluxPdfViewer {
     selectTool(tool) {
         this.clearAllTouchState();
         if (tool === 'highlighter') tool = 'highlight';
+        if (tool === 'move' || tool === 'resize') tool = 'transform';
         this.state.activeTool = tool;
         this.ui.selectToolUI(tool);
 
@@ -672,12 +689,13 @@ class FluxPdfViewer {
             if (sel && sel.removeAllRanges) sel.removeAllRanges();
         }
 
-        if (tool !== 'resize' && tool !== 'move') {
+        if (tool !== 'transform') {
             this.selectAnnotationForResize(null);
         } else {
             this.updateResizeBox();
         }
         this.updateCommentSizeControl();
+        this.updateTextStyleControl();
         this.syncHighlightColorVisibility();
         if (window.flux && window.flux.scheduleRuntimeSnapshot) {
             window.flux.scheduleRuntimeSnapshot(1000);
@@ -730,6 +748,7 @@ class FluxPdfViewer {
             return { status: 'closed' };
         }
         const isCommentOpen = !!(this.dom.commentModal && !this.dom.commentModal.classList.contains('hidden'));
+        const isTextOpen = !!(this.dom.textModal && !this.dom.textModal.classList.contains('hidden'));
         return {
             status,
             elementId: this.elementId,
@@ -749,7 +768,13 @@ class FluxPdfViewer {
             commentModalOpen: isCommentOpen,
             activeEditingCommentId: this.state.activeEditingCommentId || null,
             pendingCommentCoord: this.state.pendingCommentCoord || null,
-            commentDraftText: isCommentOpen && this.dom.commentTextarea ? this.dom.commentTextarea.value : ''
+            commentDraftText: isCommentOpen && this.dom.commentTextarea ? this.dom.commentTextarea.value : '',
+            textModalOpen: isTextOpen,
+            activeEditingTextId: this.state.activeEditingTextId || null,
+            pendingTextCoord: this.state.pendingTextCoord || null,
+            textDraftText: isTextOpen && this.dom.textTextarea ? this.dom.textTextarea.value : '',
+            modalTextFontSize: this.state.modalTextFontSize || this.state.defaultTextFontSize || 16,
+            modalTextColor: this.state.modalTextColor || this.state.defaultTextColor || '#111827'
         };
     }
 
@@ -796,7 +821,7 @@ class FluxPdfViewer {
         this.ui.hideEdgeHints();
         this.syncHistoryUI();
         this.showNavArrows();
-        const initialTool = restoreState && ('activeTool' in restoreState) ? restoreState.activeTool : 'select';
+        const initialTool = restoreState && ('activeTool' in restoreState) ? restoreState.activeTool : 'pan';
         this.selectTool(initialTool);
         if (restoreState && restoreState.highlightColor) {
             this.state.highlightColor = restoreState.highlightColor;
@@ -989,6 +1014,13 @@ class FluxPdfViewer {
                     if (restoreState.commentModalOpen) {
                         this.state.pendingCommentCoord = restoreState.pendingCommentCoord || null;
                         this.openCommentModal(restoreState.activeEditingCommentId || null, restoreState.commentDraftText || '');
+                    } else if (restoreState.textModalOpen) {
+                        this.state.pendingTextCoord = restoreState.pendingTextCoord || null;
+                        this.openTextModal(restoreState.activeEditingTextId || null, {
+                            text: restoreState.textDraftText || '',
+                            fontSize: restoreState.modalTextFontSize || this.state.defaultTextFontSize || 16,
+                            color: restoreState.modalTextColor || this.state.defaultTextColor || '#111827'
+                        });
                     }
                 }
             } else {
@@ -1097,7 +1129,7 @@ class FluxPdfViewer {
                 this.ui.setSplitFocused(true);
             }
             const isInteractiveTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest(
-                'input, textarea, select, button, [role="button"], .pdf-toolbar, .pdf-header, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control'
+                'input, textarea, select, button, [role="button"], .pdf-toolbar, .pdf-header, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control, .pdf-text-style-control'
             );
             const isTextLayerTarget = fromPointerEvent && fromPointerEvent.target && fromPointerEvent.target.closest('#pdf-text-layer');
             if (isTextLayerTarget) {
@@ -1232,7 +1264,7 @@ class FluxPdfViewer {
         if (e.pointerType === 'mouse' && e.button !== 0) return false;
         const tool = this.state.activeTool;
         if (tool && tool !== 'pan' && tool !== 'select') return false;
-        if (e.target && e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .annotation-comment-marker, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control')) {
+        if (e.target && e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .annotation-comment-marker, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control, .pdf-text-style-control')) {
             return false;
         }
         if (tool === 'select' && window.getSelection) {
@@ -2012,16 +2044,62 @@ class FluxPdfViewer {
         return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
     }
 
+    getPalmRejectionMode() {
+        return (window.flux && window.flux.state && window.flux.state.palmRejectionMode) ||
+            localStorage.getItem('flux-palm-rejection-mode') ||
+            'auto';
+    }
+
+    notifyStylusActivity(isContact = false) {
+        if (isContact) {
+            this.state.lastPenActivityTime = Date.now();
+        }
+        if (window.flux && window.flux.whiteboard && typeof window.flux.whiteboard.notifyStylusActivity === 'function') {
+            window.flux.whiteboard.notifyStylusActivity(isContact);
+        } else {
+            try { localStorage.setItem('flux-stylus-detected', 'true'); } catch (_) {}
+        }
+    }
+
+    isPalmRejectionActiveForHighlight() {
+        const mode = this.getPalmRejectionMode();
+        if (mode === 'stylus') return true;
+        if (mode === 'auto') {
+            return !!(
+                (window.flux && window.flux.whiteboard && window.flux.whiteboard.config && window.flux.whiteboard.config.stylusDetected) ||
+                localStorage.getItem('flux-stylus-detected') === 'true'
+            );
+        }
+        return false;
+    }
+
+    isOversizedPalmContact(e) {
+        if (this.getPalmRejectionMode() === 'off') return false;
+        return (e.width || 0) > 95 || (e.height || 0) > 95;
+    }
+
+    abortTentativeTouchHighlight() {
+        this.state.isTouchHighlightTentative = false;
+        this.state.drawStartNorm = null;
+        this.state.isInteracting = false;
+        this.clearTextHighlightPreview();
+        if (this.dom.selectionBox) this.dom.selectionBox.style.display = 'none';
+    }
+
     clearAllTouchState() {
         this._isTrackpadGesturing = false;
         this._gestureLastScale = 1;
         this.state.activePointers.clear();
+        this.state.activePenId = null;
+        this.state.pendingTouchPan = null;
+        this.state.isTouchHighlightTentative = false;
         this.state.isPinching = false;
         this.state.prevPinchDist = 0;
         this.state.prevPinchMidX = 0;
         this.state.prevPinchMidY = 0;
         this.state.isInteracting = false;
         this.state.isMovingSelected = false;
+        this.state.transformPendingDeselect = false;
         this.state.drawStartNorm = null;
         this.clearTextHighlightPreview();
         if (this.dom.selectionBox) this.dom.selectionBox.style.display = 'none';
@@ -2029,8 +2107,19 @@ class FluxPdfViewer {
 
     handlePointerDown(e) {
         if (!this.pdfDoc) return;
-        if (e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .annotation-comment-marker, .pdf-comment-size-control, .pdf-highlight-color-control')) {
+        if (e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .annotation-comment-marker, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control, .pdf-text-style-control')) {
             return;
+        }
+
+        if (e.pointerType === 'pen') {
+            this.notifyStylusActivity(true);
+            if (this.state.isTouchHighlightTentative) {
+                this.abortTentativeTouchHighlight();
+            }
+            this.state.pendingTouchPan = null;
+            this.state.activePenId = e.pointerId;
+        } else if (e.pointerType === 'touch') {
+            if (this.state.activePenId !== null) return;
         }
 
         const isOnPage = !!e.target.closest('.pdf-canvas-wrapper');
@@ -2054,8 +2143,9 @@ class FluxPdfViewer {
             this.state.isPinching = true;
             this.state.isInteracting = false;
             this.state.isMovingSelected = false;
-            this.state.moveToolPendingDeselect = false;
-            this.state.resizeToolPendingDeselect = false;
+            this.state.pendingTouchPan = null;
+            this.state.isTouchHighlightTentative = false;
+            this.state.transformPendingDeselect = false;
             this.state.highlightToolPendingDeselect = false;
             this.state.drawStartNorm = null;
             this.clearTextHighlightPreview();
@@ -2077,16 +2167,51 @@ class FluxPdfViewer {
             this.state.isPinching = false;
             this.state.preGestureSelectedAnnotId = this.state.selectedAnnotId;
 
-            if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment') && !isOnPage) {
+            // Palm rejection for touch input when Highlighter tool is active
+            if (e.pointerType === 'touch' && this.state.activeTool === 'highlight') {
+                if (this.isOversizedPalmContact(e)) {
+                    this.state.activePointers.delete(e.pointerId);
+                    this.state.isInteracting = false;
+                    return;
+                }
+                if (this.isPalmRejectionActiveForHighlight()) {
+                    if (Date.now() - this.state.lastPenActivityTime < 120) {
+                        this.state.activePointers.delete(e.pointerId);
+                        this.state.isInteracting = false;
+                        return;
+                    }
+                    this.state.pendingTouchPan = {
+                        pointerId: e.pointerId,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        lastX: e.clientX,
+                        lastY: e.clientY,
+                        activated: false
+                    };
+                    this.state.isInteracting = true;
+                    this.state.pointerDownPos = { x: e.clientX, y: e.clientY };
+                    this.state.stageStartPos = { x: this.state.panX, y: this.state.panY };
+                    return;
+                }
+                if (this.getPalmRejectionMode() !== 'off' && (Date.now() - this.state.lastPenActivityTime < 350)) {
+                    this.state.activePointers.delete(e.pointerId);
+                    this.state.isInteracting = false;
+                    return;
+                }
+                this.state.isTouchHighlightTentative = true;
+                this.state.touchHighlightStartTime = Date.now();
+            }
+
+            if ((this.state.activeTool === 'highlight' || this.state.activeTool === 'eraser' || this.state.activeTool === 'comment' || this.state.activeTool === 'text') && !isOnPage) {
                 this.state.isInteracting = false;
+                this.state.isTouchHighlightTentative = false;
                 return;
             }
 
             this.state.isInteracting = true;
             this.state.pointerDownPos = { x: e.clientX, y: e.clientY };
             this.state.stageStartPos = { x: this.state.panX, y: this.state.panY };
-            this.state.moveToolPendingDeselect = false;
-            this.state.resizeToolPendingDeselect = false;
+            this.state.transformPendingDeselect = false;
             this.state.highlightToolPendingDeselect = false;
 
             const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
@@ -2121,26 +2246,19 @@ class FluxPdfViewer {
                     this.dom.selectionBox.style.width = '0px';
                     this.dom.selectionBox.style.height = '0px';
                 }
-            } else if (this.state.activeTool === 'resize') {
+            } else if (this.state.activeTool === 'transform') {
                 const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
                 const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
                 if (hit) {
                     this.selectAnnotationForResize(hit.id);
-                    this.state.resizeToolPendingDeselect = false;
-                } else {
-                    this.state.resizeToolPendingDeselect = true;
-                }
-            } else if (this.state.activeTool === 'move') {
-                const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
-                const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
-                if (hit) {
-                    this.selectAnnotationForResize(hit.id);
-                    this.state.moveToolPendingDeselect = false;
+                    this.state.transformPendingDeselect = false;
                     this.startMoveOperation(e, hit);
                 } else if (this.state.selectedAnnotId) {
-                    this.state.moveToolPendingDeselect = true;
+                    this.state.transformPendingDeselect = true;
                     const currentSel = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
                     if (currentSel) this.startMoveOperation(e, currentSel);
+                } else {
+                    this.state.transformPendingDeselect = true;
                 }
             }
         }
@@ -2150,6 +2268,10 @@ class FluxPdfViewer {
         if (e.pointerType === 'mouse' && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
             this._lastMouseClientPos = { x: e.clientX, y: e.clientY };
         }
+        if (e.pointerType === 'pen' && e.buttons > 0) {
+            this.notifyStylusActivity(true);
+        }
+        if (e.pointerType === 'touch' && this.state.activePenId !== null) return;
         if (!this.state.activePointers.has(e.pointerId)) return;
         this.state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -2192,6 +2314,29 @@ class FluxPdfViewer {
         }
 
         if (this.state.isPinching || !this.state.isInteracting) return;
+
+        // Touch pan while Highlighter + Palm Rejection are active
+        if (this.state.pendingTouchPan && this.state.pendingTouchPan.pointerId === e.pointerId) {
+            if (e.cancelable) e.preventDefault();
+            const ptp = this.state.pendingTouchPan;
+            const totalDist = Math.hypot(e.clientX - ptp.startX, e.clientY - ptp.startY);
+            if (!ptp.activated && totalDist > 10) {
+                ptp.activated = true;
+            }
+            if (ptp.activated) {
+                this.state.panX += (e.clientX - ptp.lastX);
+                this.state.panY += (e.clientY - ptp.lastY);
+                this.clampPan();
+                this.requestTransformUpdate();
+                if (window.flux && window.flux.scheduleRuntimeSnapshot) {
+                    window.flux.scheduleRuntimeSnapshot(1000);
+                }
+            }
+            ptp.lastX = e.clientX;
+            ptp.lastY = e.clientY;
+            return;
+        }
+
         if (this.state.activeTool === 'select') return;
 
         e.preventDefault();
@@ -2199,10 +2344,10 @@ class FluxPdfViewer {
         const dx = e.clientX - this.state.pointerDownPos.x;
         const dy = e.clientY - this.state.pointerDownPos.y;
 
-        if (this.state.activeTool === 'move' && this.state.isMovingSelected) {
+        if (this.state.activeTool === 'transform' && this.state.isMovingSelected) {
             const dist = Math.hypot(dx, dy);
             if (dist > 4) {
-                this.state.moveToolPendingDeselect = false;
+                this.state.transformPendingDeselect = false;
                 this.handleMovePointerMove(e);
             }
             return;
@@ -2254,7 +2399,21 @@ class FluxPdfViewer {
     }
 
     handlePointerUp(e) {
+        if (e.pointerType === 'pen' && this.state.activePenId === e.pointerId) {
+            this.state.activePenId = null;
+            this.state.lastPenActivityTime = Date.now();
+        }
         this.state.activePointers.delete(e.pointerId);
+
+        if (this.state.pendingTouchPan && this.state.pendingTouchPan.pointerId === e.pointerId) {
+            this.state.pendingTouchPan = null;
+            this.state.isInteracting = false;
+            return;
+        }
+
+        if (e.pointerType === 'touch' && this.state.isTouchHighlightTentative) {
+            this.state.isTouchHighlightTentative = false;
+        }
 
         if (this.state.isPinching) {
             if (this.state.activePointers.size === 0) {
@@ -2262,8 +2421,7 @@ class FluxPdfViewer {
                 this._lastPinchEndTime = Date.now();
                 this.state.prevPinchDist = 0;
                 this.state.isInteracting = false;
-                this.state.resizeToolPendingDeselect = false;
-                this.state.moveToolPendingDeselect = false;
+                this.state.transformPendingDeselect = false;
                 this.state.highlightToolPendingDeselect = false;
                 this.dom.selectionBox.style.display = 'none';
                 if (Math.abs(this.state.zoom - (this.state.renderedZoom || 1)) > 0.005) {
@@ -2282,24 +2440,28 @@ class FluxPdfViewer {
 
         const distDragged = Math.hypot(e.clientX - this.state.pointerDownPos.x, e.clientY - this.state.pointerDownPos.y);
 
-        if (this.state.activeTool === 'resize') {
-            if (this.state.resizeToolPendingDeselect && distDragged < 8) {
-                this.selectAnnotationForResize(null);
-            }
-            this.state.resizeToolPendingDeselect = false;
-            return;
-        }
-
-        if (this.state.activeTool === 'move') {
-            if (this.state.moveToolPendingDeselect) {
+        if (this.state.activeTool === 'transform') {
+            if (this.state.transformPendingDeselect) {
                 if (distDragged < 8) {
                     this.selectAnnotationForResize(null);
                 }
                 this.state.isMovingSelected = false;
                 this.state.resizeInitialBounds = null;
-                this.state.moveToolPendingDeselect = false;
+                this.state.transformPendingDeselect = false;
             } else if (this.state.isMovingSelected) {
+                const selectedAnnot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
                 this.finishMoveOperation();
+                if (distDragged < 6 && selectedAnnot && selectedAnnot.type === 'text') {
+                    const now = Date.now();
+                    if (this.state.lastTextTapId === selectedAnnot.id && (now - this.state.lastTextTapTime) < 320) {
+                        this.state.lastTextTapId = null;
+                        this.state.lastTextTapTime = 0;
+                        this.openTextModal(selectedAnnot.id);
+                    } else {
+                        this.state.lastTextTapId = selectedAnnot.id;
+                        this.state.lastTextTapTime = now;
+                    }
+                }
             }
             return;
         }
@@ -2408,7 +2570,7 @@ class FluxPdfViewer {
                 const newAnnots = this.state.annotations.filter(ann => {
                     if (ann.page !== this.state.currentPage) return true;
                     let annotRect;
-                    if (ann.type === 'highlight') {
+                    if (ann.type === 'highlight' || ann.type === 'text') {
                         annotRect = { x: ann.x, y: ann.y, width: ann.width, height: ann.height };
                     } else if (ann.type === 'comment') {
                         const annSize = ann.width ? ann.width * currentW : (ann.height ? ann.height * currentH : 28);
@@ -2437,20 +2599,40 @@ class FluxPdfViewer {
                 this.state.pendingCommentCoord = pageCoord;
                 this.openCommentModal(null, '');
             }
+        } else if (this.state.activeTool === 'text') {
+            if (distDragged < 8 && this.isPointInsideWrapper(e.clientX, e.clientY)) {
+                const pageCoord = this.getPageNormalizedCoord(e.clientX, e.clientY);
+                const hit = this.findAnnotationAt(pageCoord.x, pageCoord.y);
+                if (hit && hit.type === 'text') {
+                    this.openTextModal(hit.id);
+                } else {
+                    this.state.pendingTextCoord = pageCoord;
+                    this.openTextModal(null);
+                }
+            }
         } else {
             this.tryHandleEdgePageTap(e, distDragged);
         }
     }
 
     handlePointerCancel(e) {
+        if (e.pointerType === 'pen' && this.state.activePenId === e.pointerId) {
+            this.state.activePenId = null;
+            this.state.lastPenActivityTime = Date.now();
+        }
+        if (e.pointerType === 'touch' && this.state.isTouchHighlightTentative) {
+            this.abortTentativeTouchHighlight();
+        }
+        if (this.state.pendingTouchPan && this.state.pendingTouchPan.pointerId === e.pointerId) {
+            this.state.pendingTouchPan = null;
+        }
         this.state.activePointers.delete(e.pointerId);
         if (this.state.activePointers.size === 0) {
             this.state.isPinching = false;
             this.state.prevPinchDist = 0;
             this.state.isInteracting = false;
             this.state.isMovingSelected = false;
-            this.state.moveToolPendingDeselect = false;
-            this.state.resizeToolPendingDeselect = false;
+            this.state.transformPendingDeselect = false;
             this.state.highlightToolPendingDeselect = false;
             this.state.drawStartNorm = null;
             this.clearTextHighlightPreview();
@@ -2596,7 +2778,7 @@ class FluxPdfViewer {
                 const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
 
                 let left, top, width, height;
-                if (annot.type === 'highlight') {
+                if (annot.type === 'highlight' || annot.type === 'text') {
                     left = annot.x * currentW;
                     top = annot.y * currentH;
                     width = annot.width * currentW;
@@ -2639,7 +2821,7 @@ class FluxPdfViewer {
 
         this.dom.resizeBox.addEventListener('pointerdown', (e) => {
             if (e.target.classList.contains('resize-handle')) return;
-            if (this.state.activeTool !== 'move') return;
+            if (this.state.activeTool !== 'transform') return;
             e.preventDefault();
             e.stopPropagation();
             if (window.getSelection) {
@@ -2649,11 +2831,22 @@ class FluxPdfViewer {
             const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
             if (!annot) return;
 
-            this.state.moveToolPendingDeselect = false;
+            this.state.transformPendingDeselect = false;
             this.startMoveOperation(e, annot);
 
             if (this.dom.resizeBox.setPointerCapture) {
                 try { this.dom.resizeBox.setPointerCapture(e.pointerId); } catch (_) { }
+            }
+        });
+
+        this.dom.resizeBox.addEventListener('dblclick', (e) => {
+            if (e.target.classList.contains('resize-handle')) return;
+            if (this.state.activeTool !== 'transform') return;
+            const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
+            if (annot && annot.type === 'text') {
+                e.preventDefault();
+                e.stopPropagation();
+                this.openTextModal(annot.id);
             }
         });
 
