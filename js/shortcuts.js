@@ -41,6 +41,11 @@ document.addEventListener('keydown', (e) => {
     const isInRichEditor = isEditorOpen && app.dom.richEditor && (document.activeElement === app.dom.richEditor || app.dom.richEditor.contains(document.activeElement));
 
     if (e.key === 'Escape' && isEditorOpen && app.editorUI) {
+        if (app.editorUI.isZoomPopoverOpen && app.editorUI.isZoomPopoverOpen()) {
+            e.preventDefault();
+            app.editorUI.closeZoomPopover();
+            return;
+        }
         if (app.editorUI.isMathPopoverOpen && app.editorUI.isMathPopoverOpen()) {
             e.preventDefault();
             app.closeMathPopover();
@@ -97,6 +102,11 @@ document.addEventListener('keydown', (e) => {
         if (app.pdfViewer && app.pdfViewer.isCommentModalOpen && app.pdfViewer.isCommentModalOpen()) {
             e.preventDefault();
             app.pdfViewer.saveCommentModal();
+            return;
+        }
+        if (app.pdfViewer && app.pdfViewer.isTextModalOpen && app.pdfViewer.isTextModalOpen()) {
+            e.preventDefault();
+            app.pdfViewer.saveTextModal();
             return;
         }
         // Case B: Formula popover is open -> let popover handler apply it
@@ -307,6 +317,11 @@ document.addEventListener('keydown', (e) => {
         if (app.pdfViewer && app.pdfViewer.isCommentModalOpen && app.pdfViewer.isCommentModalOpen()) {
             e.preventDefault();
             app.pdfViewer.closeCommentModal();
+            return;
+        }
+        if (app.pdfViewer && app.pdfViewer.isTextModalOpen && app.pdfViewer.isTextModalOpen()) {
+            e.preventDefault();
+            app.pdfViewer.closeTextModal();
             return;
         }
         if (app.isEditorOptionsOpen && app.isEditorOptionsOpen()) {

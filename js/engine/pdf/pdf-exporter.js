@@ -57,6 +57,40 @@ const FluxPdfExporter = {
         return pdfDoc.context.register(stream);
     },
 
+    hexToRgb01(hex) {
+        if (!hex || typeof hex !== 'string') return [0.07, 0.09, 0.15];
+        let clean = hex.trim().replace(/^#/, '');
+        if (clean.length === 3) {
+            clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+        }
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return [0.07, 0.09, 0.15];
+        const r = parseInt(clean.slice(0, 2), 16) / 255;
+        const g = parseInt(clean.slice(2, 4), 16) / 255;
+        const b = parseInt(clean.slice(4, 6), 16) / 255;
+        return [r, g, b];
+    },
+
+    sanitizeWinAnsiText(text, font) {
+        if (!text) return '';
+        const normalized = String(text).replace(/\t/g, '    ');
+        let out = '';
+        for (const ch of normalized) {
+            if (ch === '\n') {
+                out += ch;
+                continue;
+            }
+            try {
+                if (font && typeof font.encodeText === 'function') {
+                    font.encodeText(ch);
+                }
+                out += ch;
+            } catch (_) {
+                out += '?';
+            }
+        }
+        return out;
+    },
+
     async applyAnnotationsToPdf(pdfBytes, annotations, fileName = "Document.pdf") {
         if (!window.PDFLib || !pdfBytes) return pdfBytes;
         if (!annotations || annotations.length === 0) return pdfBytes;
@@ -66,9 +100,15 @@ const FluxPdfExporter = {
             bytes = await bytes.arrayBuffer();
         }
 
-        const { PDFDocument, PDFName, PDFString, PDFHexString } = window.PDFLib;
+        const { PDFDocument, PDFName, PDFString, PDFHexString, StandardFonts, rgb } = window.PDFLib;
         const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
         const pages = pdfDoc.getPages();
+
+        let helveticaFont = null;
+        const hasTextAnnots = annotations.some(a => a && a.type === 'text' && typeof a.text === 'string' && a.text.length > 0);
+        if (hasTextAnnots && StandardFonts) {
+            helveticaFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        }
 
         const now = new Date();
         const pad = (n) => String(n).padStart(2, '0');
@@ -170,6 +210,76 @@ const FluxPdfExporter = {
                     const existingAnnots = getOrCreateAnnotsArray(pdfPage);
                     existingAnnots.push(textRef);
                     existingAnnots.push(popupRef);
+                } else if (ann.type === 'text' && ann.text && helveticaFont) {
+                    const fontSize = Math.max(6, Math.min(120, Number(ann.fontSize) || 16));
+                    const lineHeight = fontSize * 1.25;
+                    const padX = 6;
+                    const padY = 4;
+                    const maxW = Math.max(20, (ann.width * pW) - padX * 2);
+                    const startX = ann.x * pW + padX;
+                    const topY = pH - (ann.y * pH) - padY;
+                    const [r, g, b] = FluxPdfExporter.hexToRgb01(ann.color || '#111827');
+                    const textColor = rgb ? rgb(r, g, b) : undefined;
+
+                    const rawLines = String(ann.text).split(/\r?\n/);
+                    const wrappedLines = [];
+
+                    for (let i = 0; i < rawLines.length; i++) {
+                        const sanitizedLine = FluxPdfExporter.sanitizeWinAnsiText(rawLines[i], helveticaFont);
+                        if (!sanitizedLine) {
+                            wrappedLines.push('');
+                            continue;
+                        }
+                        const words = sanitizedLine.split(' ');
+                        let currentLine = '';
+
+                        for (let w = 0; w < words.length; w++) {
+                            const word = words[w];
+                            const candidate = currentLine ? `${currentLine} ${word}` : word;
+                            if (helveticaFont.widthOfTextAtSize(candidate, fontSize) <= maxW) {
+                                currentLine = candidate;
+                                continue;
+                            }
+                            if (currentLine) {
+                                wrappedLines.push(currentLine);
+                                currentLine = '';
+                            }
+                            if (helveticaFont.widthOfTextAtSize(word, fontSize) <= maxW) {
+                                currentLine = word;
+                            } else {
+                                let chunk = '';
+                                for (const ch of word) {
+                                    const nextChunk = chunk + ch;
+                                    if (chunk && helveticaFont.widthOfTextAtSize(nextChunk, fontSize) > maxW) {
+                                        wrappedLines.push(chunk);
+                                        chunk = ch;
+                                    } else {
+                                        chunk = nextChunk;
+                                    }
+                                }
+                                currentLine = chunk;
+                            }
+                        }
+                        wrappedLines.push(currentLine);
+                    }
+
+                    for (let idx = 0; idx < wrappedLines.length; idx++) {
+                        const line = wrappedLines[idx];
+                        if (!line) continue;
+                        const lineY = topY - fontSize * 0.9 - idx * lineHeight;
+                        if (lineY < 0) continue;
+                        try {
+                            pdfPage.drawText(line, {
+                                x: startX,
+                                y: lineY,
+                                size: fontSize,
+                                font: helveticaFont,
+                                color: textColor
+                            });
+                        } catch (drawErr) {
+                            console.warn('Failed to draw PDF text line:', drawErr);
+                        }
+                    }
                 }
             }
         }
