@@ -28,7 +28,7 @@ body[data-flux-style="analog"] {
     --glass-bg: #1b1918;
     --glass-bg-coarse: #1b1918;
     --drawing-toolbar-bg: #1b1918;
-    --backdrop-overlay-bg: #0b0a0a;
+    --backdrop-overlay-bg: rgba(0, 0, 0, 0.8);
     --selection-bg: rgba(255, 122, 24, 0.28);
 
     /* Remove all frosted-glass blur */
@@ -112,7 +112,6 @@ body.light-mode[data-flux-style="analog"] {
     --glass-bg: #ffffff;
     --glass-bg-coarse: #ffffff;
     --drawing-toolbar-bg: #ffffff;
-    --backdrop-overlay-bg: #ebe8e3;
     --selection-bg: rgba(234, 88, 12, 0.22);
 
     --grid-dot-color: rgba(0, 0, 0, 0.22);
