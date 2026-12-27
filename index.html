@@ -484,6 +484,14 @@
                         <path d="M21 12h-8"/><path d="M21 6H8"/><path d="M21 18h-8"/><path d="M3 6v4c0 1.1.9 2 2 2h3"/><path d="M3 10v6c0 1.1.9 2 2 2h3"/>
                     </svg>
                 </button>
+                <button id="btn-editor-zoom" class="icon-btn pdf-control-btn" title="Text Zoom" aria-label="Text Zoom" data-i18n-title="editor.zoomTitle" data-i18n-aria="editor.zoomTitle">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        <line x1="11" y1="8" x2="11" y2="14"/>
+                        <line x1="8" y1="11" x2="14" y2="11"/>
+                    </svg>
+                </button>
                 <button id="btn-split-editor" class="icon-btn pdf-control-btn" title="Split Screen" aria-label="Split Screen" data-i18n-title="editor.splitScreen" data-i18n-aria="editor.splitScreen">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect width="18" height="18" x="3" y="3" rx="2"/>
@@ -500,6 +508,20 @@
                 </button>
                 <button id="btn-close-editor" class="icon-btn pdf-control-btn danger-hover editor-close-btn" title="Save & Close" aria-label="Save and Close" data-i18n-title="editor.saveAndClose" data-i18n-aria="editor.saveAndCloseAria">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+        </div>
+        <!-- Text Editor Zoom Popover -->
+        <div id="editor-zoom-popover" class="editor-zoom-popover hidden" role="dialog" aria-label="Text Zoom" data-i18n-aria="editor.zoomTitle">
+            <div class="pdf-zoom-row">
+                <button type="button" id="btn-editor-zoom-out" class="pdf-zoom-step-btn" title="Zoom Out" aria-label="Zoom Out" data-i18n-title="editor.zoomOut" data-i18n-aria="editor.zoomOut">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <button type="button" id="btn-editor-zoom-reset" class="editor-zoom-level-btn" title="Reset Zoom (100%)" data-i18n-title="editor.zoomReset">
+                    <span id="editor-zoom-level" class="pdf-zoom-level">100%</span>
+                </button>
+                <button type="button" id="btn-editor-zoom-in" class="pdf-zoom-step-btn" title="Zoom In" aria-label="Zoom In" data-i18n-title="editor.zoomIn" data-i18n-aria="editor.zoomIn">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
             </div>
         </div>
@@ -1326,6 +1348,36 @@
                 </div>
             </div>
 
+            <!-- PDF Selected Text Style Control (Floating pill above toolbar) -->
+            <div id="pdf-text-style-control" class="pdf-comment-size-control pdf-text-style-control hidden">
+                <div class="pdf-size-axis-group">
+                    <span class="comment-size-label" data-i18n="common.size">Size</span>
+                    <button type="button" id="btn-pdf-text-size-minus" class="comment-step-btn" title="Decrease Text Size" aria-label="Decrease Text Size" data-i18n-title="pdf.text.sizeMinus" data-i18n-aria="pdf.text.sizeMinus">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                    <div class="pdf-size-input-wrap">
+                        <input type="number" id="input-pdf-text-size" class="pdf-size-number-input" min="8" max="96" step="1" value="16" aria-label="Text size in PDF points" data-i18n-aria="pdf.text.sizeAria">
+                        <span class="pdf-size-unit">px</span>
+                    </div>
+                    <button type="button" id="btn-pdf-text-size-plus" class="comment-step-btn" title="Increase Text Size" aria-label="Increase Text Size" data-i18n-title="pdf.text.sizePlus" data-i18n-aria="pdf.text.sizePlus">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
+                <div class="pdf-size-divider"></div>
+                <div class="pdf-text-colors-group">
+                    <button type="button" class="pdf-hl-color-opt pdf-text-color-opt active" data-text-color="#111827" title="Black" data-i18n-title="modal.color.black"><span class="color-dot mini" style="background-color: #111827;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-text-color-opt" data-text-color="#dc2626" title="Red" data-i18n-title="pdf.text.colorRed"><span class="color-dot mini" style="background-color: #dc2626;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-text-color-opt" data-text-color="#2563eb" title="Blue" data-i18n-title="pdf.hlColorBlue"><span class="color-dot mini" style="background-color: #2563eb;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-text-color-opt" data-text-color="#16a34a" title="Green" data-i18n-title="pdf.hlColorGreen"><span class="color-dot mini" style="background-color: #16a34a;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-text-color-opt" data-text-color="#ea580c" title="Orange" data-i18n-title="pdf.hlColorOrange"><span class="color-dot mini" style="background-color: #ea580c;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-text-color-opt" data-text-color="#7c3aed" title="Violet" data-i18n-title="modal.color.violet"><span class="color-dot mini" style="background-color: #7c3aed;"></span></button>
+                </div>
+                <div class="pdf-size-divider"></div>
+                <button type="button" id="btn-pdf-text-edit" class="comment-step-btn" title="Edit Text" aria-label="Edit Text" data-i18n-title="edit.editText" data-i18n-aria="edit.editText">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+                </button>
+            </div>
+
             <!-- PDF Edge Tap Zone Live Width Control -->
             <div id="pdf-edge-width-control" class="pdf-comment-size-control pdf-edge-width-control hidden">
                 <span class="comment-size-label" data-i18n="pdf.edgeControl.label">Edge Zone</span>
@@ -1346,10 +1398,10 @@
 
             <!-- PDF Floating Toolbar -->
             <div class="pdf-toolbar">
-                <button class="pdf-tool-btn active" data-pdf-tool="select" title="Select Text" data-i18n-title="pdf.tool.selectText">
+                <button class="pdf-tool-btn" data-pdf-tool="select" title="Select Text" data-i18n-title="pdf.tool.selectText">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1"/><path d="M7 22h1a4 4 0 0 0 4-4v-1"/><path d="M7 2h1a4 4 0 0 1 4 4v1"/></svg>
                 </button>
-                <button class="pdf-tool-btn" data-pdf-tool="pan" title="Pan (Hand)" data-i18n-title="pdf.tool.pan">
+                <button class="pdf-tool-btn active" data-pdf-tool="pan" title="Pan (Hand)" data-i18n-title="pdf.tool.pan">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
                 </button>
                 <button class="pdf-tool-btn" data-pdf-tool="eraser" title="Eraser" data-i18n-title="pdf.tool.eraser">
@@ -1389,12 +1441,12 @@
                 <button class="pdf-tool-btn" data-pdf-tool="comment" title="Add Comment Pin" data-i18n-title="pdf.tool.commentPin">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>
                 </button>
-                <div class="pdf-tool-separator"></div>
-                <button class="pdf-tool-btn" data-pdf-tool="move" title="Move Object" data-i18n-title="pdf.tool.move">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/></svg>
+                <button class="pdf-tool-btn" data-pdf-tool="text" title="Add Text" data-i18n-title="pdf.tool.text">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></svg>
                 </button>
-                <button class="pdf-tool-btn" data-pdf-tool="resize" title="Resize Tool" data-i18n-title="pdf.tool.resize">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg>
+                <div class="pdf-tool-separator"></div>
+                <button class="pdf-tool-btn" data-pdf-tool="transform" title="Move & Resize" data-i18n-title="pdf.tool.transform">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/></svg>
                 </button>
             </div>
 
@@ -1524,6 +1576,44 @@
             <textarea id="pdf-comment-textarea" class="pdf-comment-textarea" placeholder="Write your comment here..." data-i18n-placeholder="pdf.comment.placeholder"></textarea>
             <div class="modal-actions" style="display:flex; justify-content:flex-end; gap:10px;">
                 <button id="btn-save-pdf-comment" class="flux-btn" style="min-height: 44px; padding: 10px 24px;" data-i18n="pdf.comment.save">Save Comment</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- === PDF TEXT ANNOTATION MODAL === -->
+    <div id="pdf-text-modal" class="modal-overlay hidden">
+        <div class="modal-content comment-modal">
+            <div class="modal-header">
+                <h2 data-i18n="pdf.text.modalTitle">PDF Text</h2>
+                <button type="button" id="btn-close-pdf-text" class="close-btn">×</button>
+            </div>
+            <div class="pdf-text-modal-toolbar">
+                <div class="pdf-size-axis-group">
+                    <span class="comment-size-label" data-i18n="common.size">Size</span>
+                    <button type="button" id="btn-pdf-modal-text-size-minus" class="comment-step-btn" title="Decrease Text Size" aria-label="Decrease Text Size" data-i18n-title="pdf.text.sizeMinus" data-i18n-aria="pdf.text.sizeMinus">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                    <div class="pdf-size-input-wrap">
+                        <input type="number" id="input-pdf-modal-text-size" class="pdf-size-number-input" min="8" max="96" step="1" value="16" aria-label="Text size in PDF points" data-i18n-aria="pdf.text.sizeAria">
+                        <span class="pdf-size-unit">px</span>
+                    </div>
+                    <button type="button" id="btn-pdf-modal-text-size-plus" class="comment-step-btn" title="Increase Text Size" aria-label="Increase Text Size" data-i18n-title="pdf.text.sizePlus" data-i18n-aria="pdf.text.sizePlus">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
+                <div class="pdf-text-colors-group">
+                    <button type="button" class="pdf-hl-color-opt pdf-modal-text-color-opt active" data-text-color="#111827" title="Black" data-i18n-title="modal.color.black"><span class="color-dot mini" style="background-color: #111827;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-modal-text-color-opt" data-text-color="#dc2626" title="Red" data-i18n-title="pdf.text.colorRed"><span class="color-dot mini" style="background-color: #dc2626;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-modal-text-color-opt" data-text-color="#2563eb" title="Blue" data-i18n-title="pdf.hlColorBlue"><span class="color-dot mini" style="background-color: #2563eb;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-modal-text-color-opt" data-text-color="#16a34a" title="Green" data-i18n-title="pdf.hlColorGreen"><span class="color-dot mini" style="background-color: #16a34a;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-modal-text-color-opt" data-text-color="#ea580c" title="Orange" data-i18n-title="pdf.hlColorOrange"><span class="color-dot mini" style="background-color: #ea580c;"></span></button>
+                    <button type="button" class="pdf-hl-color-opt pdf-modal-text-color-opt" data-text-color="#7c3aed" title="Violet" data-i18n-title="modal.color.violet"><span class="color-dot mini" style="background-color: #7c3aed;"></span></button>
+                </div>
+            </div>
+            <textarea id="pdf-text-textarea" class="pdf-comment-textarea" placeholder="Write text to place on the PDF..." data-i18n-placeholder="pdf.text.placeholder"></textarea>
+            <div class="modal-actions" style="display:flex; justify-content:flex-end; gap:10px;">
+                <button type="button" id="btn-delete-pdf-text" class="flux-btn danger-btn hidden" style="min-height: 44px; padding: 10px 18px; width: auto;" data-i18n="common.delete">Delete</button>
+                <button type="button" id="btn-save-pdf-text" class="flux-btn" style="min-height: 44px; padding: 10px 24px;" data-i18n="pdf.text.save">Save Text</button>
             </div>
         </div>
     </div>

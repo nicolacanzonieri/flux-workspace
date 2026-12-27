@@ -241,7 +241,7 @@ button.editor-title:active {
     padding: 24px 28px 64px;
     box-sizing: border-box;
     font-family: var(--font-sans);
-    font-size: 16px;
+    font-size: calc(16px * var(--editor-zoom-scale, 1));
     line-height: 1.62;
     letter-spacing: 0;
     font-variant-ligatures: none;
@@ -1035,6 +1035,53 @@ body.editor-keyboard-open .editor-toolbar-bottom {
     color: var(--text-secondary);
     opacity: 0.7;
     font-style: italic;
+}
+
+/* Text Editor Zoom Popover (anchored to #btn-editor-zoom) */
+.editor-zoom-popover {
+    position: absolute;
+    z-index: 150;
+    width: 184px;
+    padding: 8px 10px;
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(var(--blur-popover));
+    backdrop-filter: blur(var(--blur-popover));
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-popover);
+    display: flex;
+    flex-direction: column;
+    transform-origin: top right;
+    transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out), visibility 0.2s;
+}
+.editor-zoom-popover.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.92) translateY(-6px);
+}
+.editor-zoom-level-btn {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    padding: 0 4px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease;
+}
+.editor-zoom-level-btn:active {
+    background: var(--btn-hover-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+    .editor-zoom-level-btn:hover {
+        background: var(--btn-hover-bg);
+    }
 }
 
 @media (max-width: 600px) {
