@@ -1,0 +1,250 @@
+/* 
+ * FLUX WORKSPACE - "ANALOG" UI STYLE PRESET
+ * ==========================================
+ * Completely opaque surfaces (zero translucency / zero backdrop blur)
+ * with warm orange accents in both Dark and Light modes.
+ */
+
+/* === DARK MODE (DEFAULT FOR ANALOG) === */
+body[data-flux-style="analog"] {
+    --bg-color: #111010;
+    --surface-color: #1b1918;
+    --modal-bg: #1b1918;
+    --text-primary: #ffffff;
+    --text-secondary: #b8b2ad;
+
+    --accent-color: #ff7a18;
+    --accent-glow: rgba(255, 122, 24, 0.35);
+    --accent-contrast: #120b05;
+
+    --danger-color: #ff4757;
+    --danger-bg: #3a1d20;
+    --danger-hover-bg: #452024;
+    --danger-border-soft: #6b2b31;
+
+    --border-color: #34302e;
+    --btn-hover-bg: #362418;
+    --tool-hover-bg: #29201a;
+    --glass-bg: #1b1918;
+    --glass-bg-coarse: #1b1918;
+    --drawing-toolbar-bg: #1b1918;
+    --backdrop-overlay-bg: rgba(0, 0, 0, 0.8);
+    --selection-bg: rgba(255, 122, 24, 0.28);
+
+    /* Remove all frosted-glass blur */
+    --blur-nav: 0px;
+    --blur-toolbar: 0px;
+    --blur-modal: 0px;
+    --blur-popover: 0px;
+    --blur-backdrop: 0px;
+    --blur-coarse-bar: 0px;
+    --blur-coarse-popup: 0px;
+
+    --grid-dot-color: rgba(255, 255, 255, 0.28);
+    --grid-line-color: rgba(255, 255, 255, 0.13);
+    --canvas-grid-rgb: 255, 255, 255;
+    --canvas-auto-color: #ffffff;
+    --canvas-selection-color: #ff7a18;
+    --canvas-selection-glow: rgba(255, 122, 24, 0.50);
+    --canvas-locked-color: #fbbf24;
+    --canvas-locked-glow: rgba(251, 191, 36, 0.50);
+    --canvas-link-color: #ff9f43;
+    --canvas-snap-fill: rgba(255, 122, 24, 0.24);
+    --canvas-snap-stroke: #ff7a18;
+    --canvas-hud-bg: #181614;
+    --canvas-hud-border: #4b311e;
+    --canvas-hud-text: #f5f2ef;
+    --canvas-hud-muted: #9e968f;
+    --canvas-hud-accent: #ff8c38;
+    --canvas-badge-bg: #181614;
+    --canvas-block-fill: rgba(255, 122, 24, 0.04);
+    --canvas-block-border: rgba(255, 122, 24, 0.42);
+    --canvas-block-empty-border: rgba(255, 255, 255, 0.04);
+    --canvas-pdf-card-border: #423e3c;
+    --canvas-pdf-card-btn-border: #5c5652;
+    --meta-theme-color: #111010;
+
+    --pdf-close-color: #ff4757;
+    --pdf-close-bg: #371e20;
+    --pdf-close-border: #6e2d33;
+    --pdf-close-hover-color: #ff6b81;
+    --pdf-close-hover-bg: #542428;
+    --pdf-close-hover-border: #ff4757;
+
+    --pdf-min-color: #f59e0b;
+    --pdf-min-bg: #352916;
+    --pdf-min-border: #694916;
+    --pdf-min-hover-color: #fbbf24;
+    --pdf-min-hover-bg: #523b15;
+    --pdf-min-hover-border: #f59e0b;
+
+    --pdf-export-color: #ff8c38;
+    --pdf-export-bg: #3b2618;
+    --pdf-export-border: #723e18;
+    --pdf-export-hover-color: #ffa35c;
+    --pdf-export-hover-bg: #563218;
+    --pdf-export-hover-border: #ff7a18;
+
+    --pdf-comment-marker-bg: #ea580c;
+    --pdf-comment-marker-hover-bg: #fb923c;
+}
+
+/* === WHITE / LIGHT MODE FOR ANALOG === */
+body.light-mode[data-flux-style="analog"] {
+    --bg-color: #f7f6f4;
+    --surface-color: #ffffff;
+    --modal-bg: #ffffff;
+    --text-primary: #1a1817;
+    --text-secondary: #68625d;
+
+    --accent-color: #ea580c;
+    --accent-glow: rgba(234, 88, 12, 0.24);
+    --accent-contrast: #ffffff;
+
+    --danger-color: #e03131;
+    --danger-bg: #fdecec;
+    --danger-hover-bg: #fbe4e4;
+    --danger-border-soft: #f5c2c2;
+
+    --border-color: #e1ddd8;
+    --btn-hover-bg: #fdf0e9;
+    --tool-hover-bg: #fef5ef;
+    --glass-bg: #ffffff;
+    --glass-bg-coarse: #ffffff;
+    --drawing-toolbar-bg: #ffffff;
+    --selection-bg: rgba(234, 88, 12, 0.22);
+
+    --grid-dot-color: rgba(0, 0, 0, 0.22);
+    --grid-line-color: rgba(0, 0, 0, 0.11);
+    --canvas-grid-rgb: 0, 0, 0;
+    --canvas-auto-color: #1a1817;
+    --canvas-selection-color: #ea580c;
+    --canvas-selection-glow: rgba(234, 88, 12, 0.40);
+    --canvas-locked-color: #b45309;
+    --canvas-locked-glow: rgba(180, 83, 9, 0.42);
+    --canvas-link-color: #c2410c;
+    --canvas-snap-fill: rgba(234, 88, 12, 0.20);
+    --canvas-snap-stroke: #ea580c;
+    --canvas-lp-track: rgba(0, 0, 0, 0.14);
+    --canvas-hud-bg: #ffffff;
+    --canvas-hud-border: #f1d8c8;
+    --canvas-hud-text: #1a1817;
+    --canvas-hud-muted: #68625d;
+    --canvas-hud-accent: #ea580c;
+    --canvas-badge-bg: #ffffff;
+    --canvas-block-fill: rgba(234, 88, 12, 0.03);
+    --canvas-block-border: rgba(234, 88, 12, 0.40);
+    --canvas-block-empty-border: rgba(0, 0, 0, 0.05);
+    --canvas-pdf-card-border: #d8d3cd;
+    --canvas-pdf-card-btn-border: #b8b2aa;
+    --meta-theme-color: #f7f6f4;
+
+    --pdf-close-color: #e03131;
+    --pdf-close-bg: #fceaea;
+    --pdf-close-border: #f3b5b5;
+    --pdf-close-hover-color: #c92a2a;
+    --pdf-close-hover-bg: #f9d5d5;
+    --pdf-close-hover-border: #e03131;
+
+    --pdf-min-color: #d97706;
+    --pdf-min-bg: #fbf1e6;
+    --pdf-min-border: #f1cfa8;
+    --pdf-min-hover-color: #b45309;
+    --pdf-min-hover-bg: #f7e4cd;
+    --pdf-min-hover-border: #d97706;
+
+    --pdf-export-color: #ea580c;
+    --pdf-export-bg: #fdeee6;
+    --pdf-export-border: #f7c4a9;
+    --pdf-export-hover-color: #c2410c;
+    --pdf-export-hover-bg: #fbded0;
+    --pdf-export-hover-border: #ea580c;
+
+    --pdf-comment-marker-bg: #ea580c;
+    --pdf-comment-marker-hover-bg: #f97316;
+}
+
+/* === FORCE FULLY OPAQUE SURFACES & DISABLE ALL BACKDROP BLUR === */
+body[data-flux-style="analog"] .top-nav,
+body[data-flux-style="analog"] .top-left-nav,
+body[data-flux-style="analog"] .top-nav.expanded,
+body[data-flux-style="analog"] .bottom-toolbar,
+body[data-flux-style="analog"] .edit-toolbar,
+body[data-flux-style="analog"] .flux-btn,
+body[data-flux-style="analog"] .library-popup,
+body[data-flux-style="analog"] .timer-alarm-banner,
+body[data-flux-style="analog"] .flux-toast,
+body[data-flux-style="analog"] .modal-overlay,
+body[data-flux-style="analog"] .fs-context-menu,
+body[data-flux-style="analog"] .editor-headings-popover,
+body[data-flux-style="analog"] .pdf-search-bar,
+body[data-flux-style="analog"] .pdf-zoom-popover,
+body[data-flux-style="analog"] .pdf-toolbar,
+body[data-flux-style="analog"] .pdf-comment-size-control,
+body[data-flux-style="analog"] .pdf-pill,
+body[data-flux-style="analog"] .pdf-edge-hint-badge,
+body[data-flux-style="analog"] .ob-top-ref-bar,
+body[data-flux-style="analog"] .onboarding-overlay,
+body[data-flux-style="analog"] .ob-card {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+body.board-active[data-flux-style="analog"] .top-nav.expanded {
+    background: var(--modal-bg) !important;
+}
+
+body[data-flux-style="analog"] .nav-separator,
+body[data-flux-style="analog"] .toolbar-divider {
+    opacity: 1;
+}
+
+/* === ACCENT-ALIGNED OPAQUE COMPONENT DETAILS === */
+body[data-flux-style="analog"] .timer-item.status-running {
+    border-color: #683816;
+}
+
+body.light-mode[data-flux-style="analog"] .timer-item.status-running {
+    border-color: #f5c8a8;
+}
+
+body[data-flux-style="analog"] .timer-alarm-icon {
+    background: #381d20;
+}
+
+body.light-mode[data-flux-style="analog"] .timer-alarm-icon {
+    background: #fdecee;
+}
+
+body[data-flux-style="analog"] .settings-category-btn.danger .settings-cat-icon {
+    background: #361d1f;
+}
+
+body.light-mode[data-flux-style="analog"] .settings-category-btn.danger .settings-cat-icon {
+    background: #fdecef;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    body[data-flux-style="analog"] .pdf-search-nav-btn.close:hover {
+        background: var(--danger-bg);
+    }
+}
+
+/* Keep interactive PDF overlays translucent so underlying text remains readable */
+body[data-flux-style="analog"] #pdf-resize-box {
+    background: rgba(255, 122, 24, 0.08);
+}
+
+body[data-flux-style="analog"] #pdf-resize-box.move-mode {
+    background: rgba(255, 122, 24, 0.14);
+}
+
+body[data-flux-style="analog"] .pdf-container.tool-select .pdf-text-layer ::selection,
+body[data-flux-style="analog"] .pdf-container.tool-select .pdf-text-layer::selection {
+    background: rgba(255, 122, 24, 0.30) !important;
+}
+
+body[data-flux-style="analog"] .pdf-container.tool-select .pdf-text-layer ::-moz-selection,
+body[data-flux-style="analog"] .pdf-container.tool-select .pdf-text-layer::-moz-selection {
+    background: rgba(255, 122, 24, 0.30) !important;
+}

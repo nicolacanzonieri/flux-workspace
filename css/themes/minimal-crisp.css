@@ -1,0 +1,111 @@
+/* 
+ * FLUX WORKSPACE - "MINIMAL CRISP" UI STYLE PRESET
+ * =================================================
+ * Flat architectural surfaces, crisp hairlines, tight geometry,
+ * and zero heavy backdrop blur or neon glow.
+ */
+
+body[data-flux-style="sharp"] {
+    --bg-color: #0b0d10;
+    --surface-color: #13161b;
+    --modal-bg: #161a20;
+    --text-primary: #f4f6f8;
+    --text-secondary: #98a2b3;
+
+    --accent-color: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.18);
+    --accent-contrast: #06131f;
+
+    --border-color: rgba(255, 255, 255, 0.14);
+    --btn-hover-bg: rgba(56, 189, 248, 0.10);
+    --glass-bg: #13161b;
+    --glass-bg-coarse: #13161b;
+    --drawing-toolbar-bg: #13161b;
+
+    --radius-pill: 10px;
+    --radius-dock: 12px;
+    --radius-modal: 14px;
+    --radius-popup: 14px;
+    --radius-panel: 12px;
+    --radius-btn: 10px;
+    --radius-card: 10px;
+    --radius-sm-card: 8px;
+    --radius-control: 8px;
+    --radius-sm: 6px;
+    --radius-xs: 6px;
+
+    --blur-nav: 0px;
+    --blur-toolbar: 0px;
+    --blur-modal: 0px;
+    --blur-popover: 0px;
+    --blur-backdrop: 4px;
+    --blur-coarse-bar: 0px;
+    --blur-coarse-popup: 0px;
+
+    --shadow-nav: 0 4px 16px rgba(0, 0, 0, 0.35);
+    --shadow-toolbar: 0 6px 20px rgba(0, 0, 0, 0.4);
+    --shadow-edit-bar: 0 4px 16px rgba(0, 0, 0, 0.35);
+    --shadow-modal: 0 18px 40px rgba(0, 0, 0, 0.55);
+    --shadow-popup: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --shadow-split: 0 8px 24px rgba(0, 0, 0, 0.4);
+    --shadow-btn: 0 2px 8px rgba(0, 0, 0, 0.25);
+
+    --canvas-selection-color: #38bdf8;
+    --canvas-selection-glow: rgba(56, 189, 248, 0.25);
+    --canvas-pdf-card-radius: 10;
+    --meta-theme-color: #0b0d10;
+}
+
+body.light-mode[data-flux-style="sharp"] {
+    --bg-color: #f6f7f9;
+    --surface-color: #ffffff;
+    --modal-bg: #ffffff;
+    --text-primary: #111827;
+    --text-secondary: #6b7280;
+
+    --accent-color: #2563eb;
+    --accent-glow: rgba(37, 99, 235, 0.16);
+    --accent-contrast: #ffffff;
+
+    --border-color: rgba(15, 23, 42, 0.14);
+    --btn-hover-bg: rgba(37, 99, 235, 0.08);
+    --glass-bg: #ffffff;
+    --glass-bg-coarse: #ffffff;
+    --drawing-toolbar-bg: #ffffff;
+
+    --shadow-nav: 0 4px 14px rgba(15, 23, 42, 0.08);
+    --shadow-toolbar: 0 6px 20px rgba(15, 23, 42, 0.10);
+    --shadow-edit-bar: 0 4px 14px rgba(15, 23, 42, 0.08);
+    --shadow-modal: 0 18px 40px rgba(15, 23, 42, 0.18);
+    --shadow-popup: 0 12px 28px rgba(15, 23, 42, 0.12);
+    --shadow-split: 0 8px 24px rgba(15, 23, 42, 0.12);
+    --shadow-btn: 0 2px 6px rgba(15, 23, 42, 0.06);
+
+    --canvas-auto-color: #111827;
+    --canvas-selection-color: #2563eb;
+    --canvas-selection-glow: rgba(37, 99, 235, 0.22);
+    --meta-theme-color: #f6f7f9;
+}
+
+/* Crisp Component Shape Overrides */
+body[data-flux-style="sharp"] .icon-btn,
+body[data-flux-style="sharp"] .tool-btn,
+body[data-flux-style="sharp"] .tool-btn.mini,
+body[data-flux-style="sharp"] .tool-btn.action,
+body[data-flux-style="sharp"] .pdf-nav-btn {
+    border-radius: var(--radius-xs);
+}
+
+body[data-flux-style="sharp"] .tool-btn.active,
+body[data-flux-style="sharp"] .margin-mode-btn.active,
+body[data-flux-style="sharp"] .pdf-tool-btn.active,
+body[data-flux-style="sharp"] .pdf-control-btn.active {
+    box-shadow: none;
+    outline: 1px solid var(--accent-color);
+    outline-offset: -1px;
+}
+
+body[data-flux-style="sharp"] .flux-btn:not(.danger-btn):hover {
+    box-shadow: 0 4px 16px var(--accent-glow);
+    transform: translateY(-2px);
+}

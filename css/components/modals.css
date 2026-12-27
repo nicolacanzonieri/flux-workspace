@@ -1,0 +1,862 @@
+/* 
+ * FLUX WORKSPACE - MODALS, COLOR PICKER & SETTINGS UI
+ * ===================================================
+ */
+
+.stroke-controls { display: flex; flex-direction: column; gap: 25px; align-items: center; width: 100%; }
+.numeric-input-group { display: flex; align-items: center; gap: 15px; }
+.step-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-primary);
+    font-size: 1.5rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+}
+.step-btn:active { background: var(--btn-hover-bg); transform: scale(0.9); }
+
+#input-stroke-number,
+#input-top-margin-number,
+#input-grid-spacing-number,
+#input-grid-opacity-number,
+#input-long-press-delay-number,
+#input-hold-straighten-delay-number,
+#input-pdf-nav-delay-number,
+#input-pdf-edge-width-number {
+    width: 80px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    color: var(--text-primary);
+    font-size: 1.2rem;
+    padding: 10px;
+    text-align: center;
+    font-family: var(--font-ui-mono);
+}
+
+#top-margin-controls.hidden,
+#grid-settings-controls.hidden,
+#long-press-delay-controls.hidden,
+#hold-straighten-delay-controls.hidden,
+#pdf-nav-arrows-controls.hidden,
+#pdf-edge-zone-controls.hidden { display: none !important; }
+
+.slider-group { width: 100%; padding: 0 10px; }
+.slider-group input[type="range"] { width: 100%; height: 6px; }
+
+input[type="range"] { -webkit-appearance: none; background: var(--border-color); border-radius: 4px; }
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    background: var(--text-primary);
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid var(--accent-color);
+}
+
+.shapes-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; width: 100%; padding-top: 10px; }
+.shape-opt-btn {
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-btn);
+    padding: 20px;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.3s var(--ease-out);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.shape-opt-btn:hover { background: var(--btn-hover-bg); border-color: var(--accent-color); transform: translateY(-3px); }
+.shape-opt-btn svg { width: 40px; height: 40px; }
+
+.image-source-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+}
+
+.image-source-btn {
+    min-height: 52px;
+    padding: 14px 18px;
+    font-size: 0.95rem;
+    justify-content: flex-start;
+}
+
+/* Pen Toolbar Position & Pen Type Modal Grid */
+.pen-pos-grid,
+.pen-type-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    width: 100%;
+    padding-top: 6px;
+}
+
+.pen-pos-opt-btn,
+.pen-type-opt-btn {
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-btn);
+    padding: 16px 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.25s var(--ease-out);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.pen-pos-opt-btn:hover,
+.pen-type-opt-btn:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    transform: translateY(-2px);
+}
+
+.pen-pos-opt-btn:active,
+.pen-type-opt-btn:active {
+    transform: scale(0.96);
+}
+
+.pen-pos-opt-btn.active,
+.pen-type-opt-btn.active {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    box-shadow: inset 0 0 12px var(--accent-glow);
+}
+
+/* Generic Modal Overlay */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: auto;
+    background: var(--backdrop-overlay-bg);
+    backdrop-filter: blur(var(--blur-backdrop));
+    -webkit-backdrop-filter: blur(var(--blur-backdrop));
+    z-index: var(--z-modal);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s, visibility 0.3s, left 0.3s var(--ease-out), right 0.3s var(--ease-out), top 0.3s var(--ease-out), bottom 0.3s var(--ease-out), width 0.3s var(--ease-out), height 0.3s var(--ease-out);
+}
+.modal-overlay:not(.hidden) { opacity: 1; visibility: visible; }
+.modal-overlay.hidden { pointer-events: none; }
+
+/* Constrain whiteboard tool modals to the active whiteboard area when PDF or Text Editor is split */
+body.pdf-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-left .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
+    left: 50% !important;
+    right: 0 !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-right .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
+    left: 0 !important;
+    right: 50% !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-top .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 50% !important;
+    bottom: 0 !important;
+    height: 50% !important;
+}
+
+body.pdf-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal),
+body.editor-split-bottom .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 0 !important;
+    bottom: 50% !important;
+    height: 50% !important;
+}
+
+/* When both PDF viewer and text editor occupy split halves, center generic modals over the full viewport */
+body[class*="pdf-split-"][class*="editor-split-"] .modal-overlay:not(#pdf-comment-modal):not(#pdf-text-modal):not(#pdf-goto-modal):not(#pdf-options-modal):not(#editor-options-modal):not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) {
+    left: 0 !important;
+    right: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* Constrain PDF/Editor-specific modals to their split half */
+body.pdf-split-left #pdf-comment-modal,
+body.pdf-split-left #pdf-text-modal,
+body.pdf-split-left #pdf-goto-modal,
+body.pdf-split-left #pdf-options-modal,
+body.editor-split-left #editor-options-modal {
+    left: 0 !important;
+    right: 50% !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-right #pdf-comment-modal,
+body.pdf-split-right #pdf-text-modal,
+body.pdf-split-right #pdf-goto-modal,
+body.pdf-split-right #pdf-options-modal,
+body.editor-split-right #editor-options-modal {
+    left: 50% !important;
+    right: 0 !important;
+    width: 50% !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    height: 100% !important;
+}
+
+body.pdf-split-top #pdf-comment-modal,
+body.pdf-split-top #pdf-text-modal,
+body.pdf-split-top #pdf-goto-modal,
+body.pdf-split-top #pdf-options-modal,
+body.editor-split-top #editor-options-modal {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 0 !important;
+    bottom: 50% !important;
+    height: 50% !important;
+}
+
+body.pdf-split-bottom #pdf-comment-modal,
+body.pdf-split-bottom #pdf-text-modal,
+body.pdf-split-bottom #pdf-goto-modal,
+body.pdf-split-bottom #pdf-options-modal,
+body.editor-split-bottom #editor-options-modal {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    top: 50% !important;
+    bottom: 0 !important;
+    height: 50% !important;
+}
+
+.modal-content {
+    background: var(--modal-bg);
+    width: 90%;
+    max-width: 450px;
+    border-radius: var(--radius-modal);
+    border: 1px solid var(--border-color);
+    padding: 30px;
+    box-shadow: var(--shadow-modal);
+    transform: scale(0.9);
+    transition: transform 0.3s var(--ease-out);
+    display: flex;
+    flex-direction: column;
+    max-height: 80vh;
+}
+.modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
+
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .modal-content,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .modal-content {
+    max-width: min(92%, 360px);
+    max-height: calc(100% - 24px);
+    padding: 22px;
+}
+body[class*="pdf-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .small-modal,
+body[class*="editor-split-"] .modal-overlay:not(#settings-modal):not(#update-modal):not(#timer-create-modal):not(#link-confirm-modal):not(#board-options-modal) .small-modal {
+    max-width: min(90%, 310px);
+    padding: 18px;
+}
+
+/* Board Options Modal */
+.board-options-modal-content {
+    max-width: 340px;
+    padding: 22px;
+}
+
+#board-options-title {
+    font-size: 1.35rem;
+    font-weight: 400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-right: 10px;
+}
+
+.board-options-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    overflow-y: auto;
+}
+
+.board-grid-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+.board-options-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--text-secondary);
+}
+
+.board-grid-selector {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    width: 100%;
+}
+
+.board-grid-btn.span-full {
+    grid-column: 1 / -1;
+}
+
+.board-opt-btn {
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 0.92rem;
+    gap: 10px;
+}
+
+@media (max-width: 380px) {
+    .board-options-modal-content {
+        padding: 18px;
+    }
+    .board-grid-selector {
+        gap: 6px;
+    }
+    .board-grid-btn {
+        font-size: 0.8rem;
+        padding: 6px 8px;
+    }
+}
+
+.link-confirm-modal-content {
+    max-width: 380px;
+    padding: 24px;
+}
+
+.link-confirm-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.link-confirm-url {
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    padding: 10px 12px;
+    font-family: var(--font-ui-mono);
+    font-size: 0.8rem;
+    color: var(--accent-color);
+    word-break: break-all;
+    max-height: 110px;
+    overflow-y: auto;
+    line-height: 1.45;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+#settings-modal {
+    z-index: var(--z-settings-modal) !important;
+}
+.small-modal { max-width: 320px; padding: 25px; }
+
+.comment-modal {
+    max-width: 520px;
+    width: 90%;
+    padding: 30px;
+}
+
+.pdf-comment-textarea,
+#pdf-comment-textarea {
+    width: 100%;
+    min-height: 190px;
+    height: 190px;
+    resize: vertical;
+    margin-bottom: 18px;
+    background-color: var(--bg-color);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-card);
+    padding: 16px 18px;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: -0.01em;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.pdf-comment-textarea:focus,
+#pdf-comment-textarea:focus {
+    outline: none;
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.pdf-comment-textarea::placeholder,
+#pdf-comment-textarea::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.65;
+    font-family: inherit;
+    font-size: 14.5px;
+}
+
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+.modal-header h2 { margin: 0; font-weight: 300; font-size: 1.8rem; }
+.close-btn { background: none; border: none; font-size: 2rem; color: var(--text-secondary); cursor: pointer; }
+.close-btn.small { font-size: 1.5rem; padding: 5px 15px; background: var(--btn-hover-bg); border-radius: var(--radius-xs); color: var(--text-primary); }
+.modal-divider { height: 1px; background: var(--border-color); margin: 20px 0; width: 100%; }
+
+/* Color Selector Modal */
+.color-modal-content {
+    max-width: 350px;
+    padding: 20px;
+}
+
+.color-modal-header {
+    margin-bottom: 12px;
+}
+
+.color-modal-body {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    padding: 2px 4px;
+    min-height: 0;
+}
+
+.color-pages-wrapper {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+}
+
+.color-pages-scroller {
+    flex: 1;
+    min-width: 0;
+    height: min(204px, 38vh);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+}
+.color-pages-scroller::-webkit-scrollbar {
+    display: none;
+}
+
+.color-page {
+    min-height: 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4px 2px;
+    box-sizing: border-box;
+}
+
+.color-page-dots {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-shrink: 0;
+    padding: 2px 0;
+}
+
+.color-page-dot {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border: none;
+    border-radius: 99px;
+    background: var(--border-color);
+    cursor: pointer;
+    transition: height 0.2s var(--ease-out), background-color 0.2s ease;
+}
+
+.color-page-dot.active {
+    height: 18px;
+    background: var(--accent-color);
+}
+
+.color-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; justify-items: center; }
+.standard-color-grid {
+    display: flex;
+    justify-content: space-evenly;
+    align-items: flex-start;
+    gap: 8px;
+}
+.palette-color-grid {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+}
+.palette-color-grid .color-dot {
+    width: 32px;
+    height: 32px;
+}
+.color-dot.big { width: 40px; height: 40px; }
+.color-option-wrapper { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.68rem; color: var(--text-secondary); text-transform: uppercase; }
+
+/* Stroke Opacity Slider inside Color Modal */
+.color-opacity-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 10px 2px 2px 2px;
+    border-top: 1px solid var(--border-color);
+    flex-shrink: 0;
+}
+
+.color-opacity-section.hidden {
+    display: none !important;
+}
+
+.color-opacity-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-weight: 600;
+}
+
+#color-opacity-value {
+    color: var(--accent-color);
+    font-family: var(--font-ui-mono);
+    font-size: 0.84rem;
+}
+
+#input-color-opacity-slider {
+    width: 100%;
+    height: 6px;
+    margin: 8px 0;
+    box-sizing: border-box;
+}
+
+/* Color Spectrum Picker */
+.color-spectrum-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+
+.color-spectrum-pad {
+    position: relative;
+    width: 100%;
+    height: 108px;
+    border-radius: var(--radius-sm-card);
+    border: 1px solid var(--border-color);
+    background-color: hsl(191, 100%, 50%);
+    background-image: linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent);
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+    overflow: hidden;
+}
+
+.color-spectrum-thumb {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    left: 100%;
+    top: 0%;
+}
+
+.color-hue-bar {
+    position: relative;
+    width: 100%;
+    height: 16px;
+    border-radius: 20px;
+    border: 1px solid var(--border-color);
+    background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+}
+
+.color-hue-thumb {
+    position: absolute;
+    top: 50%;
+    left: 53%;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.4);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    background: hsl(191, 100%, 50%);
+}
+
+.color-spectrum-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.color-custom-preview {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--text-primary);
+    flex-shrink: 0;
+}
+
+.color-hex-input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: var(--font-ui-mono);
+    font-size: 0.9rem;
+    padding: 0 10px;
+    text-transform: uppercase;
+}
+
+.color-hex-input:focus {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.color-apply-btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: var(--accent-color);
+    color: var(--accent-contrast);
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.2s, transform 0.15s;
+}
+
+.color-apply-btn:hover {
+    opacity: 0.9;
+}
+
+.color-apply-btn:active {
+    transform: scale(0.95);
+}
+
+@media (max-width: 380px) {
+    .palette-color-grid {
+        gap: 6px;
+    }
+    .palette-color-grid .color-dot {
+        width: 28px;
+        height: 28px;
+    }
+}
+
+.description { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 15px; line-height: 1.4; }
+
+/* Shortcuts List in Settings */
+.shortcuts-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+}
+.shortcut-group-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--accent-color);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-top: 12px;
+    margin-bottom: 2px;
+}
+.shortcut-group-title:first-child {
+    margin-top: 0;
+}
+.shortcut-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 3px 0;
+    gap: 12px;
+}
+.shortcut-desc {
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+.shortcut-keys {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+.shortcut-keys kbd {
+    display: inline-block;
+    padding: 2px 6px;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-primary);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    text-align: center;
+    min-width: 18px;
+}
+
+/* Custom Toggle Switch */
+.toggle-wrapper { position: relative; width: 60px; height: 32px; }
+.toggle-wrapper input { display: none; }
+.eclipse-toggle, .grid-toggle-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--toggle-track-bg);
+    border-radius: 30px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: background 0.5s ease;
+}
+.eclipse-sun { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; background: #ffdb4d; border-radius: 50%; transition: transform 0.5s var(--ease-out); }
+.eclipse-moon { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; background: var(--toggle-track-bg); border-radius: 50%; z-index: 2; transform: translateX(8px); transition: transform 0.5s var(--ease-out), background 0.5s ease; }
+#theme-toggle:checked + .eclipse-toggle { background: #87ceeb; }
+#theme-toggle:checked + .eclipse-toggle .eclipse-moon { background: #87ceeb; transform: translateX(60px); }
+#theme-toggle:checked + .eclipse-toggle .eclipse-sun { transform: translateX(28px); }
+
+.grid-pattern {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background-image: linear-gradient(rgba(255, 255, 255, 0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.3) 1px, transparent 1px);
+    background-size: 8px 8px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+.grid-knob {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 24px;
+    height: 24px;
+    background: var(--toggle-knob-bg);
+    border-radius: 50%;
+    transition: transform 0.3s var(--ease-out);
+}
+.toggle-wrapper input:checked + .grid-toggle-label,
+#grid-toggle:checked + .grid-toggle-label,
+#block-grid-toggle:checked + .grid-toggle-label,
+#top-margin-toggle:checked + .grid-toggle-label { background: var(--accent-color); }
+
+.toggle-wrapper input:checked + .grid-toggle-label .grid-pattern,
+#grid-toggle:checked + .grid-toggle-label .grid-pattern,
+#block-grid-toggle:checked + .grid-toggle-label .grid-pattern,
+#top-margin-toggle:checked + .grid-toggle-label .grid-pattern { opacity: 0.4; }
+
+.toggle-wrapper input:checked + .grid-toggle-label .grid-knob,
+#grid-toggle:checked + .grid-toggle-label .grid-knob,
+#block-grid-toggle:checked + .grid-toggle-label .grid-knob,
+#top-margin-toggle:checked + .grid-toggle-label .grid-knob { transform: translateX(28px); }
+
+/* Orientation / Mode Selector Buttons */
+.margin-mode-selector {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    margin-bottom: 15px;
+}
+
+.unit-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    width: 100%;
+}
+.margin-mode-btn {
+    flex: 1;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.margin-mode-btn:hover {
+    color: var(--text-primary);
+    background: var(--btn-hover-bg);
+}
+.margin-mode-btn.active {
+    background: var(--btn-hover-bg);
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+    box-shadow: inset 0 0 10px var(--accent-glow);
+}
+.theme-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}

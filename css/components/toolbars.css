@@ -1,0 +1,274 @@
+/* 
+ * FLUX WORKSPACE - WHITEBOARD TOOLBARS, EDIT BAR & TOASTS
+ * =======================================================
+ */
+
+/* Main Bottom Toolbar */
+.bottom-toolbar {
+    position: absolute;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    height: 58px;
+    transform: translateZ(0);
+    z-index: var(--z-toolbar);
+    max-width: 90%;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--blur-toolbar));
+    backdrop-filter: blur(var(--blur-toolbar));
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-dock);
+    padding: 6px;
+    box-shadow: var(--shadow-toolbar);
+    transition: transform 0.6s var(--ease-out), opacity 0.4s;
+    display: flex;
+    align-items: center;
+}
+.bottom-toolbar.hidden {
+    display: none !important;
+    transform: translateY(120px) translateZ(0);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Contextual Edit Bar (appears above toolbar) */
+.edit-toolbar {
+    position: absolute;
+    bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    transform: translateZ(0);
+    z-index: var(--z-edit-bar);
+    max-width: 95%;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--blur-toolbar));
+    backdrop-filter: blur(var(--blur-toolbar));
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-dock);
+    padding: 8px;
+    box-shadow: var(--shadow-edit-bar);
+    transition: opacity 0.28s var(--ease-out), transform 0.35s var(--ease-out), background-color 0.3s ease, border-color 0.3s ease;
+    display: flex;
+    align-items: center;
+}
+.edit-toolbar:not(.pen-pos-left):not(.pen-pos-right) {
+    height: 58px;
+}
+.edit-toolbar.hidden { transform: translateY(40px) scale(0.9) translateZ(0); opacity: 0; pointer-events: none; }
+
+/* Drawing Toolbar Custom Dock Positions (Top, Bottom, Left, Right) */
+.edit-toolbar.pen-pos-top {
+    top: 68px;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    transform: translateZ(0);
+}
+.edit-toolbar.pen-pos-top.hidden {
+    transform: translateY(-40px) scale(0.9) translateZ(0);
+}
+
+.edit-toolbar.pen-pos-left,
+.edit-toolbar.pen-pos-right {
+    top: 50%;
+    bottom: auto;
+    margin-left: 0;
+    margin-right: 0;
+    width: auto;
+    max-width: calc(100% - 32px);
+    max-height: max(120px, calc(100% - 170px));
+    padding: 8px;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.edit-toolbar.pen-pos-left {
+    left: calc(16px + env(safe-left, 0px));
+    right: auto;
+    transform: translateY(-50%) translateZ(0);
+}
+.edit-toolbar.pen-pos-left.hidden {
+    transform: translate(-40px, -50%) scale(0.9);
+}
+
+.edit-toolbar.pen-pos-right {
+    right: calc(16px + env(safe-right, 0px));
+    left: auto;
+    transform: translateY(-50%) translateZ(0);
+}
+.edit-toolbar.pen-pos-right.hidden {
+    transform: translate(40px, -50%) scale(0.9);
+}
+
+.edit-toolbar.pen-pos-left .toolbar-scroll-container,
+.edit-toolbar.pen-pos-right .toolbar-scroll-container {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 100%;
+    width: 100%;
+}
+
+.edit-toolbar.pen-pos-left .toolbar-divider,
+.edit-toolbar.pen-pos-right .toolbar-divider {
+    width: 24px;
+    height: 1px;
+    margin: 4px 0;
+}
+
+.edit-toolbar.pen-pos-left .edit-group,
+.edit-toolbar.pen-pos-right .edit-group {
+    flex-direction: column;
+    padding: 6px 0;
+}
+
+.edit-toolbar.pen-pos-left .edit-group .nav-separator,
+.edit-toolbar.pen-pos-right .edit-group .nav-separator {
+    width: 16px !important;
+    height: 1px !important;
+    margin: 4px 0 !important;
+}
+
+.toolbar-scroll-container {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    flex: 0 1 auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 2px;
+}
+.toolbar-scroll-container::-webkit-scrollbar { display: none; }
+
+.toolbar-clipboard-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.toolbar-divider { width: 1px; height: 24px; background: var(--border-color); margin: 0 4px; opacity: 0.5; flex-shrink: 0; }
+
+.edit-group { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 8px; flex-shrink: 0; }
+
+.tool-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer !important;
+    width: 50px;
+    height: 50px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+.bottom-toolbar .tool-btn { width: 40px; height: 40px; }
+.bottom-toolbar .tool-btn.hidden { display: none !important; }
+.tool-btn:hover { background: var(--tool-hover-bg); color: var(--text-primary); }
+.tool-btn.active { background: var(--btn-hover-bg); color: var(--accent-color); box-shadow: inset 0 0 10px var(--accent-glow); }
+.tool-btn.mini,
+.tool-btn.action { width: 36px; height: 36px; border-radius: 50%; }
+.tool-btn.text-btn {
+    width: auto;
+    height: 36px;
+    padding: 0 12px;
+    font-weight: 600;
+    font-size: 0.85rem;
+    font-family: var(--font-ui-mono);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    user-select: none;
+    -webkit-user-select: none;
+}
+.tool-btn.text-btn * { pointer-events: none; }
+.tool-btn.mini svg,
+.tool-btn.action svg { width: 20px; height: 20px; }
+.danger-text { color: var(--danger-color) !important; }
+
+/* Color & Stroke Indicators */
+.color-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--text-primary);
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.3s;
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+}
+.color-dot:hover { transform: scale(1.15); }
+.color-dot.active { border-width: 2px; border-color: var(--accent-color); transform: scale(1.1); }
+.color-dot.auto { background: linear-gradient(135deg, #ffffff 50%, #1a1a1d 50%); }
+.color-dot.mixed { background: conic-gradient(#ff4757, #ffa502, #2ed573, #1e90ff, #a29bfe, #fd79a8, #ff4757); }
+.color-dot.transparent { background-color: transparent; }
+.color-dot.transparent::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 140%;
+    height: 2px;
+    background: var(--danger-color);
+    transform: translate(-50%, -50%) rotate(-45deg);
+}
+.color-dot.big { width: 44px; height: 44px; }
+
+/* Toast Notifications */
+.flux-toast {
+    position: fixed;
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+    width: -webkit-fit-content;
+    max-width: calc(100vw - 32px);
+    transform: translateY(20px) translateZ(0);
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(var(--blur-toolbar));
+    backdrop-filter: blur(var(--blur-toolbar));
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 8px 18px;
+    border-radius: var(--radius-pill);
+    font-size: 0.88rem;
+    font-weight: 500;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out), visibility 0.25s;
+    z-index: var(--z-toast);
+    white-space: nowrap;
+}
+
+.flux-toast.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) translateZ(0);
+}

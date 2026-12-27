@@ -26,58 +26,105 @@ document.addEventListener('keydown', (e) => {
     // Detect if the user is interacting with a text input field to avoid
     // triggering shortcuts while typing (e.g. pressing 'L' in a text box).
     const target = e.target;
-    const isTyping = target.tagName === 'INPUT' || 
-                     target.tagName === 'TEXTAREA' || 
-                     target.isContentEditable;
+    const isTyping = !!(target && (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable ||
+        (target.closest && target.closest('[contenteditable="true"]'))
+    ));
 
     // Detect platform-agnostic modifier key (Command on Mac, Control on Win/Linux)
     const isCmdOrCtrl = e.metaKey || e.ctrlKey;
 
-    // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U) ---
-    // These specific shortcuts must work EVEN IF the user is typing in a textarea.
-    if (isCmdOrCtrl && !e.shiftKey && app.state.markdownEditorEnabled && !app.dom.editorOverlay.classList.contains('hidden') && document.activeElement === app.dom.mdInput) {
+    // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U, K, Z, Shift+Z, Y, Escape) ---
+    const isEditorOpen = app.isEditorOpen ? app.isEditorOpen() : (app.dom.editorOverlay && !app.dom.editorOverlay.classList.contains('hidden'));
+    const isInRichEditor = isEditorOpen && app.dom.richEditor && (document.activeElement === app.dom.richEditor || app.dom.richEditor.contains(document.activeElement));
+
+    if (e.key === 'Escape' && isEditorOpen && app.editorUI) {
+        if (app.editorUI.isZoomPopoverOpen && app.editorUI.isZoomPopoverOpen()) {
+            e.preventDefault();
+            app.editorUI.closeZoomPopover();
+            return;
+        }
+        if (app.editorUI.isMathPopoverOpen && app.editorUI.isMathPopoverOpen()) {
+            e.preventDefault();
+            app.closeMathPopover();
+            return;
+        }
+        if (app.editorUI.isLinkPopoverOpen && app.editorUI.isLinkPopoverOpen()) {
+            e.preventDefault();
+            app.closeLinkPopover();
+            return;
+        }
+        if (app.editorUI.isHeadingsOpen && app.editorUI.isHeadingsOpen()) {
+            e.preventDefault();
+            app.closeEditorHeadingsPopover();
+            return;
+        }
+    }
+
+    if (isCmdOrCtrl && isInRichEditor) {
         const k = e.key.toLowerCase();
-        if (k === 'b') {
+        if (!e.shiftKey && k === 'b') {
             e.preventDefault();
             app.handleMarkdownButton('bold');
             return;
         }
-        if (k === 'i') {
+        if (!e.shiftKey && k === 'i') {
             e.preventDefault();
             app.handleMarkdownButton('italic');
             return;
         }
-        if (k === 'u') {
+        if (!e.shiftKey && k === 'u') {
             e.preventDefault();
             app.handleMarkdownButton('underline');
+            return;
+        }
+        if (!e.shiftKey && k === 'k') {
+            e.preventDefault();
+            app.handleMarkdownButton('link');
+            return;
+        }
+        if (!e.shiftKey && k === 'z') {
+            e.preventDefault();
+            app.undoInEditor();
+            return;
+        }
+        if ((e.shiftKey && k === 'z') || (!e.shiftKey && k === 'y')) {
+            e.preventDefault();
+            app.redoInEditor();
             return;
         }
     }
 
     if (isCmdOrCtrl && e.key === 'Enter') {
         // Case A: PDF Comment Modal is open (highest modal layer)
-        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isCommentModalOpen && app.pdfViewer.isCommentModalOpen()) {
             e.preventDefault();
             app.pdfViewer.saveCommentModal();
             return;
         }
-        // Case B: Markdown Editor is open
-        if (!app.dom.editorOverlay.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isTextModalOpen && app.pdfViewer.isTextModalOpen()) {
             e.preventDefault();
-            app.saveAndCloseMarkdownEditor();
+            app.pdfViewer.saveTextModal();
             return;
         }
-        // Case C: Formula/LaTeX Editor is open
-        if (!app.dom.formulaOverlay.classList.contains('hidden')) {
+        // Case B: Formula popover is open -> let popover handler apply it
+        if (isEditorOpen && app.editorUI && app.editorUI.isMathPopoverOpen && app.editorUI.isMathPopoverOpen()) {
+            return;
+        }
+        // Case C: Text Editor is open
+        if (isEditorOpen) {
             e.preventDefault();
-            app.saveAndCloseFormulaEditor();
+            app.saveAndCloseEditor();
             return;
         }
     }
 
     // --- 2. GLOBAL SYSTEM SHORTCUTS ---
 
-    const isPdfOpen = app.pdfViewer && !app.pdfViewer.dom.overlay.classList.contains('hidden');
+    const isPdfOpen = !!(app.pdfViewer && (app.pdfViewer.isOpen ? app.pdfViewer.isOpen() : !app.pdfViewer.dom.overlay.classList.contains('hidden')));
+    const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
 
     // Undo (Cmd/Ctrl + Z)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
@@ -107,8 +154,8 @@ document.addEventListener('keydown', (e) => {
     }
     
     // Copy (Cmd/Ctrl + C)
-    if (isCmdOrCtrl && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
-        if (app.state.boardActive && !isTyping && !isPdfOpen) {
+    if (isCmdOrCtrl && !e.shiftKey && !e.altKey && (e.key === 'c' || e.key === 'C')) {
+        if (app.state.boardActive && !isTyping && !isPdfFocused) {
             e.preventDefault();
             app.copySelectedElements();
             return;
@@ -129,17 +176,22 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
-    // Save Project (Cmd/Ctrl + S)
+    // Export Workspace as .flux (Cmd/Ctrl + S)
     if (isCmdOrCtrl && (e.key === 's' || e.key === 'S')) {
         e.preventDefault(); // Prevent browser "Save Page" dialog
         if (app.state.boardActive) {
-            app.downloadProjectZip();
+            if (typeof app.exportWorkspaceAsFlux === 'function') {
+                app.exportWorkspaceAsFlux();
+            } else {
+                app.downloadProjectZip();
+            }
         }
         return;
     }
 
     // Lock / Unlock Selected Elements (Cmd/Ctrl + K)
     if (isCmdOrCtrl && (e.key === 'k' || e.key === 'K')) {
+        if (isInRichEditor) return;
         e.preventDefault(); // Prevent browser search bar focus
         if (app.state.boardActive && !isTyping) {
             if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
@@ -153,10 +205,7 @@ document.addEventListener('keydown', (e) => {
     if (isCmdOrCtrl && (e.key === 'l' || e.key === 'L')) {
         e.preventDefault(); // Prevent browser location bar focus
         if (app.state.boardActive && !isTyping) {
-            app.dom.libPopup.classList.toggle('hidden');
-            if (!app.dom.libPopup.classList.contains('hidden')) {
-                app.switchLibraryView(app.state.libraryMode || 'boards');
-            }
+            if (app.toggleLibrary) app.toggleLibrary();
         }
         return;
     }
@@ -175,8 +224,8 @@ document.addEventListener('keydown', (e) => {
         e.preventDefault();
         
         if (app.pdfViewer && (app.pdfViewer.pdfDoc || app.pdfViewer.elementId)) {
-            const isFullOpen = !app.pdfViewer.dom.overlay.classList.contains('hidden');
-            const isMinimized = !app.pdfViewer.dom.pill.classList.contains('hidden');
+            const isFullOpen = app.pdfViewer.isOpen ? app.pdfViewer.isOpen() : !app.pdfViewer.dom.overlay.classList.contains('hidden');
+            const isMinimized = app.pdfViewer.isMinimized ? app.pdfViewer.isMinimized() : !app.pdfViewer.dom.pill.classList.contains('hidden');
             
             if (isFullOpen) {
                 app.pdfViewer.minimize();
@@ -188,13 +237,7 @@ document.addEventListener('keydown', (e) => {
     }
     
     // --- 3. PDF VIEWER CONTEXT SHORTCUTS ---
-    const isPdfModalOpen = app.pdfViewer && (
-        (app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) ||
-        (app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) ||
-        (app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden'))
-    );
-
-    const isPdfFocused = isPdfOpen && (!app.pdfViewer.isSplit() || app.pdfViewer.state.lastInteracted === 'pdf');
+    const isPdfModalOpen = !!(app.pdfViewer && (app.pdfViewer.isAnyModalOpen ? app.pdfViewer.isAnyModalOpen() : false));
 
     // Find in PDF (Cmd/Ctrl + F)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'f' || e.key === 'F')) {
@@ -225,24 +268,63 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
-    // Escape key: Deselect current tool, close comment modal, or close viewer
+    // Escape key: Navigate back / close settings, deselect tool, close modals, or close viewer
     if (e.key === 'Escape') {
-        if (app.dom.linkConfirmModal && !app.dom.linkConfirmModal.classList.contains('hidden')) {
+        if (app.isSettingsOpen && app.isSettingsOpen()) {
+            e.preventDefault();
+            if (app.goBackSettings && app.goBackSettings()) {
+                return;
+            }
+            if (app.closeSettingsModal) {
+                app.closeSettingsModal();
+            } else if (app.dom.settingsModal) {
+                app.dom.settingsModal.classList.add('hidden');
+            }
+            return;
+        }
+        if (app.isLinkConfirmOpen && app.isLinkConfirmOpen()) {
             e.preventDefault();
             app.closeLinkConfirmModal();
             return;
         }
-        if (window.fluxTimers && window.fluxTimers.dom.modal && !window.fluxTimers.dom.modal.classList.contains('hidden')) {
+        if (app.fsUI) {
+            if (app.fsUI.isNameModalOpen && app.fsUI.isNameModalOpen()) {
+                e.preventDefault();
+                app.fsUI.closeNameModal();
+                return;
+            }
+            if (app.fsUI.isPickerModalOpen && app.fsUI.isPickerModalOpen()) {
+                e.preventDefault();
+                app.fsUI.closePickerModal();
+                return;
+            }
+            if (app.fsUI.isItemMenuOpen && app.fsUI.isItemMenuOpen()) {
+                e.preventDefault();
+                app.fsUI.closeItemMenu();
+                return;
+            }
+            if (app.fsUI.isModalOpen && app.fsUI.isModalOpen()) {
+                e.preventDefault();
+                app.fsUI.closeModal();
+                return;
+            }
+        }
+        if (window.fluxTimers && window.fluxTimers.isCreateModalOpen && window.fluxTimers.isCreateModalOpen()) {
             e.preventDefault();
             window.fluxTimers.closeCreateModal();
             return;
         }
-        if (app.pdfViewer && app.pdfViewer.dom.commentModal && !app.pdfViewer.dom.commentModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isCommentModalOpen && app.pdfViewer.isCommentModalOpen()) {
             e.preventDefault();
             app.pdfViewer.closeCommentModal();
             return;
         }
-        if (app.dom.editorOptionsModal && !app.dom.editorOptionsModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isTextModalOpen && app.pdfViewer.isTextModalOpen()) {
+            e.preventDefault();
+            app.pdfViewer.closeTextModal();
+            return;
+        }
+        if (app.isEditorOptionsOpen && app.isEditorOptionsOpen()) {
             e.preventDefault();
             app.closeEditorOptionsModal();
             return;
@@ -252,14 +334,49 @@ document.addEventListener('keydown', (e) => {
             app.closeEditorHeadingsPopover();
             return;
         }
-        if (app.pdfViewer && app.pdfViewer.dom.optionsModal && !app.pdfViewer.dom.optionsModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isOptionsModalOpen && app.pdfViewer.isOptionsModalOpen()) {
             e.preventDefault();
             app.pdfViewer.closePdfOptionsModal();
             return;
         }
-        if (app.pdfViewer && app.pdfViewer.dom.gotoModal && !app.pdfViewer.dom.gotoModal.classList.contains('hidden')) {
+        if (app.pdfViewer && app.pdfViewer.isGotoModalOpen && app.pdfViewer.isGotoModalOpen()) {
             e.preventDefault();
-            app.pdfViewer.dom.gotoModal.classList.add('hidden');
+            app.pdfViewer.ui.closeGotoModal();
+            return;
+        }
+        if (app.isBoardOptionsOpen && app.isBoardOptionsOpen()) {
+            e.preventDefault();
+            app.closeBoardOptionsModal();
+            return;
+        }
+        if (app.dom.colorModal && !app.dom.colorModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.closeColorModal();
+            return;
+        }
+        if (app.dom.strokeModal && !app.dom.strokeModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.strokeModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.shapesModal && !app.dom.shapesModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.shapesModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.imageModal && !app.dom.imageModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.imageModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.penTypeModal && !app.dom.penTypeModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.penTypeModal.classList.add('hidden');
+            return;
+        }
+        if (app.dom.penPositionModal && !app.dom.penPositionModal.classList.contains('hidden')) {
+            e.preventDefault();
+            app.dom.penPositionModal.classList.add('hidden');
             return;
         }
         if (isPdfFocused) {
@@ -273,6 +390,11 @@ document.addEventListener('keydown', (e) => {
                 app.pdfViewer.closeSearch();
                 return;
             }
+            if (app.pdfViewer.isEdgeWidthControlOpen && app.pdfViewer.isEdgeWidthControlOpen()) {
+                e.preventDefault();
+                app.pdfViewer.closeEdgeWidthControl();
+                return;
+            }
             if (app.pdfViewer.state.activeTool) {
                 e.preventDefault();
                 app.pdfViewer.selectTool(null);
@@ -282,11 +404,9 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.close();
             return;
         } else if (app.state.boardActive && !isTyping) {
-            if (app.whiteboard && app.whiteboard.interaction.selectedElements.length > 0) {
+            if (app.hasSelection && app.hasSelection()) {
                 e.preventDefault();
-                app.whiteboard.interaction.selectedElements = [];
-                app.whiteboard.render();
-                app.updateEditBar();
+                app.clearSelection();
                 return;
             }
             const defaultTool = app.state.longPressSelectEnabled ? 'pan' : 'select';
@@ -313,6 +433,12 @@ document.addEventListener('keydown', (e) => {
     // Tool Shortcuts (only active if no modifiers are pressed)
     // Prevents conflict with browser shortcuts like Ctrl+T (New Tab).
     if (!app.state.boardActive || isCmdOrCtrl || e.altKey || e.shiftKey) return;
+    if (isPdfFocused) return;
+    if ((app.isSettingsOpen && app.isSettingsOpen()) ||
+        (app.fsUI && app.fsUI.isModalOpen && app.fsUI.isModalOpen()) ||
+        (app.isAnyToolbarModalOpen && app.isAnyToolbarModalOpen())) {
+        return;
+    }
 
     switch (e.key.toLowerCase()) {
         case '1':
@@ -324,21 +450,38 @@ document.addEventListener('keydown', (e) => {
         case '3':
             app.selectTool('pen');
             break;
+        case 'c': {
+            const sel = app.whiteboard ? app.whiteboard.interaction.selectedElements : [];
+            if (sel.length > 0 && sel.some(el => el.type !== 'image')) {
+                e.preventDefault();
+                app.openColorModalForSelection();
+            }
+            break;
+        }
         case 'l':
             // L = Line Tool
             app.createLineAction();
             break;
-        case 's':
-            // S = Shape Tool (Opens selection modal)
-            app.dom.shapesModal.classList.remove('hidden');
+        case 's': {
+            const sel = app.whiteboard ? app.whiteboard.interaction.selectedElements : [];
+            if (sel.length > 0) {
+                const isSelText = sel.every(el => el.type === 'text');
+                const isSelLineHl = sel.every(el => el.type === 'highlight' && el.highlightMode === 'line');
+                const hasStroke = sel.some(el => el.type === 'line' || el.type === 'pen' || el.type === 'shape');
+                if (isSelText || isSelLineHl || hasStroke) {
+                    e.preventDefault();
+                    app.openStrokeModalForSelection();
+                }
+            } else {
+                // S = Shape Tool (Opens selection modal)
+                e.preventDefault();
+                app.dom.shapesModal.classList.remove('hidden');
+            }
             break;
+        }
         case 't':
             // T = Text Tool
             app.createTextAction();
-            break;
-        case 'e':
-            // E = Equation/Math Tool
-            app.createFormulaAction();
             break;
         case 'i':
             // I = Image Tool (Opens image source modal)

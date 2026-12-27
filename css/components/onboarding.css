@@ -1,0 +1,1663 @@
+/*
+ * FLUX WORKSPACE - ONBOARDING WIZARD
+ * ==================================
+ * Responsive, token-driven initial setup wizard with live previews
+ * and staggered text entrance animations.
+ */
+
+body.onboarding-active .top-nav,
+body.onboarding-active .top-left-nav,
+body.onboarding-active #home-menu {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+/* Real Top Reference Bar (Visible only on Step 2 to test notch / status bar overlap) */
+.ob-top-ref-bar {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 15px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: calc(var(--z-modal) + 10);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 42px;
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 28px);
+    padding: 0 16px;
+    border-radius: var(--radius-pill);
+    background: var(--modal-bg);
+    border: 1.5px solid var(--accent-color);
+    color: var(--text-primary);
+    box-shadow: 0 0 24px var(--accent-glow), var(--shadow-nav);
+    backdrop-filter: blur(var(--blur-nav));
+    -webkit-backdrop-filter: blur(var(--blur-nav));
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: top 0.22s var(--ease-out), opacity 0.25s ease;
+}
+
+.ob-top-ref-bar.hidden {
+    display: none !important;
+}
+
+.ob-top-ref-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-color);
+    box-shadow: 0 0 8px var(--accent-glow);
+    flex-shrink: 0;
+}
+
+.ob-top-ref-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Main Onboarding Overlay */
+.onboarding-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(var(--safe-top) + var(--effective-top-offset, 0px) + 16px)
+             calc(var(--safe-right) + 16px)
+             calc(var(--safe-bottom) + 16px)
+             calc(var(--safe-left) + 16px);
+    background: var(--backdrop-overlay-bg);
+    backdrop-filter: blur(var(--blur-backdrop));
+    -webkit-backdrop-filter: blur(var(--blur-backdrop));
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.32s var(--ease-out), visibility 0.32s var(--ease-out), padding-top 0.22s var(--ease-out);
+    box-sizing: border-box;
+}
+
+.onboarding-overlay:not(.hidden) {
+    opacity: 1;
+    visibility: visible;
+}
+
+.onboarding-overlay.hidden,
+.onboarding-overlay.ob-closing {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ob-card {
+    width: 100%;
+    max-width: 920px;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--modal-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-modal);
+    box-shadow: var(--shadow-modal);
+    backdrop-filter: blur(var(--blur-modal));
+    -webkit-backdrop-filter: blur(var(--blur-modal));
+    overflow: hidden;
+    transform: translateY(10px) scale(0.98);
+    transition: transform 0.34s var(--ease-out);
+}
+
+.onboarding-overlay:not(.hidden) .ob-card {
+    transform: translateY(0) scale(1);
+}
+
+.onboarding-overlay.ob-closing .ob-card {
+    transform: translateY(14px) scale(0.97);
+}
+
+/* Header & Progress */
+.ob-header {
+    padding: 20px 26px 14px 26px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.ob-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ob-badge-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ob-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--btn-hover-bg);
+    border: 1px solid var(--accent-color);
+    color: var(--accent-color);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.ob-step-counter {
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.ob-progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--border-color);
+    overflow: hidden;
+}
+
+.ob-progress-fill {
+    height: 100%;
+    width: 10%;
+    border-radius: var(--radius-pill);
+    background: var(--accent-color);
+    box-shadow: 0 0 12px var(--accent-glow);
+    transition: width 0.35s var(--ease-out);
+}
+
+/* Scrollable Two-Column Content Body */
+.ob-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 24px 26px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.ob-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.ob-body::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 10px;
+}
+
+@media (min-width: 760px) and (min-height: 520px) {
+    .ob-body {
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 26px;
+        align-items: stretch;
+    }
+}
+
+.ob-left-col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.ob-title {
+    margin: 0;
+    font-size: 1.65rem;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    line-height: 1.2;
+}
+
+.ob-subtitle {
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.ob-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 4px;
+}
+
+.ob-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ob-preview-caption {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.ob-preview-stage {
+    flex: 1;
+    min-height: 230px;
+    border-radius: var(--radius-panel);
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+/* Staggered Text Entrance Animations */
+@keyframes obTextIn {
+    0% {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.ob-anim-text {
+    opacity: 0;
+    animation: obTextIn 0.36s var(--ease-out) forwards;
+    animation-delay: var(--ob-delay, 0ms);
+}
+
+.ob-delay-1 { --ob-delay: 0ms; }
+.ob-delay-2 { --ob-delay: 55ms; }
+.ob-delay-3 { --ob-delay: 110ms; }
+.ob-delay-4 { --ob-delay: 165ms; }
+
+/* Option Cards & Controls */
+.ob-option-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.ob-option-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 15px;
+    border-radius: var(--radius-card);
+    background: var(--glass-bg);
+    border: 1.5px solid var(--border-color);
+    color: var(--text-primary);
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.18s var(--ease-out), box-shadow 0.2s ease;
+    box-sizing: border-box;
+}
+
+.ob-option-card:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    transform: translateY(-1px);
+}
+
+.ob-option-card:active {
+    transform: scale(0.985);
+}
+
+.ob-option-card.active {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    box-shadow: inset 0 0 14px var(--accent-glow);
+}
+
+.ob-option-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.ob-option-title {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.ob-option-card.active .ob-option-title {
+    color: var(--accent-color);
+}
+
+.ob-option-desc {
+    font-size: 0.8rem;
+    line-height: 1.38;
+    color: var(--text-secondary);
+}
+
+.ob-option-check {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--accent-contrast);
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-out);
+}
+
+.ob-option-card.active .ob-option-check {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+}
+
+.ob-option-check svg {
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity 0.16s ease, transform 0.2s var(--ease-out);
+}
+
+.ob-option-card.active .ob-option-check svg {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.ob-section-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ob-section-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-secondary);
+}
+
+.ob-segmented-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    width: 100%;
+}
+
+.ob-seg-btn {
+    flex: 1;
+    min-width: 72px;
+    min-height: 38px;
+    padding: 7px 10px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+}
+
+.ob-seg-btn:hover {
+    color: var(--text-primary);
+    background: var(--btn-hover-bg);
+}
+
+.ob-seg-btn.active {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    box-shadow: inset 0 0 10px var(--accent-glow);
+}
+
+/* Inline Sub-panel (e.g. Margin stepper, Syntax toggle, Grid sliders) */
+.ob-subpanel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+}
+
+.ob-subpanel.hidden {
+    display: none !important;
+}
+
+.ob-stepper-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ob-stepper-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ob-step-pill-btn {
+    min-width: 62px;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-primary);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.ob-step-pill-btn:hover {
+    border-color: var(--accent-color);
+    background: var(--btn-hover-bg);
+}
+
+.ob-step-pill-btn:active {
+    transform: scale(0.94);
+}
+
+.ob-value-badge {
+    min-width: 54px;
+    text-align: center;
+    font-family: var(--font-ui-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--accent-color);
+}
+
+.ob-slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ob-slider-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.ob-slider-head strong {
+    color: var(--accent-color);
+    font-family: var(--font-ui-mono);
+}
+
+.ob-slider-row input[type="range"] {
+    width: 100%;
+    height: 6px;
+}
+
+/* UI Styles compact grid inside Step 3 */
+.ob-style-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 9px;
+}
+
+.ob-style-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 11px;
+    border-radius: var(--radius-sm-card);
+    background: var(--glass-bg);
+    border: 1.5px solid var(--border-color);
+    color: var(--text-primary);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s ease;
+}
+
+.ob-style-chip:hover {
+    border-color: var(--accent-color);
+    background: var(--btn-hover-bg);
+}
+
+.ob-style-chip.active {
+    border-color: var(--accent-color);
+    background: var(--btn-hover-bg);
+    color: var(--accent-color);
+    box-shadow: inset 0 0 12px var(--accent-glow);
+}
+
+.ob-style-swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ob-style-swatch-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.ob-style-name {
+    font-size: 0.84rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Units grid inside Step 6 */
+.ob-unit-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+
+/* Footer Navigation */
+.ob-footer {
+    padding: 14px 26px 18px 26px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.ob-nav-btn {
+    min-height: 44px;
+    padding: 10px 18px;
+    border-radius: var(--radius-btn);
+    border: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    color: var(--text-primary);
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.2s var(--ease-out);
+}
+
+.ob-nav-btn:hover:not(:disabled) {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+}
+
+.ob-nav-btn:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.ob-nav-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.ob-nav-btn.primary {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: var(--accent-contrast);
+    box-shadow: 0 4px 18px var(--accent-glow);
+}
+
+.ob-nav-btn.primary:hover:not(:disabled) {
+    background: var(--accent-color);
+    opacity: 0.92;
+}
+
+/* =========================================================
+ * STEP-SPECIFIC DYNAMIC PREVIEW COMPONENTS
+ * ========================================================= */
+
+/* Step 1: Language Preview */
+.ob-pv-lang-card {
+    width: 100%;
+    max-width: 260px;
+    padding: 16px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: var(--shadow-btn);
+}
+
+.ob-pv-lang-greeting {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.ob-pv-lang-note {
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.ob-pv-lang-btn {
+    align-self: flex-start;
+    padding: 7px 13px;
+    border-radius: var(--radius-control);
+    background: var(--accent-color);
+    color: var(--accent-contrast);
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+/* Step 2: Device Type Preview */
+.ob-pv-device-type {
+    width: 100%;
+    max-width: 260px;
+    padding: 20px 18px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+    box-shadow: var(--shadow-btn);
+}
+
+.ob-pv-device-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: var(--radius-card);
+    background: var(--btn-hover-bg);
+    border: 1.5px solid var(--accent-color);
+    color: var(--accent-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 18px var(--accent-glow);
+}
+
+.ob-pv-device-name {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.ob-pv-device-hint {
+    font-size: 0.78rem;
+    line-height: 1.42;
+    color: var(--text-secondary);
+}
+
+/* Hide Hold-to-Select progress ring in preview when disabled (smartphone/tablet default) */
+.ob-pv-select-stage.ring-off .ob-pv-hold-ring {
+    display: none;
+    animation: none;
+}
+
+/* Step 3: Top Margin Device Preview */
+.ob-pv-device {
+    width: 210px;
+    height: 175px;
+    border-radius: 22px;
+    background: var(--surface-color);
+    border: 2px solid var(--border-color);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 10px 10px 10px;
+    box-sizing: border-box;
+}
+
+.ob-pv-notch {
+    width: 78px;
+    height: 16px;
+    border-radius: 0 0 12px 12px;
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-top: none;
+    z-index: 2;
+    flex-shrink: 0;
+}
+
+.ob-pv-device-bar {
+    width: 100%;
+    height: 26px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    border: 1.5px solid var(--accent-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    box-sizing: border-box;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    box-shadow: 0 0 12px var(--accent-glow);
+    transition: transform 0.25s var(--ease-out);
+}
+
+.ob-pv-device-dots {
+    display: flex;
+    gap: 4px;
+}
+
+.ob-pv-device-dots span {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent-color);
+}
+
+.ob-pv-status-caption {
+    margin-top: 10px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+/* Step 3: Theme & Style Preview */
+.ob-pv-board {
+    width: 100%;
+    height: 196px;
+    border-radius: var(--radius-card);
+    background-color: var(--bg-color);
+    background-image: radial-gradient(var(--grid-dot-color) 1.2px, transparent 1.2px);
+    background-size: 16px 16px;
+    border: 1px solid var(--border-color);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+}
+
+.ob-pv-board-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.ob-pv-mini-pill {
+    height: 22px;
+    padding: 0 9px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.66rem;
+    color: var(--text-primary);
+}
+
+.ob-pv-mini-pill.accent {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.ob-pv-board-note {
+    align-self: center;
+    width: 78%;
+    padding: 12px 14px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-btn);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ob-pv-board-note strong {
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+
+.ob-pv-board-note span {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+}
+
+.ob-pv-board-dock {
+    align-self: center;
+    height: 26px;
+    padding: 0 12px;
+    border-radius: var(--radius-dock);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ob-pv-board-dock span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    opacity: 0.45;
+}
+
+.ob-pv-board-dock span.active {
+    background: var(--accent-color);
+    opacity: 1;
+}
+
+/* Step 4: Top Bar Layout Swap Preview */
+.ob-pv-layout-frame {
+    width: 100%;
+    height: 165px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+}
+
+.ob-pv-layout-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+}
+
+.ob-pv-layout-bar.swapped {
+    flex-direction: row-reverse;
+}
+
+.ob-pv-cluster {
+    padding: 6px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color 0.25s ease, transform 0.25s var(--ease-out);
+}
+
+.ob-pv-cluster.library {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+/* Step 5: Gemini Button & Companion Preview */
+.ob-pv-gemini-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+}
+
+.ob-pv-gemini-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-nav);
+}
+
+.ob-pv-gemini-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+}
+
+.ob-pv-gemini-icon.star {
+    color: var(--accent-color);
+    background: var(--btn-hover-bg);
+    width: 28px;
+    opacity: 1;
+    overflow: hidden;
+    transition: width 0.28s var(--ease-out), opacity 0.22s ease, transform 0.28s var(--ease-out);
+}
+
+.ob-pv-gemini-icon.star.is-hidden {
+    width: 0;
+    opacity: 0;
+    transform: scale(0.5);
+}
+
+.ob-pv-gemini-companion {
+    width: 100%;
+    max-width: 245px;
+    padding: 12px 14px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--accent-color);
+    box-shadow: 0 0 18px var(--accent-glow);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: opacity 0.25s ease, transform 0.25s var(--ease-out);
+}
+
+.ob-pv-gemini-companion.is-hidden {
+    opacity: 0.25;
+    border-color: var(--border-color);
+    box-shadow: none;
+    transform: scale(0.96);
+}
+
+.ob-pv-gemini-companion strong {
+    font-size: 0.84rem;
+    color: var(--text-primary);
+}
+
+.ob-pv-gemini-companion span {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+/* Step 6: Grid & Measurement Unit Preview */
+.ob-pv-grid-stage {
+    width: 100%;
+    height: 196px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-color);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ob-pv-grid-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.ob-pv-marquee {
+    position: relative;
+    width: 120px;
+    height: 76px;
+    border: 1.5px dashed var(--accent-color);
+    background: var(--btn-hover-bg);
+    border-radius: var(--radius-xs);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ob-pv-dim-badge {
+    position: absolute;
+    bottom: -30px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 10px;
+    border-radius: var(--radius-xs);
+    background: var(--surface-color);
+    border: 1px solid var(--accent-color);
+    color: var(--text-primary);
+    font-family: var(--font-ui-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ob-pv-grid-off-label {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    background: var(--surface-color);
+    padding: 3px 8px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--border-color);
+}
+
+/* Step 7: Selection Method Animation */
+.ob-pv-select-stage {
+    width: 100%;
+    height: 190px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px;
+    box-sizing: border-box;
+}
+
+.ob-pv-select-canvas {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ob-pv-target-item {
+    width: 84px;
+    height: 48px;
+    border-radius: var(--radius-control);
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-color);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.ob-pv-select-stage.mode-tool .ob-pv-target-item {
+    animation: obSelectBoxTarget 2.8s infinite;
+}
+
+.ob-pv-select-stage.mode-hold .ob-pv-target-item {
+    animation: obHoldSelectTarget 2.8s infinite;
+}
+
+.ob-pv-hold-ring {
+    position: absolute;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 3px solid var(--accent-color);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ob-pv-select-stage.mode-hold .ob-pv-hold-ring {
+    animation: obHoldRingPulse 2.8s infinite;
+}
+
+.ob-pv-drag-rect {
+    position: absolute;
+    border: 1.5px dashed var(--accent-color);
+    background: var(--btn-hover-bg);
+    border-radius: 4px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ob-pv-select-stage.mode-tool .ob-pv-drag-rect {
+    animation: obDragMarquee 2.8s infinite;
+}
+
+.ob-pv-mini-toolbar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: var(--radius-dock);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+}
+
+.ob-pv-mini-tool {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+}
+
+.ob-pv-mini-tool.select-arrow {
+    color: var(--accent-color);
+    background: var(--btn-hover-bg);
+}
+
+.ob-pv-mini-tool.is-hidden {
+    display: none;
+}
+
+@keyframes obDragMarquee {
+    0%, 15% { opacity: 0; width: 12px; height: 10px; transform: translate(-48px, -24px); }
+    45%, 70% { opacity: 1; width: 110px; height: 68px; transform: translate(0, 0); }
+    85%, 100% { opacity: 0; width: 110px; height: 68px; transform: translate(0, 0); }
+}
+
+@keyframes obSelectBoxTarget {
+    0%, 42% { border-color: var(--border-color); box-shadow: none; }
+    50%, 82% { border-color: var(--accent-color); box-shadow: 0 0 14px var(--accent-glow); }
+    92%, 100% { border-color: var(--border-color); box-shadow: none; }
+}
+
+@keyframes obHoldRingPulse {
+    0%, 10% { opacity: 0; transform: scale(0.55); }
+    35% { opacity: 1; transform: scale(1); }
+    55% { opacity: 0; transform: scale(1.25); }
+    100% { opacity: 0; transform: scale(1.25); }
+}
+
+@keyframes obHoldSelectTarget {
+    0%, 48% { border-color: var(--border-color); box-shadow: none; }
+    56%, 85% { border-color: var(--accent-color); box-shadow: 0 0 16px var(--accent-glow); }
+    94%, 100% { border-color: var(--border-color); box-shadow: none; }
+}
+
+/* Step 8: Drawing Input & Hold-to-Straighten Preview */
+.ob-pv-drawing-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ob-pv-drawing-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.ob-pv-input-badge {
+    padding: 9px 10px;
+    border-radius: var(--radius-control);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+}
+
+.ob-pv-input-badge.active {
+    border-color: var(--accent-color);
+    color: var(--text-primary);
+}
+
+.ob-pv-straighten-box {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+}
+
+.ob-pv-stroke-svg {
+    width: 100%;
+    height: 44px;
+}
+
+.ob-pv-stroke-curved,
+.ob-pv-stroke-straight {
+    fill: none;
+    stroke: var(--accent-color);
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+
+.ob-pv-straighten-box.snap-on .ob-pv-stroke-curved {
+    animation: obStrokeCurvedFade 2.6s infinite;
+}
+
+.ob-pv-straighten-box.snap-on .ob-pv-stroke-straight {
+    animation: obStrokeStraightShow 2.6s infinite;
+}
+
+.ob-pv-straighten-box:not(.snap-on) .ob-pv-stroke-straight {
+    opacity: 0;
+}
+
+@keyframes obStrokeCurvedFade {
+    0%, 45% { opacity: 1; }
+    55%, 90% { opacity: 0; }
+    100% { opacity: 1; }
+}
+
+@keyframes obStrokeStraightShow {
+    0%, 48% { opacity: 0; }
+    58%, 90% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+/* Step 10: PDF Viewer Toolbar Position Preview */
+.ob-pv-pdf-stage {
+    width: 100%;
+    height: 196px;
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    box-sizing: border-box;
+}
+
+.ob-pv-pdf-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.ob-pv-pdf-page {
+    flex: 1;
+    margin: 8px auto;
+    width: 72%;
+    border-radius: var(--radius-xs);
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: center;
+    box-sizing: border-box;
+}
+
+.ob-pv-pdf-line {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--text-secondary);
+    opacity: 0.25;
+}
+
+.ob-pv-pdf-line.hl {
+    background: #facc15;
+    opacity: 0.55;
+    width: 82%;
+}
+
+.ob-pv-pdf-toolbar {
+    align-self: center;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: var(--radius-dock);
+    background: var(--glass-bg);
+    border: 1.5px solid var(--accent-color);
+    box-shadow: 0 0 12px var(--accent-glow);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--accent-color);
+    transition: all 0.25s var(--ease-out);
+}
+
+.ob-pv-pdf-stage.pos-top .ob-pv-pdf-toolbar {
+    order: 2;
+    margin-top: 6px;
+}
+
+.ob-pv-pdf-stage.pos-top .ob-pv-pdf-page {
+    order: 3;
+}
+
+.ob-pv-pdf-stage.pos-bottom .ob-pv-pdf-page {
+    order: 2;
+}
+
+.ob-pv-pdf-stage.pos-bottom .ob-pv-pdf-toolbar {
+    order: 3;
+}
+
+/* Tool-Specific Bar Position Step */
+.ob-toolpos-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+}
+
+.ob-toolpos-btn {
+    background: var(--glass-bg);
+    border: 1.5px solid var(--border-color);
+    border-radius: var(--radius-card);
+    padding: 15px 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    transition: all 0.2s var(--ease-out);
+}
+
+.ob-toolpos-btn:hover {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    transform: translateY(-1px);
+}
+
+.ob-toolpos-btn:active {
+    transform: scale(0.97);
+}
+
+.ob-toolpos-btn.active {
+    background: var(--btn-hover-bg);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    box-shadow: inset 0 0 14px var(--accent-glow);
+}
+
+.ob-pv-toolpos-stage {
+    position: relative;
+    width: 100%;
+    height: 196px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-color);
+    background-image: radial-gradient(var(--grid-dot-color) 1.1px, transparent 1.1px);
+    background-size: 16px 16px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.ob-pv-toolpos-top {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.ob-pv-toolpos-top span {
+    width: 34px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+}
+
+.ob-pv-toolpos-main {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 22px;
+    padding: 0 12px;
+    border-radius: var(--radius-dock);
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ob-pv-toolpos-main span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    opacity: 0.45;
+}
+
+.ob-pv-toolpos-bar {
+    position: absolute;
+    padding: 6px 10px;
+    border-radius: var(--radius-dock);
+    background: var(--surface-color);
+    border: 1.5px solid var(--accent-color);
+    box-shadow: 0 0 14px var(--accent-glow);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.25s var(--ease-out);
+}
+
+.ob-pv-toolpos-bar span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-color);
+}
+
+.ob-pv-toolpos-bar span.muted {
+    background: var(--text-secondary);
+    opacity: 0.55;
+}
+
+.ob-pv-toolpos-stage.pos-top .ob-pv-toolpos-bar {
+    top: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+}
+
+.ob-pv-toolpos-stage.pos-bottom .ob-pv-toolpos-bar {
+    bottom: 39px;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+}
+
+.ob-pv-toolpos-stage.pos-left .ob-pv-toolpos-bar {
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+    padding: 10px 6px;
+}
+
+.ob-pv-toolpos-stage.pos-right .ob-pv-toolpos-bar {
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+    padding: 10px 6px;
+}
+
+/* Compact adjustments for small / landscape screens (e.g. iPhone SE) */
+@media (max-width: 520px), (max-height: 620px) {
+    .ob-header {
+        padding: 14px 16px 10px 16px;
+        gap: 9px;
+    }
+
+    .ob-body {
+        padding: 14px 16px;
+        gap: 14px;
+    }
+
+    .ob-title {
+        font-size: 1.3rem;
+    }
+
+    .ob-subtitle {
+        font-size: 0.84rem;
+    }
+
+    .ob-preview-stage {
+        min-height: 165px;
+        padding: 12px;
+    }
+
+    .ob-footer {
+        padding: 10px 16px 14px 16px;
+    }
+
+    .ob-nav-btn {
+        min-height: 40px;
+        padding: 8px 14px;
+        font-size: 0.86rem;
+    }
+
+    .ob-style-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ob-anim-text,
+    .ob-pv-select-stage .ob-pv-target-item,
+    .ob-pv-select-stage .ob-pv-hold-ring,
+    .ob-pv-select-stage .ob-pv-drag-rect,
+    .ob-pv-straighten-box .ob-pv-stroke-curved,
+    .ob-pv-straighten-box .ob-pv-stroke-straight {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+    }
+    .ob-card,
+    .ob-progress-fill,
+    .ob-top-ref-bar {
+        transition: none !important;
+    }
+}
+
+/* Welcome & Complete Hero Pages */
+.ob-body.ob-hero-mode {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
+    padding: 32px 26px;
+}
+
+.ob-body.ob-hero-mode .ob-left-col {
+    margin: auto 0;
+    align-items: center;
+    max-width: 540px;
+    width: 100%;
+    gap: 14px;
+}
+
+.ob-body.ob-hero-mode .ob-title {
+    font-size: 2rem;
+    font-weight: 500;
+}
+
+.ob-body.ob-hero-mode .ob-subtitle {
+    max-width: 460px;
+    font-size: 0.98rem;
+}
+
+.ob-body.ob-hero-mode .ob-controls {
+    width: 100%;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.ob-body.ob-hero-mode .ob-controls:empty {
+    display: none;
+}
+
+.ob-body.ob-hero-mode .ob-right-col {
+    display: none;
+}
+
+.ob-hero-badge-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.ob-hero-check {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: var(--btn-hover-bg);
+    border: 2px solid var(--accent-color);
+    color: var(--accent-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 28px var(--accent-glow);
+    animation: obHeroPop 0.42s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@keyframes obHeroPop {
+    0% {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (max-width: 520px), (max-height: 620px) {
+    .ob-body.ob-hero-mode {
+        padding: 20px 16px;
+    }
+
+    .ob-body.ob-hero-mode .ob-title {
+        font-size: 1.55rem;
+    }
+
+    .ob-body.ob-hero-mode .ob-subtitle {
+        font-size: 0.88rem;
+    }
+
+    .ob-hero-check {
+        width: 60px;
+        height: 60px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ob-hero-check {
+        animation: none !important;
+    }
+}

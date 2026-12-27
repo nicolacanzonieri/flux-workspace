@@ -1,0 +1,309 @@
+/* 
+ * FLUX WORKSPACE - GPU OPTIMIZATIONS & ENTRANCE ANIMATIONS
+ * ========================================================
+ */
+
+/* GPU Optimization for Touch Devices */
+@media (pointer: coarse) {
+    .top-nav,
+    .top-left-nav,
+    .pdf-pill {
+        background: var(--glass-bg-coarse);
+        -webkit-backdrop-filter: blur(var(--blur-coarse-bar));
+        backdrop-filter: blur(var(--blur-coarse-bar));
+    }
+    .bottom-toolbar,
+    .edit-toolbar,
+    .pdf-toolbar,
+    .pdf-comment-size-control,
+    .flux-toast {
+        background: var(--glass-bg-coarse);
+        -webkit-backdrop-filter: blur(var(--blur-coarse-bar));
+        backdrop-filter: blur(var(--blur-coarse-bar));
+    }
+    .library-popup,
+    .pdf-zoom-popover {
+        -webkit-backdrop-filter: blur(var(--blur-coarse-popup));
+        backdrop-filter: blur(var(--blur-coarse-popup));
+    }
+}
+
+/* While drawing or erasing, eliminate backdrop-filter from floating toolbars to avoid per-point GPU blur passes */
+body.is-drawing .bottom-toolbar,
+body.is-drawing .edit-toolbar,
+body.is-drawing .top-nav,
+body.is-drawing .top-left-nav {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--drawing-toolbar-bg) !important;
+}
+
+/* Board Startup Sequence Animations (< 2.0s total) */
+@keyframes fluxCanvasBlurIn {
+    0% {
+        opacity: 0;
+        filter: blur(18px);
+    }
+    28% {
+        opacity: 0.8;
+        filter: blur(9px);
+    }
+    100% {
+        opacity: 1;
+        filter: blur(0px);
+    }
+}
+
+@keyframes fluxCanvasSwitchBlurIn {
+    0% {
+        opacity: 0.35;
+        filter: blur(10px);
+    }
+    100% {
+        opacity: 1;
+        filter: blur(0px);
+    }
+}
+
+@keyframes fluxToolbarDockEnter {
+    0% {
+        opacity: 0;
+        transform: translateY(10px) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxDividerFade {
+    0% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 0.5;
+    }
+}
+
+@keyframes fluxToolBtnOvershoot {
+    0% {
+        opacity: 0;
+        transform: translateY(20px) scale(0.86) translateZ(0);
+    }
+    35% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxTopPillRise {
+    0% {
+        opacity: 0;
+        transform: translateY(8px) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) translateZ(0);
+    }
+}
+
+@keyframes fluxFadeOnly {
+    0% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 1;
+    }
+}
+
+@keyframes fluxTopBtnRise {
+    0% {
+        opacity: 0;
+        transform: translateY(12px) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) translateZ(0);
+    }
+}
+
+@keyframes fluxTopBtnRiseTransform {
+    0% {
+        transform: translateY(12px) translateZ(0);
+    }
+    100% {
+        transform: translateY(0) translateZ(0);
+    }
+}
+
+body.board-entrance-pending #flux-canvas,
+body.board-entrance-pending #toolbar,
+body.board-entrance-pending #edit-bar,
+body.board-entrance-pending .top-left-nav,
+body.board-entrance-pending .top-nav {
+    opacity: 0 !important;
+}
+
+#flux-canvas.board-entering {
+    will-change: filter, opacity;
+    animation: fluxCanvasBlurIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#flux-canvas.board-switching {
+    will-change: filter, opacity;
+    animation: fluxCanvasSwitchBlurIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bottom-toolbar.board-entering {
+    will-change: transform, opacity;
+    animation: fluxToolbarDockEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.bottom-toolbar.board-entering .toolbar-scroll-container {
+    padding-top: 14px;
+    padding-bottom: 24px;
+    margin-top: -12px;
+    margin-bottom: -22px;
+}
+
+.bottom-toolbar.board-entering .toolbar-divider {
+    animation: fluxDividerFade 0.26s ease-out 0.56s both;
+}
+
+.bottom-toolbar.board-entering .tool-btn {
+    animation: fluxToolBtnOvershoot 0.34s cubic-bezier(0.22, 1.48, 0.36, 1) var(--tool-delay, 0.54s) both;
+}
+
+@keyframes fluxEditBarEnterCenter {
+    0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1) translateZ(0);
+    }
+}
+
+@keyframes fluxEditBarEnterSide {
+    0% {
+        opacity: 0;
+        transform: translateY(calc(-50% + 14px)) scale(0.96) translateZ(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(-50%) scale(1) translateZ(0);
+    }
+}
+
+.edit-toolbar.board-entering:not(.hidden) {
+    will-change: transform, opacity;
+    animation: fluxEditBarEnterCenter 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.edit-toolbar.pen-pos-left.board-entering:not(.hidden),
+.edit-toolbar.pen-pos-right.board-entering:not(.hidden) {
+    animation: fluxEditBarEnterSide 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;
+}
+
+.edit-toolbar.board-entering:not(.hidden):not(.pen-pos-left):not(.pen-pos-right) .toolbar-scroll-container {
+    padding-top: 14px;
+    padding-bottom: 24px;
+    margin-top: -12px;
+    margin-bottom: -22px;
+}
+
+.edit-toolbar.board-entering:not(.hidden) .toolbar-divider {
+    animation: fluxDividerFade 0.26s ease-out 0.56s both;
+}
+
+.edit-toolbar.board-entering:not(.hidden) .tool-btn,
+.edit-toolbar.board-entering:not(.hidden) .color-dot {
+    animation: fluxToolBtnOvershoot 0.34s cubic-bezier(0.22, 1.48, 0.36, 1) var(--tool-delay, 0.54s) both;
+}
+
+.top-left-nav.board-entering {
+    animation: fluxTopPillRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) 1.2s both;
+}
+
+.top-left-nav.board-entering > .nav-separator,
+.top-left-nav.board-entering .history-pill > .nav-separator {
+    animation: fluxDividerFade 0.28s ease-out 1.26s both;
+}
+
+.top-left-nav.board-entering #btn-library-toggle {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.26s both;
+}
+
+.top-left-nav.board-entering .history-pill {
+    animation: fluxFadeOnly 0.34s ease-out 1.34s both;
+}
+
+.top-left-nav.board-entering #btn-undo {
+    animation: fluxTopBtnRiseTransform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.34s both;
+}
+
+.top-left-nav.board-entering #btn-redo {
+    animation: fluxTopBtnRiseTransform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.42s both;
+}
+
+.top-nav.board-entering {
+    animation: fluxTopPillRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) 1.2s both;
+}
+
+.top-nav.board-entering > .icon-btn:not(.hidden) {
+    overflow: visible;
+    transition: none !important;
+}
+
+.top-nav.board-entering > .nav-separator {
+    animation: fluxDividerFade 0.28s ease-out 1.26s both;
+    transition: none !important;
+}
+
+.top-nav.board-entering #btn-home .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.26s both;
+}
+
+.top-nav.board-entering #btn-gemini-toggle .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.33s both;
+}
+
+.top-nav.board-entering #btn-save-project .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.4s both;
+}
+
+.top-nav.board-entering #btn-settings-toggle .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.47s both;
+}
+
+.top-nav.board-entering #btn-top-nav-toggle .icon-wrapper {
+    animation: fluxTopBtnRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.3s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #flux-canvas.board-entering,
+    #flux-canvas.board-switching,
+    .bottom-toolbar.board-entering,
+    .bottom-toolbar.board-entering .toolbar-divider,
+    .bottom-toolbar.board-entering .tool-btn,
+    .edit-toolbar.board-entering:not(.hidden),
+    .edit-toolbar.board-entering:not(.hidden) .toolbar-divider,
+    .edit-toolbar.board-entering:not(.hidden) .tool-btn,
+    .edit-toolbar.board-entering:not(.hidden) .color-dot,
+    .top-left-nav.board-entering,
+    .top-left-nav.board-entering .nav-separator,
+    .top-left-nav.board-entering #btn-library-toggle,
+    .top-left-nav.board-entering .history-pill,
+    .top-left-nav.board-entering #btn-undo,
+    .top-left-nav.board-entering #btn-redo,
+    .top-nav.board-entering,
+    .top-nav.board-entering .nav-separator,
+    .top-nav.board-entering .icon-wrapper {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+    }
+}
