@@ -1145,6 +1145,42 @@ window.FluxWBInteraction = {
             downTime: Date.now()
         });
         try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+        // Enforce "Stylus Only" palm rejection for mouse input in Pen/Highlighter/Eraser mode
+        if (e.button === 0 && !e.shiftKey && tool === 'pen' && this.config.palmRejectionMode === 'stylus') {
+            this.focusCanvas();
+
+            if (this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
+                const pos = this.getPointerPos(e);
+                const mouse = this.screenToWorld(pos.x, pos.y);
+                const hitHandle = this.interaction.selectedElements.some(el =>
+                    !el.locked && this.getElementHandles(el).some(h =>
+                        Math.hypot(mouse.x - h.x, mouse.y - h.y) * this.view.scale < this.config.handleHitThreshold
+                    )
+                );
+                const hitSelected = this.interaction.selectedElements.some(el => !el.locked && this.isPointInElement(mouse, el));
+                if (hitHandle || hitSelected) {
+                    this.handlePrimaryPointerDown(e);
+                    return;
+                }
+            }
+
+            this.interaction.pendingTouchPan = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                lastX: e.clientX,
+                lastY: e.clientY,
+                activated: false
+            };
+            if (this.config.longPressSelectEnabled) {
+                const pos = this.getPointerPos(e);
+                const mouse = this.screenToWorld(pos.x, pos.y);
+                this.startLongPressWatch(e, mouse);
+            }
+            return;
+        }
+
         this.handlePrimaryPointerDown(e);
     },
 
@@ -1522,40 +1558,40 @@ window.FluxWBInteraction = {
                 return;
             }
 
-            if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
-                const panState = this.interaction.pendingTouchPan;
-                if (this.isOversizedPalmContact(e)) {
-                    if (tracked) tracked.isPalm = true;
-                    this.interaction.pendingTouchPan = null;
-                    this.canvas.classList.remove('panning');
-                    return;
-                }
+            if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
+        }
 
-                if (!panState.activated) {
-                    const moved = Math.hypot(e.clientX - panState.startX, e.clientY - panState.startY);
-                    if (moved < 10) {
-                        return;
-                    }
-                    this.clearLongPress();
-                    panState.activated = true;
-                    this.canvas.classList.add('panning');
-                }
-
-                const rect = this.canvas.getBoundingClientRect();
-                const dpr = window.devicePixelRatio || 1;
-                const scaleX = rect.width > 0 ? ((this.canvas.width / dpr) / rect.width) : 1;
-                const scaleY = rect.height > 0 ? ((this.canvas.height / dpr) / rect.height) : 1;
-
-                this.view.offsetX += (e.clientX - panState.lastX) * scaleX;
-                this.view.offsetY += (e.clientY - panState.lastY) * scaleY;
-                panState.lastX = e.clientX;
-                panState.lastY = e.clientY;
-                this.invalidateStaticLayer();
-                this.requestRender();
+        if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+            const panState = this.interaction.pendingTouchPan;
+            if (pType === 'touch' && this.isOversizedPalmContact(e)) {
+                if (tracked) tracked.isPalm = true;
+                this.interaction.pendingTouchPan = null;
+                this.canvas.classList.remove('panning');
                 return;
             }
 
-            if ((tracked && tracked.isPalm) || this.interaction.ignoreTouchesUntilAllUp) return;
+            if (!panState.activated) {
+                const moved = Math.hypot(e.clientX - panState.startX, e.clientY - panState.startY);
+                if (moved < 10) {
+                    return;
+                }
+                this.clearLongPress();
+                panState.activated = true;
+                this.canvas.classList.add('panning');
+            }
+
+            const rect = this.canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const scaleX = rect.width > 0 ? ((this.canvas.width / dpr) / rect.width) : 1;
+            const scaleY = rect.height > 0 ? ((this.canvas.height / dpr) / rect.height) : 1;
+
+            this.view.offsetX += (e.clientX - panState.lastX) * scaleX;
+            this.view.offsetY += (e.clientY - panState.lastY) * scaleY;
+            panState.lastX = e.clientX;
+            panState.lastY = e.clientY;
+            this.invalidateStaticLayer();
+            this.requestRender();
+            return;
         }
 
         // Cancel Hold-to-Select watch as soon as any active pen/highlighter/eraser/pan pointer moves beyond 8px
@@ -1785,7 +1821,9 @@ window.FluxWBInteraction = {
                 }
             }
             if (!cursorSet && !this.interaction.isPanning) {
-                if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penEraserActive) {
+                if (tool === 'pen' && pType === 'mouse' && this.config.palmRejectionMode === 'stylus') {
+                    this.canvas.style.cursor = 'grab';
+                } else if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penEraserActive) {
                     this.canvas.style.cursor = 'crosshair';
                 } else if (tool === 'pen' && window.flux && window.flux.state && window.flux.state.penType === 'highlighter') {
                     if (window.flux.state.highlighterMode === 'text') {
@@ -1809,7 +1847,7 @@ window.FluxWBInteraction = {
             this.interaction.lastPenActivityTime = Date.now();
         }
 
-        if (pType === 'touch' && this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
+        if (this.interaction.pendingTouchPan && e.pointerId === this.interaction.pendingTouchPan.pointerId) {
             const wasActivated = this.interaction.pendingTouchPan.activated;
             this.clearLongPress();
             this.interaction.pendingTouchPan = null;

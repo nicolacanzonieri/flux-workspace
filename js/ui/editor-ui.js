@@ -12,11 +12,151 @@ class FluxEditorUI {
         this._lastCoverTopbar = false;
         this._lastEditorSplitMode = null;
 
+        this._zoomDom = {
+            btnZoom: document.getElementById('btn-editor-zoom'),
+            popover: document.getElementById('editor-zoom-popover'),
+            btnIn: document.getElementById('btn-editor-zoom-in'),
+            btnOut: document.getElementById('btn-editor-zoom-out'),
+            btnReset: document.getElementById('btn-editor-zoom-reset'),
+            level: document.getElementById('editor-zoom-level')
+        };
+
+        const savedZoom = parseInt(localStorage.getItem('flux-editor-zoom-pct'), 10);
+        this._editorZoomPct = Number.isFinite(savedZoom)
+            ? Math.min(250, Math.max(60, Math.round(savedZoom / 10) * 10))
+            : 100;
+        this.applyEditorZoom(this._editorZoomPct, false);
+        this.bindZoomEvents();
+
         if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
             this._unsubscribeI18n = window.fluxI18n.onChange(() => {
                 this.handleLanguageChange();
             });
         }
+    }
+
+    bindZoomEvents() {
+        const z = this._zoomDom;
+        if (z.btnZoom) {
+            z.btnZoom.addEventListener('mousedown', (e) => e.preventDefault());
+            z.btnZoom.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleZoomPopover();
+            });
+        }
+        if (z.popover) {
+            ['pointerdown', 'mousedown', 'click'].forEach(evt => {
+                z.popover.addEventListener(evt, (e) => e.stopPropagation());
+            });
+        }
+        if (z.btnOut) {
+            z.btnOut.addEventListener('mousedown', (e) => e.preventDefault());
+            z.btnOut.addEventListener('click', () => this.stepEditorZoom(-10));
+        }
+        if (z.btnIn) {
+            z.btnIn.addEventListener('mousedown', (e) => e.preventDefault());
+            z.btnIn.addEventListener('click', () => this.stepEditorZoom(10));
+        }
+        if (z.btnReset) {
+            z.btnReset.addEventListener('mousedown', (e) => e.preventDefault());
+            z.btnReset.addEventListener('click', () => this.applyEditorZoom(100, true));
+        }
+
+        window.addEventListener('pointerdown', (e) => {
+            if (this.isZoomPopoverOpen() && !e.target.closest('#editor-zoom-popover, #btn-editor-zoom')) {
+                this.closeZoomPopover();
+            }
+        });
+
+        const repositionIfOpen = () => {
+            if (this.isZoomPopoverOpen()) {
+                this.positionZoomPopover();
+            }
+        };
+        window.addEventListener('resize', repositionIfOpen);
+        window.addEventListener('orientationchange', repositionIfOpen);
+    }
+
+    isZoomPopoverOpen() {
+        return !!(this._zoomDom.popover && !this._zoomDom.popover.classList.contains('hidden'));
+    }
+
+    toggleZoomPopover() {
+        if (this.isZoomPopoverOpen()) {
+            this.closeZoomPopover();
+        } else {
+            this.openZoomPopover();
+        }
+    }
+
+    openZoomPopover() {
+        if (!this._zoomDom.popover) return;
+        this.closeHeadingsPopover();
+        this.closeMathPopover();
+        this.closeLinkPopover();
+        this._zoomDom.popover.classList.remove('hidden');
+        if (this._zoomDom.btnZoom) {
+            this._zoomDom.btnZoom.classList.add('active');
+        }
+        this.applyEditorZoom(this._editorZoomPct, false);
+        this.positionZoomPopover();
+    }
+
+    closeZoomPopover() {
+        if (this._zoomDom.popover) {
+            this._zoomDom.popover.classList.add('hidden');
+        }
+        if (this._zoomDom.btnZoom) {
+            this._zoomDom.btnZoom.classList.remove('active');
+        }
+    }
+
+    positionZoomPopover() {
+        const z = this._zoomDom;
+        const overlay = this.dom.editorOverlay;
+        if (!z.popover || !z.btnZoom || !overlay) return;
+
+        const overlayRect = overlay.getBoundingClientRect();
+        const btnRect = z.btnZoom.getBoundingClientRect();
+        const popWidth = z.popover.offsetWidth || 184;
+        const margin = 8;
+
+        let left = (btnRect.right - overlayRect.left) - popWidth;
+        const maxLeft = Math.max(margin, overlayRect.width - popWidth - margin);
+        left = Math.max(margin, Math.min(maxLeft, left));
+
+        const top = (btnRect.bottom - overlayRect.top) + 8;
+
+        z.popover.style.left = `${Math.round(left)}px`;
+        z.popover.style.top = `${Math.round(top)}px`;
+        z.popover.style.right = 'auto';
+    }
+
+    stepEditorZoom(delta) {
+        this.applyEditorZoom(this._editorZoomPct + delta, true);
+    }
+
+    applyEditorZoom(pct, persist = true) {
+        const parsed = parseInt(pct, 10);
+        const val = Number.isFinite(parsed)
+            ? Math.min(250, Math.max(60, Math.round(parsed / 10) * 10))
+            : 100;
+        this._editorZoomPct = val;
+
+        if (persist) {
+            try {
+                localStorage.setItem('flux-editor-zoom-pct', String(val));
+            } catch (_) {}
+        }
+
+        if (this.dom.richEditor) {
+            this.dom.richEditor.style.setProperty('--editor-zoom-scale', String(val / 100));
+        }
+
+        const z = this._zoomDom;
+        if (z.level) z.level.textContent = `${val}%`;
+        if (z.btnOut) z.btnOut.disabled = val <= 60;
+        if (z.btnIn) z.btnIn.disabled = val >= 250;
     }
 
     handleLanguageChange() {
@@ -115,6 +255,7 @@ class FluxEditorUI {
 
     openMathPopover({ tex, displayMode, isNew }) {
         if (!this.dom.editorMathPopover) return;
+        this.closeZoomPopover();
         this.closeHeadingsPopover();
         this.closeLinkPopover();
         if (this.dom.editorMathInput) {
@@ -161,6 +302,7 @@ class FluxEditorUI {
 
     openLinkPopover({ text, url, isExisting }) {
         if (!this.dom.editorLinkPopover) return;
+        this.closeZoomPopover();
         this.closeHeadingsPopover();
         this.closeMathPopover();
         if (this.dom.editorLinkText) {
@@ -352,6 +494,7 @@ class FluxEditorUI {
 
     openHeadingsPopover() {
         if (!this.dom.editorHeadingsPopover) return;
+        this.closeZoomPopover();
         this.closeMathPopover();
         this.closeLinkPopover();
         this.dom.editorHeadingsPopover.classList.remove('hidden');
@@ -456,6 +599,7 @@ class FluxEditorUI {
                 ? window.t('editor.title')
                 : 'Text Editor';
         }
+        this.closeZoomPopover();
         this.closeHeadingsPopover();
         this.closeMathPopover();
         this.closeLinkPopover();
@@ -470,6 +614,7 @@ class FluxEditorUI {
 
     hideEditor() {
         this.closeOptionsModal();
+        this.closeZoomPopover();
         this.closeHeadingsPopover();
         this.closeMathPopover();
         this.closeLinkPopover();
