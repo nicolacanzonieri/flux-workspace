@@ -2,6 +2,8 @@
 
 **An offline-first, privacy-focused digital workspace combining an infinite whiteboard, a PDF reader and annotator, a Markdown/LaTeX editor, and study tools in a single web app.**
 
+Visit at: [flux-workspace.vercel.app](flux-workspace.vercel.app)
+
 Flux runs entirely in the browser with no backend, no account, and no cloud database. Every board, document, and image stays on your device, and the app installs as a Progressive Web App (PWA) for full offline use across desktop, tablet, and mobile.
 
 ---
