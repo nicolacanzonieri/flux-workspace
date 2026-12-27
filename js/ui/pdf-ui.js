@@ -895,13 +895,17 @@ class FluxPdfUI {
                 el.addEventListener('click', (e) => handlers.onHighlightClick(e, annot));
                 this.dom.annotationLayer.appendChild(el);
             } else if (annot.type === 'text') {
+                const scale = renderedZoom || 1;
+                const baseW = currentW / scale;
+                const baseH = currentH / scale;
                 const el = document.createElement('div');
                 el.className = 'annotation-text';
                 el.style.left = `${annot.x * currentW}px`;
                 el.style.top = `${annot.y * currentH}px`;
-                el.style.width = `${annot.width * currentW}px`;
-                el.style.height = `${annot.height * currentH}px`;
-                el.style.fontSize = `${Math.max(4, (annot.fontSize || 16) * (renderedZoom || 1))}px`;
+                el.style.width = `${annot.width * baseW}px`;
+                el.style.height = `${annot.height * baseH}px`;
+                el.style.fontSize = `${annot.fontSize || 16}px`;
+                el.style.transform = Math.abs(scale - 1) > 0.0001 ? `scale(${scale})` : '';
                 el.style.color = annot.color || '#111827';
                 el.textContent = annot.text || '';
                 el.dataset.id = annot.id;

@@ -1478,6 +1478,9 @@ body.editor-split-top.editor-cover-topbar .pdf-pill {
     overflow-wrap: break-word;
     word-break: break-word;
     overflow: visible;
+    transform-origin: 0 0;
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
     pointer-events: none;
     z-index: 8;
     user-select: none !important;
