@@ -312,6 +312,14 @@ window.FluxAppEditor = {
         }
     },
 
+    _insertEmptyParagraphAfter(node) {
+        if (!node || !node.parentNode) return null;
+        const np = document.createElement('p');
+        np.appendChild(document.createElement('br'));
+        node.after(np);
+        return np;
+    },
+
     _getTopLevelBlock(node) {
         const ed = this._getRichEditor();
         if (!ed || !node) return null;
@@ -1147,9 +1155,10 @@ window.FluxAppEditor = {
                 } else {
                     existingNode.replaceWith(newNode);
                 }
+                const afterP = this._insertEmptyParagraphAfter(newNode);
                 this._ensureRootNormalized();
-                if (refocusEditor && newNode.nextElementSibling) {
-                    this._placeCaret(newNode.nextElementSibling, false);
+                if (refocusEditor && afterP) {
+                    this._placeCaret(afterP, false);
                 }
             } else {
                 // Convert block -> inline safely
@@ -1172,16 +1181,9 @@ window.FluxAppEditor = {
                 } else {
                     ed.appendChild(newNode);
                 }
-                const afterP = (newNode.nextElementSibling && newNode.nextElementSibling.tagName.toLowerCase() === 'p')
-                    ? newNode.nextElementSibling
-                    : (() => {
-                        const np = document.createElement('p');
-                        np.appendChild(document.createElement('br'));
-                        newNode.after(np);
-                        return np;
-                    })();
+                const afterP = this._insertEmptyParagraphAfter(newNode);
                 this._ensureRootNormalized();
-                if (refocusEditor) this._placeCaret(afterP, false);
+                if (refocusEditor && afterP) this._placeCaret(afterP, false);
             } else {
                 if (range) {
                     range.deleteContents();
@@ -2287,6 +2289,7 @@ window.FluxAppEditor = {
             }
         }
 
+        this._insertEmptyParagraphAfter(pre);
         this._ensureRootNormalized();
         this._placeCaret(code, true);
     },
@@ -2816,6 +2819,7 @@ window.FluxAppEditor = {
                     if (fenceMatch[1]) c.className = `language-${fenceMatch[1]}`;
                     p.appendChild(c);
                     curBlock.replaceWith(p);
+                    this._insertEmptyParagraphAfter(p);
                     this._ensureRootNormalized();
                     this._placeCaret(c, false);
                     this._afterEditorMutation(true);
