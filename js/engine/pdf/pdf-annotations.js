@@ -385,16 +385,16 @@ window.FluxPdfAnnotations = {
         const text = this.dom.commentTextarea.value.trim();
         this.pushHistoryState();
 
-        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
-        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+        const pageW = this.state.pageWidth || 600;
+        const pageH = this.state.pageHeight || 800;
 
         if (this.state.activeEditingCommentId) {
             const annot = this.state.annotations.find(a => a.id === this.state.activeEditingCommentId);
             if (annot) annot.text = text;
         } else if (this.state.pendingCommentCoord) {
-            const defaultSize = 28;
-            const defaultW = defaultSize / (currentW || 600);
-            const defaultH = defaultSize / (currentH || 800);
+            const defaultSize = 18;
+            const defaultW = defaultSize / pageW;
+            const defaultH = defaultSize / pageH;
             const newAnnot = {
                 id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
                 type: 'comment',
@@ -797,9 +797,10 @@ window.FluxPdfAnnotations = {
             }
         }
 
-        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
-        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
-        this.ui.updateResizeBoxUI(annot, this.state.activeTool, currentW, currentH);
+        const renderedZoom = this.state.renderedZoom || this.state.zoom || 1;
+        const currentW = this.state.pageWidth * renderedZoom;
+        const currentH = this.state.pageHeight * renderedZoom;
+        this.ui.updateResizeBoxUI(annot, this.state.activeTool, currentW, currentH, renderedZoom);
 
         this.updateCommentSizeControl();
         this.updateHighlightSizeControl();
@@ -849,17 +850,17 @@ window.FluxPdfAnnotations = {
         if (annot && annot.width) {
             return Math.max(1, Math.round(annot.width * pageW));
         }
-        return 28;
+        return 18;
     },
 
     updateCommentSizeControl() {
         if (this.state.activeTool !== 'transform' || !this.state.selectedAnnotId) {
-            this.ui.updateCommentSizeControlUI(false, 28);
+            this.ui.updateCommentSizeControlUI(false, 18);
             return;
         }
         const annot = this.state.annotations.find(a => a.id === this.state.selectedAnnotId && a.page === this.state.currentPage);
         if (!annot || annot.type !== 'comment') {
-            this.ui.updateCommentSizeControlUI(false, 28);
+            this.ui.updateCommentSizeControlUI(false, 18);
             return;
         }
         this.ui.updateCommentSizeControlUI(true, this.getCommentBaseSize(annot));
@@ -875,7 +876,7 @@ window.FluxPdfAnnotations = {
 
         const currentBase = this.getCommentBaseSize(annot);
         const targetBase = delta < 0
-            ? Math.max(18, currentBase + delta)
+            ? Math.max(4, currentBase + delta)
             : Math.min(84, currentBase + delta);
 
         if (targetBase === currentBase) return;
@@ -1017,8 +1018,8 @@ window.FluxPdfAnnotations = {
 
     findAnnotationAt(normX, normY) {
         const pageAnnots = this.state.annotations.filter(a => a.page === this.state.currentPage);
-        const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
-        const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+        const pageW = this.state.pageWidth || 600;
+        const pageH = this.state.pageHeight || 800;
 
         for (let i = pageAnnots.length - 1; i >= 0; i--) {
             const ann = pageAnnots[i];
@@ -1027,8 +1028,8 @@ window.FluxPdfAnnotations = {
                     return ann;
                 }
             } else if (ann.type === 'comment') {
-                const sizeW = ann.width ? ann.width : (28 / (currentW || 600));
-                const sizeH = ann.height ? ann.height : (28 / (currentH || 800));
+                const sizeW = ann.width ? ann.width : (18 / pageW);
+                const sizeH = ann.height ? ann.height : (18 / pageH);
                 const halfW = sizeW / 2;
                 const halfH = sizeH / 2;
                 if (normX >= ann.x - halfW && normX <= ann.x + halfW && normY >= ann.y - halfH && normY <= ann.y + halfH) {
@@ -1054,7 +1055,7 @@ window.FluxPdfAnnotations = {
             width = annot.width * currentW;
             height = annot.height * currentH;
         } else {
-            const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+            const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 18 * (this.state.renderedZoom || this.state.zoom || 1));
             left = annot.x * currentW - curSize / 2;
             top = annot.y * currentH - curSize / 2;
             width = curSize;

@@ -344,13 +344,13 @@ class FluxPdfViewer {
         if (this.dom.btnCommentSizeMinus) {
             this.dom.btnCommentSizeMinus.addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.changeCommentSize(-4);
+                this.changeCommentSize(-2);
             });
         }
         if (this.dom.btnCommentSizePlus) {
             this.dom.btnCommentSizePlus.addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.changeCommentSize(4);
+                this.changeCommentSize(2);
             });
         }
         if (this.dom.commentSizeControl) {
@@ -2167,15 +2167,20 @@ class FluxPdfViewer {
             this.state.isPinching = false;
             this.state.preGestureSelectedAnnotId = this.state.selectedAnnotId;
 
-            // Palm rejection for touch input when Highlighter tool is active
-            if (e.pointerType === 'touch' && this.state.activeTool === 'highlight') {
-                if (this.isOversizedPalmContact(e)) {
+            // Palm rejection for touch (and mouse in Stylus Only mode) when Highlighter tool is active
+            const isBlockedMouseHighlight = (
+                e.pointerType === 'mouse' &&
+                e.button === 0 &&
+                this.getPalmRejectionMode() === 'stylus'
+            );
+            if ((e.pointerType === 'touch' || isBlockedMouseHighlight) && this.state.activeTool === 'highlight') {
+                if (e.pointerType === 'touch' && this.isOversizedPalmContact(e)) {
                     this.state.activePointers.delete(e.pointerId);
                     this.state.isInteracting = false;
                     return;
                 }
-                if (this.isPalmRejectionActiveForHighlight()) {
-                    if (Date.now() - this.state.lastPenActivityTime < 120) {
+                if (isBlockedMouseHighlight || this.isPalmRejectionActiveForHighlight()) {
+                    if (e.pointerType === 'touch' && Date.now() - this.state.lastPenActivityTime < 120) {
                         this.state.activePointers.delete(e.pointerId);
                         this.state.isInteracting = false;
                         return;
@@ -2564,8 +2569,8 @@ class FluxPdfViewer {
                 const eraserRect = { x: minX, y: minY, width, height };
 
                 const prevCount = this.state.annotations.length;
-                const currentW = this.state.pageWidth * (this.state.renderedZoom || this.state.zoom || 1);
-                const currentH = this.state.pageHeight * (this.state.renderedZoom || this.state.zoom || 1);
+                const pageW = this.state.pageWidth || 600;
+                const pageH = this.state.pageHeight || 800;
 
                 const newAnnots = this.state.annotations.filter(ann => {
                     if (ann.page !== this.state.currentPage) return true;
@@ -2573,9 +2578,9 @@ class FluxPdfViewer {
                     if (ann.type === 'highlight' || ann.type === 'text') {
                         annotRect = { x: ann.x, y: ann.y, width: ann.width, height: ann.height };
                     } else if (ann.type === 'comment') {
-                        const annSize = ann.width ? ann.width * currentW : (ann.height ? ann.height * currentH : 28);
-                        const annW = annSize / currentW;
-                        const annH = annSize / currentH;
+                        const annSize = ann.width ? ann.width * pageW : (ann.height ? ann.height * pageH : 18);
+                        const annW = annSize / pageW;
+                        const annH = annSize / pageH;
                         annotRect = { x: ann.x - annW / 2, y: ann.y - annH / 2, width: annW, height: annH };
                     }
                     return !this.rectsIntersect(eraserRect, annotRect);
@@ -2784,7 +2789,7 @@ class FluxPdfViewer {
                     width = annot.width * currentW;
                     height = annot.height * currentH;
                 } else {
-                    const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+                    const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 18 * (this.state.renderedZoom || this.state.zoom || 1));
                     left = annot.x * currentW - curSize / 2;
                     top = annot.y * currentH - curSize / 2;
                     width = curSize;

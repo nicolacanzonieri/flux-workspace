@@ -162,7 +162,7 @@ const FluxPdfExporter = {
                 } else if (ann.type === 'comment') {
                     const ptX = ann.x * pW;
                     const ptY = pH - ann.y * pH;
-                    const curSize = Math.max(1, ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 24));
+                    const curSize = Math.max(1, ann.width ? ann.width * pW : (ann.height ? ann.height * pH : 18));
                     const halfSize = curSize / 2;
                     const rect = [ptX - halfSize, ptY - halfSize, ptX + halfSize, ptY + halfSize];
 

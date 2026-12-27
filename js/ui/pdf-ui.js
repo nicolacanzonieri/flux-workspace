@@ -414,7 +414,7 @@ class FluxPdfUI {
         this.closeHighlightColorPopup();
         this.closeHighlightHeightPopup();
         this.closeHighlightSizeControl();
-        this.updateCommentSizeControlUI(false, 28);
+        this.updateCommentSizeControlUI(false, 18);
         this.updateTextStyleControlUI(false);
         this.clearEdgeHintTimer();
         this.updateEdgeWidthControlUI(pct);
@@ -805,7 +805,7 @@ class FluxPdfUI {
         if (this.dom.commentSizeInput && document.activeElement !== this.dom.commentSizeInput) {
             this.dom.commentSizeInput.value = baseSize;
         }
-        if (this.dom.btnCommentSizeMinus) this.dom.btnCommentSizeMinus.disabled = baseSize <= 18;
+        if (this.dom.btnCommentSizeMinus) this.dom.btnCommentSizeMinus.disabled = baseSize <= 4;
         if (this.dom.btnCommentSizePlus) this.dom.btnCommentSizePlus.disabled = baseSize >= 84;
         this.dom.commentSizeControl.classList.remove('hidden');
     }
@@ -834,7 +834,7 @@ class FluxPdfUI {
         this.dom.highlightSizeControl.classList.remove('hidden');
     }
 
-    updateResizeBoxUI(annot, activeTool, currentW, currentH) {
+    updateResizeBoxUI(annot, activeTool, currentW, currentH, renderedZoom = 1) {
         if (!this.dom.resizeBox) return;
         if (!annot) {
             this.dom.resizeBox.style.display = 'none';
@@ -863,7 +863,7 @@ class FluxPdfUI {
         } else if (annot.type === 'comment') {
             this.dom.resizeBox.classList.add('comment-selected');
             this.dom.resizeBox.classList.remove('line-selected', 'text-selected');
-            const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+            const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 18 * (renderedZoom || 1));
             pxLeft = annot.x * currentW - curSize / 2;
             pxTop = annot.y * currentH - curSize / 2;
             pxW = curSize;
@@ -911,7 +911,7 @@ class FluxPdfUI {
                 });
                 this.dom.annotationLayer.appendChild(el);
             } else if (annot.type === 'comment') {
-                const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 28);
+                const curSize = annot.width ? annot.width * currentW : (annot.height ? annot.height * currentH : 18 * (renderedZoom || 1));
                 const marker = window.fluxUI
                     ? window.fluxUI.createTemplate('pdfCommentMarker', { annot, size: curSize })
                     : document.createElement('div');
