@@ -17,6 +17,9 @@ window.FluxAppEditor = {
     _reToolbarRaf: null,
     _reLiveContentCache: '',
     _reIsApplyingHistory: false,
+    _rePhysicalShiftDown: false,
+    _reLastTabHandledAt: 0,
+    _rePendingTabFromBeforeInput: false,
 
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
@@ -161,6 +164,13 @@ window.FluxAppEditor = {
             const off = atEnd ? target.nodeValue.length : 0;
             range.setStart(target, off);
             range.collapse(true);
+        } else if (
+            target.childNodes.length === 1 &&
+            target.firstChild.nodeType === Node.ELEMENT_NODE &&
+            target.firstChild.tagName === 'BR'
+        ) {
+            range.setStart(target, 0);
+            range.collapse(true);
         } else {
             range.selectNodeContents(target);
             range.collapse(!atEnd);
@@ -170,6 +180,122 @@ window.FluxAppEditor = {
             sel.removeAllRanges();
             sel.addRange(range);
         }
+    },
+
+    _saveLiveRangeOffsets() {
+        const r = this._getSelectionRange();
+        if (!r) return null;
+        return {
+            startContainer: r.startContainer,
+            startOffset: r.startOffset,
+            endContainer: r.endContainer,
+            endOffset: r.endOffset,
+            collapsed: r.collapsed
+        };
+    },
+
+    _restoreLiveRangeOffsets(saved) {
+        const ed = this._getRichEditor();
+        if (!ed || !saved) return false;
+        if (!ed.contains(saved.startContainer) || !ed.contains(saved.endContainer)) return false;
+        try {
+            const clamp = (node, off) => {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    return Math.max(0, Math.min(node.nodeValue.length, off));
+                }
+                if (
+                    node.childNodes.length === 1 &&
+                    node.firstChild.nodeType === Node.ELEMENT_NODE &&
+                    node.firstChild.tagName === 'BR'
+                ) {
+                    return 0;
+                }
+                return Math.max(0, Math.min(node.childNodes.length, off));
+            };
+            const nr = document.createRange();
+            nr.setStart(saved.startContainer, clamp(saved.startContainer, saved.startOffset));
+            if (saved.collapsed) {
+                nr.collapse(true);
+            } else {
+                nr.setEnd(saved.endContainer, clamp(saved.endContainer, saved.endOffset));
+            }
+            const sel = window.getSelection();
+            if (sel) {
+                sel.removeAllRanges();
+                sel.addRange(nr);
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    },
+
+    _isTabKeyEvent(e) {
+        if (!e) return false;
+        return e.key === 'Tab' || e.key === '\t' || e.code === 'Tab' || e.keyCode === 9 || e.which === 9;
+    },
+
+    _isTouchOrMobileContext() {
+        const hasTouch = (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
+            /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        const hasCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        return !!(hasTouch || hasCoarse);
+    },
+
+    _resolveTabDirection(e) {
+        if (!e || !e.shiftKey) return 1;
+        // On non-touch desktop environments trust e.shiftKey directly.
+        if (!this._isTouchOrMobileContext()) return -1;
+        // On mobile/touch devices, autocapitalize="sentences" or latched soft-keyboard Shift
+        // can emit e.shiftKey === true on Tab without any physical Shift keydown.
+        // Only treat Tab as outdent (Shift+Tab) when a genuine physical Shift key is held.
+        return this._rePhysicalShiftDown ? -1 : 1;
+    },
+
+    _consumeInsertedTabChar() {
+        const range = this._getSelectionRange();
+        if (!range || !range.collapsed) return false;
+        const sc = range.startContainer;
+        if (sc.nodeType === Node.TEXT_NODE) {
+            const off = range.startOffset;
+            if (off > 0 && sc.nodeValue[off - 1] === '\t') {
+                const nextVal = sc.nodeValue.slice(0, off - 1) + sc.nodeValue.slice(off);
+                if (!nextVal && sc.parentNode) {
+                    const parent = sc.parentNode;
+                    const idx = Array.prototype.indexOf.call(parent.childNodes, sc);
+                    sc.remove();
+                    const nr = document.createRange();
+                    nr.setStart(parent, Math.min(idx, parent.childNodes.length));
+                    nr.collapse(true);
+                    const sel = window.getSelection();
+                    if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+                } else {
+                    sc.nodeValue = nextVal;
+                    const nr = document.createRange();
+                    nr.setStart(sc, off - 1);
+                    nr.collapse(true);
+                    const sel = window.getSelection();
+                    if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+                }
+                return true;
+            }
+        } else if (sc.nodeType === Node.ELEMENT_NODE && range.startOffset > 0) {
+            const prev = sc.childNodes[range.startOffset - 1];
+            if (prev && prev.nodeType === Node.TEXT_NODE && prev.nodeValue.endsWith('\t')) {
+                prev.nodeValue = prev.nodeValue.slice(0, -1);
+                if (!prev.nodeValue) {
+                    prev.remove();
+                    const nr = document.createRange();
+                    nr.setStart(sc, Math.min(range.startOffset - 1, sc.childNodes.length));
+                    nr.collapse(true);
+                    const sel = window.getSelection();
+                    if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+                } else {
+                    this._placeCaret(prev, true);
+                }
+                return true;
+            }
+        }
+        return false;
     },
 
     _placeCaretAfter(node) {
@@ -247,6 +373,75 @@ window.FluxAppEditor = {
         const el = target.nodeType === Node.TEXT_NODE ? target.parentNode : target;
         const pre = (el && typeof el.closest === 'function') ? el.closest('pre') : null;
         return (pre && ed.contains(pre)) ? pre : null;
+    },
+
+    _getCurrentInlineCode(range = null) {
+        const ed = this._getRichEditor();
+        const r = range || this._getSelectionRange();
+        if (!ed || !r || this._getCurrentCodeBlock(r.startContainer)) return null;
+        const el = r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentNode : r.startContainer;
+        const code = (el && typeof el.closest === 'function') ? el.closest('code') : null;
+        return (code && ed.contains(code)) ? code : null;
+    },
+
+    _isNonEditableNode(node) {
+        if (!node) return false;
+        const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        return !!(el && typeof el.closest === 'function' && el.closest('[contenteditable="false"]'));
+    },
+
+    _normalizeCurrentCaret() {
+        const ed = this._getRichEditor();
+        const sel = window.getSelection();
+        if (!ed || !sel || sel.rangeCount === 0) return;
+        const r = sel.getRangeAt(0);
+        if (!ed.contains(r.startContainer)) return;
+        if (r.startContainer === ed) {
+            const target = ed.children[Math.min(r.startOffset, Math.max(0, ed.children.length - 1))] || ed.firstElementChild;
+            if (target) this._placeCaret(target, false);
+        }
+    },
+
+    _getSelectedListItems(range) {
+        const ed = this._getRichEditor();
+        if (!ed || !range) return [];
+        const startEl = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentNode : range.startContainer;
+        const endEl = range.endContainer.nodeType === Node.TEXT_NODE ? range.endContainer.parentNode : range.endContainer;
+        const startLi = (startEl && typeof startEl.closest === 'function') ? startEl.closest('li') : null;
+        const endLi = (endEl && typeof endEl.closest === 'function') ? endEl.closest('li') : null;
+
+        if (range.collapsed) {
+            return (startLi && ed.contains(startLi)) ? [startLi] : [];
+        }
+        if (startLi && endLi && startLi === endLi && ed.contains(startLi)) {
+            return [startLi];
+        }
+
+        const candidates = Array.from(ed.querySelectorAll('li')).filter(li => {
+            if (!range.intersectsNode(li)) return false;
+            if (li === endLi && li !== startLi) {
+                const contentEl = li.querySelector(':scope > .re-task-text') || li;
+                if (contentEl.contains(range.endContainer)) {
+                    const checkR = document.createRange();
+                    checkR.selectNodeContents(contentEl);
+                    checkR.setEnd(range.endContainer, range.endOffset);
+                    if (!checkR.toString().replace(/\u200B/g, '') && !checkR.cloneContents().querySelector('.re-math-inline')) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        });
+
+        const candidateSet = new Set(candidates);
+        return candidates.filter(li => {
+            let p = li.parentElement;
+            while (p && p !== ed) {
+                if (candidateSet.has(p)) return false;
+                p = p.parentElement;
+            }
+            return true;
+        });
     },
 
     _ensureRootNormalized() {
@@ -705,6 +900,9 @@ window.FluxAppEditor = {
             this.saveAndCloseEditor();
         }
 
+        this._reSavedRange = null;
+        this._reLastTabHandledAt = 0;
+        this._rePendingTabFromBeforeInput = false;
         this.state.editingElementId = el.id;
         const currentAlign = el.textAlign || 'left';
         this.setTextAlignmentInEditor(currentAlign, true);
@@ -823,6 +1021,8 @@ window.FluxAppEditor = {
         this._reUndoStack = [];
         this._reRedoStack = [];
         this._reSavedRange = null;
+        this._reLastTabHandledAt = 0;
+        this._rePendingTabFromBeforeInput = false;
         this._reEditingMathNode = null;
         this._reEditingLinkNode = null;
         this.state.lastEditorSplitMode = this.state.editorSplitMode || null;
@@ -1258,6 +1458,10 @@ window.FluxAppEditor = {
         if (direction > 0 && targetIdx >= cells.length) {
             // Auto-append a new row when pressing Tab in the last cell (Word behavior!)
             this.handleTableOperation('add-row');
+            const updatedCells = Array.from(table.querySelectorAll('th, td'));
+            if (updatedCells.length > cells.length && updatedCells[idx + 1]) {
+                this._placeCaret(updatedCells[idx + 1], false);
+            }
             return true;
         }
         return true;
@@ -1447,9 +1651,14 @@ window.FluxAppEditor = {
         if (lastFocusTarget) this._placeCaret(lastFocusTarget, true);
     },
 
-    _unwrapListItemToParagraph(li) {
+    _unwrapListItemToParagraph(li, preserveSelection = true) {
         const parentList = li.parentElement;
-        if (!parentList) return;
+        if (!parentList) return null;
+        const savedSel = preserveSelection ? this._saveLiveRangeOffsets() : null;
+
+        const nestedLists = Array.from(li.children).filter(
+            c => c.tagName && (c.tagName.toLowerCase() === 'ul' || c.tagName.toLowerCase() === 'ol')
+        );
         const p = document.createElement('p');
         const textWrap = li.querySelector(':scope > .re-task-text');
         if (textWrap) {
@@ -1471,34 +1680,80 @@ window.FluxAppEditor = {
             else nextItems.push(child);
         });
 
-        if (prevItems.length === 0 && nextItems.length === 0) {
-            parentList.replaceWith(p);
-        } else if (prevItems.length === 0) {
-            parentList.before(p);
-            li.remove();
-        } else if (nextItems.length === 0) {
-            parentList.after(p);
-            li.remove();
-        } else {
+        const afterNodes = [p];
+        nestedLists.forEach(nl => afterNodes.push(nl));
+        if (nextItems.length > 0) {
             const afterList = parentList.cloneNode(false);
             nextItems.forEach(ni => afterList.appendChild(ni));
-            parentList.after(afterList);
-            parentList.after(p);
+            afterNodes.push(afterList);
+        }
+
+        let anchor = parentList;
+        afterNodes.forEach(n => {
+            anchor.after(n);
+            anchor = n;
+        });
+
+        if (prevItems.length === 0) {
+            parentList.remove();
+        } else {
             li.remove();
         }
-        this._placeCaret(p, false);
+
+        if (preserveSelection && !(savedSel && this._restoreLiveRangeOffsets(savedSel))) {
+            this._placeCaret(p, false);
+        }
+        return p;
     },
 
-    _indentListItem(li, direction) {
+    _indentListItem(li, direction, preserveSelection = true) {
         const ed = this._getRichEditor();
         if (!li || !ed) return false;
         const parentList = li.parentElement;
         if (!parentList) return false;
 
+        const savedSel = preserveSelection ? this._saveLiveRangeOffsets() : null;
+        const isTask = li.getAttribute('data-task') === 'true' || li.classList.contains('re-task-item');
+
+        const ensureContentTarget = () => {
+            const target = li.querySelector(':scope > .re-task-text') || li;
+            const hasOwnContent = Array.from(target.childNodes).some(ch => {
+                if (ch.nodeType === Node.TEXT_NODE) return ch.nodeValue.length > 0;
+                if (ch.nodeType === Node.ELEMENT_NODE) {
+                    const ct = ch.tagName.toLowerCase();
+                    return ct !== 'ul' && ct !== 'ol';
+                }
+                return false;
+            });
+            if (!hasOwnContent) {
+                const br = document.createElement('br');
+                const nested = target.querySelector(':scope > ul, :scope > ol');
+                if (nested) target.insertBefore(br, nested);
+                else target.appendChild(br);
+            }
+            return target;
+        };
+
+        const restoreOrFocus = () => {
+            if (savedSel && this._restoreLiveRangeOffsets(savedSel)) return;
+            const target = ensureContentTarget();
+            const firstNested = target.querySelector(':scope > ul, :scope > ol');
+            if (target.childNodes.length === 1 && target.firstChild.nodeName === 'BR') {
+                this._placeCaret(target, false);
+            } else if (firstNested) {
+                const r = document.createRange();
+                r.setStartBefore(firstNested);
+                r.collapse(true);
+                const sel = window.getSelection();
+                if (sel) { sel.removeAllRanges(); sel.addRange(r); }
+            } else {
+                this._placeCaret(target, true);
+            }
+        };
+
         if (direction > 0) {
             const prevLi = li.previousElementSibling;
-            if (!prevLi || prevLi.tagName.toLowerCase() !== 'li') return true;
-            const isTask = li.getAttribute('data-task') === 'true';
+            if (!prevLi || !prevLi.tagName || prevLi.tagName.toLowerCase() !== 'li') return true;
             let subList = prevLi.querySelector(':scope > ul, :scope > ol');
             if (!subList) {
                 subList = document.createElement(parentList.tagName.toLowerCase());
@@ -1508,21 +1763,39 @@ window.FluxAppEditor = {
                 prevLi.appendChild(subList);
             }
             subList.appendChild(li);
-            const focusTarget = li.querySelector(':scope > .re-task-text') || li;
-            this._placeCaret(focusTarget, true);
+            ensureContentTarget();
+            if (preserveSelection) restoreOrFocus();
             return true;
         } else {
             const grandLi = parentList.parentElement && parentList.parentElement.tagName && parentList.parentElement.tagName.toLowerCase() === 'li'
                 ? parentList.parentElement
                 : null;
             if (grandLi && ed.contains(grandLi)) {
+                // Adopt any following siblings in parentList so visual order stays intact
+                const followingSiblings = [];
+                let sib = li.nextElementSibling;
+                while (sib) {
+                    followingSiblings.push(sib);
+                    sib = sib.nextElementSibling;
+                }
+                if (followingSiblings.length > 0) {
+                    let ownSubList = li.querySelector(':scope > ul, :scope > ol');
+                    if (!ownSubList) {
+                        ownSubList = document.createElement(parentList.tagName.toLowerCase());
+                        if (parentList.classList.contains('re-task-list')) {
+                            ownSubList.classList.add('re-task-list');
+                        }
+                        li.appendChild(ownSubList);
+                    }
+                    followingSiblings.forEach(s => ownSubList.appendChild(s));
+                }
                 grandLi.after(li);
                 if (parentList.children.length === 0) parentList.remove();
-                const focusTarget = li.querySelector(':scope > .re-task-text') || li;
-                this._placeCaret(focusTarget, true);
+                ensureContentTarget();
+                if (preserveSelection) restoreOrFocus();
                 return true;
             }
-            this._unwrapListItemToParagraph(li);
+            this._unwrapListItemToParagraph(li, preserveSelection);
             return true;
         }
     },
@@ -1542,63 +1815,153 @@ window.FluxAppEditor = {
         // 2. Inside Code Block -> insert/remove 4 spaces
         const codeBlock = this._getCurrentCodeBlock();
         if (codeBlock) {
+            const codeEl = codeBlock.querySelector('code') || codeBlock;
+            const sel = window.getSelection();
             if (direction > 0) {
-                document.execCommand('insertText', false, '    ');
+                if (codeEl.childNodes.length === 1 && codeEl.firstChild.nodeName === 'BR') {
+                    codeEl.firstChild.remove();
+                    range.setStart(codeEl, 0);
+                    range.collapse(true);
+                } else {
+                    range.deleteContents();
+                }
+                const spaces = document.createTextNode('    ');
+                range.insertNode(spaces);
+                const preR = document.createRange();
+                preR.selectNodeContents(codeEl);
+                preR.setEnd(spaces, spaces.nodeValue.length);
+                const caretOffset = preR.toString().length;
+                codeEl.normalize();
+                const walker = document.createTreeWalker(codeEl, NodeFilter.SHOW_TEXT, null);
+                let acc = 0;
+                let n;
+                while ((n = walker.nextNode())) {
+                    if (acc + n.nodeValue.length >= caretOffset) {
+                        const nr = document.createRange();
+                        nr.setStart(n, caretOffset - acc);
+                        nr.collapse(true);
+                        if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+                        break;
+                    }
+                    acc += n.nodeValue.length;
+                }
             } else {
-                const codeEl = codeBlock.querySelector('code') || codeBlock;
-                const sel = window.getSelection();
-                if (sel && sel.rangeCount > 0 && range.collapsed && range.startContainer.nodeType === Node.TEXT_NODE) {
-                    const txt = range.startContainer.nodeValue;
+                const sc = range.startContainer;
+                if (sel && sel.rangeCount > 0 && range.collapsed && sc.nodeType === Node.TEXT_NODE) {
+                    const txt = sc.nodeValue;
                     const pos = range.startOffset;
                     const lineStart = txt.lastIndexOf('\n', pos - 1) + 1;
-                    const lead = txt.slice(lineStart, pos).match(/^ {1,4}/);
+                    const lead = txt.slice(lineStart).match(/^(?: {1,4}|\t)/);
                     if (lead) {
                         const removeLen = lead[0].length;
-                        range.startContainer.nodeValue = txt.slice(0, lineStart) + txt.slice(lineStart + removeLen);
+                        sc.nodeValue = txt.slice(0, lineStart) + txt.slice(lineStart + removeLen);
+                        const nextPos = pos <= lineStart ? lineStart : Math.max(lineStart, pos - removeLen);
                         const nextRange = document.createRange();
-                        nextRange.setStart(range.startContainer, Math.max(lineStart, pos - removeLen));
+                        nextRange.setStart(sc, Math.min(nextPos, sc.nodeValue.length));
                         nextRange.collapse(true);
                         sel.removeAllRanges();
                         sel.addRange(nextRange);
                     }
-                } else if (codeEl) {
-                    this._placeCaret(codeEl, true);
+                } else if (sel && sel.rangeCount > 0 && range.collapsed && sc === codeEl) {
+                    const targetChild = sc.childNodes[range.startOffset];
+                    if (targetChild && targetChild.nodeType === Node.TEXT_NODE) {
+                        const lead = targetChild.nodeValue.match(/^(?: {1,4}|\t)/);
+                        if (lead) {
+                            targetChild.nodeValue = targetChild.nodeValue.slice(lead[0].length);
+                            this._placeCaret(targetChild, false);
+                        }
+                    }
                 }
             }
             return;
         }
 
-        // 3. Inside List Item -> nest/outdent
-        const nodeEl = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentNode : range.startContainer;
-        const li = nodeEl && typeof nodeEl.closest === 'function' ? nodeEl.closest('li') : null;
-        if (li && ed.contains(li)) {
-            this._indentListItem(li, direction);
+        // 3. Inside List Item(s) -> nest/outdent (supports single & multi-item selections)
+        const selectedLis = this._getSelectedListItems(range);
+        if (selectedLis.length === 1) {
+            this._indentListItem(selectedLis[0], direction, true);
+            return;
+        }
+        if (selectedLis.length > 1) {
+            const savedSel = this._saveLiveRangeOffsets();
+            if (direction > 0) {
+                selectedLis.forEach(item => this._indentListItem(item, 1, false));
+            } else {
+                for (let i = selectedLis.length - 1; i >= 0; i--) {
+                    this._indentListItem(selectedLis[i], -1, false);
+                }
+            }
+            if (!this._restoreLiveRangeOffsets(savedSel)) {
+                const fallbackLi = selectedLis.find(item => ed.contains(item));
+                if (fallbackLi) {
+                    this._placeCaret(fallbackLi.querySelector(':scope > .re-task-text') || fallbackLi, false);
+                } else if (ed.firstElementChild) {
+                    this._placeCaret(ed.firstElementChild, false);
+                }
+            }
             return;
         }
 
         // 4. Normal paragraph / heading -> 4 non-breaking spaces at block start (Word-style indent/outdent)
         const block = this._getClosestBlock(range.startContainer) || this._getTopLevelBlock(range.startContainer);
-        if (!block) return;
+        if (!block || (block.classList && (block.classList.contains('re-hr-block') || block.classList.contains('re-math-block') || block.classList.contains('re-table-wrap')))) {
+            return;
+        }
 
-        const findFirstTextNode = (root) => {
+        const isEditableTextNode = (n) => {
+            if (!n || n.nodeType !== Node.TEXT_NODE || !n.nodeValue || n.nodeValue.length === 0) return false;
+            const p = n.parentElement;
+            if (!p || p.closest('[contenteditable="false"]')) return false;
+            return true;
+        };
+
+        const findFirstEditableTextNode = (root) => {
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
             let n;
             while ((n = walker.nextNode())) {
-                if (n.nodeValue && n.nodeValue.length > 0) return n;
+                if (isEditableTextNode(n)) return n;
             }
             return null;
         };
 
+        const isSpecialInlineFirst = (root) => {
+            const first = root.firstChild;
+            if (!first || first.nodeType !== Node.ELEMENT_NODE) return false;
+            const t = first.tagName.toLowerCase();
+            return t === 'code' || t === 'a' || first.getAttribute('contenteditable') === 'false';
+        };
+
+        const isInsideSpecialInline = (n) => {
+            const p = n && n.parentElement;
+            if (!p) return false;
+            const el = p.closest('code, a, [contenteditable="false"]');
+            return !!(el && block.contains(el));
+        };
+
         if (direction > 0) {
             const pad = '\u00A0\u00A0\u00A0\u00A0';
-            const firstTxt = findFirstTextNode(block);
-            if (firstTxt) {
+            if (isSpecialInlineFirst(block)) {
+                const tn = document.createTextNode(pad);
+                const wasAtBlockStart = range.startContainer === block && range.startOffset === 0;
+                block.prepend(tn);
+                if (wasAtBlockStart) this._placeCaret(tn, true);
+                return;
+            }
+            const firstTxt = findFirstEditableTextNode(block);
+            if (firstTxt && !isInsideSpecialInline(firstTxt)) {
                 const wasCaretInFirst = range.startContainer === firstTxt;
+                const wasAtBlockStart = range.startContainer === block && range.startOffset === 0;
                 const oldOff = range.startOffset;
                 firstTxt.nodeValue = pad + firstTxt.nodeValue;
                 if (wasCaretInFirst) {
                     const nr = document.createRange();
                     nr.setStart(firstTxt, oldOff + pad.length);
+                    nr.collapse(true);
+                    const sel = window.getSelection();
+                    if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+                } else if (wasAtBlockStart) {
+                    const nr = document.createRange();
+                    nr.setStart(firstTxt, pad.length);
                     nr.collapse(true);
                     const sel = window.getSelection();
                     if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
@@ -1611,8 +1974,8 @@ window.FluxAppEditor = {
                 this._placeCaret(tn, true);
             }
         } else {
-            const firstTxt = findFirstTextNode(block);
-            if (firstTxt) {
+            const firstTxt = findFirstEditableTextNode(block);
+            if (firstTxt && !isInsideSpecialInline(firstTxt)) {
                 const m = firstTxt.nodeValue.match(/^[ \u00A0]{1,4}/);
                 if (m) {
                     const removeLen = m[0].length;
@@ -1812,8 +2175,10 @@ window.FluxAppEditor = {
             ed.focus();
         }
 
-        if (!this._getSelectionRange() && ed.lastElementChild) {
-            this._placeCaret(ed.lastElementChild, true);
+        if (!this._getSelectionRange()) {
+            if (!this._restoreEditorSelection() && ed.lastElementChild) {
+                this._placeCaret(ed.lastElementChild, true);
+            }
         }
 
         this._pushEditorUndoSnapshot(true);
@@ -2087,23 +2452,67 @@ window.FluxAppEditor = {
         return false;
     },
 
-    handleEditorKeydown(e) {
-        if (e.isComposing) return;
+    handleEditorBeforeInput(e) {
+        if (!e) return;
         const ed = this._getRichEditor();
         if (!ed) return;
+
+        if (e.inputType === 'formatIndent' || e.inputType === 'formatOutdent') {
+            if (e.cancelable) e.preventDefault();
+            if (Date.now() - (this._reLastTabHandledAt || 0) > 80) {
+                this._reLastTabHandledAt = Date.now();
+                this._rePendingTabFromBeforeInput = false;
+                this._pushEditorUndoSnapshot(true);
+                this._applyIndent(e.inputType === 'formatOutdent' ? -1 : 1);
+                this._ensureRootNormalized();
+                this._afterEditorMutation(true);
+            }
+            return;
+        }
+
+        // Virtual keyboards that skip keydown(Tab) and send insertText '\t'
+        if (e.inputType === 'insertText' && e.data === '\t') {
+            if (Date.now() - (this._reLastTabHandledAt || 0) <= 80) {
+                if (e.cancelable) e.preventDefault();
+                return;
+            }
+            if (e.cancelable) {
+                e.preventDefault();
+                this._reLastTabHandledAt = Date.now();
+                this._rePendingTabFromBeforeInput = false;
+                this._pushEditorUndoSnapshot(true);
+                this._applyIndent(1);
+                this._ensureRootNormalized();
+                this._afterEditorMutation(true);
+            } else {
+                // Non-cancelable IME beforeinput (Android Chrome): wait for input to strip '\t' first
+                this._rePendingTabFromBeforeInput = true;
+            }
+        }
+    },
+
+    handleEditorKeydown(e) {
+        const ed = this._getRichEditor();
+        if (!ed) return;
+
+        // Tab / Shift+Tab (handle before e.isComposing guard so Android/Samsung IMEs that leave
+        // isComposing=true still work; ignore VK_PROCESS 229 so beforeinput/input handles it)
+        if (this._isTabKeyEvent(e) && e.keyCode !== 229 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            this._reLastTabHandledAt = Date.now();
+            this._rePendingTabFromBeforeInput = false;
+            this._pushEditorUndoSnapshot(true);
+            this._applyIndent(this._resolveTabDirection(e));
+            this._afterEditorMutation(true);
+            return;
+        }
+
+        if (e.isComposing) return;
 
         // Space -> block shortcuts (#, ##, ###, -, *, 1., [], >)
         if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
             if (this._tryBlockShortcutOnSpace(e)) return;
-        }
-
-        // Tab / Shift+Tab
-        if (e.key === 'Tab') {
-            e.preventDefault();
-            this._pushEditorUndoSnapshot(true);
-            this._applyIndent(e.shiftKey ? -1 : 1);
-            this._afterEditorMutation(true);
-            return;
         }
 
         // Enter handling
@@ -2469,6 +2878,24 @@ window.FluxAppEditor = {
     },
 
     handleEditorInput(e) {
+        const isTabInput = !!(e && (e.inputType === 'insertText' || !e.inputType) && e.data === '\t');
+        if (isTabInput || this._rePendingTabFromBeforeInput) {
+            const wasPending = this._rePendingTabFromBeforeInput;
+            this._rePendingTabFromBeforeInput = false;
+            const removed = this._consumeInsertedTabChar();
+            if (removed || isTabInput || wasPending) {
+                if ((removed || isTabInput) && Date.now() - (this._reLastTabHandledAt || 0) > 80) {
+                    this._reLastTabHandledAt = Date.now();
+                    this._pushEditorUndoSnapshot(true);
+                    this._applyIndent(1);
+                }
+                if (removed || isTabInput) {
+                    this._ensureRootNormalized();
+                    this._afterEditorMutation(true);
+                    return;
+                }
+            }
+        }
         if (e && e.isComposing) return;
         const pre = this._getCurrentCodeBlock();
         if (pre) {
