@@ -20,6 +20,8 @@ window.FluxAppEditor = {
     _rePhysicalShiftDown: false,
     _reLastTabHandledAt: 0,
     _rePendingTabFromBeforeInput: false,
+    _reExitInlineCode: null,
+    _reExitInlineCodeSnapshot: null,
 
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
@@ -566,6 +568,7 @@ window.FluxAppEditor = {
         const ed = this._getRichEditor();
         if (!ed) return false;
         this._reIsApplyingHistory = true;
+        this.clearInlineCodeExitState();
         try {
             const current = this._reUndoStack.pop();
             this._reRedoStack.push(current);
@@ -586,6 +589,7 @@ window.FluxAppEditor = {
         const ed = this._getRichEditor();
         if (!ed) return false;
         this._reIsApplyingHistory = true;
+        this.clearInlineCodeExitState();
         try {
             const next = this._reRedoStack.pop();
             this._reUndoStack.push(next);
@@ -903,6 +907,7 @@ window.FluxAppEditor = {
         this._reSavedRange = null;
         this._reLastTabHandledAt = 0;
         this._rePendingTabFromBeforeInput = false;
+        this.clearInlineCodeExitState();
         this.state.editingElementId = el.id;
         const currentAlign = el.textAlign || 'left';
         this.setTextAlignmentInEditor(currentAlign, true);
@@ -1023,6 +1028,7 @@ window.FluxAppEditor = {
         this._reSavedRange = null;
         this._reLastTabHandledAt = 0;
         this._rePendingTabFromBeforeInput = false;
+        this.clearInlineCodeExitState();
         this._reEditingMathNode = null;
         this._reEditingLinkNode = null;
         this.state.lastEditorSplitMode = this.state.editorSplitMode || null;
@@ -1469,6 +1475,193 @@ window.FluxAppEditor = {
 
     // --- FORMATTING COMMANDS ---
 
+    clearInlineCodeExitState() {
+        this._reExitInlineCode = null;
+        this._reExitInlineCodeSnapshot = null;
+    },
+
+    _isAtEndOfInlineCode(range, codeEl) {
+        if (!range || !range.collapsed || !codeEl || !codeEl.contains(range.startContainer)) return false;
+        const afterR = document.createRange();
+        afterR.setStart(range.startContainer, range.startOffset);
+        afterR.setEnd(codeEl, codeEl.childNodes.length);
+        return afterR.toString().replace(/\u200B/g, '') === '';
+    },
+
+    _isAtInlineCodeExitPoint(range, codeEl) {
+        const ed = this._getRichEditor();
+        if (!ed || !range || !range.collapsed || !codeEl || !ed.contains(codeEl)) return false;
+
+        // Browser snapped caret back to the end inside <code>
+        if (this._isAtEndOfInlineCode(range, codeEl)) return true;
+
+        // Caret sits in parent right after <code>
+        const parent = codeEl.parentNode;
+        if (!parent) return false;
+        const codeIdx = Array.prototype.indexOf.call(parent.childNodes, codeEl);
+        if (range.startContainer === parent && range.startOffset === codeIdx + 1) return true;
+
+        // Caret sits at boundary of nextSibling text node or inside a ZWSP-only placeholder
+        const next = codeEl.nextSibling;
+        if (next && next.nodeType === Node.TEXT_NODE && range.startContainer === next) {
+            if (range.startOffset === 0 || /^\u200B+$/.test(next.nodeValue || '')) return true;
+            if (/^\u200B+$/.test(next.nodeValue.slice(0, range.startOffset))) return true;
+        }
+        return false;
+    },
+
+    _syncInlineCodeExitState() {
+        if (!this._reExitInlineCode) return;
+        const range = this._getSelectionRange();
+        if (!range || !this._isAtInlineCodeExitPoint(range, this._reExitInlineCode)) {
+            this.clearInlineCodeExitState();
+        }
+    },
+
+    _exitInlineCode(codeEl) {
+        const ed = this._getRichEditor();
+        if (!ed || !codeEl || !ed.contains(codeEl)) return;
+
+        // Remove empty <code> instead of leaving a ghost node
+        const cleanText = (codeEl.textContent || '').replace(/\u200B/g, '');
+        if (!cleanText) {
+            const parent = codeEl.parentNode;
+            if (!parent) return;
+            const idx = Array.prototype.indexOf.call(parent.childNodes, codeEl);
+            codeEl.remove();
+            const nr = document.createRange();
+            if (parent.childNodes.length === 0) {
+                parent.appendChild(document.createElement('br'));
+                nr.setStart(parent, 0);
+            } else {
+                const prev = parent.childNodes[idx - 1];
+                const next = parent.childNodes[idx];
+                if (prev && prev.nodeType === Node.TEXT_NODE) {
+                    nr.setStart(prev, prev.nodeValue.length);
+                } else if (next && next.nodeType === Node.TEXT_NODE) {
+                    nr.setStart(next, 0);
+                } else {
+                    nr.setStart(parent, Math.min(idx, parent.childNodes.length));
+                }
+            }
+            nr.collapse(true);
+            const sel = window.getSelection();
+            if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+            this.clearInlineCodeExitState();
+            return;
+        }
+
+        // Trim trailing ZWSP inside <code> so exit snapshot matches cleanly
+        const last = codeEl.lastChild;
+        if (last && last.nodeType === Node.TEXT_NODE && /\u200B+$/.test(last.nodeValue)) {
+            last.nodeValue = last.nodeValue.replace(/\u200B+$/, '');
+        }
+
+        // Place caret in a text node strictly after <code>
+        const after = codeEl.nextSibling;
+        if (after && after.nodeType === Node.TEXT_NODE) {
+            if (/^\u200B+$/.test(after.nodeValue || '')) {
+                this._placeCaret(after, true);
+            } else {
+                const nr = document.createRange();
+                nr.setStart(after, 0);
+                nr.collapse(true);
+                const sel = window.getSelection();
+                if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+            }
+        } else {
+            const zw = document.createTextNode('\u200B');
+            codeEl.after(zw);
+            this._placeCaret(zw, true);
+        }
+
+        this._reExitInlineCode = codeEl;
+        this._reExitInlineCodeSnapshot = codeEl.textContent || '';
+        this._saveEditorSelection();
+    },
+
+    _insertTextAfterInlineCode(codeEl, rawData) {
+        if (!codeEl || !codeEl.parentNode || !rawData) return false;
+        const after = codeEl.nextSibling;
+        let targetTextNode = null;
+        let trailingText = '';
+
+        if (after && after.nodeType === Node.TEXT_NODE) {
+            if (/^\u200B+$/.test(after.nodeValue || '')) {
+                after.nodeValue = '';
+            } else {
+                after.nodeValue = (after.nodeValue || '').replace(/^\u200B+/, '');
+            }
+            targetTextNode = after;
+            trailingText = after.nodeValue;
+        } else {
+            targetTextNode = document.createTextNode('');
+            codeEl.after(targetTextNode);
+        }
+
+        if (!trailingText) {
+            let sib = targetTextNode.nextSibling;
+            while (sib) {
+                const t = (sib.textContent || '').replace(/\u200B/g, '');
+                if (t.length > 0) {
+                    trailingText = t;
+                    break;
+                }
+                if (sib.nodeType === Node.ELEMENT_NODE && sib.tagName === 'BR') break;
+                sib = sib.nextSibling;
+            }
+        }
+
+        // Prevent trailing/consecutive spaces from visually collapsing inside contenteditable
+        let textToInsert = rawData;
+        if (textToInsert.endsWith(' ') && (!trailingText || /^\s/.test(trailingText))) {
+            textToInsert = textToInsert.slice(0, -1) + '\u00A0';
+        }
+        textToInsert = textToInsert.replace(/ {2,}/g, (m) => m.slice(0, -1) + '\u00A0');
+
+        targetTextNode.nodeValue = textToInsert + targetTextNode.nodeValue;
+        const nr = document.createRange();
+        nr.setStart(targetTextNode, textToInsert.length);
+        nr.collapse(true);
+        const sel = window.getSelection();
+        if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(nr);
+        }
+        return true;
+    },
+
+    _flushLeakedInlineCodeSuffix() {
+        const ed = this._getRichEditor();
+        const codeEl = this._reExitInlineCode;
+        const snapshot = this._reExitInlineCodeSnapshot;
+        if (!ed || !codeEl || !ed.contains(codeEl) || snapshot === null) {
+            this.clearInlineCodeExitState();
+            return false;
+        }
+        const curText = codeEl.textContent || '';
+        if (curText.length > snapshot.length && curText.startsWith(snapshot)) {
+            const extra = curText.slice(snapshot.length);
+            const last = codeEl.lastChild;
+            if (last && last.nodeType === Node.TEXT_NODE && last.nodeValue.length >= extra.length && last.nodeValue.endsWith(extra)) {
+                last.nodeValue = last.nodeValue.slice(0, last.nodeValue.length - extra.length);
+                this._insertTextAfterInlineCode(codeEl, extra);
+                this.clearInlineCodeExitState();
+                return true;
+            }
+        }
+        this.clearInlineCodeExitState();
+        return false;
+    },
+
+    handleEditorCompositionEnd() {
+        if (!this._reExitInlineCode) return;
+        if (this._flushLeakedInlineCodeSuffix()) {
+            this._ensureRootNormalized();
+            this._afterEditorMutation(true);
+        }
+    },
+
     _toggleInlineCode() {
         const ed = this._getRichEditor();
         const range = this._getSelectionRange();
@@ -1478,16 +1671,20 @@ window.FluxAppEditor = {
         const existingCode = (el && typeof el.closest === 'function') ? el.closest('code') : null;
         if (existingCode && ed.contains(existingCode)) {
             if (range.collapsed) {
-                // Exit code pill cleanly
-                const after = existingCode.nextSibling;
-                if (after && after.nodeType === Node.TEXT_NODE) {
-                    this._placeCaret(after, false);
-                } else {
+                // If user already toggled inline code off here (button looks inactive) and WebKit
+                // snapped the caret back to the end of <code>, start a fresh inline code span after it.
+                if (this._reExitInlineCode === existingCode && this._isAtEndOfInlineCode(range, existingCode)) {
+                    this.clearInlineCodeExitState();
+                    const code = document.createElement('code');
                     const zw = document.createTextNode('\u200B');
-                    existingCode.after(zw);
+                    code.appendChild(zw);
+                    existingCode.after(code);
                     this._placeCaret(zw, true);
+                    return;
                 }
+                this._exitInlineCode(existingCode);
             } else {
+                this.clearInlineCodeExitState();
                 const txt = document.createTextNode(existingCode.textContent || '');
                 existingCode.replaceWith(txt);
                 this._placeCaret(txt, true);
@@ -1495,6 +1692,7 @@ window.FluxAppEditor = {
             return;
         }
 
+        this.clearInlineCodeExitState();
         if (range.collapsed) {
             const code = document.createElement('code');
             const zw = document.createTextNode('\u200B');
@@ -2264,7 +2462,12 @@ window.FluxAppEditor = {
 
         const startEl = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentNode : range.startContainer;
         const inCodeBlock = !!(startEl && typeof startEl.closest === 'function' && startEl.closest('pre') && ed.contains(startEl.closest('pre')));
-        const inInlineCode = !inCodeBlock && !!(startEl && typeof startEl.closest === 'function' && startEl.closest('code') && ed.contains(startEl.closest('code')));
+        const inlineCodeEl = !inCodeBlock && startEl && typeof startEl.closest === 'function' ? startEl.closest('code') : null;
+        const inInlineCode = !!(
+            inlineCodeEl &&
+            ed.contains(inlineCodeEl) &&
+            !(this._reExitInlineCode === inlineCodeEl && this._isAtEndOfInlineCode(range, inlineCodeEl))
+        );
         const inQuote = !!(startEl && typeof startEl.closest === 'function' && startEl.closest('blockquote') && ed.contains(startEl.closest('blockquote')));
         const inLink = !!(startEl && typeof startEl.closest === 'function' && startEl.closest('a') && ed.contains(startEl.closest('a')));
 
@@ -2422,6 +2625,10 @@ window.FluxAppEditor = {
                 const zw = document.createTextNode('\u200B');
                 el.after(zw);
                 this._placeCaret(zw, true);
+                if (rules[i].tag === 'code') {
+                    this._reExitInlineCode = el;
+                    this._reExitInlineCodeSnapshot = el.textContent || '';
+                }
                 this._afterEditorMutation(true);
                 return true;
             }
@@ -2488,6 +2695,32 @@ window.FluxAppEditor = {
                 // Non-cancelable IME beforeinput (Android Chrome): wait for input to strip '\t' first
                 this._rePendingTabFromBeforeInput = true;
             }
+            return;
+        }
+
+        // Guarantee the next typed character (letter, number, symbol, space, etc.) after disabling
+        // inline code is always inserted outside <code> in normal style.
+        if (this._reExitInlineCode) {
+            const exitCode = this._reExitInlineCode;
+            const range = this._getSelectionRange();
+            if (!range || !this._isAtInlineCodeExitPoint(range, exitCode)) {
+                this.clearInlineCodeExitState();
+            } else if (e.inputType === 'insertText' && typeof e.data === 'string' && e.data.length > 0 && !e.data.includes('\n')) {
+                if (e.cancelable) {
+                    e.preventDefault();
+                    this._pushEditorUndoSnapshot(true);
+                    this._insertTextAfterInlineCode(exitCode, e.data);
+                    this.clearInlineCodeExitState();
+                    this._ensureRootNormalized();
+                    this._afterEditorMutation(true);
+                    return;
+                }
+            } else if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+                if (this._isAtEndOfInlineCode(range, exitCode)) {
+                    this._exitInlineCode(exitCode);
+                }
+                this.clearInlineCodeExitState();
+            }
         }
     },
 
@@ -2502,10 +2735,29 @@ window.FluxAppEditor = {
             e.stopPropagation();
             this._reLastTabHandledAt = Date.now();
             this._rePendingTabFromBeforeInput = false;
+            this.clearInlineCodeExitState();
             this._pushEditorUndoSnapshot(true);
             this._applyIndent(this._resolveTabDirection(e));
             this._afterEditorMutation(true);
             return;
+        }
+
+        if (this._reExitInlineCode) {
+            if (e.key === 'Enter') {
+                const exitCode = this._reExitInlineCode;
+                const r = this._getSelectionRange();
+                if (r && this._isAtEndOfInlineCode(r, exitCode)) {
+                    this._exitInlineCode(exitCode);
+                }
+                this.clearInlineCodeExitState();
+            } else if (
+                e.key === 'ArrowLeft' || e.key === 'ArrowRight' ||
+                e.key === 'ArrowUp' || e.key === 'ArrowDown' ||
+                e.key === 'Home' || e.key === 'End' ||
+                e.key === 'Backspace' || e.key === 'Delete'
+            ) {
+                this.clearInlineCodeExitState();
+            }
         }
 
         if (e.isComposing) return;
@@ -2897,6 +3149,9 @@ window.FluxAppEditor = {
             }
         }
         if (e && e.isComposing) return;
+        if (this._reExitInlineCode) {
+            this._flushLeakedInlineCodeSuffix();
+        }
         const pre = this._getCurrentCodeBlock();
         if (pre) {
             const codeEl = pre.querySelector('code');
@@ -3114,6 +3369,26 @@ window.FluxAppEditor = {
         const codec = window.FluxRichEditorCodec;
 
         this._pushEditorUndoSnapshot(true);
+
+        if (this._reExitInlineCode) {
+            const exitCode = this._reExitInlineCode;
+            const r = this._getSelectionRange();
+            if (r && this._isAtInlineCodeExitPoint(r, exitCode)) {
+                let after = exitCode.nextSibling;
+                if (!after || after.nodeType !== Node.TEXT_NODE) {
+                    after = document.createTextNode('');
+                    exitCode.after(after);
+                } else if (/^\u200B+$/.test(after.nodeValue || '')) {
+                    after.nodeValue = '';
+                }
+                const nr = document.createRange();
+                nr.setStart(after, 0);
+                nr.collapse(true);
+                const sel = window.getSelection();
+                if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+            }
+            this.clearInlineCodeExitState();
+        }
 
         // 1. Inside a code block: ALWAYS paste pure plain text
         if (this._getCurrentCodeBlock()) {

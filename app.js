@@ -1111,12 +1111,15 @@ class FluxApp {
             this.dom.richEditor.addEventListener('keydown', (e) => this.handleEditorKeydown(e));
             this.dom.richEditor.addEventListener('paste', (e) => this.handleEditorPaste(e));
             this.dom.richEditor.addEventListener('click', (e) => this.handleEditorClick(e));
+            this.dom.richEditor.addEventListener('pointerdown', () => this.clearInlineCodeExitState());
+            this.dom.richEditor.addEventListener('compositionend', (e) => this.handleEditorCompositionEnd(e));
             ['keyup', 'mouseup', 'touchend', 'focus'].forEach(evt => {
                 this.dom.richEditor.addEventListener(evt, () => this.scheduleEditorToolbarUpdate());
             });
             document.addEventListener('selectionchange', () => {
                 if (this.dom.richEditor && (document.activeElement === this.dom.richEditor || this.dom.richEditor.contains(document.activeElement))) {
                     this._saveEditorSelection();
+                    this._syncInlineCodeExitState();
                     this.scheduleEditorToolbarUpdate();
                 }
             });
