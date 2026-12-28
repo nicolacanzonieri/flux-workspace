@@ -495,6 +495,98 @@ window.FluxWBInteraction = {
         this.interaction.longPress = null;
     },
 
+    clearMultiSelectHold() {
+        const msHold = this.interaction.multiSelectHold;
+        if (!msHold) return;
+        if (msHold.timerId) clearTimeout(msHold.timerId);
+        this.interaction.multiSelectHold = null;
+    },
+
+    startMultiSelectHoldWatch(e, worldPt) {
+        this.clearMultiSelectHold();
+        if (this.interaction.isMultiSelectMode) return;
+        const delay = Math.min(5000, Math.max(500, this.config.multiSelectHoldDelay || 2000));
+        const msHold = {
+            pointerId: e.pointerId,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            startWorld: { x: worldPt.x, y: worldPt.y },
+            timerId: null
+        };
+        msHold.timerId = setTimeout(() => {
+            if (this.interaction.multiSelectHold !== msHold) return;
+            let hitEl = null;
+            for (let i = this.elements.length - 1; i >= 0; i--) {
+                const el = this.elements[i];
+                if (this.isPointInElement(msHold.startWorld, el)) {
+                    hitEl = el;
+                    break;
+                }
+            }
+            this.enterMultiSelectMode(hitEl);
+        }, delay);
+        this.interaction.multiSelectHold = msHold;
+    },
+
+    enterMultiSelectMode(initialHitEl = null) {
+        this.clearLongPress();
+        this.clearMultiSelectHold();
+
+        this.interaction.pendingLinkHit = null;
+        this.interaction.pendingLinkDownClient = null;
+        this.interaction.pendingTapElement = null;
+        this.interaction.isDraggingElements = false;
+        this.interaction.isDraggingHandle = false;
+        this.interaction.isSelecting = false;
+        this.interaction.isMultiSelectGesture = false;
+        this.interaction.selectionBox = null;
+        this.interaction.isPanning = false;
+        this.interaction.activePrimaryPointerId = null;
+        this.interaction.draggedElement = null;
+        this.interaction.draggedHandle = null;
+        this.interaction.pendingModifyBefore = null;
+        this.interaction.pendingModifyElements = null;
+        this.interaction.preSelectionBackup = null;
+        this.interaction.hasMovedDuringDrag = false;
+        this.interaction.dragOffset = { x: 0, y: 0 };
+        this.canvas.classList.remove('panning');
+
+        if (initialHitEl && !this.interaction.selectedElements.includes(initialHitEl)) {
+            this.interaction.selectedElements.push(initialHitEl);
+            if (this.interaction.selectedElements.length > 1) {
+                this.interaction.selectedElements.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+            }
+        }
+
+        this.interaction.isMultiSelectMode = true;
+
+        if (navigator.vibrate) {
+            try { navigator.vibrate([16, 40, 16]); } catch (_) {}
+        }
+
+        this.invalidateSelectionLayer();
+        this.render();
+        if (window.flux) {
+            window.flux.updateEditBar();
+        }
+    },
+
+    exitMultiSelectMode() {
+        this.clearMultiSelectHold();
+        if (!this.interaction.isMultiSelectMode) return;
+        this.interaction.isMultiSelectMode = false;
+        this.interaction.isSelecting = false;
+        this.interaction.isMultiSelectGesture = false;
+        this.interaction.selectionBox = null;
+        this.interaction.pendingTapElement = null;
+        this.interaction.activePrimaryPointerId = null;
+        this.invalidateSelectionLayer();
+        this.render();
+        if (window.flux) {
+            window.flux.updateEditBar();
+        }
+    },
+
     startLongPressWatch(e, mouse) {
         this.clearLongPress();
         const delay = Math.min(1200, Math.max(150, this.config.longPressDelay || 450));
@@ -755,6 +847,7 @@ window.FluxWBInteraction = {
 
     resetActivePointers() {
         this.clearLongPress();
+        this.clearMultiSelectHold();
         this.clearHoldStraighten();
         if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
             this.abortTentativeTouchStroke();
@@ -1029,6 +1122,7 @@ window.FluxWBInteraction = {
             if (touches.length >= 2) {
                 this.focusCanvas();
                 this.clearLongPress();
+                this.clearMultiSelectHold();
                 if ((this.interaction.isDrawingPath || this.interaction.isDrawingHighlight || this.interaction.isErasingPath) && this.interaction.activeDrawPointerType === 'touch' && this.interaction.isTouchStrokeTentative) {
                     this.abortTentativeTouchStroke();
                 }
@@ -1329,6 +1423,7 @@ window.FluxWBInteraction = {
                     this.interaction.pendingModifyBefore = null;
                     this.interaction.pendingModifyElements = null;
                     this.interaction.hasMovedDuringDrag = false;
+                    this.startMultiSelectHoldWatch(e, mouse);
                     this.render();
                     return;
                 }
@@ -1342,6 +1437,7 @@ window.FluxWBInteraction = {
                 this.interaction.lastMouseX = e.clientX;
                 this.interaction.lastMouseY = e.clientY;
                 this.startLongPressWatch(e, mouse);
+                this.startMultiSelectHoldWatch(e, mouse);
                 return;
             }
 
@@ -1535,6 +1631,9 @@ window.FluxWBInteraction = {
                 this.interaction.pendingTapElement = hitEl || null;
                 this.interaction.selectionBox = { startX: mouse.x, startY: mouse.y, currentX: mouse.x, currentY: mouse.y };
             }
+            if (isLeftOrContact) {
+                this.startMultiSelectHoldWatch(e, mouse);
+            }
         }
         this.render();
         if (window.flux) window.flux.updateEditBar();
@@ -1632,6 +1731,13 @@ window.FluxWBInteraction = {
             this.invalidateStaticLayer();
             this.requestRender();
             return;
+        }
+
+        if (this.interaction.multiSelectHold && e.pointerId === this.interaction.multiSelectHold.pointerId) {
+            const msHold = this.interaction.multiSelectHold;
+            if (Math.hypot(e.clientX - msHold.startClientX, e.clientY - msHold.startClientY) > 8) {
+                this.clearMultiSelectHold();
+            }
         }
 
         // Cancel Hold-to-Select watch as soon as any active pen/highlighter/eraser/pan pointer moves beyond 8px
@@ -1882,6 +1988,13 @@ window.FluxWBInteraction = {
         const pType = e.pointerType || 'mouse';
         this.interaction.activePointers.delete(e.pointerId);
 
+        if (this.interaction.activePenId) {
+            // keep pen release logic intact
+        }
+        if (this.interaction.multiSelectHold && e.pointerId === this.interaction.multiSelectHold.pointerId) {
+            this.clearMultiSelectHold();
+        }
+
         if (e.pointerId === this.interaction.activePenId) {
             this.interaction.activePenId = null;
             this.interaction.lastPenActivityTime = Date.now();
@@ -2079,6 +2192,10 @@ window.FluxWBInteraction = {
     handlePointerCancel(e) {
         const pType = e.pointerType || 'mouse';
         this.interaction.activePointers.delete(e.pointerId);
+
+        if (this.interaction.multiSelectHold && e.pointerId === this.interaction.multiSelectHold.pointerId) {
+            this.clearMultiSelectHold();
+        }
 
         if (e.pointerId === this.interaction.activePenId) {
             this.interaction.activePenId = null;
