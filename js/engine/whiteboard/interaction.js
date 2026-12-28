@@ -1189,7 +1189,7 @@ window.FluxWBInteraction = {
             // In Pen mode with Palm Rejection active: single touch never draws ink,
             // but deliberate dragging (>= 10px) smoothly pans the view between writing strokes!
             // When Hold-to-Select is active, also allow resizing/moving selected items or holding still to select.
-            if (tool === 'pen' && this.isPalmRejectionActiveForPen()) {
+            if (!this.interaction.isMultiSelectMode && tool === 'pen' && this.isPalmRejectionActiveForPen()) {
                 if (Date.now() - this.interaction.lastPenActivityTime < 120) {
                     return;
                 }
@@ -1248,7 +1248,7 @@ window.FluxWBInteraction = {
         try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
 
         // Enforce "Stylus Only" palm rejection for mouse input in Pen/Highlighter/Eraser mode
-        if (e.button === 0 && !e.shiftKey && tool === 'pen' && this.config.palmRejectionMode === 'stylus') {
+        if (!this.interaction.isMultiSelectMode && e.button === 0 && !e.shiftKey && tool === 'pen' && this.config.palmRejectionMode === 'stylus') {
             this.focusCanvas();
 
             if (this.config.longPressSelectEnabled && this.interaction.selectedElements.length > 0) {
@@ -1348,6 +1348,12 @@ window.FluxWBInteraction = {
 
         const isLeftOrContact = pType !== 'mouse' || e.button === 0;
         const isMultiSelect = isLeftOrContact && !!(e.ctrlKey || e.metaKey);
+
+        // Active Multi-Select Mode: every tap toggles an element and every drag draws an additive marquee
+        if (this.interaction.isMultiSelectMode && isLeftOrContact && !e.shiftKey) {
+            this.beginMultiSelectGesture(mouse, e);
+            return;
+        }
 
         // 1. PDF PREVIEW BUTTON DETECTION (works with Select and Pan tools)
         if (isLeftOrContact && !isMultiSelect && (tool === 'select' || tool === 'pan' || !tool)) {
@@ -1947,7 +1953,10 @@ window.FluxWBInteraction = {
         if (e.target === this.canvas) {
             const tool = window.flux ? window.flux.state.activeTool : 'select';
             let cursorSet = false;
-            if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
+            if (this.interaction.isMultiSelectMode) {
+                this.canvas.style.cursor = 'crosshair';
+                cursorSet = true;
+            } else if (!this.interaction.isPanning && !this.interaction.isDraggingHandle && !this.interaction.isDrawingPath && (tool === 'select' || tool === 'pan' || !tool)) {
                 const pdfEl = this.getPdfPreviewHit(mouse);
                 if (pdfEl) {
                     this.canvas.style.cursor = 'pointer';
@@ -1988,9 +1997,6 @@ window.FluxWBInteraction = {
         const pType = e.pointerType || 'mouse';
         this.interaction.activePointers.delete(e.pointerId);
 
-        if (this.interaction.activePenId) {
-            // keep pen release logic intact
-        }
         if (this.interaction.multiSelectHold && e.pointerId === this.interaction.multiSelectHold.pointerId) {
             this.clearMultiSelectHold();
         }
