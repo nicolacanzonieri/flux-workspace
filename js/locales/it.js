@@ -521,7 +521,7 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     'settings.page.units': 'Unità di misura',
     'settings.page.input': 'Tocco e stilo',
     'settings.page.palm': 'Palm Rejection',
-    'settings.page.holdSelect': 'Tieni premuto per selezionare',
+    'settings.page.holdSelect': 'Selezione oggetti',
     'settings.page.holdStraighten': 'Tieni fermo per raddrizzare',
     'settings.page.editor': 'Editor di testo',
     'settings.page.pdf': 'Visualizzatore PDF',
