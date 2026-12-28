@@ -1046,9 +1046,9 @@ const FluxRichEditorCodec = {
 
             flushInlineRun();
 
-            // Trim leading auto-inserted placeholder paragraphs before code/math blocks
+            // Trim leading auto-inserted placeholder paragraphs before code/math/quote blocks
             while (blocks.length > 1 && blocks[0].text === '' &&
-                (blocks[1].type === 'code' || blocks[1].type === 'math')) {
+                (blocks[1].type === 'code' || blocks[1].type === 'math' || blocks[1].type === 'quote')) {
                 blocks.shift();
             }
 
