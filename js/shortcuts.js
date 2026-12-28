@@ -25,7 +25,8 @@ document.addEventListener('keydown', (e) => {
     // --- CONTEXT CHECK ---
     // Detect if the user is interacting with a text input field to avoid
     // triggering shortcuts while typing (e.g. pressing 'L' in a text box).
-    const target = e.target;
+    const rawTarget = e.target;
+    const target = (rawTarget && rawTarget.nodeType === 3) ? rawTarget.parentElement : rawTarget;
     const isTyping = !!(target && (
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
@@ -165,7 +166,8 @@ document.addEventListener('keydown', (e) => {
     // Paste (Cmd/Ctrl + V)
     if (isCmdOrCtrl && !e.shiftKey && (e.key === 'v' || e.key === 'V')) {
         const isPdfFullOpen = isPdfOpen && !app.pdfViewer.isSplit();
-        if (app.state.boardActive && !isTyping && !isPdfFullOpen) {
+        const isEditorFullOpen = isEditorOpen && !(app.isEditorSplit && app.isEditorSplit());
+        if (app.state.boardActive && !isTyping && !isPdfFullOpen && !isEditorFullOpen) {
             app._handledNativePaste = false;
             setTimeout(() => {
                 if (!app._handledNativePaste) {

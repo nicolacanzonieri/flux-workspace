@@ -156,10 +156,18 @@ window.FluxAppClipboard = {
     },
 
     async handleWindowPaste(e) {
-        const target = e.target;
-        const isTyping = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        if (e.defaultPrevented) return;
+        const rawTarget = e.target;
+        const target = (rawTarget && rawTarget.nodeType === 3) ? rawTarget.parentElement : rawTarget;
+        const isTyping = !!(target && (
+            target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable ||
+            (target.closest && target.closest('[contenteditable="true"], .editor-overlay'))
+        ));
         const isPdfFullOpen = this.pdfViewer && !this.pdfViewer.dom.overlay.classList.contains('hidden') && !this.pdfViewer.isSplit();
-        if (isTyping || !this.state.boardActive || !this.whiteboard || isPdfFullOpen) return;
+        const isEditorFullOpen = this.isEditorOpen && this.isEditorOpen() && !(this.isEditorSplit && this.isEditorSplit());
+        if (isTyping || !this.state.boardActive || !this.whiteboard || isPdfFullOpen || isEditorFullOpen) return;
 
         this._handledNativePaste = true;
         const cbData = e.clipboardData || window.clipboardData;
