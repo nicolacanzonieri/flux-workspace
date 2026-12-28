@@ -454,6 +454,36 @@ window.FluxAppEditor = {
         });
     },
 
+    _isCodeOrMathBlock(el) {
+        if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+        return (el.tagName && el.tagName.toLowerCase() === 'pre') ||
+            el.classList.contains('re-math-block');
+    },
+
+    _isNonTextBlock(el) {
+        if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+        return (el.tagName && el.tagName.toLowerCase() === 'pre') ||
+            el.classList.contains('re-math-block') ||
+            el.classList.contains('re-hr-block') ||
+            el.classList.contains('re-table-wrap');
+    },
+
+    _ensureEditableBeforeBlocks(container) {
+        if (!container) return;
+        const children = Array.from(container.children);
+        for (let i = 0; i < children.length; i++) {
+            const ch = children[i];
+            if (this._isCodeOrMathBlock(ch)) {
+                const prev = ch.previousElementSibling;
+                if (!prev || this._isNonTextBlock(prev)) {
+                    const p = document.createElement('p');
+                    p.appendChild(document.createElement('br'));
+                    container.insertBefore(p, ch);
+                }
+            }
+        }
+    },
+
     _ensureRootNormalized() {
         const ed = this._getRichEditor();
         if (!ed) return;
@@ -507,6 +537,10 @@ window.FluxAppEditor = {
             p.appendChild(document.createElement('br'));
             ed.appendChild(p);
         }
+
+        // Ensure an editable paragraph before any leading or consecutive code/math block
+        this._ensureEditableBeforeBlocks(ed);
+        ed.querySelectorAll('blockquote').forEach(bq => this._ensureEditableBeforeBlocks(bq));
 
         // Never leave the caret stranded directly on #rich-editor itself
         const sel = window.getSelection();
@@ -3091,10 +3125,10 @@ window.FluxAppEditor = {
             }
         }
 
-        // ArrowUp from first line of leading <pre> -> create editable paragraph above
+        // ArrowUp from first line of <pre> without an editable block above -> create editable paragraph above
         if (e.key === 'ArrowUp' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
             const pre = this._getCurrentCodeBlock();
-            if (pre && pre === ed.firstElementChild) {
+            if (pre && (!pre.previousElementSibling || this._isNonTextBlock(pre.previousElementSibling))) {
                 const range = this._getSelectionRange();
                 if (range && range.collapsed) {
                     const before = document.createRange();
