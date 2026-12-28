@@ -2517,9 +2517,16 @@ window.FluxAppEditor = {
 
         const blocks = this._getSelectedTopBlocks();
         if (blocks.length === 0) return;
+        const isFirstLine = !blocks[0].previousElementSibling;
         const bq = document.createElement('blockquote');
         blocks[0].before(bq);
         blocks.forEach(b => bq.appendChild(b));
+        if (isFirstLine) {
+            const aboveP = document.createElement('p');
+            aboveP.appendChild(document.createElement('br'));
+            bq.before(aboveP);
+        }
+        this._insertEmptyParagraphAfter(bq);
         this._placeCaret(bq.lastElementChild || bq, true);
     },
 
