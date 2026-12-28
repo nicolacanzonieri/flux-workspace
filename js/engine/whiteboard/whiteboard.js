@@ -43,6 +43,7 @@ class FluxWhiteboard {
             longPressSelectEnabled: false,
             longPressDelay: 450,
             longPressIndicatorMode: 'fade', // 'none' | 'fade' | 'instant'
+            multiSelectHoldDelay: 2000,
             holdStraightenEnabled: false,
             holdStraightenDelay: 500,
             bulkSelectionThreshold: 12
@@ -74,9 +75,11 @@ class FluxWhiteboard {
             eraserCursorWorld: null,
             isSelecting: false,
             isMultiSelectGesture: false,
+            isMultiSelectMode: false,
             selectionBox: null,
             pendingTapElement: null,
             longPress: null,
+            multiSelectHold: null,
             holdStraighten: null,
             pendingDeselectDraw: null,
             selectedElements: [],
@@ -515,6 +518,8 @@ class FluxWhiteboard {
         this._lastWindowWidth = canvasW;
         this._lastWindowHeight = canvasH;
 
+        if (this.clearMultiSelectHold) this.clearMultiSelectHold();
+        this.interaction.isMultiSelectMode = false;
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
         this.invalidateStaticLayer();
@@ -608,6 +613,8 @@ class FluxWhiteboard {
         this.releaseAllElementBitmaps();
         this.elements = [];
         this.liveEditingElement = null;
+        if (this.clearMultiSelectHold) this.clearMultiSelectHold();
+        this.interaction.isMultiSelectMode = false;
         this.interaction.selectedElements = [];
         this.interaction.selectionBox = null;
         this.interaction.isDrawingHighlight = false;

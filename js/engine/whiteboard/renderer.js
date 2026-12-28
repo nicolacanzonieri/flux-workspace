@@ -249,7 +249,7 @@ window.FluxWBRenderer = {
         for (let i = 0; i < cacheCandidates.length; i++) {
             sigParts[i] = cacheCandidates[i].id;
         }
-        const signature = `${sigParts.join(',')}|b:${isBulkSelection ? 1 : 0}|m:${hasMixedLockDrag ? 1 : 0}`;
+        const signature = `${sigParts.join(',')}|b:${isBulkSelection ? 1 : 0}|m:${hasMixedLockDrag ? 1 : 0}|ms:${this.interaction.isMultiSelectMode ? 1 : 0}`;
         const isActivelyZooming = this.interaction.isPinching || this.interaction.isZooming;
 
         if (
@@ -557,7 +557,7 @@ window.FluxWBRenderer = {
             this.invalidateSelectionLayer(true);
         }
 
-        if (isBulkSelection) {
+        if (isBulkSelection || (this.interaction.isMultiSelectMode && selected.length > 0)) {
             this.drawGroupSelectionBox(this.interaction.selectedElements);
         }
 
@@ -1202,7 +1202,7 @@ window.FluxWBRenderer = {
                     if (el.arrowStart) this.drawArrowhead(el.p2, el.p1, strokeColor, strokeVal);
                     if (el.arrowEnd) this.drawArrowhead(el.p1, el.p2, strokeColor, strokeVal);
                 }
-                if (showIndividualSelection && !el.locked) {
+                if (showIndividualSelection && !el.locked && !this.interaction.isMultiSelectMode) {
                     this.ctx.globalAlpha = 1;
                     this.drawHandle(sP1.x, sP1.y, strokeColor);
                     this.drawHandle(sP2.x, sP2.y, strokeColor);
@@ -1411,7 +1411,7 @@ window.FluxWBRenderer = {
             this.ctx.setLineDash(isLocked ? [2, 4] : [5, 5]);
             this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
             this.ctx.setLineDash([]);
-            if (!isLocked) {
+            if (!isLocked && !this.interaction.isMultiSelectMode) {
                 this.getElementHandles(el).forEach(h => {
                     const sh = this.worldToScreen(h.x, h.y);
                     this.drawHandle(sh.x, sh.y, accent);
@@ -1673,7 +1673,7 @@ window.FluxWBRenderer = {
         this.ctx.setLineDash(isLocked ? [2, 4] : [5, 5]);
         this.ctx.strokeRect(sPos.x, sPos.y, sW, sH);
         this.ctx.setLineDash([]);
-        if (!isLocked) {
+        if (!isLocked && !this.interaction.isMultiSelectMode) {
             this.getElementHandles(el).forEach(h => {
                 const sh = this.worldToScreen(h.x, h.y);
                 this.drawHandle(sh.x, sh.y, accent);
@@ -1707,10 +1707,14 @@ window.FluxWBRenderer = {
         const bounds = this.getSelectionWorldBounds(elements, this.interaction.dragOffset);
         if (!bounds) return;
 
+        const isMultiMode = !!this.interaction.isMultiSelectMode;
+        const pad = isMultiMode ? 6 : 0;
         const sTL = this.worldToScreen(bounds.minX, bounds.minY);
         const sBR = this.worldToScreen(bounds.maxX, bounds.maxY);
-        const sW = sBR.x - sTL.x;
-        const sH = sBR.y - sTL.y;
+        const sX = sTL.x - pad;
+        const sY = sTL.y - pad;
+        const sW = (sBR.x - sTL.x) + pad * 2;
+        const sH = (sBR.y - sTL.y) + pad * 2;
 
         let allLocked = elements.length > 0;
         for (let i = 0; i < elements.length; i++) {
@@ -1722,10 +1726,18 @@ window.FluxWBRenderer = {
 
         this.ctx.save();
         this.ctx.globalAlpha = 1;
-        this.ctx.lineWidth = 1;
-        this.ctx.strokeStyle = allLocked ? this.themeColors.lockedColor : this.themeColors.selectionColor;
-        this.ctx.setLineDash(allLocked ? [2, 4] : [5, 5]);
-        this.ctx.strokeRect(sTL.x, sTL.y, sW, sH);
+        this.ctx.lineWidth = isMultiMode ? 1.5 : 1;
+        const strokeCol = (allLocked && !isMultiMode) ? this.themeColors.lockedColor : this.themeColors.selectionColor;
+        if (isMultiMode) {
+            this.ctx.save();
+            this.ctx.globalAlpha = 0.06;
+            this.ctx.fillStyle = strokeCol;
+            this.ctx.fillRect(sX, sY, sW, sH);
+            this.ctx.restore();
+        }
+        this.ctx.strokeStyle = strokeCol;
+        this.ctx.setLineDash((allLocked && !isMultiMode) ? [2, 4] : [6, 5]);
+        this.ctx.strokeRect(sX, sY, sW, sH);
         this.ctx.restore();
     },
 

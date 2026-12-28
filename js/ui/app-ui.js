@@ -187,6 +187,9 @@ class FluxAppUI {
             groupPenPos: document.getElementById('group-pen-pos'),
             dividerLineSnap: document.getElementById('divider-line-snap'),
             groupLineSnap: document.getElementById('group-line-snap'),
+            groupMultiSelect: document.getElementById('group-multi-select'),
+            multiSelectCount: document.getElementById('multi-select-count'),
+            btnMultiSelectDone: document.getElementById('btn-multi-select-done'),
 
             btnEditText: document.getElementById('btn-edit-text'),
             btnTextSizeUp: document.getElementById('btn-text-size-up'),
@@ -724,6 +727,43 @@ class FluxAppUI {
         }
     }
 
+    updateEditBarForMultiSelect(count, pos) {
+        const editBar = this.dom.editBar;
+        if (!editBar) return;
+
+        const wasHidden = editBar.classList.contains('hidden');
+        const contextChanged = this._lastEditBarContextKey !== 'multi-select';
+        this._lastEditBarContextKey = 'multi-select';
+        const scrollContainer = editBar.querySelector('.toolbar-scroll-container');
+
+        editBar.classList.remove('pen-pos-top', 'pen-pos-bottom', 'pen-pos-left', 'pen-pos-right');
+        editBar.classList.add(`pen-pos-${pos}`);
+        editBar.classList.remove('hidden');
+
+        if (scrollContainer) {
+            Array.from(scrollContainer.children).forEach(child => {
+                if (child === this.dom.groupMultiSelect) {
+                    child.style.display = 'flex';
+                } else {
+                    child.style.display = 'none';
+                }
+            });
+            if (wasHidden || contextChanged) {
+                scrollContainer.scrollLeft = 0;
+                scrollContainer.scrollTop = 0;
+            }
+        }
+
+        if (this.dom.multiSelectCount) {
+            this.dom.multiSelectCount.textContent = count === 1
+                ? t('edit.multiSelectCountOne')
+                : t('edit.multiSelectCount', { count });
+        }
+        if (this.dom.btnMultiSelectDone) {
+            this.dom.btnMultiSelectDone.textContent = t('edit.multiSelectDone');
+        }
+    }
+
     updateEditBarForSelection(sel, ctxKey, pos) {
         const editBar = this.dom.editBar;
         if (!editBar) return;
@@ -918,6 +958,7 @@ class FluxAppUI {
         if (this.dom.dividerPenEraser) this.dom.dividerPenEraser.style.display = 'none';
         if (this.dom.groupPenEraser) this.dom.groupPenEraser.style.display = 'none';
 
+        if (this.dom.groupMultiSelect) this.dom.groupMultiSelect.style.display = 'none';
         if (this.dom.dividerPenPos) this.dom.dividerPenPos.style.display = 'block';
         if (this.dom.groupPenPos) this.dom.groupPenPos.style.display = 'flex';
 
@@ -1091,6 +1132,7 @@ class FluxAppUI {
                 : t('edit.eraser');
         }
 
+        if (this.dom.groupMultiSelect) this.dom.groupMultiSelect.style.display = 'none';
         if (this.dom.dividerPenPos) this.dom.dividerPenPos.style.display = 'block';
         if (this.dom.groupPenPos) this.dom.groupPenPos.style.display = 'flex';
 

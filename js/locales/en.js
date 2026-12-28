@@ -156,6 +156,9 @@ window.fluxI18n.registerLocale('en', 'English', {
     'edit.lock': 'Lock',
     'edit.unlock': 'Unlock',
     'edit.moveToolbar': 'Move Toolbar',
+    'edit.multiSelectCount': '{count} selected',
+    'edit.multiSelectCountOne': '1 selected',
+    'edit.multiSelectDone': 'Done',
 
     // Modals: Color, Stroke, Shapes, Image, Pen Type, Position
     'modal.color.title': 'Color',
@@ -371,6 +374,7 @@ window.fluxI18n.registerLocale('en', 'English', {
     'settings.board.holdSelect': 'Hold to Select',
     'settings.board.holdSelectDesc': 'Removes the Select tool from the toolbar. Press and hold on the board to select or marquee-select elements.',
     'settings.board.holdDuration': 'Hold Duration',
+    'settings.board.multiSelectHoldDuration': 'Multi-select Hold Duration',
     'settings.board.progressRing': 'Progress Ring',
     'settings.board.lpFade': 'Fade In',
     'settings.board.lpInstant': 'Instant',

@@ -208,6 +208,56 @@
 .tool-btn.action svg { width: 20px; height: 20px; }
 .danger-text { color: var(--danger-color) !important; }
 
+/* Multi-Select Mode Bar */
+.multi-select-group {
+    gap: 10px;
+    padding: 0 6px;
+}
+
+.multi-select-count {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    padding: 0 6px;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.tool-btn.multi-select-done-btn {
+    width: auto;
+    height: 36px;
+    padding: 0 16px;
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    background: var(--accent-color);
+    color: #000;
+    border: none;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+    box-shadow: none;
+}
+
+.tool-btn.multi-select-done-btn:hover {
+    background: var(--accent-color);
+    color: #000;
+    filter: brightness(1.08);
+}
+
+.edit-toolbar.pen-pos-left .multi-select-group,
+.edit-toolbar.pen-pos-right .multi-select-group {
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.edit-toolbar.pen-pos-left .multi-select-count,
+.edit-toolbar.pen-pos-right .multi-select-count {
+    text-align: center;
+    font-size: 0.8rem;
+    white-space: normal;
+}
+
 /* Color & Stroke Indicators */
 .color-dot {
     width: 28px;
