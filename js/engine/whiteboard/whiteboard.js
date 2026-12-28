@@ -43,6 +43,7 @@ class FluxWhiteboard {
             longPressSelectEnabled: false,
             longPressDelay: 450,
             longPressIndicatorMode: 'fade', // 'none' | 'fade' | 'instant'
+            multiSelectHoldDelay: 2000,
             holdStraightenEnabled: false,
             holdStraightenDelay: 500,
             bulkSelectionThreshold: 12
@@ -73,9 +74,12 @@ class FluxWhiteboard {
             prevEraserWorld: null,
             eraserCursorWorld: null,
             isSelecting: false,
+            isMultiSelectGesture: false,
+            isMultiSelectMode: false,
             selectionBox: null,
             pendingTapElement: null,
             longPress: null,
+            multiSelectHold: null,
             holdStraighten: null,
             pendingDeselectDraw: null,
             selectedElements: [],
@@ -311,7 +315,7 @@ class FluxWhiteboard {
             if (e.touches && e.touches.length === 0) this.cleanupStaleTouches();
         }, { passive: true });
         this.canvas.addEventListener('contextmenu', (e) => {
-            if (this.interaction.activePenId !== null || this.interaction.isDrawingPath) {
+            if (this.interaction.activePenId !== null || this.interaction.isDrawingPath || (e.ctrlKey && e.button === 0)) {
                 e.preventDefault();
             }
         });
@@ -514,6 +518,8 @@ class FluxWhiteboard {
         this._lastWindowWidth = canvasW;
         this._lastWindowHeight = canvasH;
 
+        if (this.clearMultiSelectHold) this.clearMultiSelectHold();
+        this.interaction.isMultiSelectMode = false;
         this.interaction.selectedElements = [];
         this.rebuildSpatialBlocks();
         this.invalidateStaticLayer();
@@ -607,6 +613,8 @@ class FluxWhiteboard {
         this.releaseAllElementBitmaps();
         this.elements = [];
         this.liveEditingElement = null;
+        if (this.clearMultiSelectHold) this.clearMultiSelectHold();
+        this.interaction.isMultiSelectMode = false;
         this.interaction.selectedElements = [];
         this.interaction.selectionBox = null;
         this.interaction.isDrawingHighlight = false;

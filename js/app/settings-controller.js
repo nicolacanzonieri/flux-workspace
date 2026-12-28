@@ -152,6 +152,9 @@ window.FluxAppSettings = {
         const savedLongPressSelect = localStorage.getItem('flux-long-press-select') === 'true';
         this.setLongPressSelectEnabled(savedLongPressSelect, false);
 
+        const savedMultiSelectHoldDelay = parseInt(localStorage.getItem('flux-multi-select-hold-delay'), 10);
+        this.setMultiSelectHoldDelay(Number.isFinite(savedMultiSelectHoldDelay) ? savedMultiSelectHoldDelay : 2000);
+
         const savedHoldStraightenDelay = parseInt(localStorage.getItem('flux-hold-straighten-delay'), 10);
         this.setHoldStraightenDelay(Number.isFinite(savedHoldStraightenDelay) ? savedHoldStraightenDelay : 500);
 
@@ -441,6 +444,18 @@ window.FluxAppSettings = {
         this.ui.setLongPressIndicatorUI(valid);
         if (this.whiteboard) {
             this.whiteboard.setLongPressIndicatorMode(valid);
+        }
+    },
+
+    setMultiSelectHoldDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        const clamped = Math.min(5000, Math.max(500, Number.isFinite(parsed) ? parsed : 2000));
+        const snapped = Math.round(clamped / 100) * 100;
+        this.state.multiSelectHoldDelay = snapped;
+        localStorage.setItem('flux-multi-select-hold-delay', snapped);
+
+        if (this.whiteboard && typeof this.whiteboard.setMultiSelectHoldDelay === 'function') {
+            this.whiteboard.setMultiSelectHoldDelay(snapped);
         }
     },
 

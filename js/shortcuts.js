@@ -404,6 +404,11 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.close();
             return;
         } else if (app.state.boardActive && !isTyping) {
+            if (app.whiteboard && app.whiteboard.interaction.isMultiSelectMode) {
+                e.preventDefault();
+                app.whiteboard.exitMultiSelectMode();
+                return;
+            }
             if (app.hasSelection && app.hasSelection()) {
                 e.preventDefault();
                 app.clearSelection();

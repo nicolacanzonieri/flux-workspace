@@ -494,9 +494,26 @@ window.FluxSettingsPagesWorkspace = {
                 indicatorRow.appendChild(indicatorLabel);
                 indicatorRow.appendChild(indicatorSeg.el);
 
+                const multiSelectDelayRow = document.createElement('div');
+                multiSelectDelayRow.className = 'settings-row';
+                const multiSelectDelayStepper = this.createStepperSlider({
+                    label: this._t('settings.board.multiSelectHoldDuration'),
+                    value: (this.app && this.app.state && this.app.state.multiSelectHoldDelay) || 2000,
+                    min: 500,
+                    max: 5000,
+                    step: 100,
+                    formatValue: (v) => `${(v / 1000).toFixed(1)}s`,
+                    onInput: (v) => {
+                        if (this.app && typeof this.app.setMultiSelectHoldDelay === 'function') {
+                            this.app.setMultiSelectHoldDelay(v);
+                        }
+                    }
+                });
+                multiSelectDelayRow.appendChild(multiSelectDelayStepper.el);
+
                 const adv = this.createAdvancedSection({
                     title: this._t('settings.advanced'),
-                    children: [durationRow, indicatorRow],
+                    children: [durationRow, indicatorRow, multiSelectDelayRow],
                     open: false
                 });
                 ctx.el.appendChild(adv.el);
@@ -528,7 +545,9 @@ window.FluxSettingsPagesWorkspace = {
                     enableToggle._setChecked(enabled);
                     delayStepper.setValue(st.longPressDelay || 450);
                     indicatorSeg.setValue(st.longPressIndicatorMode || 'fade');
-                    adv.el.style.display = enabled ? '' : 'none';
+                    multiSelectDelayStepper.setValue(st.multiSelectHoldDelay || 2000);
+                    durationRow.style.display = enabled ? '' : 'none';
+                    indicatorRow.style.display = enabled ? '' : 'none';
                     syncPreview();
                 };
 
@@ -921,6 +940,7 @@ window.FluxSettingsPagesWorkspace = {
             build: (ctx) => {
                 ctx.el.appendChild(this.createGroup({
                     rows: [
+                        this._buildShortcutRow(this._t('settings.shortcuts.multiSelect'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { text: this._t('settings.shortcuts.keyClick') }]),
                         this._buildShortcutRow(this._t('settings.shortcuts.copySelected'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'C' }]),
                         this._buildShortcutRow(this._t('settings.shortcuts.paste'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'V' }]),
                         this._buildShortcutRow(this._t('settings.shortcuts.duplicateSelected'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'D' }]),

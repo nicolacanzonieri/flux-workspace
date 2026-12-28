@@ -156,6 +156,9 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     'edit.lock': 'Blocca',
     'edit.unlock': 'Sblocca',
     'edit.moveToolbar': 'Sposta barra',
+    'edit.multiSelectCount': '{count} selezionati',
+    'edit.multiSelectCountOne': '1 selezionato',
+    'edit.multiSelectDone': 'Fine',
 
     // Modals: Color, Stroke, Shapes, Image, Pen Type, Position
     'modal.color.title': 'Colore',
@@ -371,6 +374,7 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     'settings.board.holdSelect': 'Tieni premuto per selezionare',
     'settings.board.holdSelectDesc': 'Rimuove lo strumento Seleziona dalla barra. Tieni premuto sulla lavagna per selezionare singoli elementi o un\'area.',
     'settings.board.holdDuration': 'Durata pressione',
+    'settings.board.multiSelectHoldDuration': 'Durata pressione selezione multipla',
     'settings.board.progressRing': 'Anello di avanzamento',
     'settings.board.lpFade': 'Dissolvenza',
     'settings.board.lpInstant': 'Istantaneo',
@@ -443,6 +447,8 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     'settings.shortcuts.editorDesc': 'Formattazione, trigger Markdown dal vivo e formule',
     'settings.shortcuts.pdfDesc': 'Ricerca, pagine e annotazioni',
 
+    'settings.shortcuts.multiSelect': 'Selezione multipla elementi',
+    'settings.shortcuts.keyClick': 'Clic',
     'settings.shortcuts.copySelected': 'Copia selezionati',
     'settings.shortcuts.paste': 'Incolla (Elementi / Immagine / PDF / Testo)',
     'settings.shortcuts.changeColor': 'Cambia colore (bordo per le forme)',
@@ -519,7 +525,7 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     'settings.page.units': 'Unità di misura',
     'settings.page.input': 'Tocco e stilo',
     'settings.page.palm': 'Palm Rejection',
-    'settings.page.holdSelect': 'Tieni premuto per selezionare',
+    'settings.page.holdSelect': 'Selezione oggetti',
     'settings.page.holdStraighten': 'Tieni fermo per raddrizzare',
     'settings.page.editor': 'Editor di testo',
     'settings.page.pdf': 'Visualizzatore PDF',

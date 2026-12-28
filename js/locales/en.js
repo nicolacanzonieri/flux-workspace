@@ -156,6 +156,9 @@ window.fluxI18n.registerLocale('en', 'English', {
     'edit.lock': 'Lock',
     'edit.unlock': 'Unlock',
     'edit.moveToolbar': 'Move Toolbar',
+    'edit.multiSelectCount': '{count} selected',
+    'edit.multiSelectCountOne': '1 selected',
+    'edit.multiSelectDone': 'Done',
 
     // Modals: Color, Stroke, Shapes, Image, Pen Type, Position
     'modal.color.title': 'Color',
@@ -371,6 +374,7 @@ window.fluxI18n.registerLocale('en', 'English', {
     'settings.board.holdSelect': 'Hold to Select',
     'settings.board.holdSelectDesc': 'Removes the Select tool from the toolbar. Press and hold on the board to select or marquee-select elements.',
     'settings.board.holdDuration': 'Hold Duration',
+    'settings.board.multiSelectHoldDuration': 'Multi-select Hold Duration',
     'settings.board.progressRing': 'Progress Ring',
     'settings.board.lpFade': 'Fade In',
     'settings.board.lpInstant': 'Instant',
@@ -443,6 +447,8 @@ window.fluxI18n.registerLocale('en', 'English', {
     'settings.shortcuts.editorDesc': 'Formatting, live Markdown triggers, and formulas',
     'settings.shortcuts.pdfDesc': 'Search, pages, and annotations',
 
+    'settings.shortcuts.multiSelect': 'Multi-select Elements',
+    'settings.shortcuts.keyClick': 'Click',
     'settings.shortcuts.copySelected': 'Copy Selected',
     'settings.shortcuts.paste': 'Paste (Elements / Image / PDF / Text)',
     'settings.shortcuts.changeColor': 'Change Color (Border for shapes)',
@@ -519,7 +525,7 @@ window.fluxI18n.registerLocale('en', 'English', {
     'settings.page.units': 'Measurement Unit',
     'settings.page.input': 'Touch & Stylus',
     'settings.page.palm': 'Palm Rejection',
-    'settings.page.holdSelect': 'Hold to Select',
+    'settings.page.holdSelect': 'Object Selection',
     'settings.page.holdStraighten': 'Hold to Straighten',
     'settings.page.editor': 'Text Editor',
     'settings.page.pdf': 'PDF Viewer',
