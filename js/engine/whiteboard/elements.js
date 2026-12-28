@@ -836,7 +836,20 @@ window.FluxWBElements = {
         return false;
     },
 
-    finalizeSelection() {
+    toggleElementInSelection(el) {
+        if (!el) return;
+        const idx = this.interaction.selectedElements.indexOf(el);
+        if (idx !== -1) {
+            this.interaction.selectedElements.splice(idx, 1);
+        } else {
+            this.interaction.selectedElements.push(el);
+            if (this.interaction.selectedElements.length > 1) {
+                this.interaction.selectedElements.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+            }
+        }
+    },
+
+    finalizeSelection(additive = false) {
         const box = this.interaction.selectionBox; if (!box) return;
         const x1 = Math.min(box.startX, box.currentX), y1 = Math.min(box.startY, box.currentY);
         const x2 = Math.max(box.startX, box.currentX), y2 = Math.max(box.startY, box.currentY);
@@ -887,10 +900,23 @@ window.FluxWBElements = {
             }
         }
 
-        if (selected.length > 1) {
-            selected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+        if (additive) {
+            const existingSet = new Set(this.interaction.selectedElements);
+            for (const el of selected) {
+                if (!existingSet.has(el)) {
+                    this.interaction.selectedElements.push(el);
+                    existingSet.add(el);
+                }
+            }
+            if (this.interaction.selectedElements.length > 1) {
+                this.interaction.selectedElements.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+            }
+        } else {
+            if (selected.length > 1) {
+                selected.sort((a, b) => (a._zIndex || 0) - (b._zIndex || 0));
+            }
+            this.interaction.selectedElements = selected;
         }
-        this.interaction.selectedElements = selected;
     },
 
     erasePenStrokesAlongSegment(p1, p2) {

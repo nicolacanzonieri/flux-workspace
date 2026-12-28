@@ -443,6 +443,8 @@ window.fluxI18n.registerLocale('en', 'English', {
     'settings.shortcuts.editorDesc': 'Formatting, live Markdown triggers, and formulas',
     'settings.shortcuts.pdfDesc': 'Search, pages, and annotations',
 
+    'settings.shortcuts.multiSelect': 'Multi-select Elements',
+    'settings.shortcuts.keyClick': 'Click',
     'settings.shortcuts.copySelected': 'Copy Selected',
     'settings.shortcuts.paste': 'Paste (Elements / Image / PDF / Text)',
     'settings.shortcuts.changeColor': 'Change Color (Border for shapes)',
@@ -519,7 +521,7 @@ window.fluxI18n.registerLocale('en', 'English', {
     'settings.page.units': 'Measurement Unit',
     'settings.page.input': 'Touch & Stylus',
     'settings.page.palm': 'Palm Rejection',
-    'settings.page.holdSelect': 'Hold to Select',
+    'settings.page.holdSelect': 'Object Selection',
     'settings.page.holdStraighten': 'Hold to Straighten',
     'settings.page.editor': 'Text Editor',
     'settings.page.pdf': 'PDF Viewer',

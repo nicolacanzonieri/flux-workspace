@@ -921,6 +921,7 @@ window.FluxSettingsPagesWorkspace = {
             build: (ctx) => {
                 ctx.el.appendChild(this.createGroup({
                     rows: [
+                        this._buildShortcutRow(this._t('settings.shortcuts.multiSelect'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { text: this._t('settings.shortcuts.keyClick') }]),
                         this._buildShortcutRow(this._t('settings.shortcuts.copySelected'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'C' }]),
                         this._buildShortcutRow(this._t('settings.shortcuts.paste'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'V' }]),
                         this._buildShortcutRow(this._t('settings.shortcuts.duplicateSelected'), [{ kbd: 'Ctrl' }, { text: ' / ' }, { kbd: '⌘' }, { text: ' + ' }, { kbd: 'D' }]),
