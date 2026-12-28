@@ -1631,6 +1631,14 @@ class FluxApp {
 
         this.dom.btnDuplicate.addEventListener('click', () => this.whiteboard.duplicateSelected());
         this.dom.btnDelete.addEventListener('click', () => this.whiteboard.deleteSelected());
+        if (this.dom.btnMultiSelectDone) {
+            this.dom.btnMultiSelectDone.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (this.whiteboard && typeof this.whiteboard.exitMultiSelectMode === 'function') {
+                    this.whiteboard.exitMultiSelectMode();
+                }
+            });
+        }
     }
 
     toggleTopNavMenu(forceState) {
@@ -2256,6 +2264,11 @@ class FluxApp {
         }
 
         if (!this.whiteboard) return;
+        if (this.whiteboard.interaction.isMultiSelectMode) {
+            const pos = this.getToolbarPositionForContext('mixed');
+            this.ui.updateEditBarForMultiSelect(this.whiteboard.interaction.selectedElements.length, pos);
+            return;
+        }
         const sel = this.whiteboard.interaction.selectedElements;
         if (sel.length > 0) {
             const ctxKey = this.getActiveEditBarContextKey();
