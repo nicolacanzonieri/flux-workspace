@@ -668,6 +668,20 @@ class FluxApp {
             e.preventDefault();
         }, { passive: false });
 
+        document.addEventListener('contextmenu', (e) => {
+            const rawTarget = e.target;
+            const target = (rawTarget && rawTarget.nodeType === 3) ? rawTarget.parentElement : rawTarget;
+            const isEditable = !!(target && (
+                target.tagName === 'INPUT' ||
+                target.tagName === 'TEXTAREA' ||
+                target.isContentEditable ||
+                (target.closest && target.closest('[contenteditable="true"]'))
+            ));
+            if (!isEditable) {
+                e.preventDefault();
+            }
+        });
+
         let lastTouchStartPos = null;
         let lastTouchEndTime = 0;
         let lastTouchEndPos = null;
