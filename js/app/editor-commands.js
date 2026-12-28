@@ -3750,7 +3750,9 @@ window.FluxAppEditor = {
     handleEditorPaste(e) {
         const ed = this._getRichEditor();
         if (!ed || !e.clipboardData) return;
+        this._handledNativePaste = true;
         e.preventDefault();
+        e.stopPropagation();
 
         const plainText = e.clipboardData.getData('text/plain') || '';
         const htmlData = e.clipboardData.getData('text/html') || '';
