@@ -1110,6 +1110,8 @@ class FluxApp {
             this.dom.richEditor.addEventListener('beforeinput', (e) => this.handleEditorBeforeInput(e));
             this.dom.richEditor.addEventListener('input', (e) => this.handleEditorInput(e));
             this.dom.richEditor.addEventListener('keydown', (e) => this.handleEditorKeydown(e));
+            this.dom.richEditor.addEventListener('copy', (e) => this.handleEditorCopy(e));
+            this.dom.richEditor.addEventListener('cut', (e) => this.handleEditorCut(e));
             this.dom.richEditor.addEventListener('paste', (e) => this.handleEditorPaste(e));
             this.dom.richEditor.addEventListener('click', (e) => this.handleEditorClick(e));
             this.dom.richEditor.addEventListener('pointerdown', () => this.clearInlineCodeExitState());

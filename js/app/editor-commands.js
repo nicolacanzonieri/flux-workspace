@@ -3583,6 +3583,7 @@ window.FluxAppEditor = {
         if (!md) return;
 
         e.preventDefault();
+        e.stopPropagation();
         e.clipboardData.setData('text/plain', md);
         e.clipboardData.setData('application/x-flux-rich', md);
         if (window.FluxRichEditorCodec) {
@@ -3921,7 +3922,16 @@ window.FluxAppEditor = {
             block.after(frag);
         }
 
-        if (lastNode) this._placeCaret(lastNode, true);
+        if (lastNode) {
+            if (this._isNonTextBlock(lastNode) && lastNode.getAttribute('contenteditable') === 'false') {
+                const nextEditable = (lastNode.nextElementSibling && !this._isNonTextBlock(lastNode.nextElementSibling))
+                    ? lastNode.nextElementSibling
+                    : this._insertEmptyParagraphAfter(lastNode);
+                if (nextEditable) this._placeCaret(nextEditable, false);
+            } else {
+                this._placeCaret(lastNode, true);
+            }
+        }
     },
 
     handleEditorClick(e) {
