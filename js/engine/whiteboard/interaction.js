@@ -400,6 +400,11 @@ window.FluxWBInteraction = {
         this.config.longPressIndicatorMode = valid;
     },
 
+    setMultiSelectHoldDelay(ms) {
+        const parsed = parseInt(ms, 10);
+        this.config.multiSelectHoldDelay = Math.min(5000, Math.max(500, Number.isFinite(parsed) ? parsed : 2000));
+    },
+
     setHoldStraightenEnabled(enabled) {
         this.config.holdStraightenEnabled = !!enabled;
         if (!enabled) this.clearHoldStraighten();

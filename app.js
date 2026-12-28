@@ -81,6 +81,7 @@ class FluxApp {
             longPressSelectEnabled: false,
             longPressDelay: 450,
             longPressIndicatorMode: 'fade',
+            multiSelectHoldDelay: 2000,
             holdStraightenEnabled: false,
             holdStraightenDelay: 500,
             rememberElementColors: false,

@@ -43,6 +43,7 @@ class FluxWhiteboard {
             longPressSelectEnabled: false,
             longPressDelay: 450,
             longPressIndicatorMode: 'fade', // 'none' | 'fade' | 'instant'
+            multiSelectHoldDelay: 2000,
             holdStraightenEnabled: false,
             holdStraightenDelay: 500,
             bulkSelectionThreshold: 12

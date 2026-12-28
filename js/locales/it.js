@@ -156,6 +156,9 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     'edit.lock': 'Blocca',
     'edit.unlock': 'Sblocca',
     'edit.moveToolbar': 'Sposta barra',
+    'edit.multiSelectCount': '{count} selezionati',
+    'edit.multiSelectCountOne': '1 selezionato',
+    'edit.multiSelectDone': 'Fine',
 
     // Modals: Color, Stroke, Shapes, Image, Pen Type, Position
     'modal.color.title': 'Colore',
@@ -371,6 +374,7 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     'settings.board.holdSelect': 'Tieni premuto per selezionare',
     'settings.board.holdSelectDesc': 'Rimuove lo strumento Seleziona dalla barra. Tieni premuto sulla lavagna per selezionare singoli elementi o un\'area.',
     'settings.board.holdDuration': 'Durata pressione',
+    'settings.board.multiSelectHoldDuration': 'Durata pressione selezione multipla',
     'settings.board.progressRing': 'Anello di avanzamento',
     'settings.board.lpFade': 'Dissolvenza',
     'settings.board.lpInstant': 'Istantaneo',
