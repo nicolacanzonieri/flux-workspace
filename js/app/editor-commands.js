@@ -412,6 +412,264 @@ window.FluxAppEditor = {
         }
     },
 
+    _getListItemContentEl(li) {
+        if (!li) return null;
+        return li.querySelector(':scope > .re-task-text') || li;
+    },
+
+    _getListItemEditableRange(li) {
+        const contentEl = this._getListItemContentEl(li);
+        if (!contentEl) return null;
+        const r = document.createRange();
+        const nested = contentEl.querySelector(':scope > ul, :scope > ol');
+        if (nested) {
+            r.setStart(contentEl, 0);
+            r.setEndBefore(nested);
+        } else {
+            r.selectNodeContents(contentEl);
+        }
+        return r;
+    },
+
+    _ensureListItemEditableContent(li) {
+        const contentEl = this._getListItemContentEl(li);
+        if (!contentEl) return null;
+        const hasOwnVisible = Array.from(contentEl.childNodes).some(ch => {
+            if (ch.nodeType === Node.TEXT_NODE) return ch.nodeValue.replace(/\u200B/g, '').length > 0;
+            if (ch.nodeType === Node.ELEMENT_NODE) {
+                const ct = ch.tagName.toLowerCase();
+                if (ct === 'ul' || ct === 'ol' || ct === 'br') return false;
+                return (ch.textContent || '').replace(/\u200B/g, '').length > 0 || !!ch.querySelector('.re-math-inline');
+            }
+            return false;
+        });
+        if (!hasOwnVisible) {
+            Array.from(contentEl.childNodes).forEach(ch => {
+                if (ch.nodeType === Node.ELEMENT_NODE) {
+                    const ct = ch.tagName.toLowerCase();
+                    if (ct !== 'ul' && ct !== 'ol' && ct !== 'br') {
+                        ch.remove();
+                    }
+                } else if (ch.nodeType === Node.TEXT_NODE) {
+                    ch.remove();
+                }
+            });
+            if (!contentEl.querySelector(':scope > br')) {
+                const br = document.createElement('br');
+                const nested = contentEl.querySelector(':scope > ul, :scope > ol');
+                if (nested) contentEl.insertBefore(br, nested);
+                else contentEl.appendChild(br);
+            }
+        }
+        return contentEl;
+    },
+
+    _clampRangeToListItem(range, li) {
+        const bounds = this._getListItemEditableRange(li);
+        if (!range || !bounds) return range;
+        const clamped = range.cloneRange();
+        if (clamped.compareBoundaryPoints(Range.START_TO_START, bounds) < 0) {
+            clamped.setStart(bounds.startContainer, bounds.startOffset);
+        }
+        if (clamped.compareBoundaryPoints(Range.END_TO_END, bounds) > 0) {
+            clamped.setEnd(bounds.endContainer, bounds.endOffset);
+        }
+        return clamped;
+    },
+
+    _getSingleListItemForSelection(range) {
+        const ed = this._getRichEditor();
+        if (!ed || !range) return null;
+
+        const getLi = (node) => {
+            const el = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+            const li = (el && typeof el.closest === 'function') ? el.closest('li') : null;
+            return (li && ed.contains(li)) ? li : null;
+        };
+
+        let startLi = getLi(range.startContainer);
+        let endLi = getLi(range.endContainer);
+
+        // Handle browsers (Safari/Chrome) pushing range start onto <ul>/<ol> right before endLi
+        if (!startLi && endLi && range.startContainer.nodeType === Node.ELEMENT_NODE) {
+            const st = range.startContainer.tagName.toLowerCase();
+            if ((st === 'ul' || st === 'ol') && range.startContainer.childNodes[range.startOffset] === endLi) {
+                startLi = endLi;
+            }
+        }
+
+        // Handle browsers pushing range end onto <ul>/<ol> right after startLi or start of next sibling <li>
+        if (startLi && !endLi && range.endContainer.nodeType === Node.ELEMENT_NODE) {
+            const et = range.endContainer.tagName.toLowerCase();
+            if ((et === 'ul' || et === 'ol') && range.endOffset > 0 && range.endContainer.childNodes[range.endOffset - 1] === startLi) {
+                endLi = startLi;
+            }
+        }
+        if (startLi && endLi && startLi !== endLi && startLi.parentElement === endLi.parentElement && startLi.nextElementSibling === endLi) {
+            const endBounds = this._getListItemEditableRange(endLi);
+            if (endBounds) {
+                try {
+                    const check = document.createRange();
+                    check.setStart(endBounds.startContainer, endBounds.startOffset);
+                    check.setEnd(range.endContainer, range.endOffset);
+                    if (!check.toString().replace(/\u200B/g, '') && !check.cloneContents().querySelector('.re-math-inline')) {
+                        endLi = startLi;
+                    }
+                } catch (_) {}
+            }
+        }
+
+        if (!startLi || startLi !== endLi) return null;
+
+        // Do not treat selections spanning into a nested sublist as a single-item line selection
+        const nestedLists = startLi.querySelectorAll(':scope > ul, :scope > ol');
+        for (let i = 0; i < nestedLists.length; i++) {
+            const startOfNested = document.createRange();
+            startOfNested.setStartBefore(nestedLists[i]);
+            startOfNested.collapse(true);
+            if (range.compareBoundaryPoints(Range.END_TO_END, startOfNested) > 0) {
+                return null;
+            }
+        }
+
+        return startLi;
+    },
+
+    _replaceSelectionInListItem(li, range, insertText = null) {
+        const clamped = this._clampRangeToListItem(range, li);
+        if (!clamped) return false;
+
+        clamped.deleteContents();
+
+        const contentEl = this._getListItemContentEl(li);
+        if (insertText) {
+            // Remove lone placeholder <br> before inserting replacement text
+            if (contentEl.childNodes.length === 1 && contentEl.firstChild.nodeName === 'BR') {
+                contentEl.firstChild.remove();
+                clamped.setStart(contentEl, 0);
+                clamped.collapse(true);
+            }
+            let textToInsert = insertText;
+            if (textToInsert.endsWith(' ')) {
+                const afterR = document.createRange();
+                afterR.setStart(clamped.startContainer, clamped.startOffset);
+                const nested = contentEl.querySelector(':scope > ul, :scope > ol');
+                if (nested) afterR.setEndBefore(nested);
+                else afterR.setEnd(contentEl, contentEl.childNodes.length);
+                const trailing = afterR.toString().replace(/\u200B/g, '');
+                if (!trailing || /^\s/.test(trailing)) {
+                    textToInsert = textToInsert.slice(0, -1) + '\u00A0';
+                }
+            }
+            const tn = document.createTextNode(textToInsert);
+            clamped.insertNode(tn);
+            this._placeCaret(tn, true);
+        } else {
+            this._ensureListItemEditableContent(li);
+            const firstNested = contentEl.querySelector(':scope > ul, :scope > ol');
+            const isNowEmpty = contentEl.childNodes.length === 1 && contentEl.firstChild.nodeName === 'BR';
+            if (isNowEmpty) {
+                this._placeCaret(contentEl, false);
+            } else if (clamped.startContainer && contentEl.contains(clamped.startContainer)) {
+                try {
+                    const nr = document.createRange();
+                    const off = clamped.startContainer.nodeType === Node.TEXT_NODE
+                        ? Math.min(clamped.startOffset, clamped.startContainer.nodeValue.length)
+                        : Math.min(clamped.startOffset, clamped.startContainer.childNodes.length);
+                    nr.setStart(clamped.startContainer, off);
+                    nr.collapse(true);
+                    const sel = window.getSelection();
+                    if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+                } catch (_) {
+                    if (firstNested) {
+                        const nr = document.createRange();
+                        nr.setStartBefore(firstNested);
+                        nr.collapse(true);
+                        const sel = window.getSelection();
+                        if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+                    } else {
+                        this._placeCaret(contentEl, false);
+                    }
+                }
+            } else if (firstNested) {
+                const nr = document.createRange();
+                nr.setStartBefore(firstNested);
+                nr.collapse(true);
+                const sel = window.getSelection();
+                if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+            } else {
+                this._placeCaret(contentEl, false);
+            }
+        }
+        return true;
+    },
+
+    _handleListItemBackwardSelect(e, li, granularity) {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0 || typeof sel.modify !== 'function') return false;
+        const bounds = this._getListItemEditableRange(li);
+        const contentEl = this._getListItemContentEl(li);
+        if (!bounds || !contentEl) return false;
+
+        const origAnchorNode = sel.anchorNode;
+        const origAnchorOffset = sel.anchorOffset;
+        const origRange = sel.getRangeAt(0).cloneRange();
+
+        e.preventDefault();
+        sel.modify('extend', 'backward', granularity);
+        if (sel.rangeCount === 0) return true;
+
+        const nextRange = sel.getRangeAt(0);
+        if (nextRange.compareBoundaryPoints(Range.START_TO_START, bounds) < 0 || !contentEl.contains(nextRange.startContainer)) {
+            const safeAnchorNode = (origAnchorNode && contentEl.contains(origAnchorNode)) ? origAnchorNode : origRange.endContainer;
+            const safeAnchorOffset = (origAnchorNode && contentEl.contains(origAnchorNode)) ? origAnchorOffset : origRange.endOffset;
+            try {
+                if (typeof sel.setBaseAndExtent === 'function' && contentEl.contains(safeAnchorNode)) {
+                    sel.setBaseAndExtent(safeAnchorNode, safeAnchorOffset, bounds.startContainer, bounds.startOffset);
+                } else {
+                    sel.removeAllRanges();
+                    sel.addRange(this._clampRangeToListItem(nextRange, li));
+                }
+            } catch (_) {
+                sel.removeAllRanges();
+                sel.addRange(this._clampRangeToListItem(nextRange, li));
+            }
+        }
+        this.scheduleEditorToolbarUpdate();
+        return true;
+    },
+
+    _handleListItemBackwardDelete(e, li, granularity) {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0 || typeof sel.modify !== 'function') return false;
+        const origRange = sel.getRangeAt(0).cloneRange();
+        const bounds = this._getListItemEditableRange(li);
+        if (!bounds) return false;
+
+        if (origRange.compareBoundaryPoints(Range.START_TO_START, bounds) <= 0) {
+            e.preventDefault();
+            return true;
+        }
+
+        e.preventDefault();
+        sel.modify('extend', 'backward', granularity);
+        if (sel.rangeCount === 0) return true;
+        const delRange = this._clampRangeToListItem(sel.getRangeAt(0), li);
+        if (delRange.compareBoundaryPoints(Range.END_TO_END, origRange) > 0) {
+            delRange.setEnd(origRange.endContainer, origRange.endOffset);
+        }
+        if (delRange.collapsed) {
+            sel.removeAllRanges();
+            sel.addRange(origRange);
+            return true;
+        }
+        this._pushEditorUndoSnapshot(true);
+        this._replaceSelectionInListItem(li, delRange, null);
+        this._ensureRootNormalized();
+        this._afterEditorMutation(true);
+        return true;
+    },
+
     _getSelectedListItems(range) {
         const ed = this._getRichEditor();
         if (!ed || !range) return [];
@@ -2735,6 +2993,43 @@ window.FluxAppEditor = {
             return;
         }
 
+        // Protect list item markers (bullet, number, checkbox) when deleting or replacing
+        // a selection inside a single list item across all platforms (macOS, Windows, Linux, Android, iOS, iPadOS).
+        if (e.cancelable && !e.isComposing) {
+            const range = this._getSelectionRange();
+            if (range) {
+                const isBackwardLineDel = e.inputType === 'deleteSoftLineBackward' || e.inputType === 'deleteHardLineBackward';
+                const isBackwardWordDel = e.inputType === 'deleteWordBackward';
+                if (!range.collapsed) {
+                    const isDeleteOp = e.inputType === 'deleteContentBackward' ||
+                        e.inputType === 'deleteContentForward' ||
+                        isBackwardLineDel ||
+                        isBackwardWordDel;
+                    const isReplaceTextOp = e.inputType === 'insertText' &&
+                        typeof e.data === 'string' &&
+                        e.data.length > 0 &&
+                        !e.data.includes('\n');
+                    if (isDeleteOp || isReplaceTextOp) {
+                        const singleLi = this._getSingleListItemForSelection(range);
+                        if (singleLi) {
+                            e.preventDefault();
+                            this._pushEditorUndoSnapshot(true);
+                            this._replaceSelectionInListItem(singleLi, range, isReplaceTextOp ? e.data : null);
+                            this._ensureRootNormalized();
+                            this._afterEditorMutation(true);
+                            return;
+                        }
+                    }
+                } else if (isBackwardLineDel || isBackwardWordDel) {
+                    const el = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentNode : range.startContainer;
+                    const li = (el && typeof el.closest === 'function') ? el.closest('li') : null;
+                    if (li && ed.contains(li) && this._handleListItemBackwardDelete(e, li, isBackwardLineDel ? 'lineboundary' : 'word')) {
+                        return;
+                    }
+                }
+            }
+        }
+
         // Guarantee the next typed character (letter, number, symbol, space, etc.) after disabling
         // inline code is always inserted outside <code> in normal style.
         if (this._reExitInlineCode) {
@@ -2798,6 +3093,32 @@ window.FluxAppEditor = {
         }
 
         if (e.isComposing) return;
+
+        // Keep line-start / word-left selection inside a single list item so bullets,
+        // numbers, and task checkboxes are never included or deleted across platforms.
+        const isLineStartSelect = e.shiftKey && !e.altKey && (
+            (e.metaKey && !e.ctrlKey && e.key === 'ArrowLeft') ||
+            (!e.metaKey && !e.ctrlKey && e.key === 'Home')
+        );
+        const isWordLeftSelect = e.shiftKey && e.key === 'ArrowLeft' && (
+            (e.ctrlKey && !e.metaKey && !e.altKey) ||
+            (e.altKey && !e.metaKey && !e.ctrlKey)
+        );
+        if (isLineStartSelect || isWordLeftSelect) {
+            const range = this._getSelectionRange();
+            if (range) {
+                const startEl = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentNode : range.startContainer;
+                const endEl = range.endContainer.nodeType === Node.TEXT_NODE ? range.endContainer.parentNode : range.endContainer;
+                const startLi = (startEl && typeof startEl.closest === 'function') ? startEl.closest('li') : null;
+                const endLi = (endEl && typeof endEl.closest === 'function') ? endEl.closest('li') : null;
+                const targetLi = endLi || startLi;
+                if (targetLi && ed.contains(targetLi) && (!startLi || startLi === targetLi) && (!endLi || endLi === targetLi)) {
+                    if (this._handleListItemBackwardSelect(e, targetLi, isLineStartSelect ? 'lineboundary' : 'word')) {
+                        return;
+                    }
+                }
+            }
+        }
 
         // Space -> block shortcuts (#, ##, ###, -, *, 1., [], >)
         if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -2959,6 +3280,29 @@ window.FluxAppEditor = {
                     }
                     this._placeCaret(np, false);
                     this._afterEditorMutation(true);
+                    return;
+                }
+            }
+        }
+
+        // Preserve list item marker (bullet, number, checkbox) when deleting a selection
+        // or performing line/word backward delete inside a single list item.
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+            const range = this._getSelectionRange();
+            if (range && !range.collapsed) {
+                const singleLi = this._getSingleListItemForSelection(range);
+                if (singleLi) {
+                    e.preventDefault();
+                    this._pushEditorUndoSnapshot(true);
+                    this._replaceSelectionInListItem(singleLi, range, null);
+                    this._ensureRootNormalized();
+                    this._afterEditorMutation(true);
+                    return;
+                }
+            } else if (e.key === 'Backspace' && range && range.collapsed && !e.shiftKey && (e.metaKey || e.ctrlKey || e.altKey)) {
+                const el = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentNode : range.startContainer;
+                const li = (el && typeof el.closest === 'function') ? el.closest('li') : null;
+                if (li && ed.contains(li) && this._handleListItemBackwardDelete(e, li, e.metaKey ? 'lineboundary' : 'word')) {
                     return;
                 }
             }
@@ -3228,7 +3572,9 @@ window.FluxAppEditor = {
         if (mathAncestor && ed.contains(mathAncestor)) {
             tmp.appendChild(mathAncestor.cloneNode(true));
         } else {
-            tmp.appendChild(range.cloneContents());
+            const singleLi = this._getSingleListItemForSelection(range);
+            const copyRange = singleLi ? this._clampRangeToListItem(range, singleLi) : range;
+            tmp.appendChild(copyRange.cloneContents());
         }
 
         const md = window.FluxRichEditorCodec
@@ -3263,7 +3609,12 @@ window.FluxAppEditor = {
         this.handleEditorCopy(e);
         if (e.defaultPrevented) {
             this._pushEditorUndoSnapshot(true);
-            range.deleteContents();
+            const singleLi = this._getSingleListItemForSelection(range);
+            if (singleLi) {
+                this._replaceSelectionInListItem(singleLi, range, null);
+            } else {
+                range.deleteContents();
+            }
             this._ensureRootNormalized();
             this._normalizeCurrentCaret();
             this._afterEditorMutation(true);
@@ -3407,6 +3758,19 @@ window.FluxAppEditor = {
         const codec = window.FluxRichEditorCodec;
 
         this._pushEditorUndoSnapshot(true);
+
+        const pasteRange = this._getSelectionRange();
+        if (pasteRange && !pasteRange.collapsed) {
+            const pasteLi = this._getSingleListItemForSelection(pasteRange);
+            if (pasteLi) {
+                const clampedPasteRange = this._clampRangeToListItem(pasteRange, pasteLi);
+                const sel = window.getSelection();
+                if (sel && clampedPasteRange) {
+                    sel.removeAllRanges();
+                    sel.addRange(clampedPasteRange);
+                }
+            }
+        }
 
         if (this._reExitInlineCode) {
             const exitCode = this._reExitInlineCode;
