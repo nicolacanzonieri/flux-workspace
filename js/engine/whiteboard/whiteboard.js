@@ -73,6 +73,7 @@ class FluxWhiteboard {
             prevEraserWorld: null,
             eraserCursorWorld: null,
             isSelecting: false,
+            isMultiSelectGesture: false,
             selectionBox: null,
             pendingTapElement: null,
             longPress: null,
@@ -311,7 +312,7 @@ class FluxWhiteboard {
             if (e.touches && e.touches.length === 0) this.cleanupStaleTouches();
         }, { passive: true });
         this.canvas.addEventListener('contextmenu', (e) => {
-            if (this.interaction.activePenId !== null || this.interaction.isDrawingPath) {
+            if (this.interaction.activePenId !== null || this.interaction.isDrawingPath || (e.ctrlKey && e.button === 0)) {
                 e.preventDefault();
             }
         });

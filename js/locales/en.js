@@ -443,6 +443,8 @@ window.fluxI18n.registerLocale('en', 'English', {
     'settings.shortcuts.editorDesc': 'Formatting, live Markdown triggers, and formulas',
     'settings.shortcuts.pdfDesc': 'Search, pages, and annotations',
 
+    'settings.shortcuts.multiSelect': 'Multi-select Elements',
+    'settings.shortcuts.keyClick': 'Click',
     'settings.shortcuts.copySelected': 'Copy Selected',
     'settings.shortcuts.paste': 'Paste (Elements / Image / PDF / Text)',
     'settings.shortcuts.changeColor': 'Change Color (Border for shapes)',

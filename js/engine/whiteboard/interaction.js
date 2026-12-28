@@ -803,6 +803,7 @@ window.FluxWBInteraction = {
         this.interaction.prevEraserWorld = null;
         this.interaction.eraserCursorWorld = null;
         this.interaction.isSelecting = false;
+        this.interaction.isMultiSelectGesture = false;
         this.interaction.selectionBox = null;
         this.interaction.pendingTapElement = null;
         this.interaction.draggedElement = null;
@@ -1030,6 +1031,7 @@ window.FluxWBInteraction = {
                     ((this.interaction.isDraggingElements || this.interaction.isDraggingHandle) && !this.interaction.hasMovedDuringDrag);
                 if (this.interaction.isSelecting) {
                     this.interaction.isSelecting = false;
+                    this.interaction.isMultiSelectGesture = false;
                     this.interaction.selectionBox = null;
                     this.interaction.pendingTapElement = null;
                 }
@@ -1211,6 +1213,29 @@ window.FluxWBInteraction = {
         }
     },
 
+    beginMultiSelectGesture(mouse, e) {
+        this.interaction.preSelectionBackup = this.interaction.selectedElements.slice();
+        let hitEl = null;
+        for (let i = this.elements.length - 1; i >= 0; i--) {
+            const el = this.elements[i];
+            if (this.isPointInElement(mouse, el)) {
+                hitEl = el;
+                break;
+            }
+        }
+        this.interaction.isSelecting = true;
+        this.interaction.isMultiSelectGesture = true;
+        this.interaction.activePrimaryPointerId = e.pointerId;
+        this.interaction.pendingTapElement = hitEl || null;
+        this.interaction.selectionBox = {
+            startX: mouse.x,
+            startY: mouse.y,
+            currentX: mouse.x,
+            currentY: mouse.y
+        };
+        this.render();
+    },
+
     handlePrimaryPointerDown(e) {
         const pos = this.getPointerPos(e);
         const mouse = this.screenToWorld(pos.x, pos.y);
@@ -1222,9 +1247,11 @@ window.FluxWBInteraction = {
 
         this.focusCanvas();
 
-        // 1. PDF PREVIEW BUTTON DETECTION (works with Select and Pan tools)
         const isLeftOrContact = pType !== 'mouse' || e.button === 0;
-        if (isLeftOrContact && (tool === 'select' || tool === 'pan' || !tool)) {
+        const isMultiSelect = isLeftOrContact && !!(e.ctrlKey || e.metaKey);
+
+        // 1. PDF PREVIEW BUTTON DETECTION (works with Select and Pan tools)
+        if (isLeftOrContact && !isMultiSelect && (tool === 'select' || tool === 'pan' || !tool)) {
             const pdfEl = this.getPdfPreviewHit(mouse);
             if (pdfEl) {
                 this.canvas.dispatchEvent(new CustomEvent('flux-pdf-preview', { detail: { element: pdfEl } }));
@@ -1235,6 +1262,10 @@ window.FluxWBInteraction = {
         // 2. PANNING (Middle click, Shift+Drag, or Pan Tool)
         if (e.shiftKey || (pType === 'mouse' && e.button === 1) || tool === 'pan') {
             if (this.config.longPressSelectEnabled && tool === 'pan' && isLeftOrContact && !e.shiftKey) {
+                if (isMultiSelect) {
+                    this.beginMultiSelectGesture(mouse, e);
+                    return;
+                }
                 // Allow double-click/tap editing on text/formula blocks without a separate Select tool
                 const now = Date.now();
                 if (now - this.interaction.lastClickTime < 300) {
@@ -1326,7 +1357,7 @@ window.FluxWBInteraction = {
         }
 
         // 3. DOUBLE CLICK DETECTION (Text editing - only in Select mode so fast handwriting doesn't open editor!)
-        if (tool === 'select' || !tool) {
+        if (!isMultiSelect && (tool === 'select' || !tool)) {
             const now = Date.now();
             if (now - this.interaction.lastClickTime < 300) {
                 for (let i = this.elements.length - 1; i >= 0; i--) {
@@ -1424,7 +1455,7 @@ window.FluxWBInteraction = {
         }
 
         // 5. RESIZE HANDLES
-        if (this.interaction.selectedElements.length <= this.config.bulkSelectionThreshold) {
+        if (!isMultiSelect && this.interaction.selectedElements.length <= this.config.bulkSelectionThreshold) {
             for (const el of this.interaction.selectedElements) {
                 if (el.locked) continue;
                 const handles = this.getElementHandles(el);
@@ -1451,6 +1482,10 @@ window.FluxWBInteraction = {
 
         // 6. ELEMENT SELECTION & DRAGGING
         if (tool === 'select' || !tool) {
+            if (isMultiSelect) {
+                this.beginMultiSelectGesture(mouse, e);
+                return;
+            }
             if (isLeftOrContact) {
                 const linkHit = this.getLinkHit(mouse);
                 if (linkHit) {
@@ -1788,7 +1823,7 @@ window.FluxWBInteraction = {
             const screenDist = Math.hypot((box.currentX - box.startX) * this.view.scale, (box.currentY - box.startY) * this.view.scale);
             if (screenDist > 8) {
                 this.interaction.pendingTapElement = null;
-                if (this.interaction.selectedElements.length > 0) {
+                if (!this.interaction.isMultiSelectGesture && this.interaction.selectedElements.length > 0) {
                     this.interaction.selectedElements = [];
                     if (window.flux) window.flux.updateEditBar();
                 }
@@ -1982,14 +2017,27 @@ window.FluxWBInteraction = {
                                this.interaction.isDraggingElements;
 
         if (this.interaction.isSelecting) {
-            if (this.interaction.pendingTapElement) {
+            if (this.interaction.isMultiSelectGesture) {
+                if (this.interaction.pendingTapElement) {
+                    this.toggleElementInSelection(this.interaction.pendingTapElement);
+                } else {
+                    const box = this.interaction.selectionBox;
+                    const screenDist = box
+                        ? Math.hypot((box.currentX - box.startX) * this.view.scale, (box.currentY - box.startY) * this.view.scale)
+                        : 0;
+                    if (screenDist > 8) {
+                        this.finalizeSelection(true);
+                    }
+                }
+            } else if (this.interaction.pendingTapElement) {
                 this.interaction.selectedElements = [this.interaction.pendingTapElement];
             } else {
-                this.finalizeSelection();
+                this.finalizeSelection(false);
             }
         }
 
         this.interaction.isSelecting = false;
+        this.interaction.isMultiSelectGesture = false;
         this.interaction.isPanning = false;
         this.interaction.isDraggingHandle = false;
         this.interaction.isDraggingElements = false;
@@ -2086,6 +2134,7 @@ window.FluxWBInteraction = {
                 if (window.flux) window.flux.updateEditBar();
             }
             this.interaction.isSelecting = false;
+            this.interaction.isMultiSelectGesture = false;
             this.interaction.selectionBox = null;
             this.interaction.pendingTapElement = null;
             this.interaction.isPanning = false;
