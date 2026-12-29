@@ -2625,7 +2625,7 @@ window.FluxAppEditor = {
                 (listMode === 'task' && isTaskList);
 
             if (sameMode) {
-                this._unwrapListItemToParagraph(curLi);
+                this._unwrapListItemToParagraph(curLi, true, true);
                 return;
             }
 
@@ -2714,10 +2714,27 @@ window.FluxAppEditor = {
         if (lastFocusTarget) this._placeCaret(lastFocusTarget, true);
     },
 
-    _unwrapListItemToParagraph(li, preserveSelection = true) {
+    _unwrapListItemToParagraph(li, preserveSelection = true, toRoot = false) {
+        const ed = this._getRichEditor();
+        if (!li || !li.parentElement) return null;
+        const savedSel = preserveSelection ? this._saveLiveRangeOffsets() : null;
+
+        if (toRoot && ed) {
+            // Lift the list item out of all ancestor nested lists up to the outermost list level
+            let safety = 0;
+            while (safety++ < 50) {
+                const curParentList = li.parentElement;
+                if (!curParentList || !curParentList.parentElement) break;
+                const grandLi = curParentList.parentElement.closest
+                    ? curParentList.parentElement.closest('li')
+                    : null;
+                if (!grandLi || !ed.contains(grandLi)) break;
+                this._indentListItem(li, -1, false);
+            }
+        }
+
         const parentList = li.parentElement;
         if (!parentList) return null;
-        const savedSel = preserveSelection ? this._saveLiveRangeOffsets() : null;
 
         const nestedLists = Array.from(li.children).filter(
             c => c.tagName && (c.tagName.toLowerCase() === 'ul' || c.tagName.toLowerCase() === 'ol')
@@ -2746,9 +2763,17 @@ window.FluxAppEditor = {
         const afterNodes = [p];
         nestedLists.forEach(nl => afterNodes.push(nl));
         if (nextItems.length > 0) {
-            const afterList = parentList.cloneNode(false);
-            nextItems.forEach(ni => afterList.appendChild(ni));
-            afterNodes.push(afterList);
+            const lastNested = nestedLists.length > 0 ? nestedLists[nestedLists.length - 1] : null;
+            const canMerge = lastNested &&
+                lastNested.tagName.toLowerCase() === parentList.tagName.toLowerCase() &&
+                lastNested.classList.contains('re-task-list') === parentList.classList.contains('re-task-list');
+            if (canMerge) {
+                nextItems.forEach(ni => lastNested.appendChild(ni));
+            } else {
+                const afterList = parentList.cloneNode(false);
+                nextItems.forEach(ni => afterList.appendChild(ni));
+                afterNodes.push(afterList);
+            }
         }
 
         let anchor = parentList;
