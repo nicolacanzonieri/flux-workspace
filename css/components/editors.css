@@ -589,6 +589,7 @@ button.editor-title:active {
 
 /* KaTeX Math Atoms */
 .rich-editor .re-math-inline {
+    position: relative;
     display: inline-block;
     vertical-align: middle;
     max-width: 100%;
@@ -600,8 +601,8 @@ button.editor-title:active {
     background: var(--surface-color);
     border: 1px solid transparent;
     cursor: pointer;
-    user-select: all;
-    -webkit-user-select: all;
+    user-select: none;
+    -webkit-user-select: none;
     line-height: 1.2;
     transition: border-color 0.15s ease, background-color 0.15s ease;
 }
