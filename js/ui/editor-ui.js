@@ -242,6 +242,14 @@ class FluxEditorUI {
         });
     }
 
+    _syncBottomOverlayPadding() {
+        if (!this.dom.editorOverlay) return;
+        const hasTableBar = !!(this.dom.editorTableBar && !this.dom.editorTableBar.classList.contains('hidden'));
+        const hasInlinePopover = this.isMathPopoverOpen() || this.isLinkPopoverOpen();
+        this.dom.editorOverlay.classList.toggle('has-table-bar', hasTableBar && !hasInlinePopover);
+        this.dom.editorOverlay.classList.toggle('has-inline-popover', hasInlinePopover);
+    }
+
     updateTableBarState(visible, activeAlign = 'left') {
         if (!this.dom.editorTableBar) return;
         this.dom.editorTableBar.classList.toggle('hidden', !visible);
@@ -251,6 +259,7 @@ class FluxEditorUI {
                 btn.classList.toggle('active', op === `align-${activeAlign}`);
             });
         }
+        this._syncBottomOverlayPadding();
     }
 
     openMathPopover({ tex, displayMode, isNew }) {
@@ -267,6 +276,7 @@ class FluxEditorUI {
             this.dom.btnMathDelete.style.display = isNew ? 'none' : '';
         }
         this.dom.editorMathPopover.classList.remove('hidden');
+        this._syncBottomOverlayPadding();
         requestAnimationFrame(() => {
             if (this.dom.editorMathInput) {
                 this.dom.editorMathInput.focus();
@@ -280,6 +290,7 @@ class FluxEditorUI {
         if (this.dom.editorMathPopover) {
             this.dom.editorMathPopover.classList.add('hidden');
         }
+        this._syncBottomOverlayPadding();
     }
 
     setMathModeUI(displayMode) {
@@ -318,6 +329,7 @@ class FluxEditorUI {
             this.dom.btnLinkOpen.style.display = isExisting ? '' : 'none';
         }
         this.dom.editorLinkPopover.classList.remove('hidden');
+        this._syncBottomOverlayPadding();
         requestAnimationFrame(() => {
             const target = (!text && this.dom.editorLinkText) ? this.dom.editorLinkText : this.dom.editorLinkUrl;
             if (target) {
@@ -331,6 +343,7 @@ class FluxEditorUI {
         if (this.dom.editorLinkPopover) {
             this.dom.editorLinkPopover.classList.add('hidden');
         }
+        this._syncBottomOverlayPadding();
     }
 
     updateSplitButtonTitle(mode) {
