@@ -451,8 +451,15 @@ window.FluxAppEditor = {
     _handleHeadingBackspace(e, curBlock) {
         if (!curBlock) return false;
         e.preventDefault();
-        this._pushEditorUndoSnapshot(true);
         const prevEl = curBlock.previousElementSibling;
+        const parentEl = curBlock.parentElement;
+        const inBlockquote = !!(parentEl && parentEl.tagName && parentEl.tagName.toLowerCase() === 'blockquote');
+
+        if (!prevEl && !inBlockquote) {
+            return true;
+        }
+
+        this._pushEditorUndoSnapshot(true);
 
         if (prevEl) {
             const prevTag = prevEl.tagName ? prevEl.tagName.toLowerCase() : '';
@@ -557,8 +564,7 @@ window.FluxAppEditor = {
         }
 
         // Heading is first child inside a blockquote: unwrap out while preserving heading
-        const parentEl = curBlock.parentElement;
-        if (parentEl && parentEl.tagName && parentEl.tagName.toLowerCase() === 'blockquote') {
+        if (inBlockquote) {
             parentEl.before(curBlock);
             if (parentEl.children.length === 0) parentEl.remove();
             this._placeCaret(curBlock, false);
@@ -566,13 +572,7 @@ window.FluxAppEditor = {
             return true;
         }
 
-        // True first line of the document: downgrade heading to paragraph
-        const p = document.createElement('p');
-        while (curBlock.firstChild) p.appendChild(curBlock.firstChild);
-        if (p.childNodes.length === 0) p.appendChild(document.createElement('br'));
-        curBlock.replaceWith(p);
-        this._placeCaret(p, false);
-        this._afterEditorMutation(true, true);
+        // True first line of the document: do nothing and keep the heading intact
         return true;
     },
 
