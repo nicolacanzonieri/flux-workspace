@@ -395,6 +395,187 @@ window.FluxAppEditor = {
         }
     },
 
+    _prependContentIntoBlockStart(sourceBlock, targetBlock) {
+        if (!sourceBlock || !targetBlock) return;
+        this._removeLonePlaceholderBr(targetBlock);
+        const sourceIsEmpty = this._isBlockVisuallyEmpty(sourceBlock);
+
+        const frag = document.createDocumentFragment();
+        let lastMoved = null;
+        while (sourceBlock.firstChild) {
+            const ch = sourceBlock.firstChild;
+            if (sourceIsEmpty && ch.nodeType === Node.ELEMENT_NODE && ch.tagName === 'BR') {
+                ch.remove();
+                continue;
+            }
+            frag.appendChild(ch);
+            lastMoved = ch;
+        }
+        const lastMovedOffset = (lastMoved && lastMoved.nodeType === Node.TEXT_NODE)
+            ? lastMoved.nodeValue.length
+            : 0;
+
+        targetBlock.insertBefore(frag, targetBlock.firstChild);
+        sourceBlock.remove();
+
+        if (!targetBlock.firstChild) {
+            targetBlock.appendChild(document.createElement('br'));
+            this._placeCaret(targetBlock, false);
+            return;
+        }
+
+        const nr = document.createRange();
+        if (lastMoved && targetBlock.contains(lastMoved)) {
+            if (lastMoved.nodeType === Node.TEXT_NODE) {
+                nr.setStart(lastMoved, lastMovedOffset);
+            } else {
+                nr.setStartAfter(lastMoved);
+            }
+        } else {
+            nr.setStart(targetBlock, 0);
+        }
+        nr.collapse(true);
+        const sel = window.getSelection();
+        if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(nr);
+        }
+    },
+
+    _isLineVisuallyBlank(el) {
+        if (!el) return true;
+        return (el.textContent || '').replace(/[\u200B\u00A0\s]/g, '') === '' &&
+            !el.querySelector('.re-math-inline, .re-math-block, .re-hr-block, .re-table-wrap');
+    },
+
+    _handleHeadingBackspace(e, curBlock) {
+        if (!curBlock) return false;
+        e.preventDefault();
+        const prevEl = curBlock.previousElementSibling;
+        const parentEl = curBlock.parentElement;
+        const inBlockquote = !!(parentEl && parentEl.tagName && parentEl.tagName.toLowerCase() === 'blockquote');
+
+        if (!prevEl && !inBlockquote) {
+            return true;
+        }
+
+        this._pushEditorUndoSnapshot(true);
+
+        if (prevEl) {
+            const prevTag = prevEl.tagName ? prevEl.tagName.toLowerCase() : '';
+
+            if ((prevTag === 'p' || prevTag === 'div' || /^h[1-6]$/.test(prevTag)) && this._isLineVisuallyBlank(prevEl)) {
+                prevEl.remove();
+                this._placeCaret(curBlock, false);
+                this._afterEditorMutation(true, true);
+                return true;
+            }
+
+            if (prevEl.classList.contains('re-hr-block') || prevEl.classList.contains('re-math-block')) {
+                prevEl.remove();
+                this._ensureRootNormalized();
+                this._placeCaret(curBlock, false);
+                this._afterEditorMutation(true, true);
+                return true;
+            }
+
+            if (prevTag === 'p' || prevTag === 'div' || /^h[1-6]$/.test(prevTag)) {
+                if (this._isBlockVisuallyEmpty(curBlock)) {
+                    curBlock.remove();
+                    this._placeCaret(prevEl, true);
+                } else {
+                    // Preserve heading formatting when merging with the line above
+                    this._prependContentIntoBlockStart(prevEl, curBlock);
+                }
+                this._ensureRootNormalized();
+                this._afterEditorMutation(true, true);
+                return true;
+            }
+
+            if (prevTag === 'ul' || prevTag === 'ol') {
+                const lis = prevEl.querySelectorAll('li');
+                const lastLi = lis.length > 0 ? lis[lis.length - 1] : null;
+                if (lastLi) {
+                    const contentEl = this._getListItemContentEl(lastLi);
+                    if (this._isLineVisuallyBlank(contentEl)) {
+                        const pList = lastLi.parentElement;
+                        lastLi.remove();
+                        if (pList && pList.children.length === 0) {
+                            const gp = pList.parentElement;
+                            pList.remove();
+                            if (gp && (gp.tagName.toLowerCase() === 'ul' || gp.tagName.toLowerCase() === 'ol') && gp.children.length === 0) {
+                                gp.remove();
+                            }
+                        }
+                        if (!prevEl.querySelector('li')) prevEl.remove();
+                        this._placeCaret(curBlock, false);
+                    } else if (this._isBlockVisuallyEmpty(curBlock)) {
+                        curBlock.remove();
+                        this._placeCaret(contentEl, true);
+                    } else {
+                        this._mergeContentIntoBlockEnd(contentEl, curBlock);
+                    }
+                    this._ensureRootNormalized();
+                    this._afterEditorMutation(true, true);
+                    return true;
+                }
+            }
+
+            if (prevTag === 'blockquote') {
+                const innerBlocks = prevEl.querySelectorAll('p, h1, h2, h3, h4, h5, h6');
+                const lastInner = innerBlocks.length > 0 ? innerBlocks[innerBlocks.length - 1] : null;
+                if (lastInner) {
+                    if (this._isLineVisuallyBlank(lastInner)) {
+                        lastInner.remove();
+                        if (prevEl.children.length === 0) prevEl.remove();
+                        this._placeCaret(curBlock, false);
+                    } else if (this._isBlockVisuallyEmpty(curBlock)) {
+                        curBlock.remove();
+                        this._placeCaret(lastInner, true);
+                    } else {
+                        this._mergeContentIntoBlockEnd(lastInner, curBlock);
+                    }
+                    this._ensureRootNormalized();
+                    this._afterEditorMutation(true, true);
+                    return true;
+                }
+            }
+
+            if (prevTag === 'pre') {
+                const codeEl = prevEl.querySelector('code') || prevEl;
+                if (!(codeEl.textContent || '').replace(/\u200B/g, '')) {
+                    prevEl.remove();
+                    this._placeCaret(curBlock, false);
+                } else {
+                    this._placeCaret(codeEl, true);
+                }
+                this._ensureRootNormalized();
+                this._afterEditorMutation(true, true);
+                return true;
+            }
+
+            if (prevEl.classList.contains('re-table-wrap')) {
+                const cells = prevEl.querySelectorAll('td, th');
+                if (cells.length > 0) {
+                    this._placeCaret(cells[cells.length - 1], true);
+                }
+                return true;
+            }
+        }
+
+        // Heading is first child inside a blockquote: unwrap out while preserving heading
+        if (inBlockquote) {
+            parentEl.before(curBlock);
+            if (parentEl.children.length === 0) parentEl.remove();
+            this._placeCaret(curBlock, false);
+            this._afterEditorMutation(true, true);
+            return true;
+        }
+
+        // True first line of the document: do nothing and keep the heading intact
+        return true;
+    },
+
     _removeInlineAtomAndPlaceCaret(atomNode, trailingZwNode = null) {
         if (!atomNode || !atomNode.parentNode) return;
         const parent = atomNode.parentNode;
@@ -2444,7 +2625,7 @@ window.FluxAppEditor = {
                 (listMode === 'task' && isTaskList);
 
             if (sameMode) {
-                this._unwrapListItemToParagraph(curLi);
+                this._unwrapListItemToParagraph(curLi, true, true);
                 return;
             }
 
@@ -2533,10 +2714,27 @@ window.FluxAppEditor = {
         if (lastFocusTarget) this._placeCaret(lastFocusTarget, true);
     },
 
-    _unwrapListItemToParagraph(li, preserveSelection = true) {
+    _unwrapListItemToParagraph(li, preserveSelection = true, toRoot = false) {
+        const ed = this._getRichEditor();
+        if (!li || !li.parentElement) return null;
+        const savedSel = preserveSelection ? this._saveLiveRangeOffsets() : null;
+
+        if (toRoot && ed) {
+            // Lift the list item out of all ancestor nested lists up to the outermost list level
+            let safety = 0;
+            while (safety++ < 50) {
+                const curParentList = li.parentElement;
+                if (!curParentList || !curParentList.parentElement) break;
+                const grandLi = curParentList.parentElement.closest
+                    ? curParentList.parentElement.closest('li')
+                    : null;
+                if (!grandLi || !ed.contains(grandLi)) break;
+                this._indentListItem(li, -1, false);
+            }
+        }
+
         const parentList = li.parentElement;
         if (!parentList) return null;
-        const savedSel = preserveSelection ? this._saveLiveRangeOffsets() : null;
 
         const nestedLists = Array.from(li.children).filter(
             c => c.tagName && (c.tagName.toLowerCase() === 'ul' || c.tagName.toLowerCase() === 'ol')
@@ -2565,9 +2763,17 @@ window.FluxAppEditor = {
         const afterNodes = [p];
         nestedLists.forEach(nl => afterNodes.push(nl));
         if (nextItems.length > 0) {
-            const afterList = parentList.cloneNode(false);
-            nextItems.forEach(ni => afterList.appendChild(ni));
-            afterNodes.push(afterList);
+            const lastNested = nestedLists.length > 0 ? nestedLists[nestedLists.length - 1] : null;
+            const canMerge = lastNested &&
+                lastNested.tagName.toLowerCase() === parentList.tagName.toLowerCase() &&
+                lastNested.classList.contains('re-task-list') === parentList.classList.contains('re-task-list');
+            if (canMerge) {
+                nextItems.forEach(ni => lastNested.appendChild(ni));
+            } else {
+                const afterList = parentList.cloneNode(false);
+                nextItems.forEach(ni => afterList.appendChild(ni));
+                afterNodes.push(afterList);
+            }
         }
 
         let anchor = parentList;
@@ -3498,6 +3704,17 @@ window.FluxAppEditor = {
                     if (li && ed.contains(li) && this._handleListItemBackwardDelete(e, li, isBackwardLineDel ? 'lineboundary' : 'word')) {
                         return;
                     }
+                } else if (e.inputType === 'deleteContentBackward') {
+                    const curBlock = this._getClosestBlock(range.startContainer);
+                    if (curBlock && curBlock.tagName && /^h[1-6]$/.test(curBlock.tagName.toLowerCase())) {
+                        const preCheck = document.createRange();
+                        preCheck.selectNodeContents(curBlock);
+                        preCheck.setEnd(range.startContainer, range.startOffset);
+                        const atStart = preCheck.toString().replace(/\u200B/g, '') === '' && !preCheck.cloneContents().querySelector('.re-math-inline');
+                        if (atStart && this._handleHeadingBackspace(e, curBlock)) {
+                            return;
+                        }
+                    }
                 }
             }
         }
@@ -3900,106 +4117,7 @@ window.FluxAppEditor = {
                 if (atStart) {
                     const tag = curBlock.tagName.toLowerCase();
                     if (/^h[1-6]$/.test(tag)) {
-                        e.preventDefault();
-                        this._pushEditorUndoSnapshot(true);
-                        const prevEl = curBlock.previousElementSibling;
-
-                        if (prevEl) {
-                            const prevTag = prevEl.tagName ? prevEl.tagName.toLowerCase() : '';
-
-                            if ((prevTag === 'p' || /^h[1-6]$/.test(prevTag)) && this._isBlockVisuallyEmpty(prevEl)) {
-                                prevEl.remove();
-                                this._placeCaret(curBlock, false);
-                                this._afterEditorMutation(true, true);
-                                return;
-                            }
-
-                            if (prevEl.classList.contains('re-hr-block') || prevEl.classList.contains('re-math-block')) {
-                                prevEl.remove();
-                                this._ensureRootNormalized();
-                                this._placeCaret(curBlock, false);
-                                this._afterEditorMutation(true, true);
-                                return;
-                            }
-
-                            if (prevTag === 'p' || /^h[1-6]$/.test(prevTag)) {
-                                this._mergeContentIntoBlockEnd(prevEl, curBlock);
-                                this._ensureRootNormalized();
-                                this._afterEditorMutation(true, true);
-                                return;
-                            }
-
-                            if (prevTag === 'ul' || prevTag === 'ol') {
-                                const lis = prevEl.querySelectorAll('li');
-                                const lastLi = lis.length > 0 ? lis[lis.length - 1] : null;
-                                if (lastLi) {
-                                    const contentEl = this._getListItemContentEl(lastLi);
-                                    if (this._isBlockVisuallyEmpty(contentEl)) {
-                                        const pList = lastLi.parentElement;
-                                        lastLi.remove();
-                                        if (pList && pList.children.length === 0) {
-                                            const gp = pList.parentElement;
-                                            pList.remove();
-                                            if (gp && (gp.tagName.toLowerCase() === 'ul' || gp.tagName.toLowerCase() === 'ol') && gp.children.length === 0) {
-                                                gp.remove();
-                                            }
-                                        }
-                                        if (!prevEl.querySelector('li')) prevEl.remove();
-                                        this._placeCaret(curBlock, false);
-                                    } else {
-                                        this._mergeContentIntoBlockEnd(contentEl, curBlock);
-                                    }
-                                    this._ensureRootNormalized();
-                                    this._afterEditorMutation(true, true);
-                                    return;
-                                }
-                            }
-
-                            if (prevTag === 'blockquote') {
-                                const innerBlocks = prevEl.querySelectorAll('p, h1, h2, h3, h4, h5, h6');
-                                const lastInner = innerBlocks.length > 0 ? innerBlocks[innerBlocks.length - 1] : null;
-                                if (lastInner) {
-                                    if (this._isBlockVisuallyEmpty(lastInner)) {
-                                        lastInner.remove();
-                                        if (prevEl.children.length === 0) prevEl.remove();
-                                        this._placeCaret(curBlock, false);
-                                    } else {
-                                        this._mergeContentIntoBlockEnd(lastInner, curBlock);
-                                    }
-                                    this._ensureRootNormalized();
-                                    this._afterEditorMutation(true, true);
-                                    return;
-                                }
-                            }
-
-                            if (prevTag === 'pre') {
-                                const codeEl = prevEl.querySelector('code') || prevEl;
-                                if (!(codeEl.textContent || '').replace(/\u200B/g, '')) {
-                                    prevEl.remove();
-                                    this._placeCaret(curBlock, false);
-                                } else {
-                                    this._placeCaret(codeEl, true);
-                                }
-                                this._ensureRootNormalized();
-                                this._afterEditorMutation(true, true);
-                                return;
-                            }
-
-                            if (prevEl.classList.contains('re-table-wrap')) {
-                                const cells = prevEl.querySelectorAll('td, th');
-                                if (cells.length > 0) {
-                                    this._placeCaret(cells[cells.length - 1], true);
-                                }
-                                return;
-                            }
-                        }
-
-                        const p = document.createElement('p');
-                        while (curBlock.firstChild) p.appendChild(curBlock.firstChild);
-                        if (p.childNodes.length === 0) p.appendChild(document.createElement('br'));
-                        curBlock.replaceWith(p);
-                        this._placeCaret(p, false);
-                        this._afterEditorMutation(true, true);
+                        this._handleHeadingBackspace(e, curBlock);
                         return;
                     }
                     if (tag === 'li') {
