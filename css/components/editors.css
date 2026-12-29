@@ -270,8 +270,24 @@ button.editor-title:active {
     opacity: 0.55;
     pointer-events: none;
     position: absolute;
+    left: 28px;
+    right: 28px;
     white-space: pre-wrap;
     font-style: normal;
+}
+
+.editor-overlay.split-mode .rich-editor.is-empty::before {
+    left: 20px;
+    right: 20px;
+}
+
+/* Dynamic bottom padding so overlays never cover trailing content */
+.editor-overlay.has-table-bar .rich-editor {
+    padding-bottom: 108px;
+}
+
+.editor-overlay.has-inline-popover .rich-editor {
+    padding-bottom: 290px;
 }
 
 /* Typography & Block Styles */
@@ -311,6 +327,13 @@ button.editor-title:active {
 }
 .rich-editor h4 {
     font-size: 1.02em;
+}
+.rich-editor h5 {
+    font-size: 0.95em;
+}
+.rich-editor h6 {
+    font-size: 0.9em;
+    color: var(--text-secondary);
 }
 
 .rich-editor strong,
@@ -393,8 +416,23 @@ button.editor-title:active {
     align-items: flex-start;
     gap: 8px;
 }
+.rich-editor[style*="text-align: center"] ul.re-task-list,
+.rich-editor[style*="text-align: right"] ul.re-task-list {
+    text-align: left;
+}
 .rich-editor li.re-task-item > ul,
-.rich-editor li.re-task-item > ol {
+.rich-editor li.re-task-item > ol,
+.rich-editor li.re-task-item > pre,
+.rich-editor li.re-task-item > blockquote,
+.rich-editor li.re-task-item > .re-table-wrap,
+.rich-editor li.re-task-item > .re-hr-block,
+.rich-editor li.re-task-item > .re-math-block,
+.rich-editor li.re-task-item > h1,
+.rich-editor li.re-task-item > h2,
+.rich-editor li.re-task-item > h3,
+.rich-editor li.re-task-item > h4,
+.rich-editor li.re-task-item > h5,
+.rich-editor li.re-task-item > h6 {
     flex-basis: 100%;
     margin: 0.2em 0 0.15em 1.5em;
 }
@@ -443,12 +481,12 @@ button.editor-title:active {
 /* Inline Code */
 .rich-editor :not(pre) > code {
     font-family: var(--font-mono);
-    font-size: inherit;
-    padding: 0;
+    font-size: 0.92em;
+    padding: 1px 4px;
     margin: 0;
-    border-radius: 0;
-    background: transparent;
-    border: none;
+    border-radius: 4px;
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
     color: inherit;
     white-space: pre-wrap;
     vertical-align: baseline;
@@ -468,6 +506,7 @@ button.editor-title:active {
     font-size: 0.88em;
     line-height: 1.5;
     tab-size: 4;
+    text-align: left;
     white-space: pre;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -550,8 +589,12 @@ button.editor-title:active {
 
 /* KaTeX Math Atoms */
 .rich-editor .re-math-inline {
+    position: relative;
     display: inline-block;
     vertical-align: middle;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     padding: 1px 5px;
     margin: 0 2px;
     border-radius: 5px;
@@ -574,8 +617,8 @@ button.editor-title:active {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
+    user-select: all;
+    -webkit-user-select: all;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .rich-editor .re-math-inline .katex,
@@ -1080,5 +1123,9 @@ body.editor-keyboard-open .editor-toolbar-bottom {
 @media (max-width: 600px) {
     .rich-editor {
         padding: 18px 18px 56px;
+    }
+    .rich-editor.is-empty::before {
+        left: 18px;
+        right: 18px;
     }
 }

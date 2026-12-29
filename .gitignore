@@ -2,6 +2,6 @@
 
 # Personal tools
 code.py
-ai_answer.txt
-ai_prompt.txt
+code_answer.txt
+code_prompt.txt
 .code_state.json

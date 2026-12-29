@@ -40,6 +40,18 @@ document.addEventListener('keydown', (e) => {
     // --- 1. EDITOR SHORTCUTS (Cmd/Ctrl + Enter, B, I, U, K, Z, Shift+Z, Y, Escape) ---
     const isEditorOpen = app.isEditorOpen ? app.isEditorOpen() : (app.dom.editorOverlay && !app.dom.editorOverlay.classList.contains('hidden'));
     const isInRichEditor = isEditorOpen && app.dom.richEditor && (document.activeElement === app.dom.richEditor || app.dom.richEditor.contains(document.activeElement));
+    const isEditorOverlayFocused = isEditorOpen && app.dom.editorOverlay && (
+        document.activeElement === app.dom.editorOverlay ||
+        app.dom.editorOverlay.contains(document.activeElement)
+    );
+    const isEditorFullscreen = isEditorOpen && !(app.isEditorSplit && app.isEditorSplit());
+    const isInPopoverField = !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'));
+    const isModalAboveEditor = (app.isSettingsOpen && app.isSettingsOpen()) ||
+        (app.isEditorOptionsOpen && app.isEditorOptionsOpen()) ||
+        (app.isLinkConfirmOpen && app.isLinkConfirmOpen());
+    const shouldRouteShortcutsToEditor = isEditorOpen && !isInPopoverField && !isModalAboveEditor && (
+        isInRichEditor || isEditorFullscreen || isEditorOverlayFocused
+    );
 
     if (e.key === 'Escape' && isEditorOpen && app.editorUI) {
         if (app.editorUI.isZoomPopoverOpen && app.editorUI.isZoomPopoverOpen()) {
@@ -64,7 +76,7 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
-    if (isCmdOrCtrl && isInRichEditor) {
+    if (isCmdOrCtrl && shouldRouteShortcutsToEditor) {
         const k = e.key.toLowerCase();
         if (!e.shiftKey && k === 'b') {
             e.preventDefault();
@@ -110,8 +122,11 @@ document.addEventListener('keydown', (e) => {
             app.pdfViewer.saveTextModal();
             return;
         }
-        // Case B: Formula popover is open -> let popover handler apply it
-        if (isEditorOpen && app.editorUI && app.editorUI.isMathPopoverOpen && app.editorUI.isMathPopoverOpen()) {
+        // Case B: Formula or Link popover is open -> let popover handler apply it
+        if (isEditorOpen && app.editorUI && (
+            (app.editorUI.isMathPopoverOpen && app.editorUI.isMathPopoverOpen()) ||
+            (app.editorUI.isLinkPopoverOpen && app.editorUI.isLinkPopoverOpen())
+        )) {
             return;
         }
         // Case C: Text Editor is open
@@ -431,6 +446,7 @@ document.addEventListener('keydown', (e) => {
 
     // Delete Selected (Backspace or Delete)
     if (e.key === 'Backspace' || e.key === 'Delete') {
+        if (isEditorFullscreen) return;
         if (app.state.boardActive) {
             app.whiteboard.deleteSelected();
         }
@@ -440,6 +456,7 @@ document.addEventListener('keydown', (e) => {
     // Tool Shortcuts (only active if no modifiers are pressed)
     // Prevents conflict with browser shortcuts like Ctrl+T (New Tab).
     if (!app.state.boardActive || isCmdOrCtrl || e.altKey || e.shiftKey) return;
+    if (isEditorFullscreen) return;
     if (isPdfFocused) return;
     if ((app.isSettingsOpen && app.isSettingsOpen()) ||
         (app.fsUI && app.fsUI.isModalOpen && app.fsUI.isModalOpen()) ||

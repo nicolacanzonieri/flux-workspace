@@ -1039,8 +1039,10 @@ class FluxApp {
                         if (el.type === 'text') {
                             el.textAlign = align;
                             if (this.state.editingElementId === el.id) {
+                                this._pushEditorUndoSnapshot(true);
                                 el._liveTextAlign = align;
                                 this.setTextAlignmentInEditor(align, true);
+                                this._pushEditorUndoSnapshot(true);
                             }
                             if (this.whiteboard && this.whiteboard.releaseRenderedImage) {
                                 this.whiteboard.releaseRenderedImage(el);
@@ -1126,6 +1128,8 @@ class FluxApp {
             this.dom.richEditor.addEventListener('keydown', (e) => this.handleEditorKeydown(e));
             this.dom.richEditor.addEventListener('copy', (e) => this.handleEditorCopy(e));
             this.dom.richEditor.addEventListener('cut', (e) => this.handleEditorCut(e));
+            this.dom.richEditor.addEventListener('copy', (e) => this.handleEditorCopy(e));
+            this.dom.richEditor.addEventListener('cut', (e) => this.handleEditorCut(e));
             this.dom.richEditor.addEventListener('paste', (e) => this.handleEditorPaste(e));
             this.dom.richEditor.addEventListener('click', (e) => this.handleEditorClick(e));
             this.dom.richEditor.addEventListener('pointerdown', () => this.clearInlineCodeExitState());
@@ -1191,9 +1195,11 @@ class FluxApp {
             this.dom.editorMathInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
                     e.preventDefault();
+                    e.stopPropagation();
                     this.closeMathPopover();
                 } else if (e.key === 'Enter' && (!this._reMathDisplayMode && !e.shiftKey || (e.metaKey || e.ctrlKey))) {
                     e.preventDefault();
+                    e.stopPropagation();
                     this.applyMathPopover(true);
                 }
             });
@@ -1229,9 +1235,11 @@ class FluxApp {
             inp.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
                     e.preventDefault();
+                    e.stopPropagation();
                     this.closeLinkPopover();
                 } else if (e.key === 'Enter') {
                     e.preventDefault();
+                    e.stopPropagation();
                     this.applyLinkPopover();
                 }
             });
@@ -2711,6 +2719,9 @@ class FluxApp {
     }
 
     switchToBoard(id, animateSwitch = true) {
+        if (this.isEditorOpen && this.isEditorOpen()) {
+            this.saveAndCloseEditor();
+        }
         if (this.state.activeBoardId && this.state.activeBoardId !== id) {
             this._dirtyBoardIds.add(this.state.activeBoardId);
         }
@@ -3075,6 +3086,9 @@ class FluxApp {
 
     async returnToHome() {
         this.clearBoardEntranceAnimations();
+        if (!this._skipSaveOnReturn && this.isEditorOpen && this.isEditorOpen()) {
+            this.saveAndCloseEditor();
+        }
         if (!this._skipSaveOnReturn && this.state.boardActive) {
             this.saveCurrentBoardState();
             await this.autoSaveProject(true);
