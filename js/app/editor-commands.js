@@ -9,7 +9,7 @@ window.FluxAppEditor = {
     _reRedoStack: [],
     _reMaxHistory: 60,
     _reLastSnapTime: 0,
-    _reLastSnapForced: false,
+    _reLastSnapWasForced: false,
     _reSavedRange: null,
     _reEditingMathNode: null,
     _reMathDisplayMode: false,
@@ -828,8 +828,8 @@ window.FluxAppEditor = {
         const ed = this._getRichEditor();
         this._reUndoStack = [];
         this._reRedoStack = [];
-        this._reLastSnapTime = Date.now();
-        this._reLastSnapForced = true;
+        this._reLastSnapTime = 0;
+        this._reLastSnapWasForced = true;
         if (ed) {
             this._reUndoStack.push({
                 html: ed.innerHTML,
@@ -849,13 +849,15 @@ window.FluxAppEditor = {
         const top = this._reUndoStack[this._reUndoStack.length - 1];
 
         if (top && top.html === html && top.align === align) {
-            top.caret = this._captureCaretState();
-            if (force) this._reLastSnapForced = true;
+            if (force) this._reLastSnapWasForced = true;
             return;
         }
 
-        if (!force && !this._reLastSnapForced && this._reUndoStack.length > 1 && top && (now - this._reLastSnapTime) < 420) {
-            // Coalesce rapid typing only (never overwrite initial or forced pre-action snapshot)
+        const shouldCoalesce = !force && !this._reLastSnapWasForced &&
+            top && this._reLastSnapTime > 0 && (now - this._reLastSnapTime) < 420 &&
+            this._reUndoStack.length > 0;
+
+        if (shouldCoalesce) {
             this._reUndoStack[this._reUndoStack.length - 1] = {
                 html,
                 align,
@@ -865,6 +867,7 @@ window.FluxAppEditor = {
             return;
         }
 
+        const wasForcedBoundary = this._reLastSnapWasForced;
         this._reUndoStack.push({
             html,
             align,
@@ -874,8 +877,29 @@ window.FluxAppEditor = {
             this._reUndoStack.shift();
         }
         this._reRedoStack = [];
-        this._reLastSnapTime = now;
-        this._reLastSnapForced = !!force;
+        if (force) {
+            this._reLastSnapWasForced = true;
+            this._reLastSnapTime = now;
+        } else if (wasForcedBoundary) {
+            this._reLastSnapWasForced = false;
+            this._reLastSnapTime = 0;
+        } else {
+            this._reLastSnapWasForced = false;
+            this._reLastSnapTime = now;
+        }
+    },
+
+    _dismissPopoversForHistory() {
+        if (this._reEditingMathNode) {
+            this._reEditingMathNode.classList.remove('is-editing');
+        }
+        this._reEditingMathNode = null;
+        this._reMathIsNew = false;
+        this._reEditingLinkNode = null;
+        if (this.editorUI) {
+            if (typeof this.editorUI.closeMathPopover === 'function') this.editorUI.closeMathPopover();
+            if (typeof this.editorUI.closeLinkPopover === 'function') this.editorUI.closeLinkPopover();
+        }
     },
 
     undoInEditor() {
@@ -883,6 +907,7 @@ window.FluxAppEditor = {
         const ed = this._getRichEditor();
         if (!ed) return false;
         this._reIsApplyingHistory = true;
+        this._dismissPopoversForHistory();
         this.clearInlineCodeExitState();
         try {
             const current = this._reUndoStack.pop();
@@ -892,6 +917,8 @@ window.FluxAppEditor = {
             this.setTextAlignmentInEditor(prev.align || 'left', true);
             this._updateEmptyState();
             this._restoreCaretState(prev.caret);
+            this._reLastSnapWasForced = true;
+            this._reLastSnapTime = 0;
             this._afterEditorMutation(false);
         } finally {
             this._reIsApplyingHistory = false;
@@ -904,6 +931,7 @@ window.FluxAppEditor = {
         const ed = this._getRichEditor();
         if (!ed) return false;
         this._reIsApplyingHistory = true;
+        this._dismissPopoversForHistory();
         this.clearInlineCodeExitState();
         try {
             const next = this._reRedoStack.pop();
@@ -912,6 +940,8 @@ window.FluxAppEditor = {
             this.setTextAlignmentInEditor(next.align || 'left', true);
             this._updateEmptyState();
             this._restoreCaretState(next.caret);
+            this._reLastSnapWasForced = true;
+            this._reLastSnapTime = 0;
             this._afterEditorMutation(false);
         } finally {
             this._reIsApplyingHistory = false;
@@ -1397,19 +1427,15 @@ window.FluxAppEditor = {
 
     openMathPopoverForNew(displayMode) {
         if (this._getCurrentCodeBlock()) return;
-        if (this._reEditingMathNode) {
-            this._reEditingMathNode.classList.remove('is-editing');
-            this._reEditingMathNode = null;
-        }
         this._saveEditorSelection();
         let initialTex = '';
         const range = this._getSelectionRange();
         if (range && !range.collapsed) {
-            initialTex = this._extractSelectionText(range).trim();
+            initialTex = range.toString().trim();
         }
-        const inTableCell = !!this._getCurrentTableCell();
+        this._reEditingMathNode = null;
         this._reMathIsNew = true;
-        this._reMathDisplayMode = inTableCell ? false : !!displayMode;
+        this._reMathDisplayMode = !!displayMode;
         this.editorUI.openMathPopover({
             tex: initialTex,
             displayMode: this._reMathDisplayMode,
@@ -1635,18 +1661,35 @@ window.FluxAppEditor = {
         } else {
             this._restoreEditorSelection();
             const range = this._getSelectionRange();
+            if (this._getCurrentCodeBlock(range ? range.startContainer : null)) {
+                if (refocusEditor) this._restoreEditorSelection();
+                return;
+            }
             if (displayMode) {
-                const top = range ? this._getTopLevelBlock(range.startContainer) : null;
-                if (top && top.tagName && top.tagName.toLowerCase() === 'p' && !top.textContent.trim() && !top.querySelector('.re-math-inline')) {
-                    top.replaceWith(newNode);
-                } else if (top) {
-                    top.after(newNode);
+                const innerBlock = range ? this._getClosestBlock(range.startContainer) : null;
+                const innerTag = (innerBlock && innerBlock.tagName) ? innerBlock.tagName.toLowerCase() : '';
+                if (innerTag === 'li') {
+                    const targetContainer = innerBlock.querySelector(':scope > .re-task-text') || innerBlock;
+                    const firstNested = targetContainer.querySelector(':scope > ul, :scope > ol');
+                    if (firstNested) innerBlock.insertBefore(newNode, firstNested);
+                    else innerBlock.appendChild(newNode);
+                    if (refocusEditor) this._placeCaretAfter(newNode);
+                } else if (innerBlock && innerTag === 'p' && !innerBlock.textContent.replace(/\u200B/g, '').trim() && !innerBlock.querySelector('.re-math-inline')) {
+                    innerBlock.replaceWith(newNode);
+                    const afterP = this._insertEmptyParagraphAfter(newNode);
+                    this._ensureRootNormalized();
+                    if (refocusEditor && afterP) this._placeCaret(afterP, false);
+                } else if (innerBlock) {
+                    innerBlock.after(newNode);
+                    const afterP = this._insertEmptyParagraphAfter(newNode);
+                    this._ensureRootNormalized();
+                    if (refocusEditor && afterP) this._placeCaret(afterP, false);
                 } else {
                     ed.appendChild(newNode);
+                    const afterP = this._insertEmptyParagraphAfter(newNode);
+                    this._ensureRootNormalized();
+                    if (refocusEditor && afterP) this._placeCaret(afterP, false);
                 }
-                const afterP = this._insertEmptyParagraphAfter(newNode);
-                this._ensureRootNormalized();
-                if (refocusEditor && afterP) this._placeCaret(afterP, false);
             } else {
                 if (range) {
                     range.deleteContents();
@@ -3887,11 +3930,26 @@ window.FluxAppEditor = {
         if (pre) {
             const codeEl = pre.querySelector('code');
             if (codeEl && codeEl.textContent.length > 0) {
-                Array.from(codeEl.childNodes).forEach(ch => {
-                    if (ch.nodeType === Node.ELEMENT_NODE && ch.tagName.toLowerCase() === 'br') {
-                        ch.remove();
+                const brs = Array.from(codeEl.childNodes).filter(
+                    ch => ch.nodeType === Node.ELEMENT_NODE && ch.tagName.toLowerCase() === 'br'
+                );
+                if (brs.length > 0) {
+                    const range = this._getSelectionRange();
+                    let nextAnchor = null;
+                    brs.forEach(br => {
+                        const nl = document.createTextNode('\n');
+                        if (range && range.collapsed) {
+                            const brIdx = Array.prototype.indexOf.call(codeEl.childNodes, br);
+                            if (range.startContainer === br || (range.startContainer === codeEl && range.startOffset === brIdx + 1)) {
+                                nextAnchor = nl;
+                            }
+                        }
+                        br.replaceWith(nl);
+                    });
+                    if (nextAnchor) {
+                        this._placeCaret(nextAnchor, true);
                     }
-                });
+                }
             }
         }
         this._ensureRootNormalized();
@@ -3899,6 +3957,89 @@ window.FluxAppEditor = {
             if (this._tryInlineMarkdownAutoFormat()) return;
         }
         this._afterEditorMutation(true);
+    },
+
+    _buildCopyRootFromRange(range, ed) {
+        const tmp = document.createElement('div');
+        const commonEl = range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+            ? range.commonAncestorContainer.parentNode
+            : range.commonAncestorContainer;
+        const mathAncestor = (commonEl && typeof commonEl.closest === 'function')
+            ? commonEl.closest('.re-math-inline, .re-math-block')
+            : null;
+        if (mathAncestor && ed.contains(mathAncestor)) {
+            tmp.appendChild(mathAncestor.cloneNode(true));
+            return tmp;
+        }
+
+        const singleLi = this._getSingleListItemForSelection(range);
+        const copyRange = singleLi ? this._clampRangeToListItem(range, singleLi) : range;
+        const cloned = copyRange.cloneContents();
+
+        const inlineWrapTags = new Set(['strong', 'b', 'em', 'i', 'u', 'ins', 's', 'del', 'strike', 'code', 'a']);
+        const stopBlockTags = new Set(['p', 'li', 'td', 'th', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'table', 'div']);
+        let wrapperNode = cloned;
+        let cur = commonEl;
+        while (cur && cur !== ed) {
+            const tag = cur.tagName ? cur.tagName.toLowerCase() : '';
+            if (stopBlockTags.has(tag)) break;
+            if (inlineWrapTags.has(tag)) {
+                const cloneShell = cur.cloneNode(false);
+                cloneShell.appendChild(wrapperNode);
+                wrapperNode = cloneShell;
+            }
+            cur = cur.parentNode;
+        }
+        tmp.appendChild(wrapperNode);
+
+        if (tmp.querySelector('li') && !tmp.querySelector(':scope > ul, :scope > ol')) {
+            const listAncestor = (commonEl && typeof commonEl.closest === 'function') ? commonEl.closest('ul, ol') : null;
+            if (listAncestor && ed.contains(listAncestor)) {
+                const listShell = listAncestor.cloneNode(false);
+                while (tmp.firstChild) listShell.appendChild(tmp.firstChild);
+                tmp.appendChild(listShell);
+            }
+        }
+
+        if (tmp.querySelector('thead, tbody, tfoot, tr, td, th') && !tmp.querySelector(':scope > table, :scope > .re-table-wrap')) {
+            const tableAncestor = (commonEl && typeof commonEl.closest === 'function') ? commonEl.closest('table') : null;
+            if (tableAncestor && ed.contains(tableAncestor)) {
+                const tableShell = tableAncestor.cloneNode(false);
+                const kids = Array.from(tmp.childNodes);
+                let curTr = null;
+                let curTbody = null;
+                kids.forEach(k => {
+                    const kt = k.nodeType === Node.ELEMENT_NODE ? k.tagName.toLowerCase() : '';
+                    if (kt === 'thead' || kt === 'tbody' || kt === 'tfoot') {
+                        curTr = null; curTbody = null;
+                        tableShell.appendChild(k);
+                    } else if (kt === 'tr') {
+                        curTr = null;
+                        if (!curTbody) { curTbody = document.createElement('tbody'); tableShell.appendChild(curTbody); }
+                        curTbody.appendChild(k);
+                    } else if (kt === 'td' || kt === 'th') {
+                        if (!curTbody) { curTbody = document.createElement('tbody'); tableShell.appendChild(curTbody); }
+                        if (!curTr) { curTr = document.createElement('tr'); curTbody.appendChild(curTr); }
+                        curTr.appendChild(k);
+                    } else {
+                        k.remove();
+                    }
+                });
+                tmp.appendChild(tableShell);
+            }
+        }
+
+        const bqAncestor = (commonEl && typeof commonEl.closest === 'function') ? commonEl.closest('blockquote') : null;
+        if (bqAncestor && ed.contains(bqAncestor) && !tmp.querySelector(':scope > blockquote')) {
+            const hasBlocks = !!tmp.querySelector('p, ul, ol, pre, table, h1, h2, h3, h4, h5, h6, .re-math-block, .re-hr-block, .re-table-wrap');
+            if (hasBlocks) {
+                const bqShell = document.createElement('blockquote');
+                while (tmp.firstChild) bqShell.appendChild(tmp.firstChild);
+                tmp.appendChild(bqShell);
+            }
+        }
+
+        return tmp;
     },
 
     handleEditorCopy(e) {
@@ -3911,21 +4052,7 @@ window.FluxAppEditor = {
         const endPre = this._getCurrentCodeBlock(range.endContainer);
         if (startPre && startPre === endPre) return;
 
-        const tmp = document.createElement('div');
-        const commonEl = range.commonAncestorContainer.nodeType === Node.TEXT_NODE
-            ? range.commonAncestorContainer.parentNode
-            : range.commonAncestorContainer;
-        const mathAncestor = (commonEl && typeof commonEl.closest === 'function')
-            ? commonEl.closest('.re-math-inline, .re-math-block')
-            : null;
-        if (mathAncestor && ed.contains(mathAncestor)) {
-            tmp.appendChild(mathAncestor.cloneNode(true));
-        } else {
-            const singleLi = this._getSingleListItemForSelection(range);
-            const copyRange = singleLi ? this._clampRangeToListItem(range, singleLi) : range;
-            tmp.appendChild(copyRange.cloneContents());
-        }
-
+        const tmp = this._buildCopyRootFromRange(range, ed);
         const md = window.FluxRichEditorCodec
             ? window.FluxRichEditorCodec.domToMarkdown(tmp)
             : range.toString();
@@ -4050,18 +4177,27 @@ window.FluxAppEditor = {
             range.deleteContents();
         }
 
-        // Split trailing content after caret in current block
+        // Split trailing content after caret in current block (never swallow nested sublists)
+        const firstNested = isLi ? contentContainer.querySelector(':scope > ul, :scope > ol') : null;
         let tailFrag = document.createDocumentFragment();
         if (contentContainer.lastChild && contentContainer.contains(range.startContainer)) {
             const afterRange = document.createRange();
             afterRange.setStart(range.startContainer, range.startOffset);
-            afterRange.setEndAfter(contentContainer.lastChild);
+            if (firstNested) {
+                afterRange.setEndBefore(firstNested);
+            } else {
+                afterRange.setEndAfter(contentContainer.lastChild);
+            }
             tailFrag = afterRange.extractContents();
         }
 
         if (lines[0]) {
             const firstTn = document.createTextNode(lines[0]);
-            contentContainer.appendChild(firstTn);
+            if (firstNested && firstNested.parentNode === contentContainer) {
+                contentContainer.insertBefore(firstTn, firstNested);
+            } else {
+                contentContainer.appendChild(firstTn);
+            }
         } else if (contentContainer.childNodes.length === 0) {
             contentContainer.appendChild(document.createElement('br'));
         }
@@ -4090,7 +4226,7 @@ window.FluxAppEditor = {
                 lastFocusTarget = newTi.querySelector(':scope > .re-task-text') || newTi;
                 lastInsertedText = lineTn;
             } else {
-                const nextEl = document.createElement(isLi ? 'li' : (/^h[1-6]$/.test(tag) ? tag : 'p'));
+                const nextEl = document.createElement(isLi ? 'li' : 'p');
                 let lineTn = null;
                 if (lineText) {
                     lineTn = document.createTextNode(lineText);
@@ -4163,9 +4299,21 @@ window.FluxAppEditor = {
             this.clearInlineCodeExitState();
         }
 
-        // 1. Inside a code block: ALWAYS paste pure plain text
-        if (this._getCurrentCodeBlock()) {
-            this._insertPlainTextAtCaret(plainText);
+        const extractPlainFromHtml = (rawHtml) => {
+            if (!rawHtml) return '';
+            try {
+                const pDoc = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${rawHtml}</body></html>`, 'text/html');
+                return (pDoc.body.textContent || '').replace(/\r\n?/g, '\n');
+            } catch (_) {
+                return '';
+            }
+        };
+
+        const effectivePlainText = plainText || (htmlData ? extractPlainFromHtml(htmlData) : '');
+
+        // 1. Inside a code block OR inline <code>: ALWAYS paste pure plain text
+        if (this._getCurrentCodeBlock() || this._getCurrentInlineCode()) {
+            this._insertPlainTextAtCaret(effectivePlainText);
             this._ensureRootNormalized();
             this._normalizeCurrentCaret();
             this._afterEditorMutation(true);
@@ -4179,7 +4327,7 @@ window.FluxAppEditor = {
                 const singleLineMd = fluxSource.replace(/\r?\n+/g, ' ').trim();
                 this._insertCleanHtmlAtCaret(codec.markdownToHtml(singleLineMd));
             } else {
-                this._insertPlainTextAtCaret(plainText.replace(/\r?\n/g, ' '));
+                this._insertPlainTextAtCaret(effectivePlainText.replace(/\r?\n/g, ' '));
             }
             this._ensureRootNormalized();
             this._normalizeCurrentCaret();
@@ -4198,15 +4346,15 @@ window.FluxAppEditor = {
                 this._insertCleanHtmlAtCaret(codec.markdownToHtml(extractedFlux));
             } else {
                 // 5. External formatted HTML (Word, Google Docs, web, Notes) -> strip all external styles
-                this._insertPlainTextAtCaret(plainText);
+                this._insertPlainTextAtCaret(effectivePlainText);
             }
         }
         // 6. Plain text: convert only if it looks like Markdown/LaTeX
-        else if (plainText) {
-            if (codec && codec.looksLikeMarkdown(plainText)) {
-                this._insertCleanHtmlAtCaret(codec.markdownToHtml(plainText));
+        else if (effectivePlainText) {
+            if (codec && codec.looksLikeMarkdown(effectivePlainText)) {
+                this._insertCleanHtmlAtCaret(codec.markdownToHtml(effectivePlainText));
             } else {
-                this._insertPlainTextAtCaret(plainText);
+                this._insertPlainTextAtCaret(effectivePlainText);
             }
         }
 
@@ -4244,6 +4392,13 @@ window.FluxAppEditor = {
         const ed = this._getRichEditor();
         const range = this._getSelectionRange();
         if (!ed || !range || !html) return;
+
+        if (this._getCurrentCodeBlock(range.startContainer) || this._getCurrentInlineCode(range)) {
+            const plainTmp = document.createElement('div');
+            plainTmp.innerHTML = html;
+            this._insertPlainTextAtCaret(plainTmp.textContent || '');
+            return;
+        }
 
         const tmp = document.createElement('div');
         tmp.innerHTML = html;
@@ -4364,9 +4519,33 @@ window.FluxAppEditor = {
             );
             range.deleteContents();
             if (hasStructuralBlocks) {
-                const parentList = block.closest('ul, ol');
-                if (parentList) parentList.after(frag);
-                else block.after(frag);
+                const onlyLists = nodes.every(n => n.nodeType === Node.ELEMENT_NODE && (n.tagName.toLowerCase() === 'ul' || n.tagName.toLowerCase() === 'ol'));
+                if (onlyLists) {
+                    const listFrag = document.createDocumentFragment();
+                    let lastPastedLi = null;
+                    nodes.forEach(listEl => {
+                        Array.from(listEl.children).forEach(item => {
+                            lastPastedLi = item;
+                            listFrag.appendChild(item);
+                        });
+                    });
+                    if (lastPastedLi) {
+                        const contentEl = block.querySelector(':scope > .re-task-text') || block;
+                        const liIsEmpty = !(contentEl.textContent || '').replace(/\u200B/g, '').trim() &&
+                            !contentEl.querySelector('.re-math-inline') &&
+                            !block.querySelector(':scope > ul, :scope > ol');
+                        if (liIsEmpty) {
+                            block.replaceWith(listFrag);
+                        } else {
+                            block.after(listFrag);
+                        }
+                        lastNode = lastPastedLi;
+                    }
+                } else {
+                    const firstNested = block.querySelector(':scope > ul, :scope > ol');
+                    if (firstNested) block.insertBefore(frag, firstNested);
+                    else block.appendChild(frag);
+                }
             } else {
                 range.insertNode(frag);
             }
