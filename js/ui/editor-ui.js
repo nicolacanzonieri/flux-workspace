@@ -280,6 +280,11 @@ class FluxEditorUI {
         if (this.dom.editorMathPopover) {
             this.dom.editorMathPopover.classList.add('hidden');
         }
+        if (this.dom.richEditor) {
+            this.dom.richEditor.querySelectorAll('.re-math-inline.is-editing, .re-math-block.is-editing').forEach(n => {
+                n.classList.remove('is-editing');
+            });
+        }
     }
 
     setMathModeUI(displayMode) {

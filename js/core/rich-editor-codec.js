@@ -216,7 +216,7 @@ const FluxRichEditorCodec = {
                 const closeIdx = this._findUnescaped(source, '$', i + 1, limit);
                 if (closeIdx !== -1 && closeIdx > i + 1) {
                     const rawTex = source.slice(i + 1, closeIdx);
-                    if (rawTex.trim()) {
+                    if (rawTex.trim() && !/^\s|\s$/.test(rawTex)) {
                         const token = `FLXIMATH${inlineMath.length}Z`;
                         inlineMath.push(rawTex);
                         out += token;
@@ -753,10 +753,24 @@ const FluxRichEditorCodec = {
             return `${lead}${marker}${core}${marker}${trail}`;
         };
 
-        const serializeInline = (node, inTableCell = false) => {
+        const serializeInline = (node, inTableCell = false, lineCtx = null) => {
             if (!node) return '';
             if (node.nodeType === Node.TEXT_NODE) {
-                let txt = (node.nodeValue || '').replace(/\u200B/g, '').replace(/\u00A0/g, ' ');
+                const raw = (node.nodeValue || '').replace(/\u200B/g, '');
+                let txt;
+                if (!inTableCell && lineCtx && lineCtx.atLineStart) {
+                    const m = raw.match(/^(\u00A0+)/);
+                    if (m) {
+                        txt = m[1] + raw.slice(m[1].length).replace(/\u00A0/g, ' ');
+                        if (raw.length > m[1].length) lineCtx.atLineStart = false;
+                    } else {
+                        txt = raw.replace(/\u00A0/g, ' ');
+                        if (raw.length > 0) lineCtx.atLineStart = false;
+                    }
+                } else {
+                    txt = raw.replace(/\u00A0/g, ' ');
+                    if (lineCtx && raw.length > 0) lineCtx.atLineStart = false;
+                }
                 if (inTableCell) {
                     txt = txt.replace(/\|/g, '\\|');
                 }
@@ -775,21 +789,31 @@ const FluxRichEditorCodec = {
                 return '';
             }
             if (el.classList.contains('re-math-inline')) {
-                const tex = (el.getAttribute('data-tex') || '').trim();
-                return tex ? `$${tex}$` : '';
+                let tex = (el.getAttribute('data-tex') || '').trim();
+                if (!tex) return '';
+                if (lineCtx) lineCtx.atLineStart = false;
+                if (inTableCell) tex = tex.replace(/\|/g, '\\|');
+                return `$${tex}$`;
             }
             if (el.classList.contains('re-math-block')) {
-                const tex = (el.getAttribute('data-tex') || '').trim();
+                let tex = (el.getAttribute('data-tex') || '').trim();
                 if (!tex) return '';
-                return inTableCell ? `$${tex.replace(/\n+/g, ' ')}$` : `$$${tex}$$`;
+                if (lineCtx) lineCtx.atLineStart = false;
+                if (inTableCell) {
+                    tex = tex.replace(/\n+/g, ' ').replace(/\|/g, '\\|');
+                    return `$${tex}$`;
+                }
+                return `$$${tex}$$`;
             }
             if (tag === 'br') {
+                if (lineCtx) lineCtx.atLineStart = true;
                 return inTableCell ? ' ' : '\n';
             }
 
             if (tag === 'code') {
                 const rawCode = (el.textContent || '').replace(/\u200B/g, '').replace(/\u00A0/g, ' ');
                 if (!rawCode) return '';
+                if (lineCtx) lineCtx.atLineStart = false;
                 const code = inTableCell ? rawCode.replace(/\|/g, '\\|') : rawCode;
                 if (code.includes('`')) {
                     const needsSpace = code.startsWith('`') || code.endsWith('`');
@@ -798,7 +822,7 @@ const FluxRichEditorCodec = {
                 return `\`${code}\``;
             }
 
-            const inner = Array.from(el.childNodes).map(c => serializeInline(c, inTableCell)).join('');
+            const inner = Array.from(el.childNodes).map(c => serializeInline(c, inTableCell, lineCtx)).join('');
 
             if (tag === 'strong' || tag === 'b') {
                 return wrapInline(inner, '**');
@@ -1004,7 +1028,7 @@ const FluxRichEditorCodec = {
                 if (/^h[1-6]$/.test(tag)) {
                     flushInlineRun();
                     const level = parseInt(tag[1], 10);
-                    const txt = serializeInline(el, false).replace(/\n+$/, '').trimEnd();
+                    const txt = serializeInline(el, false, { atLineStart: true }).replace(/\n+$/, '').trimEnd();
                     blocks.push({ type: 'heading', text: txt ? `${'#'.repeat(level)} ${txt}` : '' });
                     return;
                 }
@@ -1028,7 +1052,7 @@ const FluxRichEditorCodec = {
                         const innerMd = serializeBlocks(el);
                         if (innerMd) blocks.push({ type: 'p', text: innerMd });
                     } else {
-                        let txt = serializeInline(el, false);
+                        let txt = serializeInline(el, false, { atLineStart: true });
                         // Browser adds a single trailing <br> in empty paragraphs
                         if (el.childNodes.length === 1 && el.firstChild.nodeName === 'BR') {
                             txt = '';
@@ -1041,7 +1065,7 @@ const FluxRichEditorCodec = {
                 }
 
                 // Inline node directly inside root
-                inlineRun += serializeInline(el, false);
+                inlineRun += serializeInline(el, false, { atLineStart: !inlineRun || inlineRun.endsWith('\n') });
             });
 
             flushInlineRun();
@@ -1083,10 +1107,8 @@ const FluxRichEditorCodec = {
                     prev.type === 'table' || b.type === 'table' ||
                     prev.type === 'code' || b.type === 'code' ||
                     prev.type === 'math' || b.type === 'math' ||
-                    (prev.type === 'list' && b.type !== 'list') ||
-                    (prev.type !== 'list' && b.type === 'list') ||
-                    (prev.type === 'quote' && b.type !== 'quote') ||
-                    (prev.type !== 'quote' && b.type === 'quote') ||
+                    prev.type === 'list' || b.type === 'list' ||
+                    prev.type === 'quote' || b.type === 'quote' ||
                     (prev.type === 'p' && b.type === 'p')
                 );
                 result += (needBlankLine ? '\n\n' : '\n') + b.text;
