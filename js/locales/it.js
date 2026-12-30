@@ -292,6 +292,7 @@ window.fluxI18n.registerLocale('it', 'Italiano', {
     // Settings
     'settings.title': 'Impostazioni',
     'settings.backAria': 'Torna alle impostazioni',
+    'settings.version.aria': 'Versione Service Worker',
     'settings.cat.appearance.title': 'Aspetto',
     'settings.cat.appearance.desc': 'Tema, lingua, margine superiore, barra superiore, pulsante Gemini',
     'settings.cat.ui-style.title': 'Stile UI',

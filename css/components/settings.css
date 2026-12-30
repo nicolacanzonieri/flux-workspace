@@ -1965,6 +1965,25 @@
     100% { opacity: 0; }
 }
 
+/* --- Service Worker Version Footer (Root Page) --- */
+.settings-version-footer {
+    margin-top: 20px;
+    padding: 4px 12px 0;
+    text-align: center;
+    font-family: var(--font-ui-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+    opacity: 0.75;
+    user-select: text;
+    -webkit-user-select: text;
+    word-break: break-word;
+}
+
+.settings-version-footer.hidden {
+    display: none;
+}
+
 /* --- Small Screens: Full-Sheet Layout with Safe Area --- */
 @media (max-width: 520px) {
     #settings-modal {
