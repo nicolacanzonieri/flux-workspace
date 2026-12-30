@@ -19,6 +19,7 @@ class FluxSettingsUI {
         this._cleanupTimers = new Set();
         this._themeUnsub = null;
         this._i18nUnsub = null;
+        this._cachedSwVersion = null;
         this._initialized = false;
 
         this._registerPart1Pages();
@@ -158,6 +159,10 @@ class FluxSettingsUI {
 
         if (def && typeof def.build === 'function') {
             def.build(ctx);
+        }
+
+        if (resolvedId === 'root') {
+            this._appendVersionFooter(ctx);
         }
 
         const runRefresh = () => {
@@ -1236,6 +1241,64 @@ class FluxSettingsUI {
         row.appendChild(keysEl);
 
         return row;
+    }
+
+    async _resolveServiceWorkerVersion() {
+        if ('serviceWorker' in navigator) {
+            try {
+                let worker = navigator.serviceWorker.controller;
+                if (!worker) {
+                    const reg = await navigator.serviceWorker.getRegistration('./').catch(() => null)
+                        || await navigator.serviceWorker.ready.catch(() => null);
+                    worker = reg && reg.active ? reg.active : null;
+                }
+                if (worker && this.app && typeof this.app.getWorkerVersion === 'function') {
+                    const ver = await this.app.getWorkerVersion(worker, 1200);
+                    if (ver) return ver;
+                }
+            } catch (_) {}
+        }
+
+        if (window.caches && typeof window.caches.keys === 'function') {
+            try {
+                const keys = await window.caches.keys();
+                const fluxCoreKey = keys.find(k => /^flux-core-/i.test(k));
+                if (fluxCoreKey) return fluxCoreKey;
+                const fluxKey = keys.find(k => /^flux-/i.test(k));
+                if (fluxKey) return fluxKey;
+                if (keys.length > 0) return keys[0];
+            } catch (_) {}
+        }
+
+        return null;
+    }
+
+    _appendVersionFooter(ctx) {
+        const footer = document.createElement('div');
+        footer.className = 'settings-version-footer hidden';
+        footer.setAttribute('aria-label', this._t('settings.version.aria'));
+        ctx.el.appendChild(footer);
+
+        const updateVersion = () => {
+            footer.setAttribute('aria-label', this._t('settings.version.aria'));
+            if (this._cachedSwVersion) {
+                footer.textContent = this._cachedSwVersion;
+                footer.classList.remove('hidden');
+            }
+            this._resolveServiceWorkerVersion().then((ver) => {
+                if (!ver) {
+                    if (!this._cachedSwVersion) {
+                        footer.classList.add('hidden');
+                    }
+                    return;
+                }
+                this._cachedSwVersion = ver;
+                footer.textContent = ver;
+                footer.classList.remove('hidden');
+            }).catch(() => {});
+        };
+
+        ctx.registerRefresher(updateVersion);
     }
 }
 

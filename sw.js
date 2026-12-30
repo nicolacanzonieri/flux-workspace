@@ -6,7 +6,7 @@
  * Uses a pure "Cache-First" strategy; updates are delivered via CACHE_NAME versioning.
  */
 
-const CACHE_NAME = 'flux-core-v168';
+const CACHE_NAME = 'flux-core-v169';
 
 const CORE_ASSETS = [
     './',
@@ -348,6 +348,9 @@ async function ensureAssetsCached(cache, urls, forceReload = true) {
                     return;
                 } catch (err) {
                     lastErr = err;
+                    if (attempt < 2) {
+                        await new Promise(r => setTimeout(r, 150 * (attempt + 1)));
+                    }
                 }
             }
             throw lastErr;
@@ -357,18 +360,26 @@ async function ensureAssetsCached(cache, urls, forceReload = true) {
 
 // --- INSTALL EVENT ---
 self.addEventListener('install', evt => {
-    self.skipWaiting();
     evt.waitUntil(
         caches.open(CACHE_NAME).then(cache => {
-            console.log('Flux SW: Caching all core & PDF assets');
+            console.log(`Flux SW (${CACHE_NAME}): Caching all core & PDF assets`);
             return ensureAssetsCached(cache, ASSETS, true);
         })
     );
 });
 
-// Listen for messages from main thread (update activation or cache integrity verification)
+// Listen for messages from main thread (version query, update activation, or cache integrity verification)
 self.addEventListener('message', evt => {
     if (!evt.data) return;
+    if (evt.data.action === 'getVersion' || evt.data.type === 'GET_VERSION') {
+        const reply = { version: CACHE_NAME };
+        if (evt.ports && evt.ports[0]) {
+            evt.ports[0].postMessage(reply);
+        } else if (evt.source && typeof evt.source.postMessage === 'function') {
+            evt.source.postMessage({ type: 'VERSION', version: CACHE_NAME });
+        }
+        return;
+    }
     if (evt.data.action === 'skipWaiting' || evt.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
         return;

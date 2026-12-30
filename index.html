@@ -1673,6 +1673,7 @@
     <!-- Useful scripts -->
     <script>
         window.addEventListener('beforeunload', function (e) {
+            if (window.__fluxIsReloadingForUpdate) return;
             e.preventDefault();
             e.returnValue = '';
         });
