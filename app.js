@@ -2810,8 +2810,57 @@ class FluxApp {
 
     _parseSwVersion(version) {
         if (!version || typeof version !== 'string') return null;
-        const match = version.match(/v(\d+)$/i);
-        return match ? parseInt(match[1], 10) : null;
+        const trimmed = version.trim();
+        const match = trimmed.match(/(?:^|[-_.\s])(v?)(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i);
+        if (!match) return null;
+
+        const hasVPrefix = Boolean(match[1]);
+        const coreStr = match[2];
+        const hasDots = coreStr.includes('.');
+
+        // Avoid parsing arbitrary trailing numbers that have neither a 'v' prefix nor dots
+        if (!hasVPrefix && !hasDots) return null;
+
+        const core = coreStr.split('.').map(part => parseInt(part, 10));
+        if (core.some(n => !Number.isFinite(n))) return null;
+
+        const pre = match[3]
+            ? match[3].split('.').map(tok => (/^\d+$/.test(tok) ? parseInt(tok, 10) : tok.toLowerCase()))
+            : [];
+
+        return { core, pre, hasDots };
+    }
+
+    _compareSwVersions(a, b) {
+        const maxLen = Math.max(a.core.length, b.core.length);
+        for (let i = 0; i < maxLen; i++) {
+            const av = i < a.core.length ? a.core[i] : 0;
+            const bv = i < b.core.length ? b.core[i] : 0;
+            if (av !== bv) return av > bv ? 1 : -1;
+        }
+
+        const aPre = a.pre;
+        const bPre = b.pre;
+        if (aPre.length === 0 && bPre.length === 0) return 0;
+        if (aPre.length === 0) return 1;
+        if (bPre.length === 0) return -1;
+
+        const minPre = Math.min(aPre.length, bPre.length);
+        for (let i = 0; i < minPre; i++) {
+            const av = aPre[i];
+            const bv = bPre[i];
+            if (av === bv) continue;
+            const aIsNum = typeof av === 'number';
+            const bIsNum = typeof bv === 'number';
+            if (aIsNum && bIsNum) return av > bv ? 1 : -1;
+            if (aIsNum !== bIsNum) return aIsNum ? -1 : 1;
+            return av > bv ? 1 : -1;
+        }
+
+        if (aPre.length !== bPre.length) {
+            return aPre.length > bPre.length ? 1 : -1;
+        }
+        return 0;
     }
 
     getWorkerVersion(worker, timeoutMs = 1500) {
@@ -2843,11 +2892,20 @@ class FluxApp {
     }
 
     _isCandidateWorkerNewer(candidateVersion, activeVersion) {
-        const candNum = this._parseSwVersion(candidateVersion);
-        const activeNum = this._parseSwVersion(activeVersion);
+        const candVer = this._parseSwVersion(candidateVersion);
+        const activeVer = this._parseSwVersion(activeVersion);
 
-        if (candNum !== null && activeNum !== null) {
-            return candNum > activeNum;
+        if (candVer && activeVer) {
+            if (candVer.hasDots !== activeVer.hasDots) {
+                const single = candVer.hasDots ? activeVer : candVer;
+                const dotted = candVer.hasDots ? candVer : activeVer;
+                // Handle migration from build counter (e.g. 'flux-core-v169') to semver (e.g. 'flux-core-v1.0.0')
+                // while preventing accidental downgrade from semver back to a legacy build counter.
+                if (single.core[0] >= 10 && single.core[0] > dotted.core[0]) {
+                    return candVer.hasDots;
+                }
+            }
+            return this._compareSwVersions(candVer, activeVer) > 0;
         }
         if (candidateVersion && activeVersion) {
             return candidateVersion !== activeVersion;
