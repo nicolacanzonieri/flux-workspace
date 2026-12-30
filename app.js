@@ -132,6 +132,11 @@ class FluxApp {
         this._opacityUndoSnapshot = null;
         this._opacityUndoTargets = null;
         this.pendingExternalUrl = null;
+        this.pendingWorker = null;
+        this.pendingUpdateVersion = null;
+        this._trackedWorkers = new WeakSet();
+        this._updateFoundBound = false;
+        this._updateReloadInProgress = false;
         this.isResetting = false;
         this.katexStyles = "";
         this.katexBaseCSS = "";
@@ -2803,51 +2808,306 @@ class FluxApp {
 
     // --- AUTOMATIC STARTUP UPDATE SYSTEM ---
 
+    _parseSwVersion(version) {
+        if (!version || typeof version !== 'string') return null;
+        const match = version.match(/v(\d+)$/i);
+        return match ? parseInt(match[1], 10) : null;
+    }
+
+    getWorkerVersion(worker, timeoutMs = 1500) {
+        if (!worker || typeof MessageChannel === 'undefined') {
+            return Promise.resolve(null);
+        }
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (val) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve(val);
+            };
+            const timer = setTimeout(() => finish(null), timeoutMs);
+            try {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = (evt) => {
+                    const ver = evt.data && typeof evt.data.version === 'string'
+                        ? evt.data.version
+                        : null;
+                    finish(ver);
+                };
+                worker.postMessage({ action: 'getVersion' }, [channel.port2]);
+            } catch (_) {
+                finish(null);
+            }
+        });
+    }
+
+    _isCandidateWorkerNewer(candidateVersion, activeVersion) {
+        const candNum = this._parseSwVersion(candidateVersion);
+        const activeNum = this._parseSwVersion(activeVersion);
+
+        if (candNum !== null && activeNum !== null) {
+            return candNum > activeNum;
+        }
+        if (candidateVersion && activeVersion) {
+            return candidateVersion !== activeVersion;
+        }
+        if (candidateVersion && !activeVersion) {
+            // Upgrading from a legacy service worker that does not answer getVersion
+            return true;
+        }
+        if (!candidateVersion && activeVersion) {
+            // Never prompt to downgrade or replace a versioned SW with an unknown worker
+            return false;
+        }
+        // Both unknown (legacy SWs) -> let anti-loop storage guard decide
+        return true;
+    }
+
+    _readStorageJson(storage, key) {
+        try {
+            const raw = storage.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    _recordAppliedUpdateVersion(version) {
+        const payload = JSON.stringify({
+            version: version || null,
+            at: Date.now()
+        });
+        try { sessionStorage.setItem('flux_sw_update_state', payload); } catch (_) {}
+        try { localStorage.setItem('flux_sw_update_state', payload); } catch (_) {}
+    }
+
+    _clearUpdateStateIfMatched(activeVersion) {
+        if (!activeVersion) return;
+        [sessionStorage, localStorage].forEach((store) => {
+            try {
+                const st = this._readStorageJson(store, 'flux_sw_update_state');
+                if (st && st.version === activeVersion) {
+                    store.removeItem('flux_sw_update_state');
+                }
+            } catch (_) {}
+        });
+    }
+
+    _shouldSuppressUpdatePrompt(candidateVersion, activeVersion) {
+        const SUPPRESS_MS = 15 * 60 * 1000;
+        const MANUAL_SUPPRESS_MS = 60 * 1000;
+        const now = Date.now();
+
+        const sessionState = this._readStorageJson(sessionStorage, 'flux_sw_update_state');
+        if (sessionState) {
+            if (candidateVersion && sessionState.version === candidateVersion) return true;
+            if (!candidateVersion && !activeVersion && !sessionState.version) return true;
+        }
+
+        const localState = this._readStorageJson(localStorage, 'flux_sw_update_state');
+        if (localState && (now - (localState.at || 0)) < SUPPRESS_MS) {
+            if (candidateVersion && localState.version === candidateVersion) return true;
+            if (!candidateVersion && !activeVersion && !localState.version) return true;
+        }
+
+        try {
+            const manualAt = parseInt(localStorage.getItem('flux_sw_manual_update_at') || '0', 10);
+            if (manualAt > 0 && (now - manualAt) < MANUAL_SUPPRESS_MS) {
+                if (!candidateVersion && !activeVersion) return true;
+                if (candidateVersion && localState && localState.version === candidateVersion) return true;
+            }
+        } catch (_) {}
+
+        return false;
+    }
+
+    async handleCandidateUpdateWorker(worker, reg = null) {
+        if (!worker || !('serviceWorker' in navigator)) return;
+        if (this._updateReloadInProgress) return;
+        const controller = navigator.serviceWorker.controller;
+        if (!controller || worker === controller) return;
+        if (worker.state === 'redundant' || worker.state === 'activated') return;
+
+        const [activeVersion, candidateVersion] = await Promise.all([
+            this.getWorkerVersion(controller),
+            this.getWorkerVersion(worker)
+        ]);
+
+        // If controller already matches the last applied update, clear the suppression flag
+        this._clearUpdateStateIfMatched(activeVersion);
+
+        if (!this._isCandidateWorkerNewer(candidateVersion, activeVersion)) {
+            return;
+        }
+
+        if (this._shouldSuppressUpdatePrompt(candidateVersion, activeVersion)) {
+            return;
+        }
+
+        const isModalVisible = !!(this.dom.updateModal && !this.dom.updateModal.classList.contains('hidden'));
+        if (this.pendingWorker === worker && isModalVisible) return;
+
+        this.pendingWorker = worker;
+        this.pendingUpdateVersion = candidateVersion;
+        this.showUpdateModal();
+    }
+
+    _waitForWorkerInstalled(worker, timeoutMs = 25000) {
+        if (!worker) return Promise.resolve(null);
+        if (worker.state === 'installed' || worker.state === 'activating' || worker.state === 'activated') {
+            return Promise.resolve(worker.state);
+        }
+        if (worker.state === 'redundant') {
+            return Promise.resolve('redundant');
+        }
+        return new Promise((resolve) => {
+            let settled = false;
+            const finish = (state) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                worker.removeEventListener('statechange', onStateChange);
+                resolve(state);
+            };
+            const onStateChange = () => {
+                if (worker.state === 'installed' || worker.state === 'activating' || worker.state === 'activated' || worker.state === 'redundant') {
+                    finish(worker.state);
+                }
+            };
+            const timer = setTimeout(() => finish(worker.state), timeoutMs);
+            worker.addEventListener('statechange', onStateChange);
+        });
+    }
+
+    async activateWorkerAndReload(worker, reg = null, knownVersion = null) {
+        if (this._updateReloadInProgress) return;
+        this._updateReloadInProgress = true;
+        window.__fluxIsReloadingForUpdate = true;
+
+        this._preserveSnapshotOnUnload = true;
+        this.saveRuntimeSnapshot();
+        this.autoSaveProject();
+
+        const targetVersion = knownVersion || (worker ? await this.getWorkerVersion(worker, 800) : null);
+        this._recordAppliedUpdateVersion(targetVersion);
+
+        let reloaded = false;
+        const doReload = () => {
+            if (reloaded) return;
+            reloaded = true;
+            window.__fluxIsReloadingForUpdate = true;
+            window.location.reload();
+        };
+
+        if (!worker || worker.state === 'activated') {
+            doReload();
+            return;
+        }
+
+        if (worker.state === 'redundant') {
+            const fallbackWaiting = reg && reg.waiting && reg.waiting !== worker ? reg.waiting : null;
+            if (fallbackWaiting) {
+                this._updateReloadInProgress = false;
+                return this.activateWorkerAndReload(fallbackWaiting, reg, null);
+            }
+            doReload();
+            return;
+        }
+
+        await new Promise((resolve) => {
+            let settled = false;
+            const finish = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(safetyTimer);
+                if (navigator.serviceWorker) {
+                    navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+                }
+                worker.removeEventListener('statechange', onStateChange);
+                resolve();
+            };
+
+            const onControllerChange = () => {
+                setTimeout(finish, 50);
+            };
+
+            const onStateChange = () => {
+                if (worker.state === 'installed') {
+                    try { worker.postMessage({ action: 'skipWaiting' }); } catch (_) {}
+                } else if (worker.state === 'activated') {
+                    setTimeout(finish, 80);
+                } else if (worker.state === 'redundant') {
+                    finish();
+                }
+            };
+
+            const safetyTimer = setTimeout(finish, 10000);
+
+            navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+            worker.addEventListener('statechange', onStateChange);
+
+            try {
+                worker.postMessage({ action: 'skipWaiting' });
+            } catch (err) {
+                console.warn('Could not send skipWaiting message:', err);
+                finish();
+            }
+        });
+
+        doReload();
+    }
+
     async checkForStartupUpdate() {
         if (!navigator.onLine || !('serviceWorker' in navigator)) return;
 
         try {
             const reg = await navigator.serviceWorker.ready;
-            if (!reg) return;
+            if (!reg || !navigator.serviceWorker.controller) return;
+
+            const activeVersion = await this.getWorkerVersion(navigator.serviceWorker.controller);
+            this._clearUpdateStateIfMatched(activeVersion);
 
             // 1. If an updated worker is already downloaded and waiting
             if (reg.waiting) {
-                this.pendingWorker = reg.waiting;
-                this.showUpdateModal();
-                return;
+                await this.handleCandidateUpdateWorker(reg.waiting, reg);
             }
 
             // 2. Track worker if it is currently installing in the background
             if (reg.installing) {
-                this.trackInstallingWorker(reg.installing);
+                this.trackInstallingWorker(reg.installing, reg);
             }
 
-            // 3. Listen for future updates discovered
-            reg.addEventListener('updatefound', () => {
-                if (reg.installing) {
-                    this.trackInstallingWorker(reg.installing);
-                }
-            });
+            // 3. Listen for future updates discovered (bind only once)
+            if (!this._updateFoundBound) {
+                this._updateFoundBound = true;
+                reg.addEventListener('updatefound', () => {
+                    if (reg.installing) {
+                        this.trackInstallingWorker(reg.installing, reg);
+                    }
+                });
+            }
 
             // 4. Query the deployed origin for updates
             await reg.update().catch(() => {});
 
-            // Re-check if waiting was populated after update check
+            // Re-check after update query
             if (reg.waiting) {
-                this.pendingWorker = reg.waiting;
-                this.showUpdateModal();
+                await this.handleCandidateUpdateWorker(reg.waiting, reg);
+            } else if (reg.installing) {
+                this.trackInstallingWorker(reg.installing, reg);
             }
         } catch (err) {
             console.debug("Startup update check skipped:", err);
         }
     }
 
-    trackInstallingWorker(worker) {
-        if (!worker) return;
+    trackInstallingWorker(worker, reg = null) {
+        if (!worker || this._trackedWorkers.has(worker)) return;
+        this._trackedWorkers.add(worker);
         worker.addEventListener('statechange', () => {
             if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-                this.pendingWorker = worker;
-                this.showUpdateModal();
+                this.handleCandidateUpdateWorker(worker, reg);
             }
         });
     }
@@ -2872,43 +3132,22 @@ class FluxApp {
     }
 
     async applyStartupUpdate() {
+        if (this._updateReloadInProgress) return;
         if (this.dom.btnUpdateConfirm) {
             this.dom.btnUpdateConfirm.disabled = true;
             this.dom.btnUpdateConfirm.innerHTML = `<span class="label">${t('modal.update.updating')}</span>`;
         }
 
         try {
-            this._preserveSnapshotOnUnload = true;
-            this.saveRuntimeSnapshot();
-            this.autoSaveProject();
-
-            let reloaded = false;
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-                if (!reloaded) {
-                    reloaded = true;
-                    window.location.reload();
-                }
-            });
-
-            if (this.pendingWorker) {
-                this.pendingWorker.postMessage({ action: 'skipWaiting' });
-            }
-
-            // Fallback timeout in case controllerchange does not fire immediately
-            setTimeout(async () => {
-                if (!reloaded) {
-                    reloaded = true;
-                    if (window.caches) {
-                        const keys = await caches.keys();
-                        for (const key of keys) {
-                            await caches.delete(key);
-                        }
-                    }
-                    window.location.reload();
-                }
-            }, 600);
+            const reg = ('serviceWorker' in navigator)
+                ? (await navigator.serviceWorker.getRegistration('./').catch(() => null) || await navigator.serviceWorker.ready.catch(() => null))
+                : null;
+            const targetWorker = (reg && reg.waiting) || this.pendingWorker;
+            await this.activateWorkerAndReload(targetWorker, reg, this.pendingUpdateVersion);
         } catch (e) {
             console.error("Failed to apply update:", e);
+            this._updateReloadInProgress = false;
+            window.__fluxIsReloadingForUpdate = true;
             window.location.reload();
         }
     }
@@ -2930,27 +3169,55 @@ class FluxApp {
             this._preserveSnapshotOnUnload = true;
             this.saveRuntimeSnapshot();
             this.autoSaveProject();
+            try { localStorage.setItem('flux_sw_manual_update_at', String(Date.now())); } catch (_) {}
 
-            if (window.caches) {
+            let reg = null;
+            if ('serviceWorker' in navigator) {
+                reg = await navigator.serviceWorker.getRegistration('./').catch(() => null)
+                    || await navigator.serviceWorker.ready.catch(() => null);
+
+                if (reg) {
+                    await reg.update().catch(() => {});
+
+                    // Wait for an installing Service Worker to finish downloading completely
+                    if (reg.installing) {
+                        await this._waitForWorkerInstalled(reg.installing, 25000);
+                    }
+
+                    // If a new worker is ready in waiting, activate it cleanly without wiping its cache
+                    if (reg.waiting) {
+                        if (btn) {
+                            btn.innerHTML = `<span class="label">${t('app.update.reloading')}</span>`;
+                        }
+                        await this.activateWorkerAndReload(reg.waiting, reg);
+                        return;
+                    }
+                }
+            }
+
+            // Already on the latest SW version: safely verify origin reachability before clearing caches & reloading
+            let originReachable = false;
+            try {
+                const probe = await fetch('./sw.js', { cache: 'no-store' });
+                originReachable = !!(probe && probe.ok);
+            } catch (_) {
+                originReachable = false;
+            }
+
+            if (originReachable && window.caches) {
                 const keys = await caches.keys();
                 for (const key of keys) {
                     await caches.delete(key);
                 }
             }
 
-            if (navigator.serviceWorker) {
-                const regs = await navigator.serviceWorker.getRegistrations();
-                for (const reg of regs) {
-                    await reg.update().catch(() => {});
-                }
-            }
-
             if (btn) {
                 btn.innerHTML = `<span class="label">${t('app.update.reloading')}</span>`;
             }
+            window.__fluxIsReloadingForUpdate = true;
             setTimeout(() => {
-                location.reload(true);
-            }, 400);
+                window.location.reload();
+            }, 250);
         } catch (e) {
             console.error("Update check failed:", e);
             alert(t('app.alert.updateFailed', { error: e.message || e }));
@@ -3204,7 +3471,7 @@ Object.assign(
 
 // Register PWA Service Worker
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js')
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
         .then((reg) => {
             console.log('Flux Service Worker Registered');
             if (navigator.onLine) {
