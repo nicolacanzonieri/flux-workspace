@@ -132,6 +132,8 @@ class FluxPdfViewer {
         this._lastFittedContainerW = 0;
         this._lastFittedContainerH = 0;
         this._lastFittedPage = 0;
+        this._pendingRestoreView = null;
+        this._restoreViewGuardTimer = null;
         this.init();
     }
 
@@ -547,7 +549,18 @@ class FluxPdfViewer {
                     this.state.lastRenderedDpr !== dpr ||
                     Math.abs(this.state.zoom - (this.state.renderedZoom || this.state.zoom || 1)) > 0.005;
                 if (!skipKeyboardFlip && (sizeChanged || pageChanged)) {
-                    this.fitToViewport(false, true);
+                    if (this._pendingRestoreView && !pageChanged) {
+                        this.applyNormalizedViewState(this._pendingRestoreView);
+                        this._lastFittedContainerW = cW;
+                        this._lastFittedContainerH = cH;
+                        this._lastFittedPage = this.state.currentPage;
+                        this.updateZoomIndicator();
+                        this.requestTransformUpdate();
+                        this.updateResizeBox();
+                        this.scheduleReRender(160);
+                    } else {
+                        this.fitToViewport(false, true);
+                    }
                 } else if (needsRender) {
                     this.clampPan();
                     this.updateTransform();
@@ -579,7 +592,18 @@ class FluxPdfViewer {
                     Math.abs(cH - this._lastFittedContainerH) > 1 ||
                     this._lastFittedPage !== this.state.currentPage
                 ) {
-                    this.fitToViewport(false, true);
+                    if (this._pendingRestoreView && this._lastFittedPage === this.state.currentPage) {
+                        this.applyNormalizedViewState(this._pendingRestoreView);
+                        this._lastFittedContainerW = cW;
+                        this._lastFittedContainerH = cH;
+                        this._lastFittedPage = this.state.currentPage;
+                        this.updateZoomIndicator();
+                        this.requestTransformUpdate();
+                        this.updateResizeBox();
+                        this.scheduleReRender(160);
+                    } else {
+                        this.fitToViewport(false, true);
+                    }
                     this.updateSplitIcon();
                     if (this.isZoomPopoverOpen()) this.positionZoomPopover();
                 }
@@ -768,6 +792,101 @@ class FluxPdfViewer {
         return new ArrayBuffer(0);
     }
 
+    _captureNormalizedViewMetrics() {
+        if (!this.state.pageWidth || !this.state.pageHeight || !this.dom.container) return null;
+        const { width: availW, height: availH, topOffset } = this.getAvailableViewportSize();
+        if (availW < 1 || availH < 1) return null;
+        const curZoom = this.state.zoom || 1;
+        const pW = this.state.pageWidth;
+        const pH = this.state.pageHeight;
+        const fitZoom = this.getFitZoom(true);
+        const centerX = (availW / 2 - this.state.panX) / (pW * curZoom);
+        const centerY = ((topOffset + availH / 2) - this.state.panY) / (pH * curZoom);
+        const visibleWidthNorm = availW / (pW * curZoom);
+        const visibleHeightNorm = availH / (pH * curZoom);
+        return {
+            zoom: curZoom,
+            fitZoom,
+            relativeZoom: fitZoom > 0 ? curZoom / fitZoom : 1,
+            centerX,
+            centerY,
+            visibleWidthNorm,
+            visibleHeightNorm,
+            availW: Math.round(availW),
+            availH: Math.round(availH)
+        };
+    }
+
+    _clearRestoreViewGuard() {
+        this._pendingRestoreView = null;
+        if (this._restoreViewGuardTimer) {
+            clearTimeout(this._restoreViewGuardTimer);
+            this._restoreViewGuardTimer = null;
+        }
+    }
+
+    applyNormalizedViewState(restoreState) {
+        if (!restoreState || !this.state.pageWidth || !this.state.pageHeight || !this.dom.container) return false;
+        const { width: availW, height: availH, topOffset } = this.getAvailableViewportSize();
+        if (availW < 1 || availH < 1) return false;
+
+        const pW = this.state.pageWidth;
+        const pH = this.state.pageHeight;
+        const fitZoom = this.getFitZoom(true);
+        const minZ = this.getMinZoom();
+
+        const hasNormalizedCenter = (typeof restoreState.centerX === 'number' && Number.isFinite(restoreState.centerX)) &&
+            (typeof restoreState.centerY === 'number' && Number.isFinite(restoreState.centerY));
+        const hasSavedAvail = (typeof restoreState.availW === 'number' && restoreState.availW > 0) &&
+            (typeof restoreState.availH === 'number' && restoreState.availH > 0);
+        const sameViewport = hasSavedAvail &&
+            Math.abs(availW - restoreState.availW) < 4 &&
+            Math.abs(availH - restoreState.availH) < 4;
+
+        let targetZoom;
+        if (sameViewport && typeof restoreState.zoom === 'number' && Number.isFinite(restoreState.zoom) && restoreState.zoom > 0) {
+            targetZoom = restoreState.zoom;
+        } else if (
+            typeof restoreState.visibleWidthNorm === 'number' && restoreState.visibleWidthNorm > 0 &&
+            typeof restoreState.visibleHeightNorm === 'number' && restoreState.visibleHeightNorm > 0
+        ) {
+            if (restoreState.visibleWidthNorm >= 1 && restoreState.visibleHeightNorm >= 1) {
+                const relZoom = (typeof restoreState.fitZoom === 'number' && restoreState.fitZoom > 0 && typeof restoreState.zoom === 'number')
+                    ? (restoreState.zoom / restoreState.fitZoom)
+                    : (typeof restoreState.relativeZoom === 'number' ? restoreState.relativeZoom : 1);
+                targetZoom = fitZoom * relZoom;
+            } else {
+                const seenW = Math.min(1, restoreState.visibleWidthNorm);
+                const seenH = Math.min(1, restoreState.visibleHeightNorm);
+                const zoomByW = availW / (pW * seenW);
+                const zoomByH = availH / (pH * seenH);
+                targetZoom = Math.min(zoomByW, zoomByH);
+            }
+        } else if (typeof restoreState.relativeZoom === 'number' && Number.isFinite(restoreState.relativeZoom) && restoreState.relativeZoom > 0) {
+            targetZoom = fitZoom * restoreState.relativeZoom;
+        } else if (typeof restoreState.zoom === 'number' && Number.isFinite(restoreState.zoom) && restoreState.zoom > 0) {
+            targetZoom = restoreState.zoom;
+        } else {
+            targetZoom = fitZoom;
+        }
+
+        this.state.zoom = Math.max(minZ, Math.min(12, targetZoom));
+
+        if (sameViewport && typeof restoreState.panX === 'number' && typeof restoreState.panY === 'number') {
+            this.state.panX = restoreState.panX;
+            this.state.panY = restoreState.panY;
+        } else if (hasNormalizedCenter) {
+            this.state.panX = (availW / 2) - restoreState.centerX * (pW * this.state.zoom);
+            this.state.panY = topOffset + (availH / 2) - restoreState.centerY * (pH * this.state.zoom);
+        } else {
+            this.state.panX = (availW - pW * this.state.zoom) / 2;
+            this.state.panY = topOffset + (availH - pH * this.state.zoom) / 2;
+        }
+
+        this.clampPan();
+        return true;
+    }
+
     getRuntimeState() {
         const isOverlayOpen = this.dom.overlay && !this.dom.overlay.classList.contains('hidden');
         const isMinimized = this.dom.pill && !this.dom.pill.classList.contains('hidden');
@@ -777,6 +896,9 @@ class FluxPdfViewer {
         }
         const isCommentOpen = !!(this.dom.commentModal && !this.dom.commentModal.classList.contains('hidden'));
         const isTextOpen = !!(this.dom.textModal && !this.dom.textModal.classList.contains('hidden'));
+        const metrics = status === 'minimized' && this._minimizedViewState
+            ? this._minimizedViewState
+            : (this._captureNormalizedViewMetrics() || {});
         return {
             status,
             elementId: this.elementId,
@@ -784,6 +906,14 @@ class FluxPdfViewer {
             zoom: this.state.zoom || 1,
             panX: this.state.panX || 0,
             panY: this.state.panY || 0,
+            fitZoom: metrics.fitZoom,
+            relativeZoom: metrics.relativeZoom,
+            centerX: metrics.centerX,
+            centerY: metrics.centerY,
+            visibleWidthNorm: metrics.visibleWidthNorm,
+            visibleHeightNorm: metrics.visibleHeightNorm,
+            availW: metrics.availW,
+            availH: metrics.availH,
             splitMode: this.state.splitMode || null,
             lastSplitMode: this.state.lastSplitMode || null,
             coverTopbar: !!this.state.coverTopbar,
@@ -1011,13 +1141,22 @@ class FluxPdfViewer {
                 this.state.pageWidth = unscaled.width;
                 this.state.pageHeight = unscaled.height;
 
-                this.state.zoom = Math.max(this.getMinZoom(), Math.min(12, restoreState.zoom || 1));
-                this.state.panX = typeof restoreState.panX === 'number' ? restoreState.panX : 0;
-                this.state.panY = typeof restoreState.panY === 'number' ? restoreState.panY : 0;
+                this._pendingRestoreView = { ...restoreState };
+                if (this._restoreViewGuardTimer) clearTimeout(this._restoreViewGuardTimer);
+                this._restoreViewGuardTimer = setTimeout(() => {
+                    this._restoreViewGuardTimer = null;
+                    this._pendingRestoreView = null;
+                }, 550);
+
+                if (!this.applyNormalizedViewState(restoreState)) {
+                    this.state.zoom = Math.max(this.getMinZoom(), Math.min(12, restoreState.zoom || 1));
+                    this.state.panX = typeof restoreState.panX === 'number' ? restoreState.panX : 0;
+                    this.state.panY = typeof restoreState.panY === 'number' ? restoreState.panY : 0;
+                    this.clampPan();
+                }
                 this._lastFittedContainerW = this.dom.container ? this.dom.container.clientWidth : 0;
                 this._lastFittedContainerH = this.dom.container ? this.dom.container.clientHeight : 0;
                 this._lastFittedPage = targetPage;
-                this.clampPan();
                 this.updateZoomIndicator();
                 await this.renderPage(this.state.currentPage);
                 this._lastFittedContainerW = this.dom.container ? this.dom.container.clientWidth : 0;
@@ -1349,6 +1488,7 @@ class FluxPdfViewer {
     }
 
     async close() {
+        this._clearRestoreViewGuard();
         this.clearNavArrowsTimer();
         this.ui.hideEdgeHints();
         this.cancelPendingTransformUpdate();
@@ -1477,11 +1617,20 @@ class FluxPdfViewer {
             this.setSplitMode(null);
         }
 
+        const minMetrics = this._captureNormalizedViewMetrics() || {};
         this._minimizedViewState = {
             currentPage: this.state.currentPage || 1,
             zoom: this.state.zoom || 1,
             panX: this.state.panX || 0,
             panY: this.state.panY || 0,
+            fitZoom: minMetrics.fitZoom,
+            relativeZoom: minMetrics.relativeZoom,
+            centerX: minMetrics.centerX,
+            centerY: minMetrics.centerY,
+            visibleWidthNorm: minMetrics.visibleWidthNorm,
+            visibleHeightNorm: minMetrics.visibleHeightNorm,
+            availW: minMetrics.availW,
+            availH: minMetrics.availH,
             activeTool: this.state.activeTool || null,
             selectedAnnotId: this.state.selectedAnnotId || null,
             highlightColor: this.state.highlightColor || 'yellow',
@@ -1596,6 +1745,14 @@ class FluxPdfViewer {
                     zoom: minState.zoom || this.state.zoom || 1,
                     panX: minState.panX || 0,
                     panY: minState.panY || 0,
+                    fitZoom: minState.fitZoom,
+                    relativeZoom: minState.relativeZoom,
+                    centerX: minState.centerX,
+                    centerY: minState.centerY,
+                    visibleWidthNorm: minState.visibleWidthNorm,
+                    visibleHeightNorm: minState.visibleHeightNorm,
+                    availW: minState.availW,
+                    availH: minState.availH,
                     splitMode: targetSplitMode,
                     coverTopbar: !!minState.coverTopbar,
                     activeTool: minState.activeTool || null,
@@ -1839,11 +1996,26 @@ class FluxPdfViewer {
         this._annotRafPending = false;
     }
 
+    getFitZoom(allowOverscale = true) {
+        if (!this.state.pageWidth || !this.state.pageHeight || !this.dom.container) return 1;
+        const { width: containerW, height: containerH } = this.getAvailableViewportSize();
+        if (containerW < 1 || containerH < 1) return 1;
+        const padX = Math.min(36, containerW * 0.1);
+        const padY = Math.min(28, containerH * 0.1);
+        const availW = Math.max(1, containerW - padX);
+        const availH = Math.max(1, containerH - padY);
+        let target = Math.min(availW / this.state.pageWidth, availH / this.state.pageHeight);
+        if (!Number.isFinite(target) || target <= 0) return 1;
+        if (!allowOverscale && target > 1.25) target = 1.25;
+        return Math.max(0.0001, Math.min(target, 12));
+    }
+
     fitToViewport(allowOverscale = true, deferRender = false) {
         if (!this.state.pageWidth || !this.state.pageHeight || !this.dom.container) return;
         const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
         if (containerW < 1 || containerH < 1) return;
         if (!deferRender) {
+            this._clearRestoreViewGuard();
             this.clearAllTouchState();
         }
         const padX = Math.min(36, containerW * 0.1);
@@ -1874,6 +2046,7 @@ class FluxPdfViewer {
     }
 
     fitWidth() {
+        this._clearRestoreViewGuard();
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
         const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
@@ -1889,6 +2062,7 @@ class FluxPdfViewer {
     }
 
     fitHeight() {
+        this._clearRestoreViewGuard();
         if (!this.state.pageWidth || !this.state.pageHeight) return;
         this.clearAllTouchState();
         const { width: containerW, height: containerH, topOffset } = this.getAvailableViewportSize();
@@ -1939,6 +2113,7 @@ class FluxPdfViewer {
     }
 
     zoomAtPoint(factor, clientX, clientY) {
+        this._clearRestoreViewGuard();
         const rect = this.dom.container.getBoundingClientRect();
         const currentZoom = this.state.zoom;
         const minZ = this.getMinZoom();
@@ -1963,6 +2138,7 @@ class FluxPdfViewer {
 
     onPrevPage() {
         if (!this.pdfDoc) return;
+        this._clearRestoreViewGuard();
         this.ui.hideEdgeHints();
         this.showNavArrows();
         this.clearAllTouchState();
@@ -1980,6 +2156,7 @@ class FluxPdfViewer {
 
     onNextPage() {
         if (!this.pdfDoc) return;
+        this._clearRestoreViewGuard();
         this.ui.hideEdgeHints();
         this.showNavArrows();
         this.clearAllTouchState();
@@ -2003,6 +2180,7 @@ class FluxPdfViewer {
     handleGotoPage() {
         const targetPage = parseInt(this.dom.gotoInput.value);
         if (targetPage >= 1 && targetPage <= this.pdfDoc.numPages) {
+            this._clearRestoreViewGuard();
             this.ui.closeGotoModal();
             this.showNavArrows();
             if (targetPage !== this.state.currentPage) {
@@ -2138,6 +2316,7 @@ class FluxPdfViewer {
         if (e.target.closest('.pdf-toolbar, .pdf-nav-btn, .pdf-header, .pdf-search-bar, .pdf-zoom-popover, .modal-overlay, .annotation-comment-marker, .pdf-comment-size-control, .pdf-highlight-color-control, .pdf-highlight-height-control, .pdf-highlight-size-control, .pdf-text-style-control')) {
             return;
         }
+        this._clearRestoreViewGuard();
 
         if (e.pointerType === 'pen') {
             this.notifyStylusActivity(true);
@@ -2683,6 +2862,7 @@ class FluxPdfViewer {
             return;
         }
 
+        this._clearRestoreViewGuard();
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
             if (this._isTrackpadGesturing || (this._lastGestureEventTime && Date.now() - this._lastGestureEventTime < 120)) {
@@ -2728,6 +2908,7 @@ class FluxPdfViewer {
     handleGestureStart(e) {
         if (!this.pdfDoc) return;
         if (e.target && e.target.closest('.pdf-toolbar, .pdf-header, .modal-overlay')) return;
+        this._clearRestoreViewGuard();
         if (e.cancelable) e.preventDefault();
         if (this.isTouchScreenGestureActive()) return;
         this._isTrackpadGesturing = true;

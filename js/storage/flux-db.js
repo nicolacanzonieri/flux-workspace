@@ -189,7 +189,8 @@ const FluxDB = {
                 _splitBoards: true,
                 name: project.name || "Untitled Project",
                 activeBoardId: project.activeBoardId || null,
-                boardIds: boards.map(b => b.id)
+                boardIds: boards.map(b => b.id),
+                workspaceState: project.workspaceState || null
             };
 
             const boardsToWrite = [];
@@ -240,7 +241,8 @@ const FluxDB = {
                             resultProject = {
                                 name: meta.name,
                                 activeBoardId: meta.activeBoardId,
-                                boards: []
+                                boards: [],
+                                workspaceState: meta.workspaceState || null
                             };
                             this._knownStoredBoardIds.clear();
                             return;
@@ -258,7 +260,8 @@ const FluxDB = {
                                     resultProject = {
                                         name: meta.name,
                                         activeBoardId: meta.activeBoardId,
-                                        boards: validBoards
+                                        boards: validBoards,
+                                        workspaceState: meta.workspaceState || null
                                     };
                                 }
                             };
@@ -392,7 +395,10 @@ const FluxDB = {
                                 ? project.contentUpdatedAt
                                 : ((existing && typeof existing.contentUpdatedAt === 'number' && existing.contentUpdatedAt > 0)
                                     ? existing.contentUpdatedAt
-                                    : ((existing && existing.createdAt) || project.createdAt || now))
+                                    : ((existing && existing.createdAt) || project.createdAt || now)),
+                            workspaceState: project.workspaceState !== undefined
+                                ? project.workspaceState
+                                : (existing && existing.workspaceState !== undefined ? existing.workspaceState : null)
                         };
                         nodesStore.put(updatedNode);
                     };
@@ -493,7 +499,8 @@ const FluxDB = {
                             contentUpdatedAt: (typeof node.contentUpdatedAt === 'number' && node.contentUpdatedAt > 0)
                                 ? node.contentUpdatedAt
                                 : (node.updatedAt || node.createdAt || null),
-                            elementCount: this.countElements(orderedBoards)
+                            elementCount: this.countElements(orderedBoards),
+                            workspaceState: node.workspaceState || null
                         };
                     };
                 }
@@ -501,6 +508,29 @@ const FluxDB = {
         } catch (err) {
             console.warn("FluxDB loadWorkspaceProject failed:", err);
             return null;
+        }
+    },
+
+    async saveWorkspaceState(workspaceId, workspaceState, activeBoardId = undefined) {
+        if (!workspaceId) return false;
+        try {
+            await this._runTx(this.fsNodesStoreName, 'readwrite', (store) => {
+                const req = store.get(workspaceId);
+                req.onsuccess = () => {
+                    const existing = req.result;
+                    if (!existing) return;
+                    existing.workspaceState = workspaceState || null;
+                    if (activeBoardId !== undefined && activeBoardId !== null) {
+                        existing.activeBoardId = activeBoardId;
+                    }
+                    store.put(existing);
+                };
+                return req;
+            });
+            return true;
+        } catch (err) {
+            console.warn("FluxDB saveWorkspaceState failed:", err);
+            return false;
         }
     },
 

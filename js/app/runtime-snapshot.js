@@ -1,12 +1,363 @@
 /**
  * @object FluxAppSnapshot
- * @description Mixin managing runtime session snapshot persistence and restoration for FluxApp.
+ * @description Mixin managing runtime session snapshots and persistent cross-device
+ * workspace view state (open windows, PDF page/zoom/center, editor caret/scroll,
+ * split modes, and split-aware whiteboard camera) for FluxApp.
  */
 window.FluxAppSnapshot = {
+    adaptSplitModeToViewport(mode) {
+        if (!mode) return null;
+        const isLandscape = window.innerWidth >= window.innerHeight;
+        if (isLandscape && (mode === 'top' || mode === 'bottom')) {
+            return mode === 'top' ? 'left' : 'right';
+        }
+        if (!isLandscape && (mode === 'left' || mode === 'right')) {
+            return mode === 'left' ? 'top' : 'bottom';
+        }
+        return mode;
+    },
+
+    getWhiteboardViewState() {
+        const wb = this.whiteboard;
+        if (!wb) return null;
+        const baseView = wb.getState().view || {};
+        const canvasW = wb.canvas.clientWidth || wb._lastWindowWidth || window.innerWidth;
+        const canvasH = wb.canvas.clientHeight || wb._lastWindowHeight || window.innerHeight;
+        const vCenter = typeof wb.getVisibleCenterScreen === 'function'
+            ? wb.getVisibleCenterScreen()
+            : { x: canvasW / 2, y: canvasH / 2 };
+        const visibleCenterX = (vCenter.x - wb.view.offsetX) / wb.view.scale;
+        const visibleCenterY = (vCenter.y - wb.view.offsetY) / wb.view.scale;
+        const isSplitView = (Math.abs(vCenter.x - canvasW / 2) > 1 || Math.abs(vCenter.y - canvasH / 2) > 1);
+
+        let visibleW = canvasW;
+        let visibleH = canvasH;
+        if (this.pdfViewer && this.pdfViewer.isSplit && this.pdfViewer.isSplit()) {
+            const sm = this.pdfViewer.state.splitMode;
+            if (sm === 'left' || sm === 'right') visibleW = canvasW / 2;
+            else if (sm === 'top' || sm === 'bottom') visibleH = canvasH / 2;
+        } else if (this.isEditorSplit && this.isEditorSplit()) {
+            const sm = this.state.editorSplitMode;
+            if (sm === 'left' || sm === 'right') visibleW = canvasW / 2;
+            else if (sm === 'top' || sm === 'bottom') visibleH = canvasH / 2;
+        }
+
+        return {
+            ...baseView,
+            visibleCenterX,
+            visibleCenterY,
+            isSplitView,
+            visibleWidth: visibleW,
+            visibleHeight: visibleH
+        };
+    },
+
+    applyWhiteboardViewState(view) {
+        const wb = this.whiteboard;
+        if (!wb || !view) return;
+        if (
+            view.isSplitView &&
+            typeof view.visibleCenterX === 'number' && Number.isFinite(view.visibleCenterX) &&
+            typeof view.visibleCenterY === 'number' && Number.isFinite(view.visibleCenterY)
+        ) {
+            const scale = view.scale ? view.scale : 1;
+            wb.view.scale = Math.min(Math.max(scale, wb.config.minScale), wb.config.maxScale);
+            const canvasW = wb.canvas.clientWidth || wb._lastWindowWidth || window.innerWidth;
+            const canvasH = wb.canvas.clientHeight || wb._lastWindowHeight || window.innerHeight;
+            const vCenter = typeof wb.getVisibleCenterScreen === 'function'
+                ? wb.getVisibleCenterScreen()
+                : { x: canvasW / 2, y: canvasH / 2 };
+            wb.view.offsetX = vCenter.x - view.visibleCenterX * wb.view.scale;
+            wb.view.offsetY = vCenter.y - view.visibleCenterY * wb.view.scale;
+            wb._lastWindowWidth = canvasW;
+            wb._lastWindowHeight = canvasH;
+            if (wb.invalidateStaticLayer) wb.invalidateStaticLayer();
+            if (wb.invalidateSelectionLayer) wb.invalidateSelectionLayer();
+            wb.render();
+            return;
+        }
+        if (typeof wb.applySavedView === 'function') {
+            wb.applySavedView(view);
+        }
+    },
+
+    _restoreEditorCaretAndScrollWithTabletSupport({ savedCaret, savedScroll, fallbackScrollTop = null, pdfShouldFocus = false }) {
+        const ed = this.dom && this.dom.richEditor;
+        if (!ed || !this.isEditorOpen || !this.isEditorOpen()) return;
+
+        let userInteracted = false;
+        const onUserInteract = () => {
+            userInteracted = true;
+            if (typeof this._clearRestoredCaretIndicator === 'function') {
+                this._clearRestoredCaretIndicator();
+            }
+        };
+
+        const cleanupInteractListeners = () => {
+            ed.removeEventListener('pointerdown', onUserInteract, true);
+            ed.removeEventListener('touchstart', onUserInteract, true);
+            ed.removeEventListener('keydown', onUserInteract, true);
+            ed.removeEventListener('input', onUserInteract, true);
+        };
+
+        ed.addEventListener('pointerdown', onUserInteract, { once: true, capture: true });
+        ed.addEventListener('touchstart', onUserInteract, { once: true, capture: true, passive: true });
+        ed.addEventListener('keydown', onUserInteract, { once: true, capture: true });
+        ed.addEventListener('input', onUserInteract, { once: true, capture: true });
+
+        const applyCaretAndScroll = () => {
+            if (!this.isEditorOpen || !this.isEditorOpen() || !this.dom.richEditor || userInteracted) return;
+            if (savedCaret && typeof this._restoreCanonicalCaret === 'function') {
+                this._restoreCanonicalCaret(savedCaret);
+            }
+            if (savedScroll && typeof this._restoreEditorScrollAnchor === 'function') {
+                this._restoreEditorScrollAnchor(savedScroll);
+            } else if (typeof fallbackScrollTop === 'number' && this.dom.richEditorScroller) {
+                this.dom.richEditorScroller.scrollTop = fallbackScrollTop;
+            }
+        };
+
+        const syncFocusAndIndicator = () => {
+            if (!this.isEditorOpen || !this.isEditorOpen() || !this.dom.richEditor || userInteracted) return;
+
+            if (pdfShouldFocus && this.pdfViewer && this.pdfViewer.isSplit()) {
+                this.pdfViewer.focusViewer();
+                if (savedCaret && typeof this._showRestoredCaretIndicator === 'function') {
+                    this._showRestoredCaretIndicator();
+                }
+                return;
+            }
+
+            if (document.activeElement !== this.dom.richEditor) {
+                try {
+                    this.dom.richEditor.focus({ preventScroll: true });
+                } catch (_) {
+                    try { this.dom.richEditor.focus(); } catch (__) {}
+                }
+                // Some tablet browsers reset caret to start on focus(); re-apply immediately after.
+                applyCaretAndScroll();
+            }
+
+            if (document.activeElement === this.dom.richEditor) {
+                if (typeof this._clearRestoredCaretIndicator === 'function') {
+                    this._clearRestoredCaretIndicator();
+                }
+            } else if (savedCaret && typeof this._showRestoredCaretIndicator === 'function') {
+                // OS blocked programmatic focus (common on iPadOS Safari & Android Chrome after async load/import):
+                // show a blinking indicator at the exact saved cursor position until the user taps or types.
+                this._showRestoredCaretIndicator();
+            }
+        };
+
+        applyCaretAndScroll();
+        syncFocusAndIndicator();
+
+        requestAnimationFrame(() => {
+            if (userInteracted) {
+                cleanupInteractListeners();
+                return;
+            }
+            applyCaretAndScroll();
+            syncFocusAndIndicator();
+
+            setTimeout(() => {
+                if (userInteracted) {
+                    cleanupInteractListeners();
+                    return;
+                }
+                applyCaretAndScroll();
+                syncFocusAndIndicator();
+                this.scheduleEditorToolbarUpdate();
+                this.scheduleEditorKeyboardSync();
+
+                setTimeout(() => {
+                    if (!userInteracted) {
+                        if (document.activeElement !== this.dom.richEditor && typeof this._positionRestoredCaretIndicator === 'function' && this._reRestoredCaretEl) {
+                            this._positionRestoredCaretIndicator();
+                        }
+                    }
+                    cleanupInteractListeners();
+                }, 260);
+            }, 120);
+        });
+    },
+
+    captureWorkspaceState() {
+        if (this.isResetting || this._isRestoringSnapshot || this._isRestoringWorkspaceState || !this.state.boardActive) {
+            return null;
+        }
+
+        const boardView = this.getWhiteboardViewState();
+
+        let editor = null;
+        const isEditorOpen = !!(this.dom.editorOverlay && !this.dom.editorOverlay.classList.contains('hidden'));
+        if (isEditorOpen && this.state.editingElementId && this.dom.richEditor) {
+            editor = {
+                open: true,
+                type: 'rich',
+                elementId: this.state.editingElementId,
+                boardId: this.state.activeBoardId || null,
+                textAlign: this.state.editingTextAlignment || 'left',
+                splitMode: this.state.editorSplitMode || null,
+                coverTopbar: !!this.state.editorCoverTopbar,
+                zoomPct: (this.editorUI && typeof this.editorUI.getEditorZoom === 'function')
+                    ? this.editorUI.getEditorZoom()
+                    : 100,
+                caret: typeof this._captureCanonicalCaret === 'function' ? this._captureCanonicalCaret() : null,
+                scroll: typeof this._captureEditorScrollAnchor === 'function' ? this._captureEditorScrollAnchor() : null
+            };
+        }
+
+        let pdf = { status: 'closed' };
+        if (this.pdfViewer) {
+            const rawPdf = this.pdfViewer.getRuntimeState();
+            if (rawPdf && rawPdf.status && rawPdf.status !== 'closed') {
+                pdf = {
+                    status: rawPdf.status,
+                    elementId: rawPdf.elementId,
+                    currentPage: rawPdf.currentPage || 1,
+                    zoom: rawPdf.zoom || 1,
+                    panX: rawPdf.panX || 0,
+                    panY: rawPdf.panY || 0,
+                    fitZoom: rawPdf.fitZoom,
+                    relativeZoom: rawPdf.relativeZoom,
+                    centerX: rawPdf.centerX,
+                    centerY: rawPdf.centerY,
+                    visibleWidthNorm: rawPdf.visibleWidthNorm,
+                    visibleHeightNorm: rawPdf.visibleHeightNorm,
+                    availW: rawPdf.availW,
+                    availH: rawPdf.availH,
+                    splitMode: rawPdf.splitMode || null,
+                    lastSplitMode: rawPdf.lastSplitMode || null,
+                    coverTopbar: !!rawPdf.coverTopbar,
+                    lastInteracted: rawPdf.lastInteracted || 'pdf',
+                    activeTool: rawPdf.activeTool || null,
+                    highlightColor: rawPdf.highlightColor || 'yellow',
+                    highlightMode: rawPdf.highlightMode || 'rect',
+                    highlightLineHeight: rawPdf.highlightLineHeight || 16
+                };
+            }
+        }
+
+        return {
+            version: 1,
+            updatedAt: Date.now(),
+            activeBoardId: this.state.activeBoardId || null,
+            boardView,
+            editor,
+            lastEditorSplitMode: this.state.lastEditorSplitMode || null,
+            pdf,
+            lastPdfSplitMode: (this.pdfViewer && this.pdfViewer.state.lastClosedSplitMode) || null
+        };
+    },
+
+    async restoreWorkspaceState(wsState) {
+        if (!wsState || typeof wsState !== 'object') return;
+        this._isRestoringWorkspaceState = true;
+        try {
+            if (wsState.lastEditorSplitMode) {
+                this.state.lastEditorSplitMode = wsState.lastEditorSplitMode;
+            }
+            if (wsState.lastPdfSplitMode && this.pdfViewer) {
+                this.pdfViewer.state.lastClosedSplitMode = wsState.lastPdfSplitMode;
+            }
+
+            const hasPdf = !!(wsState.pdf && wsState.pdf.status && wsState.pdf.status !== 'closed' && wsState.pdf.elementId && this.pdfViewer);
+            const hasEditor = !!(wsState.editor && wsState.editor.open && wsState.editor.elementId && this.whiteboard);
+
+            let pdfSplitMode = (hasPdf && wsState.pdf.splitMode)
+                ? this.adaptSplitModeToViewport(wsState.pdf.splitMode)
+                : null;
+            let editorSplitMode = (hasEditor && wsState.editor.splitMode)
+                ? this.adaptSplitModeToViewport(wsState.editor.splitMode)
+                : null;
+
+            // Keep dual split overlays on opposite halves if both are open
+            if (pdfSplitMode && hasEditor && (!editorSplitMode || editorSplitMode === pdfSplitMode)) {
+                editorSplitMode = this.getOppositeSplitMode(pdfSplitMode);
+            } else if (editorSplitMode && hasPdf && wsState.pdf.status === 'open' && (!pdfSplitMode || pdfSplitMode === editorSplitMode)) {
+                pdfSplitMode = this.getOppositeSplitMode(editorSplitMode);
+            }
+
+            if (hasPdf) {
+                let pdfEl = this.whiteboard ? this.whiteboard.elements.find(el => el.id === wsState.pdf.elementId) : null;
+                if (!pdfEl && this.project && Array.isArray(this.project.boards)) {
+                    for (const b of this.project.boards) {
+                        const found = (b.elements || []).find(el => el.id === wsState.pdf.elementId);
+                        if (found) { pdfEl = found; break; }
+                    }
+                }
+                if (pdfEl) {
+                    const pdfRestorePayload = {
+                        ...wsState.pdf,
+                        splitMode: pdfSplitMode,
+                        lastSplitMode: wsState.pdf.lastSplitMode ? this.adaptSplitModeToViewport(wsState.pdf.lastSplitMode) : null
+                    };
+                    if (pdfRestorePayload.status === 'open' && !pdfRestorePayload.splitMode) {
+                        this.dom.editBar.classList.add('hidden');
+                        this.dom.toolbar.classList.add('hidden');
+                    }
+                    await this.pdfViewer.open(pdfEl, pdfRestorePayload);
+                }
+            }
+
+            if (hasEditor) {
+                const editEl = this.whiteboard.elements.find(el => el.id === wsState.editor.elementId);
+                if (editEl && editEl.type === 'text') {
+                    this.whiteboard.interaction.selectedElements = [editEl];
+                    this.updateEditBar();
+                    if (wsState.editor.textAlign) {
+                        editEl.textAlign = wsState.editor.textAlign;
+                    }
+                    if (typeof wsState.editor.zoomPct === 'number' && this.editorUI && typeof this.editorUI.applyEditorZoom === 'function') {
+                        this.editorUI.applyEditorZoom(wsState.editor.zoomPct, false);
+                    }
+                    if (editorSplitMode) {
+                        this.setEditorSplitMode(editorSplitMode);
+                    }
+                    if (typeof wsState.editor.coverTopbar === 'boolean') {
+                        this.setEditorCoverTopbar(wsState.editor.coverTopbar, false);
+                    }
+
+                    const prevLastEditorSplit = this.state.lastEditorSplitMode;
+                    if (!editorSplitMode) {
+                        this.state.lastEditorSplitMode = null;
+                    }
+                    this.openEditor({ skipAutoFocus: true });
+                    this.state.lastEditorSplitMode = prevLastEditorSplit;
+
+                    this.setTextAlignmentInEditor(wsState.editor.textAlign || 'left', true);
+
+                    const pdfShouldFocus = !!(
+                        hasPdf &&
+                        wsState.pdf.status === 'open' &&
+                        wsState.pdf.lastInteracted === 'pdf' &&
+                        this.pdfViewer &&
+                        this.pdfViewer.isSplit()
+                    );
+
+                    this._restoreEditorCaretAndScrollWithTabletSupport({
+                        savedCaret: wsState.editor.caret || null,
+                        savedScroll: wsState.editor.scroll || null,
+                        pdfShouldFocus
+                    });
+                }
+            }
+
+            if (this.whiteboard && wsState.boardView) {
+                this.applyWhiteboardViewState(wsState.boardView);
+            }
+        } catch (err) {
+            console.warn('Error restoring workspace state:', err);
+        } finally {
+            this._isRestoringWorkspaceState = false;
+        }
+    },
+
     captureRuntimeSnapshot() {
         if (this.isResetting || this._isRestoringSnapshot || !this.state.boardActive) return null;
 
-        const boardView = this.whiteboard ? this.whiteboard.getState().view : null;
+        const boardView = this.getWhiteboardViewState();
         const selectedElementIds = this.whiteboard
             ? this.whiteboard.interaction.selectedElements.map(el => el.id).filter(id => id !== undefined && id !== null)
             : [];
@@ -21,6 +372,11 @@ window.FluxAppSnapshot = {
                 textAlign: this.state.editingTextAlignment || 'left',
                 splitMode: this.state.editorSplitMode || null,
                 coverTopbar: !!this.state.editorCoverTopbar,
+                zoomPct: (this.editorUI && typeof this.editorUI.getEditorZoom === 'function')
+                    ? this.editorUI.getEditorZoom()
+                    : 100,
+                caret: typeof this._captureCanonicalCaret === 'function' ? this._captureCanonicalCaret() : null,
+                scroll: typeof this._captureEditorScrollAnchor === 'function' ? this._captureEditorScrollAnchor() : null,
                 scrollTop: this.dom.richEditorScroller ? (this.dom.richEditorScroller.scrollTop || 0) : 0
             };
         }
@@ -86,6 +442,9 @@ window.FluxAppSnapshot = {
         this.runtimeSnapshotTimeout = setTimeout(() => {
             this.saveRuntimeSnapshot();
         }, delay);
+        if (typeof this.scheduleWorkspaceStateSave === 'function') {
+            this.scheduleWorkspaceStateSave(delay);
+        }
     },
 
     loadRuntimeSnapshot() {
@@ -164,9 +523,6 @@ window.FluxAppSnapshot = {
             this.loadProjectAndStart(false);
 
             if (this.whiteboard) {
-                if (snapshot.boardView) {
-                    this.whiteboard.applySavedView(snapshot.boardView);
-                }
                 if (snapshot.activeTool) {
                     this.selectTool(snapshot.activeTool);
                 }
@@ -197,11 +553,15 @@ window.FluxAppSnapshot = {
                     }
                 }
                 if (pdfEl) {
-                    if (snapshot.pdf.status === 'open' && !snapshot.pdf.splitMode) {
+                    const adaptedPdf = {
+                        ...snapshot.pdf,
+                        splitMode: snapshot.pdf.splitMode ? this.adaptSplitModeToViewport(snapshot.pdf.splitMode) : null
+                    };
+                    if (adaptedPdf.status === 'open' && !adaptedPdf.splitMode) {
                         this.dom.editBar.classList.add('hidden');
                         this.dom.toolbar.classList.add('hidden');
                     }
-                    await this.pdfViewer.open(pdfEl, snapshot.pdf);
+                    await this.pdfViewer.open(pdfEl, adaptedPdf);
                 }
             }
 
@@ -213,33 +573,53 @@ window.FluxAppSnapshot = {
                     if (snapshot.editor.textAlign) {
                         editEl.textAlign = snapshot.editor.textAlign;
                     }
-                    if (snapshot.editor.splitMode) {
-                        this.setEditorSplitMode(snapshot.editor.splitMode);
+                    if (typeof snapshot.editor.zoomPct === 'number' && this.editorUI && typeof this.editorUI.applyEditorZoom === 'function') {
+                        this.editorUI.applyEditorZoom(snapshot.editor.zoomPct, false);
+                    }
+                    const adaptedEditorSplit = snapshot.editor.splitMode
+                        ? this.adaptSplitModeToViewport(snapshot.editor.splitMode)
+                        : null;
+                    if (adaptedEditorSplit) {
+                        this.setEditorSplitMode(adaptedEditorSplit);
                     }
                     if (typeof snapshot.editor.coverTopbar === 'boolean') {
                         this.setEditorCoverTopbar(snapshot.editor.coverTopbar, false);
                     }
-                    this.openEditor();
+
+                    const prevLastEditorSplit = this.state.lastEditorSplitMode;
+                    if (!adaptedEditorSplit) {
+                        this.state.lastEditorSplitMode = null;
+                    }
+                    this.openEditor({ skipAutoFocus: true });
+                    this.state.lastEditorSplitMode = prevLastEditorSplit;
+
                     if (this.dom.richEditor && window.FluxRichEditorCodec) {
                         this.dom.richEditor.innerHTML = window.FluxRichEditorCodec.markdownToHtml(snapshot.editor.text ?? '');
                         this._ensureRootNormalized();
                         this._resetEditorHistory();
                         this.setTextAlignmentInEditor(snapshot.editor.textAlign || 'left', true);
                         this.syncLiveTextPreview(true);
-                        const st = snapshot.editor.scrollTop || 0;
-                        setTimeout(() => {
-                            if (snapshot.pdf && snapshot.pdf.lastInteracted === 'pdf' && this.pdfViewer && this.pdfViewer.isSplit()) {
-                                this.pdfViewer.focusViewer();
-                            } else {
-                                try { this.dom.richEditor.focus({ preventScroll: true }); } catch (_) { this.dom.richEditor.focus(); }
-                            }
-                            if (this.dom.richEditorScroller) {
-                                this.dom.richEditorScroller.scrollTop = st;
-                            }
-                            this.scheduleEditorToolbarUpdate();
-                        }, 120);
+
+                        const pdfShouldFocus = !!(
+                            snapshot.pdf &&
+                            snapshot.pdf.status === 'open' &&
+                            snapshot.pdf.lastInteracted === 'pdf' &&
+                            this.pdfViewer &&
+                            this.pdfViewer.isSplit()
+                        );
+
+                        this._restoreEditorCaretAndScrollWithTabletSupport({
+                            savedCaret: snapshot.editor.caret || null,
+                            savedScroll: snapshot.editor.scroll || null,
+                            fallbackScrollTop: snapshot.editor.scrollTop || 0,
+                            pdfShouldFocus
+                        });
                     }
                 }
+            }
+
+            if (this.whiteboard && snapshot.boardView) {
+                this.applyWhiteboardViewState(snapshot.boardView);
             }
 
             if (snapshot.settingsOpen && this.dom.settingsModal) {
