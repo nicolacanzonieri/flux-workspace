@@ -23,6 +23,8 @@ window.FluxAppEditor = {
     _rePendingTabFromBeforeInput: false,
     _reExitInlineCode: null,
     _reExitInlineCodeSnapshot: null,
+    _reExitUnderline: null,
+    _reExitUnderlineSnapshot: null,
 
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
@@ -1237,6 +1239,7 @@ window.FluxAppEditor = {
         this._reIsApplyingHistory = true;
         this._dismissPopoversForHistory();
         this.clearInlineCodeExitState();
+        this.clearUnderlineExitState();
         try {
             const current = this._reUndoStack.pop();
             this._reRedoStack.push(current);
@@ -1261,6 +1264,7 @@ window.FluxAppEditor = {
         this._reIsApplyingHistory = true;
         this._dismissPopoversForHistory();
         this.clearInlineCodeExitState();
+        this.clearUnderlineExitState();
         try {
             const next = this._reRedoStack.pop();
             this._reUndoStack.push(next);
@@ -1586,6 +1590,7 @@ window.FluxAppEditor = {
         this._reLastTabHandledAt = 0;
         this._rePendingTabFromBeforeInput = false;
         this.clearInlineCodeExitState();
+        this.clearUnderlineExitState();
         this.state.editingElementId = el.id;
         const currentAlign = el.textAlign || 'left';
         this.setTextAlignmentInEditor(currentAlign, true);
@@ -1707,6 +1712,7 @@ window.FluxAppEditor = {
         this._reLastTabHandledAt = 0;
         this._rePendingTabFromBeforeInput = false;
         this.clearInlineCodeExitState();
+        this.clearUnderlineExitState();
         this._reEditingMathNode = null;
         this._reEditingLinkNode = null;
         this.state.lastEditorSplitMode = this.state.editorSplitMode || null;
@@ -2340,6 +2346,339 @@ window.FluxAppEditor = {
         this._reExitInlineCodeSnapshot = null;
     },
 
+    clearUnderlineExitState() {
+        this._reExitUnderline = null;
+        this._reExitUnderlineSnapshot = null;
+    },
+
+    _getCurrentInlineUnderline(range = null) {
+        const ed = this._getRichEditor();
+        const r = range || this._getSelectionRange();
+        if (!ed || !r || this._getCurrentCodeBlock(r.startContainer)) return null;
+        const startEl = r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentNode : r.startContainer;
+        if (!startEl || typeof startEl.closest !== 'function') return null;
+        const uEl = startEl.closest('u, ins');
+        if (uEl && ed.contains(uEl)) return uEl;
+        let cur = startEl;
+        while (cur && cur !== ed) {
+            if (cur.nodeType === Node.ELEMENT_NODE && cur.tagName.toLowerCase() === 'span') {
+                const td = ((cur.style && (cur.style.textDecoration || cur.style.textDecorationLine)) || '').toLowerCase();
+                if (td.includes('underline')) return cur;
+            }
+            cur = cur.parentNode;
+        }
+        return null;
+    },
+
+    _isAtEndOfInlineEl(range, el) {
+        if (!range || !range.collapsed || !el || !el.contains(range.startContainer)) return false;
+        const afterR = document.createRange();
+        afterR.setStart(range.startContainer, range.startOffset);
+        afterR.setEnd(el, el.childNodes.length);
+        return afterR.toString().replace(/\u200B/g, '') === '';
+    },
+
+    _isAtInlineElExitPoint(range, el) {
+        const ed = this._getRichEditor();
+        if (!ed || !range || !range.collapsed || !el || !ed.contains(el)) return false;
+
+        if (this._isAtEndOfInlineEl(range, el)) return true;
+
+        const parent = el.parentNode;
+        if (!parent) return false;
+        const elIdx = Array.prototype.indexOf.call(parent.childNodes, el);
+        if (range.startContainer === parent && range.startOffset === elIdx + 1) return true;
+
+        const next = el.nextSibling;
+        if (next && next.nodeType === Node.TEXT_NODE && range.startContainer === next) {
+            if (range.startOffset === 0 || /^\u200B+$/.test(next.nodeValue || '')) return true;
+            if (/^\u200B+$/.test(next.nodeValue.slice(0, range.startOffset))) return true;
+        }
+        if (next && next.nodeType === Node.ELEMENT_NODE &&
+            /^(strong|b|em|i|s|del|strike)$/.test(next.tagName.toLowerCase()) &&
+            next.contains(range.startContainer) &&
+            /^\u200B+$/.test(next.textContent || '')) {
+            return true;
+        }
+        return false;
+    },
+
+    _syncUnderlineExitState() {
+        if (!this._reExitUnderline) return;
+        const range = this._getSelectionRange();
+        if (!range || !this._isAtInlineElExitPoint(range, this._reExitUnderline)) {
+            this.clearUnderlineExitState();
+        }
+    },
+
+    _getInnerFormatTags(node, boundaryEl) {
+        const tags = [];
+        const seen = new Set();
+        let cur = node && node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+        while (cur && cur !== boundaryEl) {
+            if (cur.nodeType === Node.ELEMENT_NODE) {
+                const t = cur.tagName.toLowerCase();
+                let canon = null;
+                if (t === 'strong' || t === 'b') canon = 'strong';
+                else if (t === 'em' || t === 'i') canon = 'em';
+                else if (t === 's' || t === 'del' || t === 'strike') canon = 's';
+                if (canon && !seen.has(canon)) {
+                    seen.add(canon);
+                    tags.unshift(canon);
+                }
+            }
+            cur = cur.parentNode;
+        }
+        return tags;
+    },
+
+    _exitInlineUnderline(uEl, range = null) {
+        const ed = this._getRichEditor();
+        if (!ed || !uEl || !ed.contains(uEl)) return;
+
+        const cleanText = (uEl.textContent || '').replace(/\u200B/g, '');
+        if (!cleanText) {
+            const parent = uEl.parentNode;
+            if (!parent) return;
+            const idx = Array.prototype.indexOf.call(parent.childNodes, uEl);
+            uEl.remove();
+            const nr = document.createRange();
+            if (parent.childNodes.length === 0) {
+                parent.appendChild(document.createElement('br'));
+                nr.setStart(parent, 0);
+            } else {
+                const prev = parent.childNodes[idx - 1];
+                const next = parent.childNodes[idx];
+                if (prev && prev.nodeType === Node.TEXT_NODE) {
+                    nr.setStart(prev, prev.nodeValue.length);
+                } else if (next && next.nodeType === Node.TEXT_NODE) {
+                    nr.setStart(next, 0);
+                } else {
+                    nr.setStart(parent, Math.min(idx, parent.childNodes.length));
+                }
+            }
+            nr.collapse(true);
+            const sel = window.getSelection();
+            if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+            this.clearUnderlineExitState();
+            return;
+        }
+
+        const r = range || this._getSelectionRange();
+        const innerTags = r ? this._getInnerFormatTags(r.startContainer, uEl) : [];
+
+        const makeAnchor = () => {
+            const anchor = document.createTextNode('\u200B');
+            let node = anchor;
+            for (let i = innerTags.length - 1; i >= 0; i--) {
+                const w = document.createElement(innerTags[i]);
+                w.appendChild(node);
+                node = w;
+            }
+            return { anchor, node };
+        };
+
+        if (r && r.collapsed && !this._isAtEndOfInlineEl(r, uEl)) {
+            const preR = document.createRange();
+            preR.selectNodeContents(uEl);
+            preR.setEnd(r.startContainer, r.startOffset);
+            if (preR.toString().replace(/\u200B/g, '') === '') {
+                const { anchor, node } = makeAnchor();
+                uEl.before(node);
+                this._placeCaret(anchor, true);
+                this.clearUnderlineExitState();
+                return;
+            }
+
+            // Split <u> at the caret so text typed here is not underlined
+            const afterR = document.createRange();
+            afterR.setStart(r.startContainer, r.startOffset);
+            afterR.setEnd(uEl, uEl.childNodes.length);
+            const afterFrag = afterR.extractContents();
+
+            const afterU = uEl.cloneNode(false);
+            afterU.appendChild(afterFrag);
+            const { anchor, node } = makeAnchor();
+
+            uEl.after(afterU);
+            uEl.after(node);
+            this._placeCaret(anchor, true);
+            this._reExitUnderline = uEl;
+            this._reExitUnderlineSnapshot = uEl.textContent || '';
+            this._saveEditorSelection();
+            return;
+        }
+
+        // Trim trailing ZWSP inside <u> so exit snapshot matches cleanly
+        const last = uEl.lastChild;
+        if (last && last.nodeType === Node.TEXT_NODE && /\u200B+$/.test(last.nodeValue)) {
+            last.nodeValue = last.nodeValue.replace(/\u200B+$/, '');
+        }
+
+        const after = uEl.nextSibling;
+        if (innerTags.length === 0 && after && after.nodeType === Node.TEXT_NODE) {
+            if (/^\u200B+$/.test(after.nodeValue || '')) {
+                this._placeCaret(after, true);
+            } else {
+                const nr = document.createRange();
+                nr.setStart(after, 0);
+                nr.collapse(true);
+                const sel = window.getSelection();
+                if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+            }
+        } else {
+            const { anchor, node } = makeAnchor();
+            uEl.after(node);
+            this._placeCaret(anchor, true);
+        }
+
+        this._reExitUnderline = uEl;
+        this._reExitUnderlineSnapshot = uEl.textContent || '';
+        this._saveEditorSelection();
+    },
+
+    _insertTextAfterInlineUnderline(uEl, rawData) {
+        if (!uEl || !uEl.parentNode || !rawData) return false;
+        const after = uEl.nextSibling;
+        let targetTextNode = null;
+        let trailingText = '';
+
+        if (after && after.nodeType === Node.ELEMENT_NODE &&
+            /^(strong|b|em|i|s|del|strike)$/.test(after.tagName.toLowerCase()) &&
+            /^\u200B+$/.test(after.textContent || '')) {
+            let inner = after;
+            while (inner.firstElementChild &&
+                /^(strong|b|em|i|s|del|strike)$/.test(inner.firstElementChild.tagName.toLowerCase())) {
+                inner = inner.firstElementChild;
+            }
+            if (inner.firstChild && inner.firstChild.nodeType === Node.TEXT_NODE) {
+                inner.firstChild.nodeValue = '';
+                targetTextNode = inner.firstChild;
+            } else {
+                targetTextNode = document.createTextNode('');
+                inner.appendChild(targetTextNode);
+            }
+        } else if (after && after.nodeType === Node.TEXT_NODE) {
+            if (/^\u200B+$/.test(after.nodeValue || '')) {
+                after.nodeValue = '';
+            } else {
+                after.nodeValue = (after.nodeValue || '').replace(/^\u200B+/, '');
+            }
+            targetTextNode = after;
+            trailingText = after.nodeValue;
+        } else {
+            targetTextNode = document.createTextNode('');
+            uEl.after(targetTextNode);
+        }
+
+        if (!trailingText) {
+            let sib = targetTextNode.nextSibling;
+            while (sib) {
+                const t = (sib.textContent || '').replace(/\u200B/g, '');
+                if (t.length > 0) {
+                    trailingText = t;
+                    break;
+                }
+                if (sib.nodeType === Node.ELEMENT_NODE && sib.tagName === 'BR') break;
+                sib = sib.nextSibling;
+            }
+        }
+
+        let textToInsert = rawData;
+        if (textToInsert.endsWith(' ') && (!trailingText || /^\s/.test(trailingText))) {
+            textToInsert = textToInsert.slice(0, -1) + '\u00A0';
+        }
+        textToInsert = textToInsert.replace(/ {2,}/g, (m) => m.slice(0, -1) + '\u00A0');
+
+        targetTextNode.nodeValue = textToInsert + targetTextNode.nodeValue;
+        const nr = document.createRange();
+        nr.setStart(targetTextNode, textToInsert.length);
+        nr.collapse(true);
+        const sel = window.getSelection();
+        if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(nr);
+        }
+        return true;
+    },
+
+    _flushLeakedUnderlineSuffix() {
+        const ed = this._getRichEditor();
+        const uEl = this._reExitUnderline;
+        const snapshot = this._reExitUnderlineSnapshot;
+        if (!ed || !uEl || !ed.contains(uEl) || snapshot === null) {
+            this.clearUnderlineExitState();
+            return false;
+        }
+        const curText = uEl.textContent || '';
+        if (curText.length > snapshot.length && curText.startsWith(snapshot)) {
+            const extra = curText.slice(snapshot.length);
+            const last = uEl.lastChild;
+            if (last && last.nodeType === Node.TEXT_NODE && last.nodeValue.length >= extra.length && last.nodeValue.endsWith(extra)) {
+                last.nodeValue = last.nodeValue.slice(0, last.nodeValue.length - extra.length);
+                this._insertTextAfterInlineUnderline(uEl, extra);
+                this.clearUnderlineExitState();
+                return true;
+            }
+        }
+        this.clearUnderlineExitState();
+        return false;
+    },
+
+    _toggleUnderline() {
+        const ed = this._getRichEditor();
+        const range = this._getSelectionRange();
+        if (!ed || !range || this._getCurrentCodeBlock()) return;
+
+        if (!range.collapsed) {
+            this.clearUnderlineExitState();
+            document.execCommand('underline', false, null);
+            return;
+        }
+
+        const existingU = this._getCurrentInlineUnderline(range);
+        if (existingU) {
+            // Re-activate underline cleanly if user toggled off then back on at the same edge
+            if (this._reExitUnderline === existingU && this._isAtEndOfInlineEl(range, existingU)) {
+                this.clearUnderlineExitState();
+                this._placeCaret(existingU, true);
+                return;
+            }
+            this._exitInlineUnderline(existingU, range);
+            return;
+        }
+
+        // Caret stayed in the ZWSP/wrapper anchor right after <u>: re-enter <u> instead of nesting/duplicating
+        if (this._reExitUnderline && ed.contains(this._reExitUnderline) &&
+            this._isAtInlineElExitPoint(range, this._reExitUnderline)) {
+            const exitU = this._reExitUnderline;
+            const next = exitU.nextSibling;
+            this.clearUnderlineExitState();
+            if (next && (
+                (next.nodeType === Node.TEXT_NODE && /^\u200B+$/.test(next.nodeValue || '')) ||
+                (next.nodeType === Node.ELEMENT_NODE &&
+                    /^(strong|b|em|i|s|del|strike)$/.test(next.tagName.toLowerCase()) &&
+                    /^\u200B+$/.test(next.textContent || ''))
+            )) {
+                next.remove();
+            }
+            this._placeCaret(exitU, true);
+            return;
+        }
+
+        this.clearUnderlineExitState();
+        const block = this._getClosestBlock(range.startContainer);
+        if (block && this._removeLonePlaceholderBr(block)) {
+            range.setStart(block, 0);
+            range.collapse(true);
+        }
+        const u = document.createElement('u');
+        const zw = document.createTextNode('\u200B');
+        u.appendChild(zw);
+        range.insertNode(u);
+        this._placeCaret(zw, true);
+    },
+
     _isAtEndOfInlineCode(range, codeEl) {
         if (!range || !range.collapsed || !codeEl || !codeEl.contains(range.startContainer)) return false;
         const afterR = document.createRange();
@@ -2515,8 +2854,14 @@ window.FluxAppEditor = {
     },
 
     handleEditorCompositionEnd() {
-        if (!this._reExitInlineCode) return;
-        if (this._flushLeakedInlineCodeSuffix()) {
+        let flushed = false;
+        if (this._reExitInlineCode) {
+            flushed = this._flushLeakedInlineCodeSuffix() || flushed;
+        }
+        if (this._reExitUnderline) {
+            flushed = this._flushLeakedUnderlineSuffix() || flushed;
+        }
+        if (flushed) {
             this._ensureRootNormalized();
             this._afterEditorMutation(true);
         }
@@ -3286,7 +3631,6 @@ window.FluxAppEditor = {
         switch (type) {
             case 'bold':
             case 'italic':
-            case 'underline':
             case 'strike': {
                 if (this._reExitInlineCode) {
                     const exitCode = this._reExitInlineCode;
@@ -3296,13 +3640,43 @@ window.FluxAppEditor = {
                     }
                     this.clearInlineCodeExitState();
                 }
+                if (this._reExitUnderline) {
+                    const exitU = this._reExitUnderline;
+                    const r = this._getSelectionRange();
+                    if (r && this._isAtEndOfInlineEl(r, exitU)) {
+                        this._exitInlineUnderline(exitU, r);
+                    }
+                    this.clearUnderlineExitState();
+                }
                 if (!inCode) {
                     const cmd = type === 'strike' ? 'strikeThrough' : type;
                     document.execCommand(cmd, false, null);
                 }
                 break;
             }
+            case 'underline': {
+                if (this._reExitInlineCode) {
+                    const exitCode = this._reExitInlineCode;
+                    const r = this._getSelectionRange();
+                    if (r && this._isAtEndOfInlineCode(r, exitCode)) {
+                        this._exitInlineCode(exitCode);
+                    }
+                    this.clearInlineCodeExitState();
+                }
+                if (!inCode) {
+                    this._toggleUnderline();
+                }
+                break;
+            }
             case 'inline-code':
+                if (this._reExitUnderline) {
+                    const exitU = this._reExitUnderline;
+                    const r = this._getSelectionRange();
+                    if (r && this._isAtEndOfInlineEl(r, exitU)) {
+                        this._exitInlineUnderline(exitU, r);
+                    }
+                    this.clearUnderlineExitState();
+                }
                 this._toggleInlineCode();
                 break;
             case 'h1':
@@ -3360,6 +3734,8 @@ window.FluxAppEditor = {
         const ed = this._getRichEditor();
         if (!ed || !this.editorUI) return;
 
+        this._syncUnderlineExitState();
+
         const range = this._getSelectionRange();
         if (!range) {
             this.editorUI.updateTableBarState(false);
@@ -3390,7 +3766,15 @@ window.FluxAppEditor = {
         if (!inCodeBlock) {
             try { bold = document.queryCommandState('bold'); } catch (_) {}
             try { italic = document.queryCommandState('italic'); } catch (_) {}
-            try { underline = document.queryCommandState('underline'); } catch (_) {}
+            if (range.collapsed) {
+                const underlineEl = this._getCurrentInlineUnderline(range);
+                underline = !!(
+                    underlineEl &&
+                    !(this._reExitUnderline === underlineEl && this._isAtEndOfInlineEl(range, underlineEl))
+                );
+            } else {
+                try { underline = document.queryCommandState('underline'); } catch (_) {}
+            }
             try { strike = document.queryCommandState('strikeThrough'); } catch (_) {}
         }
 
@@ -3743,6 +4127,30 @@ window.FluxAppEditor = {
                 this.clearInlineCodeExitState();
             }
         }
+
+        // Guarantee the next typed character after disabling underline is always inserted outside <u>
+        if (this._reExitUnderline) {
+            const exitU = this._reExitUnderline;
+            const range = this._getSelectionRange();
+            if (!range || !this._isAtInlineElExitPoint(range, exitU)) {
+                this.clearUnderlineExitState();
+            } else if (e.inputType === 'insertText' && typeof e.data === 'string' && e.data.length > 0 && !e.data.includes('\n')) {
+                if (e.cancelable) {
+                    e.preventDefault();
+                    this._pushEditorUndoSnapshot(true);
+                    this._insertTextAfterInlineUnderline(exitU, e.data);
+                    this.clearUnderlineExitState();
+                    this._ensureRootNormalized();
+                    this._afterEditorMutation(true);
+                    return;
+                }
+            } else if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+                if (this._isAtEndOfInlineEl(range, exitU)) {
+                    this._exitInlineUnderline(exitU, range);
+                }
+                this.clearUnderlineExitState();
+            }
+        }
     },
 
     handleEditorKeydown(e) {
@@ -3778,6 +4186,24 @@ window.FluxAppEditor = {
                 e.key === 'Backspace' || e.key === 'Delete'
             ) {
                 this.clearInlineCodeExitState();
+            }
+        }
+
+        if (this._reExitUnderline) {
+            if (e.key === 'Enter') {
+                const exitU = this._reExitUnderline;
+                const r = this._getSelectionRange();
+                if (r && this._isAtEndOfInlineEl(r, exitU)) {
+                    this._exitInlineUnderline(exitU, r);
+                }
+                this.clearUnderlineExitState();
+            } else if (
+                e.key === 'ArrowLeft' || e.key === 'ArrowRight' ||
+                e.key === 'ArrowUp' || e.key === 'ArrowDown' ||
+                e.key === 'Home' || e.key === 'End' ||
+                e.key === 'Backspace' || e.key === 'Delete'
+            ) {
+                this.clearUnderlineExitState();
             }
         }
 
@@ -4307,6 +4733,9 @@ window.FluxAppEditor = {
         if (this._reExitInlineCode) {
             this._flushLeakedInlineCodeSuffix();
         }
+        if (this._reExitUnderline) {
+            this._flushLeakedUnderlineSuffix();
+        }
         const pre = this._getCurrentCodeBlock();
         if (pre) {
             const codeEl = pre.querySelector('code');
@@ -4710,6 +5139,26 @@ window.FluxAppEditor = {
             this.clearInlineCodeExitState();
         }
 
+        if (this._reExitUnderline) {
+            const exitU = this._reExitUnderline;
+            const r = this._getSelectionRange();
+            if (r && this._isAtInlineElExitPoint(r, exitU)) {
+                let after = exitU.nextSibling;
+                if (!after || after.nodeType !== Node.TEXT_NODE) {
+                    after = document.createTextNode('');
+                    exitU.after(after);
+                } else if (/^\u200B+$/.test(after.nodeValue || '')) {
+                    after.nodeValue = '';
+                }
+                const nr = document.createRange();
+                nr.setStart(after, 0);
+                nr.collapse(true);
+                const sel = window.getSelection();
+                if (sel) { sel.removeAllRanges(); sel.addRange(nr); }
+            }
+            this.clearUnderlineExitState();
+        }
+
         const extractPlainFromHtml = (rawHtml) => {
             if (!rawHtml) return '';
             try {
@@ -4987,6 +5436,7 @@ window.FluxAppEditor = {
     },
 
     handleEditorClick(e) {
+        this.clearUnderlineExitState();
         const target = e.target;
         if (!target || typeof target.closest !== 'function') return;
 
