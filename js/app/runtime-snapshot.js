@@ -81,6 +81,107 @@ window.FluxAppSnapshot = {
         }
     },
 
+    _restoreEditorCaretAndScrollWithTabletSupport({ savedCaret, savedScroll, fallbackScrollTop = null, pdfShouldFocus = false }) {
+        const ed = this.dom && this.dom.richEditor;
+        if (!ed || !this.isEditorOpen || !this.isEditorOpen()) return;
+
+        let userInteracted = false;
+        const onUserInteract = () => {
+            userInteracted = true;
+            if (typeof this._clearRestoredCaretIndicator === 'function') {
+                this._clearRestoredCaretIndicator();
+            }
+        };
+
+        const cleanupInteractListeners = () => {
+            ed.removeEventListener('pointerdown', onUserInteract, true);
+            ed.removeEventListener('touchstart', onUserInteract, true);
+            ed.removeEventListener('keydown', onUserInteract, true);
+            ed.removeEventListener('input', onUserInteract, true);
+        };
+
+        ed.addEventListener('pointerdown', onUserInteract, { once: true, capture: true });
+        ed.addEventListener('touchstart', onUserInteract, { once: true, capture: true, passive: true });
+        ed.addEventListener('keydown', onUserInteract, { once: true, capture: true });
+        ed.addEventListener('input', onUserInteract, { once: true, capture: true });
+
+        const applyCaretAndScroll = () => {
+            if (!this.isEditorOpen || !this.isEditorOpen() || !this.dom.richEditor || userInteracted) return;
+            if (savedCaret && typeof this._restoreCanonicalCaret === 'function') {
+                this._restoreCanonicalCaret(savedCaret);
+            }
+            if (savedScroll && typeof this._restoreEditorScrollAnchor === 'function') {
+                this._restoreEditorScrollAnchor(savedScroll);
+            } else if (typeof fallbackScrollTop === 'number' && this.dom.richEditorScroller) {
+                this.dom.richEditorScroller.scrollTop = fallbackScrollTop;
+            }
+        };
+
+        const syncFocusAndIndicator = () => {
+            if (!this.isEditorOpen || !this.isEditorOpen() || !this.dom.richEditor || userInteracted) return;
+
+            if (pdfShouldFocus && this.pdfViewer && this.pdfViewer.isSplit()) {
+                this.pdfViewer.focusViewer();
+                if (savedCaret && typeof this._showRestoredCaretIndicator === 'function') {
+                    this._showRestoredCaretIndicator();
+                }
+                return;
+            }
+
+            if (document.activeElement !== this.dom.richEditor) {
+                try {
+                    this.dom.richEditor.focus({ preventScroll: true });
+                } catch (_) {
+                    try { this.dom.richEditor.focus(); } catch (__) {}
+                }
+                // Some tablet browsers reset caret to start on focus(); re-apply immediately after.
+                applyCaretAndScroll();
+            }
+
+            if (document.activeElement === this.dom.richEditor) {
+                if (typeof this._clearRestoredCaretIndicator === 'function') {
+                    this._clearRestoredCaretIndicator();
+                }
+            } else if (savedCaret && typeof this._showRestoredCaretIndicator === 'function') {
+                // OS blocked programmatic focus (common on iPadOS Safari & Android Chrome after async load/import):
+                // show a blinking indicator at the exact saved cursor position until the user taps or types.
+                this._showRestoredCaretIndicator();
+            }
+        };
+
+        applyCaretAndScroll();
+        syncFocusAndIndicator();
+
+        requestAnimationFrame(() => {
+            if (userInteracted) {
+                cleanupInteractListeners();
+                return;
+            }
+            applyCaretAndScroll();
+            syncFocusAndIndicator();
+
+            setTimeout(() => {
+                if (userInteracted) {
+                    cleanupInteractListeners();
+                    return;
+                }
+                applyCaretAndScroll();
+                syncFocusAndIndicator();
+                this.scheduleEditorToolbarUpdate();
+                this.scheduleEditorKeyboardSync();
+
+                setTimeout(() => {
+                    if (!userInteracted) {
+                        if (document.activeElement !== this.dom.richEditor && typeof this._positionRestoredCaretIndicator === 'function' && this._reRestoredCaretEl) {
+                            this._positionRestoredCaretIndicator();
+                        }
+                    }
+                    cleanupInteractListeners();
+                }, 260);
+            }, 120);
+        });
+    },
+
     captureWorkspaceState() {
         if (this.isResetting || this._isRestoringSnapshot || this._isRestoringWorkspaceState || !this.state.boardActive) {
             return null;
@@ -227,8 +328,6 @@ window.FluxAppSnapshot = {
 
                     this.setTextAlignmentInEditor(wsState.editor.textAlign || 'left', true);
 
-                    const savedCaret = wsState.editor.caret || null;
-                    const savedScroll = wsState.editor.scroll || null;
                     const pdfShouldFocus = !!(
                         hasPdf &&
                         wsState.pdf.status === 'open' &&
@@ -237,31 +336,10 @@ window.FluxAppSnapshot = {
                         this.pdfViewer.isSplit()
                     );
 
-                    const applyEditorPosition = () => {
-                        if (!this.isEditorOpen || !this.isEditorOpen() || !this.dom.richEditor) return;
-                        if (savedCaret && typeof this._restoreCanonicalCaret === 'function') {
-                            this._restoreCanonicalCaret(savedCaret);
-                        }
-                        if (savedScroll && typeof this._restoreEditorScrollAnchor === 'function') {
-                            this._restoreEditorScrollAnchor(savedScroll);
-                        }
-                    };
-
-                    applyEditorPosition();
-                    requestAnimationFrame(() => {
-                        applyEditorPosition();
-                        setTimeout(() => {
-                            if (!this.isEditorOpen || !this.isEditorOpen() || !this.dom.richEditor) return;
-                            applyEditorPosition();
-                            if (pdfShouldFocus) {
-                                this.pdfViewer.focusViewer();
-                            } else {
-                                try { this.dom.richEditor.focus({ preventScroll: true }); } catch (_) { this.dom.richEditor.focus(); }
-                                applyEditorPosition();
-                            }
-                            this.scheduleEditorToolbarUpdate();
-                            this.scheduleEditorKeyboardSync();
-                        }, 120);
+                    this._restoreEditorCaretAndScrollWithTabletSupport({
+                        savedCaret: wsState.editor.caret || null,
+                        savedScroll: wsState.editor.scroll || null,
+                        pdfShouldFocus
                     });
                 }
             }
@@ -521,28 +599,21 @@ window.FluxAppSnapshot = {
                         this._resetEditorHistory();
                         this.setTextAlignmentInEditor(snapshot.editor.textAlign || 'left', true);
                         this.syncLiveTextPreview(true);
-                        const st = snapshot.editor.scrollTop || 0;
-                        const savedCaret = snapshot.editor.caret || null;
-                        const savedScroll = snapshot.editor.scroll || null;
-                        setTimeout(() => {
-                            if (savedCaret && typeof this._restoreCanonicalCaret === 'function') {
-                                this._restoreCanonicalCaret(savedCaret);
-                            }
-                            if (snapshot.pdf && snapshot.pdf.lastInteracted === 'pdf' && this.pdfViewer && this.pdfViewer.isSplit()) {
-                                this.pdfViewer.focusViewer();
-                            } else {
-                                try { this.dom.richEditor.focus({ preventScroll: true }); } catch (_) { this.dom.richEditor.focus(); }
-                                if (savedCaret && typeof this._restoreCanonicalCaret === 'function') {
-                                    this._restoreCanonicalCaret(savedCaret);
-                                }
-                            }
-                            if (savedScroll && typeof this._restoreEditorScrollAnchor === 'function') {
-                                this._restoreEditorScrollAnchor(savedScroll);
-                            } else if (this.dom.richEditorScroller) {
-                                this.dom.richEditorScroller.scrollTop = st;
-                            }
-                            this.scheduleEditorToolbarUpdate();
-                        }, 120);
+
+                        const pdfShouldFocus = !!(
+                            snapshot.pdf &&
+                            snapshot.pdf.status === 'open' &&
+                            snapshot.pdf.lastInteracted === 'pdf' &&
+                            this.pdfViewer &&
+                            this.pdfViewer.isSplit()
+                        );
+
+                        this._restoreEditorCaretAndScrollWithTabletSupport({
+                            savedCaret: snapshot.editor.caret || null,
+                            savedScroll: snapshot.editor.scroll || null,
+                            fallbackScrollTop: snapshot.editor.scrollTop || 0,
+                            pdfShouldFocus
+                        });
                     }
                 }
             }

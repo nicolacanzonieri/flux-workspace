@@ -23,6 +23,9 @@ window.FluxAppEditor = {
     _rePendingTabFromBeforeInput: false,
     _reExitInlineCode: null,
     _reExitInlineCodeSnapshot: null,
+    _reRestoredCaretEl: null,
+    _reRestoredCaretCleanup: null,
+    _rePrevScrollerPosition: null,
 
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
@@ -456,6 +459,232 @@ window.FluxAppEditor = {
         }
     },
 
+    _getCaretClientRect(range, ed) {
+        if (!range || !ed || !ed.contains(range.startContainer)) return null;
+
+        const isValidRect = (r) => !!(
+            r && r.height > 0 &&
+            !(r.left === 0 && r.top === 0 && r.right === 0 && r.bottom === 0)
+        );
+
+        try {
+            if (range.getClientRects) {
+                const rects = range.getClientRects();
+                if (rects && rects.length > 0 && isValidRect(rects[0])) {
+                    return { left: rects[0].left, top: rects[0].top, height: rects[0].height };
+                }
+            }
+            const direct = range.getBoundingClientRect();
+            if (isValidRect(direct)) {
+                return { left: direct.left, top: direct.top, height: direct.height };
+            }
+        } catch (_) {}
+
+        // WebKit (iPadOS) & Blink (Android) can return empty rects for collapsed carets
+        // when unfocused or near atoms/line ends; probe adjacent characters without mutating DOM.
+        const sc = range.startContainer;
+        const off = range.startOffset;
+
+        if (sc.nodeType === Node.TEXT_NODE) {
+            const val = sc.nodeValue || '';
+            const len = val.length;
+
+            if (off < len) {
+                try {
+                    const pr = document.createRange();
+                    pr.setStart(sc, off);
+                    pr.setEnd(sc, Math.min(len, off + 1));
+                    const r = pr.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.left, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+            if (off > 0) {
+                try {
+                    const pr = document.createRange();
+                    pr.setStart(sc, Math.max(0, off - 1));
+                    pr.setEnd(sc, off);
+                    const r = pr.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.right, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+
+            // ZWSP-only anchor adjacent to an inline math chip or formatted span
+            const prevSib = sc.previousSibling;
+            if (prevSib && prevSib.nodeType === Node.ELEMENT_NODE) {
+                try {
+                    const r = prevSib.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.right, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+            const nextSib = sc.nextSibling;
+            if (nextSib && nextSib.nodeType === Node.ELEMENT_NODE && nextSib.tagName !== 'BR') {
+                try {
+                    const r = nextSib.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.left, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+        } else if (sc.nodeType === Node.ELEMENT_NODE) {
+            const afterNode = sc.childNodes[off];
+            if (afterNode && afterNode.nodeType === Node.ELEMENT_NODE && afterNode.tagName !== 'BR') {
+                try {
+                    const r = afterNode.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.left, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+            const beforeNode = off > 0 ? sc.childNodes[off - 1] : null;
+            if (beforeNode && beforeNode.nodeType === Node.ELEMENT_NODE && beforeNode.tagName !== 'BR') {
+                try {
+                    const r = beforeNode.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.right, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+        }
+
+        // Empty block fallback (e.g. <p><br></p>, <li><br></li>)
+        const baseEl = sc.nodeType === Node.TEXT_NODE ? sc.parentElement : sc;
+        const block = (baseEl && typeof baseEl.closest === 'function')
+            ? baseEl.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th, .re-task-text')
+            : null;
+        const target = (block && ed.contains(block)) ? block : ed;
+        try {
+            const bRect = target.getBoundingClientRect();
+            const styles = window.getComputedStyle(target);
+            const fontSize = parseFloat(styles.fontSize) || 16;
+            const parsedLh = parseFloat(styles.lineHeight);
+            const lineHeight = Number.isFinite(parsedLh) ? parsedLh : fontSize * 1.45;
+            const padL = parseFloat(styles.paddingLeft) || 0;
+            const padR = parseFloat(styles.paddingRight) || 0;
+            const padT = parseFloat(styles.paddingTop) || 0;
+            const align = styles.textAlign || 'left';
+            let x = bRect.left + padL;
+            if (align === 'center') {
+                x = bRect.left + (bRect.width + padL - padR) / 2;
+            } else if (align === 'right' || align === 'end') {
+                x = bRect.right - padR;
+            }
+            const height = Math.max(fontSize, Math.min(lineHeight, bRect.height > 0 ? bRect.height : lineHeight));
+            if (isValidRect(bRect)) {
+                return { left: x, top: bRect.top + padT, height };
+            }
+        } catch (_) {}
+
+        return null;
+    },
+
+    _clearRestoredCaretIndicator() {
+        if (typeof this._reRestoredCaretCleanup === 'function') {
+            this._reRestoredCaretCleanup();
+            this._reRestoredCaretCleanup = null;
+        }
+        if (this._reRestoredCaretEl) {
+            if (this._reRestoredCaretEl.parentNode) {
+                this._reRestoredCaretEl.remove();
+            }
+            this._reRestoredCaretEl = null;
+        }
+        if (this._rePrevScrollerPosition !== null && this.dom && this.dom.richEditorScroller) {
+            this.dom.richEditorScroller.style.position = this._rePrevScrollerPosition;
+            this._rePrevScrollerPosition = null;
+        }
+    },
+
+    _positionRestoredCaretIndicator() {
+        const el = this._reRestoredCaretEl;
+        const ed = this._getRichEditor();
+        const scroller = this.dom && this.dom.richEditorScroller;
+        if (!el || !ed || !scroller) return false;
+
+        const range = (this._getSelectionRange && this._getSelectionRange()) || this._reSavedRange;
+        if (!range || !range.collapsed || !ed.contains(range.startContainer)) {
+            this._clearRestoredCaretIndicator();
+            return false;
+        }
+
+        const cRect = this._getCaretClientRect(range, ed);
+        if (!cRect) return false;
+
+        const scrollerRect = scroller.getBoundingClientRect();
+        const docX = (cRect.left - scrollerRect.left - scroller.clientLeft) + scroller.scrollLeft;
+        const docY = (cRect.top - scrollerRect.top - scroller.clientTop) + scroller.scrollTop;
+        const h = Math.max(12, Math.round(cRect.height));
+
+        el.style.left = `${Math.round(docX)}px`;
+        el.style.top = `${Math.round(docY)}px`;
+        el.style.height = `${h}px`;
+        return true;
+    },
+
+    _showRestoredCaretIndicator() {
+        const ed = this._getRichEditor();
+        const scroller = this.dom && this.dom.richEditorScroller;
+        if (!ed || !scroller) return false;
+
+        // If native caret is already active, never show a duplicate indicator
+        if (document.activeElement === ed) {
+            this._clearRestoredCaretIndicator();
+            return false;
+        }
+
+        const range = (this._getSelectionRange && this._getSelectionRange()) || this._reSavedRange;
+        if (!range || !range.collapsed || !ed.contains(range.startContainer)) {
+            this._clearRestoredCaretIndicator();
+            return false;
+        }
+
+        if (!this._reRestoredCaretEl || !this._reRestoredCaretEl.isConnected) {
+            this._clearRestoredCaretIndicator();
+
+            if (window.getComputedStyle(scroller).position === 'static') {
+                this._rePrevScrollerPosition = scroller.style.position;
+                scroller.style.position = 'relative';
+            }
+
+            const indicator = document.createElement('div');
+            indicator.id = 're-restored-caret';
+            indicator.setAttribute('aria-hidden', 'true');
+            indicator.style.cssText = 'position:absolute;width:2px;border-radius:1px;background:var(--accent-color,#00d2ff);pointer-events:none;z-index:5;';
+            scroller.appendChild(indicator);
+            this._reRestoredCaretEl = indicator;
+
+            if (typeof indicator.animate === 'function') {
+                try {
+                    indicator.animate(
+                        [
+                            { opacity: 1, offset: 0 },
+                            { opacity: 1, offset: 0.45 },
+                            { opacity: 0, offset: 0.55 },
+                            { opacity: 0, offset: 0.95 },
+                            { opacity: 1, offset: 1 }
+                        ],
+                        { duration: 1060, iterations: Infinity }
+                    );
+                } catch (_) {}
+            }
+
+            const dismiss = () => this._clearRestoredCaretIndicator();
+            const reposition = () => this._positionRestoredCaretIndicator();
+            ed.addEventListener('focus', dismiss, { once: true });
+            ed.addEventListener('pointerdown', dismiss, { once: true });
+            ed.addEventListener('touchstart', dismiss, { once: true, passive: true });
+            ed.addEventListener('keydown', dismiss, { once: true });
+            ed.addEventListener('input', dismiss, { once: true });
+            window.addEventListener('resize', reposition);
+            window.addEventListener('orientationchange', reposition);
+
+            this._reRestoredCaretCleanup = () => {
+                ed.removeEventListener('focus', dismiss);
+                ed.removeEventListener('pointerdown', dismiss);
+                ed.removeEventListener('touchstart', dismiss);
+                ed.removeEventListener('keydown', dismiss);
+                ed.removeEventListener('input', dismiss);
+                window.removeEventListener('resize', reposition);
+                window.removeEventListener('orientationchange', reposition);
+            };
+        }
+
+        return this._positionRestoredCaretIndicator();
+    },
+
     _captureEditorScrollAnchor() {
         const ed = this._getRichEditor();
         const scroller = this.dom && this.dom.richEditorScroller;
@@ -474,30 +703,13 @@ window.FluxAppEditor = {
             range = this._reSavedRange;
         }
         if (range && scrollerRect.height > 0) {
-            try {
-                let cRect = range.getBoundingClientRect();
-                if ((!cRect || (cRect.width === 0 && cRect.height === 0)) && range.getClientRects) {
-                    const rects = range.getClientRects();
-                    if (rects && rects.length > 0) cRect = rects[0];
+            const cRect = this._getCaretClientRect(range, ed);
+            if (cRect && cRect.height > 0) {
+                const relTop = cRect.top - scrollerRect.top;
+                if (relTop >= -4 && relTop <= scrollerRect.height + 4) {
+                    caretInViewRatio = Math.max(0, Math.min(1, relTop / scrollerRect.height));
                 }
-                if (!cRect || (cRect.width === 0 && cRect.height === 0 && cRect.top === 0 && cRect.bottom === 0)) {
-                    const el = range.startContainer.nodeType === Node.TEXT_NODE
-                        ? range.startContainer.parentNode
-                        : range.startContainer;
-                    const block = (el && typeof el.closest === 'function')
-                        ? el.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th')
-                        : null;
-                    if (block && ed.contains(block)) {
-                        cRect = block.getBoundingClientRect();
-                    }
-                }
-                if (cRect && cRect.height > 0) {
-                    const relTop = cRect.top - scrollerRect.top;
-                    if (relTop >= -4 && relTop <= scrollerRect.height + 4) {
-                        caretInViewRatio = Math.max(0, Math.min(1, relTop / scrollerRect.height));
-                    }
-                }
-            } catch (_) {}
+            }
         }
 
         const blocks = this._getCanonicalEditorBlocks(ed);
@@ -564,30 +776,13 @@ window.FluxAppEditor = {
         if (typeof scroll.caretInViewRatio === 'number' && scrollerRect.height > 0) {
             const range = this._getSelectionRange() || this._reSavedRange;
             if (range && ed.contains(range.startContainer)) {
-                try {
-                    let cRect = range.getBoundingClientRect();
-                    if ((!cRect || (cRect.width === 0 && cRect.height === 0)) && range.getClientRects) {
-                        const rects = range.getClientRects();
-                        if (rects && rects.length > 0) cRect = rects[0];
-                    }
-                    if (!cRect || (cRect.width === 0 && cRect.height === 0 && cRect.top === 0 && cRect.bottom === 0)) {
-                        const el = range.startContainer.nodeType === Node.TEXT_NODE
-                            ? range.startContainer.parentNode
-                            : range.startContainer;
-                        const block = (el && typeof el.closest === 'function')
-                            ? el.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th')
-                            : null;
-                        if (block && ed.contains(block)) {
-                            cRect = block.getBoundingClientRect();
-                        }
-                    }
-                    if (cRect && cRect.height > 0) {
-                        const caretDocY = (cRect.top - scrollerRect.top) + scroller.scrollTop;
-                        const targetTop = caretDocY - scroller.clientHeight * scroll.caretInViewRatio;
-                        scroller.scrollTop = Math.max(0, targetTop);
-                        return;
-                    }
-                } catch (_) {}
+                const cRect = this._getCaretClientRect(range, ed);
+                if (cRect && cRect.height > 0) {
+                    const caretDocY = (cRect.top - scrollerRect.top) + scroller.scrollTop;
+                    const targetTop = caretDocY - scroller.clientHeight * scroll.caretInViewRatio;
+                    scroller.scrollTop = Math.max(0, targetTop);
+                    return;
+                }
             }
         }
 
@@ -2034,6 +2229,7 @@ window.FluxAppEditor = {
             this.saveAndCloseEditor();
         }
 
+        this._clearRestoredCaretIndicator();
         this._reSavedRange = null;
         this._reLastTabHandledAt = 0;
         this._rePendingTabFromBeforeInput = false;
@@ -2155,6 +2351,7 @@ window.FluxAppEditor = {
                 this.whiteboard.render();
             }
         }
+        this._clearRestoredCaretIndicator();
         this._reUndoStack = [];
         this._reRedoStack = [];
         this._reSavedRange = null;
