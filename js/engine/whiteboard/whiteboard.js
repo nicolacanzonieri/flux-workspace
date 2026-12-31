@@ -173,6 +173,12 @@ class FluxWhiteboard {
         this._gestureLastScale = 1;
         this._lastGestureEventTime = 0;
         this._lastMouseClientPos = null;
+        this._lastDpr = window.devicePixelRatio || 1;
+        this._resizeRafId = null;
+        this._resizeTimers = [];
+        this._resizingTimer = null;
+        this._resumeRafId = null;
+        this._wasBackgrounded = false;
 
         // 2-Layer Architecture: off-screen Static Cache Layer + incremental Active Stroke buffer
         this.staticCanvas = document.createElement('canvas');
@@ -268,18 +274,37 @@ class FluxWhiteboard {
         return `el_${Date.now().toString(36)}_${this._idCounter.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     }
 
+    setResizingState(durationMs = 240) {
+        if (!document.body) return;
+        document.body.classList.add('is-resizing');
+        if (this._resizingTimer) {
+            clearTimeout(this._resizingTimer);
+            this._resizingTimer = null;
+        }
+        this._resizingTimer = setTimeout(() => {
+            this._resizingTimer = null;
+            if (document.body) {
+                document.body.classList.remove('is-resizing');
+            }
+        }, durationMs);
+    }
+
     /**
      * @method init
      * @description Sets up event listeners for unified pointer events (stylus/touch/mouse), wheel, and resize events.
      */
     init() {
-        const onResize = () => this.resize();
+        const onResize = () => {
+            if (document.hidden || document.visibilityState === 'hidden') return;
+            this.resize();
+        };
+        const onOrientationChange = () => {
+            if (document.hidden || document.visibilityState === 'hidden') return;
+            this.setResizingState(250);
+            this.resize();
+        };
         window.addEventListener('resize', onResize);
-        window.addEventListener('orientationchange', () => {
-            setTimeout(onResize, 100);
-            setTimeout(onResize, 350);
-            setTimeout(onResize, 550);
-        });
+        window.addEventListener('orientationchange', onOrientationChange);
         if (window.visualViewport) {
             window.visualViewport.addEventListener('resize', onResize);
         }
@@ -322,9 +347,45 @@ class FluxWhiteboard {
 
         // Clean up active pointers if window loses focus or is backgrounded
         const resetPointers = () => this.resetActivePointers();
+        const scheduleResumeRedraw = (markResizing, invalidateStatic) => {
+            if (document.hidden || document.visibilityState === 'hidden') return;
+            if (markResizing) {
+                this.setResizingState(240);
+            }
+            if (invalidateStatic) {
+                this.invalidateStaticLayer();
+            }
+            if (this._resumeRafId !== null) {
+                cancelAnimationFrame(this._resumeRafId);
+                this._resumeRafId = null;
+            }
+            this._resumeRafId = requestAnimationFrame(() => {
+                this._resumeRafId = null;
+                if (document.hidden || document.visibilityState === 'hidden') return;
+                this.performResize(true);
+            });
+        };
         window.addEventListener('blur', resetPointers);
+        window.addEventListener('pageshow', (e) => {
+            if (document.hidden || document.visibilityState === 'hidden') return;
+            const restored = !!(e && e.persisted) || this._wasBackgrounded;
+            this._wasBackgrounded = false;
+            scheduleResumeRedraw(restored, restored);
+        });
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden) resetPointers();
+            if (document.hidden || document.visibilityState === 'hidden') {
+                this._wasBackgrounded = true;
+                resetPointers();
+                this.clearResizeTimers();
+                if (this._resumeRafId !== null) {
+                    cancelAnimationFrame(this._resumeRafId);
+                    this._resumeRafId = null;
+                }
+            } else {
+                const fromBackground = this._wasBackgrounded;
+                this._wasBackgrounded = false;
+                scheduleResumeRedraw(true, fromBackground);
+            }
         });
 
         if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {

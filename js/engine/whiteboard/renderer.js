@@ -48,16 +48,43 @@ window.FluxWBRenderer = {
         this.activeStroke.dpr = dpr;
     },
 
-    resize() {
-        this.performResize();
-        // Run on next animation frame and timeouts to handle orientation animation transitions gracefully
-        requestAnimationFrame(() => this.performResize());
-        clearTimeout(this._resizeTimer);
-        this._resizeTimer = setTimeout(() => this.performResize(), 150);
-        setTimeout(() => this.performResize(), 350);
+    clearResizeTimers() {
+        if (this._resizeRafId !== null && this._resizeRafId !== undefined) {
+            cancelAnimationFrame(this._resizeRafId);
+            this._resizeRafId = null;
+        }
+        if (Array.isArray(this._resizeTimers)) {
+            for (let i = 0; i < this._resizeTimers.length; i++) {
+                clearTimeout(this._resizeTimers[i]);
+            }
+            this._resizeTimers.length = 0;
+        }
+        if (this._resizeTimer) {
+            clearTimeout(this._resizeTimer);
+            this._resizeTimer = null;
+        }
     },
 
-    performResize() {
+    resize() {
+        if (document.hidden || document.visibilityState === 'hidden') return;
+        this.clearResizeTimers();
+        this.performResize();
+        // Run on next animation frame and cancellable timeouts to handle orientation animation transitions gracefully
+        this._resizeRafId = requestAnimationFrame(() => {
+            this._resizeRafId = null;
+            this.performResize();
+        });
+        this._resizeTimers = [
+            setTimeout(() => this.performResize(), 120),
+            setTimeout(() => {
+                this._resizeTimers = [];
+                this.performResize();
+            }, 350)
+        ];
+    },
+
+    performResize(forceRedraw = false) {
+        if (document.hidden || document.visibilityState === 'hidden') return;
         const dpr = window.devicePixelRatio || 1;
 
         // Force the layout engine to determine dimensions instead of manually feeding them
@@ -69,33 +96,60 @@ window.FluxWBRenderer = {
 
         if (width === 0 || height === 0) return;
 
-        // Keep the world point currently centered on screen stationary when resizing or rotating
-        if (this._lastWindowWidth && this._lastWindowHeight) {
-            const dx = (width - this._lastWindowWidth) / 2;
-            const dy = (height - this._lastWindowHeight) / 2;
-            this.view.offsetX += dx;
-            this.view.offsetY += dy;
-        }
-        this._lastWindowWidth = width;
-        this._lastWindowHeight = height;
+        const targetPxW = Math.round(width * dpr);
+        const targetPxH = Math.round(height * dpr);
+        const logicalSizeChanged = (width !== this._lastWindowWidth || height !== this._lastWindowHeight);
+        const canvasPxChanged = (this.canvas.width !== targetPxW || this.canvas.height !== targetPxH);
+        const staticPxChanged = !!(this.staticCanvas && this.staticCtx && (this.staticCanvas.width !== targetPxW || this.staticCanvas.height !== targetPxH));
+        const dprChanged = (this._lastDpr !== undefined && this._lastDpr !== dpr);
+        const needsRealloc = canvasPxChanged || staticPxChanged || dprChanged;
 
-        this.canvas.width = Math.round(width * dpr);
-        this.canvas.height = Math.round(height * dpr);
-        this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale
-        this.ctx.scale(dpr, dpr);
-        this.ctx.imageSmoothingEnabled = true;
-
-        if (this.staticCanvas && this.staticCtx) {
-            this.staticCanvas.width = this.canvas.width;
-            this.staticCanvas.height = this.canvas.height;
-            this.staticCtx.setTransform(1, 0, 0, 1, 0, 0);
-            this.staticCtx.scale(dpr, dpr);
-            this.staticCtx.imageSmoothingEnabled = true;
+        // Keep the world point currently centered on screen stationary only when logical dimensions changed
+        if (logicalSizeChanged) {
+            if (this._lastWindowWidth && this._lastWindowHeight) {
+                const dx = (width - this._lastWindowWidth) / 2;
+                const dy = (height - this._lastWindowHeight) / 2;
+                this.view.offsetX += dx;
+                this.view.offsetY += dy;
+            }
+            this._lastWindowWidth = width;
+            this._lastWindowHeight = height;
         }
 
-        this.resetActiveStrokeBuffer();
+        if (!needsRealloc && !logicalSizeChanged) {
+            if (forceRedraw) {
+                if (!this.staticCacheValid || !this.staticCanvas || this.staticCanvas.width !== targetPxW || this.staticCanvas.height !== targetPxH) {
+                    this.invalidateStaticLayer();
+                }
+                this.render();
+            }
+            return;
+        }
+
+        if (needsRealloc) {
+            this._lastDpr = dpr;
+            if (canvasPxChanged || dprChanged) {
+                this.canvas.width = targetPxW;
+                this.canvas.height = targetPxH;
+                this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform before applying new DPR scale
+                this.ctx.scale(dpr, dpr);
+                this.ctx.imageSmoothingEnabled = true;
+            }
+
+            if (this.staticCanvas && this.staticCtx && (staticPxChanged || dprChanged)) {
+                this.staticCanvas.width = targetPxW;
+                this.staticCanvas.height = targetPxH;
+                this.staticCtx.setTransform(1, 0, 0, 1, 0, 0);
+                this.staticCtx.scale(dpr, dpr);
+                this.staticCtx.imageSmoothingEnabled = true;
+            }
+
+            this.resetActiveStrokeBuffer();
+        }
+
         this.invalidateStaticLayer();
         this.invalidateSelectionLayer();
+        // Rebuild static layer and blit onto primary canvas synchronously in the same frame
         this.render();
     },
 
