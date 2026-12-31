@@ -23,6 +23,9 @@ window.FluxAppEditor = {
     _rePendingTabFromBeforeInput: false,
     _reExitInlineCode: null,
     _reExitInlineCodeSnapshot: null,
+    _reRestoredCaretEl: null,
+    _reRestoredCaretCleanup: null,
+    _rePrevScrollerPosition: null,
 
     routeToEditor(el) {
         if (!el || el.type !== 'text') return;
@@ -158,6 +161,649 @@ window.FluxAppEditor = {
                 sel.addRange(range);
             }
         } catch (_) {}
+    },
+
+    // --- CANONICAL CROSS-DEVICE CARET & SCROLL ANCHORS ---
+
+    _getCanonicalEditorBlocks(ed) {
+        if (!ed) return [];
+        return Array.from(ed.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, pre, td, th, .re-math-block, .re-hr-block'));
+    },
+
+    _getCanonicalBlockRoot(block) {
+        if (!block) return null;
+        if (block.tagName && block.tagName.toLowerCase() === 'li') {
+            return block.querySelector(':scope > .re-task-text') || block;
+        }
+        return block;
+    },
+
+    _isCanonicalSkippedNode(node, block, root) {
+        if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+        const cls = node.classList;
+        if (cls && (cls.contains('re-task-check-wrap') || cls.contains('re-task-checkbox'))) return true;
+        if (root === block && block.tagName && block.tagName.toLowerCase() === 'li') {
+            const t = node.tagName ? node.tagName.toLowerCase() : '';
+            if (t === 'ul' || t === 'ol') return true;
+        }
+        return false;
+    },
+
+    _isCanonicalMathInline(node) {
+        return !!(node && node.nodeType === Node.ELEMENT_NODE && node.classList && node.classList.contains('re-math-inline'));
+    },
+
+    _isLoneCanonicalBr(br, block) {
+        if (!br || !br.tagName || br.tagName.toLowerCase() !== 'br') return false;
+        if (block && block.tagName && block.tagName.toLowerCase() === 'pre') return false;
+        const parent = br.parentElement;
+        if (!parent) return true;
+        const hasOther = Array.from(parent.childNodes).some(ch => {
+            if (ch === br) return false;
+            if (ch.nodeType === Node.TEXT_NODE) return (ch.nodeValue || '').replace(/\u200B/g, '').length > 0;
+            if (ch.nodeType === Node.ELEMENT_NODE) {
+                const t = ch.tagName ? ch.tagName.toLowerCase() : '';
+                if (t === 'ul' || t === 'ol') return false;
+                if (ch.classList && ch.classList.contains('re-task-check-wrap')) return false;
+                return true;
+            }
+            return false;
+        });
+        return !hasOther;
+    },
+
+    _findCanonicalBlockForNode(node, blocks, ed) {
+        if (!node || !ed || !blocks.length) return -1;
+        let cur = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+        while (cur && cur !== ed) {
+            const idx = blocks.indexOf(cur);
+            if (idx !== -1) return idx;
+            cur = cur.parentNode;
+        }
+        return -1;
+    },
+
+    _measureOffsetInCanonicalBlock(block, targetContainer, targetOffset) {
+        if (!block) return 0;
+        if (block.classList && (block.classList.contains('re-math-block') || block.classList.contains('re-hr-block'))) {
+            return 0;
+        }
+        const root = this._getCanonicalBlockRoot(block);
+        if (!root) return 0;
+
+        let count = 0;
+        let found = false;
+
+        const walk = (node) => {
+            if (found) return;
+
+            if (node.nodeType === Node.TEXT_NODE) {
+                const val = node.nodeValue || '';
+                if (node === targetContainer) {
+                    const limit = Math.max(0, Math.min(val.length, targetOffset));
+                    for (let i = 0; i < limit; i++) {
+                        if (val[i] !== '\u200B') count++;
+                    }
+                    found = true;
+                    return;
+                }
+                for (let i = 0; i < val.length; i++) {
+                    if (val[i] !== '\u200B') count++;
+                }
+                return;
+            }
+
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            if (this._isCanonicalSkippedNode(node, block, root)) return;
+
+            if (this._isCanonicalMathInline(node)) {
+                if (node === targetContainer || node.contains(targetContainer)) {
+                    found = true;
+                    return;
+                }
+                count += 1;
+                return;
+            }
+
+            const tag = node.tagName ? node.tagName.toLowerCase() : '';
+            if (tag === 'br') {
+                if (node === targetContainer) {
+                    found = true;
+                    return;
+                }
+                if (!this._isLoneCanonicalBr(node, block)) {
+                    count += 1;
+                }
+                return;
+            }
+
+            const children = node.childNodes;
+            if (node === targetContainer) {
+                const limit = Math.max(0, Math.min(children.length, targetOffset));
+                for (let i = 0; i < limit; i++) {
+                    walk(children[i]);
+                    if (found) return;
+                }
+                found = true;
+                return;
+            }
+
+            for (let i = 0; i < children.length; i++) {
+                walk(children[i]);
+                if (found) return;
+            }
+        };
+
+        walk(root);
+        return count;
+    },
+
+    _resolveOffsetInCanonicalBlock(block, targetOffset) {
+        if (!block) return null;
+        if (block.classList && (block.classList.contains('re-math-block') || block.classList.contains('re-hr-block'))) {
+            return null;
+        }
+        const root = this._getCanonicalBlockRoot(block);
+        if (!root) return null;
+
+        const want = Math.max(0, Number.isFinite(targetOffset) ? Math.floor(targetOffset) : 0);
+        let pos = 0;
+        let resolved = null;
+        let lastValid = null;
+
+        const getChildIndex = (el) => (el && el.parentNode) ? Array.prototype.indexOf.call(el.parentNode.childNodes, el) : 0;
+
+        const walk = (node) => {
+            if (resolved) return;
+
+            if (node.nodeType === Node.TEXT_NODE) {
+                const val = node.nodeValue || '';
+                for (let i = 0; i < val.length; i++) {
+                    if (val[i] === '\u200B') continue;
+                    if (pos === want) {
+                        resolved = { node, offset: i };
+                        return;
+                    }
+                    pos++;
+                }
+                lastValid = { node, offset: val.length };
+                if (pos === want && val.replace(/\u200B/g, '').length > 0) {
+                    resolved = { node, offset: val.length };
+                }
+                return;
+            }
+
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            if (this._isCanonicalSkippedNode(node, block, root)) return;
+
+            if (this._isCanonicalMathInline(node)) {
+                const p = node.parentNode;
+                const idx = getChildIndex(node);
+                if (pos === want) {
+                    resolved = { node: p, offset: idx };
+                    return;
+                }
+                pos++;
+                const after = { node: p, offset: idx + 1 };
+                lastValid = after;
+                if (pos === want) {
+                    resolved = after;
+                }
+                return;
+            }
+
+            const tag = node.tagName ? node.tagName.toLowerCase() : '';
+            if (tag === 'br') {
+                const p = node.parentNode;
+                const idx = getChildIndex(node);
+                if (this._isLoneCanonicalBr(node, block)) {
+                    lastValid = { node: p, offset: 0 };
+                    if (pos === want) {
+                        resolved = { node: p, offset: 0 };
+                    }
+                    return;
+                }
+                if (pos === want) {
+                    resolved = { node: p, offset: idx };
+                    return;
+                }
+                pos++;
+                lastValid = { node: p, offset: idx + 1 };
+                if (pos === want) {
+                    resolved = lastValid;
+                }
+                return;
+            }
+
+            const children = node.childNodes;
+            for (let i = 0; i < children.length; i++) {
+                walk(children[i]);
+                if (resolved) return;
+            }
+        };
+
+        walk(root);
+
+        if (resolved) return resolved;
+        if (lastValid) return lastValid;
+        return { node: root, offset: 0 };
+    },
+
+    _captureCanonicalCaret() {
+        const ed = this._getRichEditor();
+        if (!ed) return null;
+        let range = this._getSelectionRange();
+        if (!range && this._reSavedRange && ed.contains(this._reSavedRange.startContainer) && ed.contains(this._reSavedRange.endContainer)) {
+            range = this._reSavedRange;
+        }
+        if (!range) return null;
+
+        const blocks = this._getCanonicalEditorBlocks(ed);
+        if (blocks.length === 0) return null;
+
+        const mapEndpoint = (container, offset) => {
+            if (container === ed) {
+                const child = ed.children[Math.min(Math.max(0, offset), ed.children.length - 1)] || ed.firstElementChild;
+                const idx = child ? blocks.indexOf(child) : 0;
+                return { blockIndex: Math.max(0, idx), offset: 0 };
+            }
+            const bIdx = this._findCanonicalBlockForNode(container, blocks, ed);
+            if (bIdx === -1) return { blockIndex: 0, offset: 0 };
+            const block = blocks[bIdx];
+            const charOff = this._measureOffsetInCanonicalBlock(block, container, offset);
+            return { blockIndex: bIdx, offset: charOff };
+        };
+
+        const start = mapEndpoint(range.startContainer, range.startOffset);
+        const end = range.collapsed ? { ...start } : mapEndpoint(range.endContainer, range.endOffset);
+        return {
+            startBlockIndex: start.blockIndex,
+            startOffset: start.offset,
+            endBlockIndex: end.blockIndex,
+            endOffset: end.offset
+        };
+    },
+
+    _restoreCanonicalCaret(caret) {
+        const ed = this._getRichEditor();
+        if (!ed || !caret) return false;
+        const blocks = this._getCanonicalEditorBlocks(ed);
+        if (blocks.length === 0) return false;
+
+        const resolveEndpoint = (bIdx, off) => {
+            const clampedIdx = Math.max(0, Math.min(blocks.length - 1, Number.isFinite(bIdx) ? bIdx : 0));
+            const block = blocks[clampedIdx];
+            return this._resolveOffsetInCanonicalBlock(block, off);
+        };
+
+        const startPos = resolveEndpoint(caret.startBlockIndex, caret.startOffset);
+        const endPos = (caret.endBlockIndex === caret.startBlockIndex && caret.endOffset === caret.startOffset)
+            ? startPos
+            : resolveEndpoint(caret.endBlockIndex, caret.endOffset);
+
+        if (!startPos || !endPos) return false;
+
+        try {
+            const range = document.createRange();
+            range.setStart(startPos.node, startPos.offset);
+            range.setEnd(endPos.node, endPos.offset);
+            const sel = window.getSelection();
+            if (sel) {
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+            this._reSavedRange = range.cloneRange();
+            return true;
+        } catch (_) {
+            return false;
+        }
+    },
+
+    _getCaretClientRect(range, ed) {
+        if (!range || !ed || !ed.contains(range.startContainer)) return null;
+
+        const isValidRect = (r) => !!(
+            r && r.height > 0 &&
+            !(r.left === 0 && r.top === 0 && r.right === 0 && r.bottom === 0)
+        );
+
+        try {
+            if (range.getClientRects) {
+                const rects = range.getClientRects();
+                if (rects && rects.length > 0 && isValidRect(rects[0])) {
+                    return { left: rects[0].left, top: rects[0].top, height: rects[0].height };
+                }
+            }
+            const direct = range.getBoundingClientRect();
+            if (isValidRect(direct)) {
+                return { left: direct.left, top: direct.top, height: direct.height };
+            }
+        } catch (_) {}
+
+        // WebKit (iPadOS) & Blink (Android) can return empty rects for collapsed carets
+        // when unfocused or near atoms/line ends; probe adjacent characters without mutating DOM.
+        const sc = range.startContainer;
+        const off = range.startOffset;
+
+        if (sc.nodeType === Node.TEXT_NODE) {
+            const val = sc.nodeValue || '';
+            const len = val.length;
+
+            if (off < len) {
+                try {
+                    const pr = document.createRange();
+                    pr.setStart(sc, off);
+                    pr.setEnd(sc, Math.min(len, off + 1));
+                    const r = pr.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.left, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+            if (off > 0) {
+                try {
+                    const pr = document.createRange();
+                    pr.setStart(sc, Math.max(0, off - 1));
+                    pr.setEnd(sc, off);
+                    const r = pr.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.right, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+
+            // ZWSP-only anchor adjacent to an inline math chip or formatted span
+            const prevSib = sc.previousSibling;
+            if (prevSib && prevSib.nodeType === Node.ELEMENT_NODE) {
+                try {
+                    const r = prevSib.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.right, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+            const nextSib = sc.nextSibling;
+            if (nextSib && nextSib.nodeType === Node.ELEMENT_NODE && nextSib.tagName !== 'BR') {
+                try {
+                    const r = nextSib.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.left, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+        } else if (sc.nodeType === Node.ELEMENT_NODE) {
+            const afterNode = sc.childNodes[off];
+            if (afterNode && afterNode.nodeType === Node.ELEMENT_NODE && afterNode.tagName !== 'BR') {
+                try {
+                    const r = afterNode.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.left, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+            const beforeNode = off > 0 ? sc.childNodes[off - 1] : null;
+            if (beforeNode && beforeNode.nodeType === Node.ELEMENT_NODE && beforeNode.tagName !== 'BR') {
+                try {
+                    const r = beforeNode.getBoundingClientRect();
+                    if (isValidRect(r)) return { left: r.right, top: r.top, height: r.height };
+                } catch (_) {}
+            }
+        }
+
+        // Empty block fallback (e.g. <p><br></p>, <li><br></li>)
+        const baseEl = sc.nodeType === Node.TEXT_NODE ? sc.parentElement : sc;
+        const block = (baseEl && typeof baseEl.closest === 'function')
+            ? baseEl.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th, .re-task-text')
+            : null;
+        const target = (block && ed.contains(block)) ? block : ed;
+        try {
+            const bRect = target.getBoundingClientRect();
+            const styles = window.getComputedStyle(target);
+            const fontSize = parseFloat(styles.fontSize) || 16;
+            const parsedLh = parseFloat(styles.lineHeight);
+            const lineHeight = Number.isFinite(parsedLh) ? parsedLh : fontSize * 1.45;
+            const padL = parseFloat(styles.paddingLeft) || 0;
+            const padR = parseFloat(styles.paddingRight) || 0;
+            const padT = parseFloat(styles.paddingTop) || 0;
+            const align = styles.textAlign || 'left';
+            let x = bRect.left + padL;
+            if (align === 'center') {
+                x = bRect.left + (bRect.width + padL - padR) / 2;
+            } else if (align === 'right' || align === 'end') {
+                x = bRect.right - padR;
+            }
+            const height = Math.max(fontSize, Math.min(lineHeight, bRect.height > 0 ? bRect.height : lineHeight));
+            if (isValidRect(bRect)) {
+                return { left: x, top: bRect.top + padT, height };
+            }
+        } catch (_) {}
+
+        return null;
+    },
+
+    _clearRestoredCaretIndicator() {
+        if (typeof this._reRestoredCaretCleanup === 'function') {
+            this._reRestoredCaretCleanup();
+            this._reRestoredCaretCleanup = null;
+        }
+        if (this._reRestoredCaretEl) {
+            if (this._reRestoredCaretEl.parentNode) {
+                this._reRestoredCaretEl.remove();
+            }
+            this._reRestoredCaretEl = null;
+        }
+        if (this._rePrevScrollerPosition !== null && this.dom && this.dom.richEditorScroller) {
+            this.dom.richEditorScroller.style.position = this._rePrevScrollerPosition;
+            this._rePrevScrollerPosition = null;
+        }
+    },
+
+    _positionRestoredCaretIndicator() {
+        const el = this._reRestoredCaretEl;
+        const ed = this._getRichEditor();
+        const scroller = this.dom && this.dom.richEditorScroller;
+        if (!el || !ed || !scroller) return false;
+
+        const range = (this._getSelectionRange && this._getSelectionRange()) || this._reSavedRange;
+        if (!range || !range.collapsed || !ed.contains(range.startContainer)) {
+            this._clearRestoredCaretIndicator();
+            return false;
+        }
+
+        const cRect = this._getCaretClientRect(range, ed);
+        if (!cRect) return false;
+
+        const scrollerRect = scroller.getBoundingClientRect();
+        const docX = (cRect.left - scrollerRect.left - scroller.clientLeft) + scroller.scrollLeft;
+        const docY = (cRect.top - scrollerRect.top - scroller.clientTop) + scroller.scrollTop;
+        const h = Math.max(12, Math.round(cRect.height));
+
+        el.style.left = `${Math.round(docX)}px`;
+        el.style.top = `${Math.round(docY)}px`;
+        el.style.height = `${h}px`;
+        return true;
+    },
+
+    _showRestoredCaretIndicator() {
+        const ed = this._getRichEditor();
+        const scroller = this.dom && this.dom.richEditorScroller;
+        if (!ed || !scroller) return false;
+
+        // If native caret is already active, never show a duplicate indicator
+        if (document.activeElement === ed) {
+            this._clearRestoredCaretIndicator();
+            return false;
+        }
+
+        const range = (this._getSelectionRange && this._getSelectionRange()) || this._reSavedRange;
+        if (!range || !range.collapsed || !ed.contains(range.startContainer)) {
+            this._clearRestoredCaretIndicator();
+            return false;
+        }
+
+        if (!this._reRestoredCaretEl || !this._reRestoredCaretEl.isConnected) {
+            this._clearRestoredCaretIndicator();
+
+            if (window.getComputedStyle(scroller).position === 'static') {
+                this._rePrevScrollerPosition = scroller.style.position;
+                scroller.style.position = 'relative';
+            }
+
+            const indicator = document.createElement('div');
+            indicator.id = 're-restored-caret';
+            indicator.setAttribute('aria-hidden', 'true');
+            indicator.style.cssText = 'position:absolute;width:2px;border-radius:1px;background:var(--accent-color,#00d2ff);pointer-events:none;z-index:5;';
+            scroller.appendChild(indicator);
+            this._reRestoredCaretEl = indicator;
+
+            if (typeof indicator.animate === 'function') {
+                try {
+                    indicator.animate(
+                        [
+                            { opacity: 1, offset: 0 },
+                            { opacity: 1, offset: 0.45 },
+                            { opacity: 0, offset: 0.55 },
+                            { opacity: 0, offset: 0.95 },
+                            { opacity: 1, offset: 1 }
+                        ],
+                        { duration: 1060, iterations: Infinity }
+                    );
+                } catch (_) {}
+            }
+
+            const dismiss = () => this._clearRestoredCaretIndicator();
+            const reposition = () => this._positionRestoredCaretIndicator();
+            ed.addEventListener('focus', dismiss, { once: true });
+            ed.addEventListener('pointerdown', dismiss, { once: true });
+            ed.addEventListener('touchstart', dismiss, { once: true, passive: true });
+            ed.addEventListener('keydown', dismiss, { once: true });
+            ed.addEventListener('input', dismiss, { once: true });
+            window.addEventListener('resize', reposition);
+            window.addEventListener('orientationchange', reposition);
+
+            this._reRestoredCaretCleanup = () => {
+                ed.removeEventListener('focus', dismiss);
+                ed.removeEventListener('pointerdown', dismiss);
+                ed.removeEventListener('touchstart', dismiss);
+                ed.removeEventListener('keydown', dismiss);
+                ed.removeEventListener('input', dismiss);
+                window.removeEventListener('resize', reposition);
+                window.removeEventListener('orientationchange', reposition);
+            };
+        }
+
+        return this._positionRestoredCaretIndicator();
+    },
+
+    _captureEditorScrollAnchor() {
+        const ed = this._getRichEditor();
+        const scroller = this.dom && this.dom.richEditorScroller;
+        if (!ed || !scroller) return null;
+
+        const scrollTop = scroller.scrollTop || 0;
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        const scrollRatio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0;
+        const scrollerRect = scroller.getBoundingClientRect();
+        const viewportW = scroller.clientWidth || window.innerWidth;
+        const viewportH = scroller.clientHeight || window.innerHeight;
+
+        let caretInViewRatio = null;
+        let range = this._getSelectionRange();
+        if (!range && this._reSavedRange && ed.contains(this._reSavedRange.startContainer)) {
+            range = this._reSavedRange;
+        }
+        if (range && scrollerRect.height > 0) {
+            const cRect = this._getCaretClientRect(range, ed);
+            if (cRect && cRect.height > 0) {
+                const relTop = cRect.top - scrollerRect.top;
+                if (relTop >= -4 && relTop <= scrollerRect.height + 4) {
+                    caretInViewRatio = Math.max(0, Math.min(1, relTop / scrollerRect.height));
+                }
+            }
+        }
+
+        const blocks = this._getCanonicalEditorBlocks(ed);
+        let anchorBlockIndex = 0;
+        let anchorBlockProgress = 0;
+        if (scrollerRect.height > 0 && blocks.length > 0) {
+            for (let i = 0; i < blocks.length; i++) {
+                const bRect = blocks[i].getBoundingClientRect();
+                if (bRect.bottom > scrollerRect.top + 1) {
+                    anchorBlockIndex = i;
+                    const bH = Math.max(1, bRect.height);
+                    anchorBlockProgress = Math.max(0, Math.min(1, (scrollerRect.top - bRect.top) / bH));
+                    break;
+                }
+            }
+        }
+
+        return {
+            scrollTop: Math.round(scrollTop),
+            scrollRatio,
+            caretInViewRatio,
+            anchorBlockIndex,
+            anchorBlockProgress,
+            viewportW: Math.round(viewportW),
+            viewportH: Math.round(viewportH),
+            zoomPct: this.editorUI && typeof this.editorUI.getEditorZoom === 'function'
+                ? this.editorUI.getEditorZoom()
+                : 100
+        };
+    },
+
+    _restoreEditorScrollAnchor(scroll) {
+        const ed = this._getRichEditor();
+        const scroller = this.dom && this.dom.richEditorScroller;
+        if (!ed || !scroller || !scroll) return;
+
+        const curW = scroller.clientWidth || window.innerWidth;
+        const curH = scroller.clientHeight || window.innerHeight;
+        const curZoom = (this.editorUI && typeof this.editorUI.getEditorZoom === 'function')
+            ? this.editorUI.getEditorZoom()
+            : 100;
+
+        if (
+            typeof scroll.scrollTop === 'number' &&
+            scroll.scrollTop === 0 &&
+            (scroll.anchorBlockIndex || 0) === 0 &&
+            (scroll.anchorBlockProgress || 0) === 0
+        ) {
+            scroller.scrollTop = 0;
+            return;
+        }
+
+        const sameViewport = typeof scroll.viewportW === 'number' && typeof scroll.viewportH === 'number' &&
+            Math.abs(curW - scroll.viewportW) < 4 &&
+            Math.abs(curH - scroll.viewportH) < 4 &&
+            (typeof scroll.zoomPct !== 'number' || scroll.zoomPct === curZoom);
+
+        if (sameViewport && typeof scroll.scrollTop === 'number') {
+            scroller.scrollTop = Math.max(0, scroll.scrollTop);
+            return;
+        }
+
+        const scrollerRect = scroller.getBoundingClientRect();
+        if (typeof scroll.caretInViewRatio === 'number' && scrollerRect.height > 0) {
+            const range = this._getSelectionRange() || this._reSavedRange;
+            if (range && ed.contains(range.startContainer)) {
+                const cRect = this._getCaretClientRect(range, ed);
+                if (cRect && cRect.height > 0) {
+                    const caretDocY = (cRect.top - scrollerRect.top) + scroller.scrollTop;
+                    const targetTop = caretDocY - scroller.clientHeight * scroll.caretInViewRatio;
+                    scroller.scrollTop = Math.max(0, targetTop);
+                    return;
+                }
+            }
+        }
+
+        const blocks = this._getCanonicalEditorBlocks(ed);
+        if (
+            typeof scroll.anchorBlockIndex === 'number' &&
+            scroll.anchorBlockIndex >= 0 &&
+            scroll.anchorBlockIndex < blocks.length &&
+            scrollerRect.height > 0
+        ) {
+            const bRect = blocks[scroll.anchorBlockIndex].getBoundingClientRect();
+            const blockDocY = (bRect.top - scrollerRect.top) + scroller.scrollTop;
+            const progress = typeof scroll.anchorBlockProgress === 'number' ? scroll.anchorBlockProgress : 0;
+            scroller.scrollTop = Math.max(0, blockDocY + bRect.height * progress);
+            return;
+        }
+
+        if (typeof scroll.scrollRatio === 'number') {
+            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            scroller.scrollTop = Math.max(0, Math.round(maxScroll * scroll.scrollRatio));
+        }
     },
 
     _placeCaret(target, atEnd = false) {
@@ -1574,14 +2220,16 @@ window.FluxAppEditor = {
 
     // --- OPEN / SAVE & CLOSE ---
 
-    openEditor() {
+    openEditor(options = {}) {
         const el = this.whiteboard.interaction.selectedElements[0];
         if (!el || el.type !== 'text') return;
+        const skipAutoFocus = !!(options && options.skipAutoFocus);
 
         if (this.state.editingElementId && this.state.editingElementId !== el.id && this.isEditorOpen()) {
             this.saveAndCloseEditor();
         }
 
+        this._clearRestoredCaretIndicator();
         this._reSavedRange = null;
         this._reLastTabHandledAt = 0;
         this._rePendingTabFromBeforeInput = false;
@@ -1644,21 +2292,23 @@ window.FluxAppEditor = {
         this.syncLiveTextPreview(true);
         this.updateEditorToolbarState();
 
-        setTimeout(() => {
-            const ed = this._getRichEditor();
-            if (ed && !this.editorUI.isMathPopoverOpen() && !this.editorUI.isLinkPopoverOpen()) {
-                try {
-                    ed.focus({ preventScroll: true });
-                } catch (_) {
-                    ed.focus();
+        if (!skipAutoFocus) {
+            setTimeout(() => {
+                const ed = this._getRichEditor();
+                if (ed && !this.editorUI.isMathPopoverOpen() && !this.editorUI.isLinkPopoverOpen()) {
+                    try {
+                        ed.focus({ preventScroll: true });
+                    } catch (_) {
+                        ed.focus();
+                    }
+                    if (ed.firstChild) {
+                        this._placeCaret(ed.firstChild, false);
+                    }
                 }
-                if (ed.firstChild) {
-                    this._placeCaret(ed.firstChild, false);
-                }
-            }
-            this.scheduleEditorKeyboardSync();
-            this.updateEditorToolbarState();
-        }, 80);
+                this.scheduleEditorKeyboardSync();
+                this.updateEditorToolbarState();
+            }, 80);
+        }
         this.scheduleRuntimeSnapshot(1000);
     },
 
@@ -1701,6 +2351,7 @@ window.FluxAppEditor = {
                 this.whiteboard.render();
             }
         }
+        this._clearRestoredCaretIndicator();
         this._reUndoStack = [];
         this._reRedoStack = [];
         this._reSavedRange = null;

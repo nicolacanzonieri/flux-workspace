@@ -224,6 +224,10 @@ class FluxFileSystem {
             ? initialProjectData.contentUpdatedAt
             : now;
 
+        const workspaceState = (initialProjectData && initialProjectData.workspaceState)
+            ? JSON.parse(JSON.stringify(initialProjectData.workspaceState))
+            : null;
+
         const node = {
             id: wsId,
             type: 'workspace',
@@ -235,7 +239,8 @@ class FluxFileSystem {
             elementCount,
             createdAt: now,
             updatedAt: now,
-            contentUpdatedAt
+            contentUpdatedAt,
+            workspaceState
         };
 
         await FluxDB.putFsNode(node);
@@ -247,7 +252,8 @@ class FluxFileSystem {
             boards,
             createdAt: now,
             contentUpdatedAt,
-            elementCount
+            elementCount,
+            workspaceState
         }, null, null);
 
         if (!saved) {
@@ -406,6 +412,10 @@ class FluxFileSystem {
         const elementCount = FluxDB.countElements(clonedBoards);
         const contentUpdatedAt = sourceProject.contentUpdatedAt || sourceNode.contentUpdatedAt || now;
 
+        const workspaceState = sourceProject.workspaceState
+            ? JSON.parse(JSON.stringify(sourceProject.workspaceState))
+            : null;
+
         const newNode = {
             id: newWsId,
             type: 'workspace',
@@ -417,7 +427,8 @@ class FluxFileSystem {
             elementCount,
             createdAt: now,
             updatedAt: now,
-            contentUpdatedAt
+            contentUpdatedAt,
+            workspaceState
         };
 
         await FluxDB.putFsNode(newNode);
@@ -429,7 +440,8 @@ class FluxFileSystem {
             boards: clonedBoards,
             createdAt: now,
             contentUpdatedAt,
-            elementCount
+            elementCount,
+            workspaceState
         }, null, null);
 
         if (!saved) {

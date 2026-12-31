@@ -381,7 +381,10 @@ window.FluxProjectIO = {
             activeBoardId,
             boards,
             contentUpdatedAt: incomingTs || Date.now(),
-            elementCount: incomingCount
+            elementCount: incomingCount,
+            workspaceState: parsed.data.workspaceState
+                ? JSON.parse(JSON.stringify(parsed.data.workspaceState))
+                : ((localProject && localProject.workspaceState) || null)
         };
 
         const saved = await FluxDB.saveWorkspaceProject(workspaceId, updatedProject, null, null);
@@ -460,7 +463,8 @@ window.FluxProjectIO = {
                     activeBoardId: data.activeBoardId,
                     boards: data.boards,
                     contentUpdatedAt: data.contentUpdatedAt,
-                    elementCount: data.elementCount
+                    elementCount: data.elementCount,
+                    workspaceState: data.workspaceState || null
                 });
                 if (createdNode) {
                     if (this.fsUI && typeof this.fsUI.render === 'function') {
@@ -553,7 +557,10 @@ window.FluxProjectIO = {
                 activeBoardId: projectDataObj.activeBoardId || (cleanBoards[0] ? cleanBoards[0].id : null),
                 boards: cleanBoards,
                 contentUpdatedAt,
-                elementCount
+                elementCount,
+                workspaceState: projectDataObj.workspaceState
+                    ? JSON.parse(JSON.stringify(projectDataObj.workspaceState))
+                    : null
             };
             const exportedAssetIds = new Set();
 
