@@ -1127,7 +1127,7 @@ window.FluxAppEditor = {
 
         // Ensure trailing paragraph after terminal blocks so user is never trapped
         const last = ed.lastElementChild;
-        if (last && (last.tagName.toLowerCase() === 'pre' || last.classList.contains('re-hr-block') || last.classList.contains('re-math-block') || last.classList.contains('re-table-wrap'))) {
+        if (last && (last.tagName.toLowerCase() === 'pre' || last.tagName.toLowerCase() === 'blockquote' || last.classList.contains('re-hr-block') || last.classList.contains('re-math-block') || last.classList.contains('re-table-wrap'))) {
             const p = document.createElement('p');
             p.appendChild(document.createElement('br'));
             ed.appendChild(p);
