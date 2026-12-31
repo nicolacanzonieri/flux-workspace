@@ -11,6 +11,12 @@ class FluxEditorUI {
         this._kbSyncTimers = [];
         this._lastCoverTopbar = false;
         this._lastEditorSplitMode = null;
+        this._lastKbInset = 0;
+        this._lastKbTopOffset = 0;
+        this._lastKbOpen = false;
+        this._lastScrollerHeight = 0;
+        this._caretScrollRaf = null;
+        this._scrollerResizeObserver = null;
 
         this._zoomDom = {
             btnZoom: document.getElementById('btn-editor-zoom'),
@@ -27,6 +33,7 @@ class FluxEditorUI {
             : 100;
         this.applyEditorZoom(this._editorZoomPct, false);
         this.bindZoomEvents();
+        this.bindScrollerResizeObserver();
 
         if (window.fluxI18n && typeof window.fluxI18n.onChange === 'function') {
             this._unsubscribeI18n = window.fluxI18n.onChange(() => {
@@ -75,6 +82,169 @@ class FluxEditorUI {
         };
         window.addEventListener('resize', repositionIfOpen);
         window.addEventListener('orientationchange', repositionIfOpen);
+    }
+
+    bindScrollerResizeObserver() {
+        const scroller = this.dom && this.dom.richEditorScroller;
+        if (typeof ResizeObserver === 'undefined' || !scroller) return;
+        this._scrollerResizeObserver = new ResizeObserver(() => {
+            if (!this.dom.richEditorScroller) return;
+            const nextH = this.dom.richEditorScroller.clientHeight;
+            const prevH = this._lastScrollerHeight;
+            this._lastScrollerHeight = nextH;
+            if (!this.isEditorOpen() || prevH <= 0 || nextH <= 0) return;
+            if (Math.abs(nextH - prevH) >= 2) {
+                this.scheduleScrollCaretIntoView();
+            }
+        });
+        this._scrollerResizeObserver.observe(scroller);
+    }
+
+    getCaretViewportRect(editorEl, range) {
+        if (!editorEl || !range || !editorEl.contains(range.startContainer)) return null;
+
+        const isUsableRect = (r) => r && (r.height > 0 || r.width > 0);
+
+        const rects = range.getClientRects ? range.getClientRects() : null;
+        if (rects && rects.length > 0) {
+            const targetRect = rects[rects.length - 1];
+            if (targetRect && targetRect.height > 0) return targetRect;
+        }
+
+        const bounding = range.getBoundingClientRect ? range.getBoundingClientRect() : null;
+        if (bounding && bounding.height > 0) return bounding;
+
+        const sc = range.startContainer;
+        const so = range.startOffset;
+
+        if (sc.nodeType === Node.TEXT_NODE) {
+            const len = sc.nodeValue ? sc.nodeValue.length : 0;
+            if (len > 0) {
+                try {
+                    const probe = document.createRange();
+                    const start = Math.max(0, Math.min(len - 1, so > 0 ? so - 1 : 0));
+                    const end = Math.min(len, start + 1);
+                    probe.setStart(sc, start);
+                    probe.setEnd(sc, end);
+                    const pRect = probe.getBoundingClientRect();
+                    if (pRect && pRect.height > 0) return pRect;
+                } catch (_) {}
+            }
+            if (sc.previousSibling && sc.previousSibling.nodeType === Node.ELEMENT_NODE) {
+                const prevRect = sc.previousSibling.getBoundingClientRect();
+                if (isUsableRect(prevRect)) return prevRect;
+            }
+            if (sc.nextSibling && sc.nextSibling.nodeType === Node.ELEMENT_NODE) {
+                const nextRect = sc.nextSibling.getBoundingClientRect();
+                if (isUsableRect(nextRect)) return nextRect;
+            }
+        } else if (sc.nodeType === Node.ELEMENT_NODE && sc.childNodes.length > 0) {
+            const idx = Math.min(Math.max(0, so), sc.childNodes.length - 1);
+            const child = sc.childNodes[idx] || sc.childNodes[Math.max(0, idx - 1)];
+            if (child) {
+                if (child.nodeType === Node.ELEMENT_NODE) {
+                    const cRect = child.getBoundingClientRect();
+                    if (isUsableRect(cRect)) return cRect;
+                } else if (child.nodeType === Node.TEXT_NODE && child.nodeValue.length > 0) {
+                    try {
+                        const probe = document.createRange();
+                        probe.selectNodeContents(child);
+                        const cRect = probe.getBoundingClientRect();
+                        if (isUsableRect(cRect)) return cRect;
+                    } catch (_) {}
+                }
+            }
+        }
+
+        const baseEl = sc.nodeType === Node.ELEMENT_NODE ? sc : sc.parentElement;
+        const block = (baseEl && typeof baseEl.closest === 'function')
+            ? baseEl.closest('p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote')
+            : null;
+        const targetEl = (block && editorEl.contains(block)) ? block : (baseEl && editorEl.contains(baseEl) ? baseEl : null);
+        if (targetEl) {
+            const bRect = targetEl.getBoundingClientRect();
+            if (bRect && bRect.height > 0) {
+                const isContainer = /^(pre|blockquote|li)$/i.test(targetEl.tagName);
+                if (isContainer && bRect.height > 60) {
+                    return {
+                        top: bRect.top,
+                        bottom: bRect.top + 32,
+                        height: 32,
+                        left: bRect.left,
+                        right: bRect.right
+                    };
+                }
+                return bRect;
+            }
+        }
+        return null;
+    }
+
+    scheduleScrollCaretIntoView() {
+        if (this._caretScrollRaf) return;
+        this._caretScrollRaf = requestAnimationFrame(() => {
+            this._caretScrollRaf = null;
+            this.scrollCaretIntoView();
+        });
+    }
+
+    scrollCaretIntoView() {
+        if (!this.isEditorOpen()) return;
+        const ed = this.dom.richEditor;
+        const scroller = this.dom.richEditorScroller;
+        if (!ed || !scroller) return;
+
+        const active = document.activeElement;
+        if (!active || (active !== ed && !ed.contains(active))) return;
+
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        if (!ed.contains(range.startContainer)) return;
+
+        let measureRange = range;
+        if (!range.collapsed) {
+            try {
+                measureRange = document.createRange();
+                measureRange.setStart(sel.focusNode || range.endContainer, sel.focusNode ? sel.focusOffset : range.endOffset);
+                measureRange.collapse(true);
+            } catch (_) {
+                measureRange = range;
+            }
+        }
+
+        const caretRect = this.getCaretViewportRect(ed, measureRange);
+        if (!caretRect) return;
+
+        const scrollerRect = scroller.getBoundingClientRect();
+        if (!scrollerRect || scrollerRect.height <= 0) return;
+
+        const topMargin = 20;
+        let bottomMargin = 28;
+        if (this.dom.editorTableBar && !this.dom.editorTableBar.classList.contains('hidden')) {
+            const barRect = this.dom.editorTableBar.getBoundingClientRect();
+            if (barRect && barRect.height > 0) {
+                bottomMargin = Math.max(bottomMargin, barRect.height + 24);
+            }
+        }
+
+        const visibleTop = scrollerRect.top + topMargin;
+        const visibleBottom = scrollerRect.bottom - bottomMargin;
+        if (visibleBottom <= visibleTop) {
+            const caretCenter = (caretRect.top + caretRect.bottom) / 2;
+            const scrollerCenter = (scrollerRect.top + scrollerRect.bottom) / 2;
+            const delta = caretCenter - scrollerCenter;
+            if (Math.abs(delta) > 1) {
+                scroller.scrollTop += delta;
+            }
+            return;
+        }
+
+        if (caretRect.bottom > visibleBottom) {
+            scroller.scrollTop += Math.ceil(caretRect.bottom - visibleBottom);
+        } else if (caretRect.top < visibleTop) {
+            scroller.scrollTop -= Math.ceil(visibleTop - caretRect.top);
+        }
     }
 
     isZoomPopoverOpen() {
@@ -446,6 +616,9 @@ class FluxEditorUI {
             document.documentElement.style.setProperty('--kb-inset', '0px');
             document.documentElement.style.setProperty('--kb-top-offset', '0px');
             document.body.classList.remove('editor-keyboard-open');
+            this._lastKbInset = 0;
+            this._lastKbTopOffset = 0;
+            this._lastKbOpen = false;
             return;
         }
 
@@ -472,9 +645,22 @@ class FluxEditorUI {
         const kbInset = isKeyboardOpen ? (rawInset > 1 ? rawInset : 0) : 0;
         const kbTopOffset = isKeyboardOpen ? rawTopOffset : 0;
 
+        const changed = (
+            kbInset !== this._lastKbInset ||
+            kbTopOffset !== this._lastKbTopOffset ||
+            isKeyboardOpen !== this._lastKbOpen
+        );
+        this._lastKbInset = kbInset;
+        this._lastKbTopOffset = kbTopOffset;
+        this._lastKbOpen = isKeyboardOpen;
+
         document.documentElement.style.setProperty('--kb-inset', `${kbInset}px`);
         document.documentElement.style.setProperty('--kb-top-offset', `${kbTopOffset}px`);
         document.body.classList.toggle('editor-keyboard-open', isKeyboardOpen);
+
+        if (changed) {
+            this.scheduleScrollCaretIntoView();
+        }
     }
 
     openOptionsModal(coverTopbar) {
@@ -623,9 +809,18 @@ class FluxEditorUI {
         this.dom.editorOverlay.classList.remove('hidden');
         document.body.classList.toggle('editor-cover-topbar', !!this._lastCoverTopbar);
         this.focusOverlay(this.dom.editorOverlay);
+        this._lastScrollerHeight = this.dom.richEditorScroller ? this.dom.richEditorScroller.clientHeight : 0;
     }
 
     hideEditor() {
+        if (this._caretScrollRaf) {
+            cancelAnimationFrame(this._caretScrollRaf);
+            this._caretScrollRaf = null;
+        }
+        this._lastKbInset = 0;
+        this._lastKbTopOffset = 0;
+        this._lastKbOpen = false;
+        this._lastScrollerHeight = 0;
         this.closeOptionsModal();
         this.closeZoomPopover();
         this.closeHeadingsPopover();
