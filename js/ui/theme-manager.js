@@ -237,6 +237,16 @@ class FluxThemeManager {
         }
     }
 
+    applyRootBackground() {
+        const bg = (this.tokens && this.tokens.bg) || (this.isLight ? '#f0f2f5' : '#0f0f11');
+        if (document.documentElement) {
+            document.documentElement.style.backgroundColor = bg;
+        }
+        if (document.body) {
+            document.body.style.backgroundColor = bg;
+        }
+    }
+
     applyThemeDOM(isLight) {
         this.isLight = !!isLight;
         document.body.classList.toggle('light-mode', this.isLight);
@@ -248,7 +258,7 @@ class FluxThemeManager {
     updateMetaThemeColor() {
         const metaTheme = document.querySelector('meta[name="theme-color"]');
         if (metaTheme) {
-            const color = this.tokens.metaThemeColor || this.tokens.bg || (this.isLight ? '#f0f2f5' : '#0f0f11');
+            const color = (this.tokens && (this.tokens.metaThemeColor || this.tokens.bg)) || (this.isLight ? '#f0f2f5' : '#0f0f11');
             metaTheme.setAttribute('content', color);
         }
     }
@@ -314,6 +324,7 @@ class FluxThemeManager {
             metaThemeColor: read('--meta-theme-color', bg)
         };
 
+        this.applyRootBackground();
         return this.tokens;
     }
 

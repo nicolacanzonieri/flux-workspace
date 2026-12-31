@@ -144,3 +144,21 @@ canvas {
 }
 canvas.hidden { display: none; }
 canvas.panning { cursor: grabbing !important; }
+
+/* Suspend transitions and backdrop-filter during rotation/resume to prevent WebKit compositor glitches */
+body.is-resizing,
+body.is-resizing * {
+    transition: none !important;
+}
+
+body.is-resizing .top-nav,
+body.is-resizing .top-left-nav,
+body.is-resizing .bottom-toolbar,
+body.is-resizing .edit-toolbar,
+body.is-resizing .pdf-toolbar,
+body.is-resizing .pdf-pill,
+body.is-resizing .library-popup {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--drawing-toolbar-bg) !important;
+}

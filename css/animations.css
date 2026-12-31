@@ -157,6 +157,36 @@ body.board-entrance-pending .top-nav {
     animation: fluxCanvasSwitchBlurIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Opacity-only canvas entrance on touch devices to avoid WebKit Retina GPU blur flashes */
+@keyframes fluxCanvasFadeIn {
+    0% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 1;
+    }
+}
+
+@keyframes fluxCanvasSwitchFadeIn {
+    0% {
+        opacity: 0.35;
+    }
+    100% {
+        opacity: 1;
+    }
+}
+
+@media (pointer: coarse) {
+    #flux-canvas.board-entering {
+        will-change: opacity;
+        animation: fluxCanvasFadeIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    #flux-canvas.board-switching {
+        will-change: opacity;
+        animation: fluxCanvasSwitchFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+}
+
 .bottom-toolbar.board-entering {
     will-change: transform, opacity;
     animation: fluxToolbarDockEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.48s both;

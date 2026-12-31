@@ -540,13 +540,23 @@ class FluxPdfViewer {
                     Math.abs(cW - this._lastFittedContainerW) > 1 ||
                     Math.abs(cH - this._lastFittedContainerH) > 1
                 );
-                if (!skipKeyboardFlip && sizeChanged) {
+                const pageChanged = this._lastFittedPage !== this.state.currentPage;
+                const dpr = window.devicePixelRatio || 1;
+                const canvasEmpty = !this.dom.canvas || this.dom.canvas.width === 0 || this.dom.canvas.height === 0;
+                const needsRender = sizeChanged || pageChanged || canvasEmpty ||
+                    this.state.lastRenderedDpr !== dpr ||
+                    Math.abs(this.state.zoom - (this.state.renderedZoom || this.state.zoom || 1)) > 0.005;
+                if (!skipKeyboardFlip && (sizeChanged || pageChanged)) {
                     this.fitToViewport(false, true);
-                } else {
+                } else if (needsRender) {
                     this.clampPan();
                     this.updateTransform();
                     this.updateResizeBox();
                     this.scheduleReRender(180);
+                } else {
+                    this.clampPan();
+                    this.updateTransform();
+                    this.updateResizeBox();
                 }
                 this.updateSplitIcon();
                 if (this.isZoomPopoverOpen()) this.positionZoomPopover();
@@ -577,11 +587,27 @@ class FluxPdfViewer {
             this._resizeObserver.observe(this.dom.container);
         }
 
+        this._delayedSyncTimers = [];
+        const clearDelayedSync = () => {
+            if (!this._delayedSyncTimers.length) return;
+            for (let i = 0; i < this._delayedSyncTimers.length; i++) {
+                clearTimeout(this._delayedSyncTimers[i]);
+            }
+            this._delayedSyncTimers = [];
+        };
+
         const delayedSync = () => {
+            if (document.hidden || document.visibilityState === 'hidden') return;
+            clearDelayedSync();
             syncPdfOrientationLayout();
-            setTimeout(syncPdfOrientationLayout, 100);
-            setTimeout(syncPdfOrientationLayout, 300);
-            setTimeout(syncPdfOrientationLayout, 500);
+            this._delayedSyncTimers.push(
+                setTimeout(syncPdfOrientationLayout, 100),
+                setTimeout(syncPdfOrientationLayout, 300),
+                setTimeout(() => {
+                    this._delayedSyncTimers = [];
+                    syncPdfOrientationLayout();
+                }, 500)
+            );
         };
 
         window.addEventListener('resize', () => {
@@ -600,7 +626,9 @@ class FluxPdfViewer {
 
         // Re-synchronize when returning to Flux from another app or unlocking
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && document.visibilityState === 'visible') {
+            if (document.hidden || document.visibilityState === 'hidden') {
+                clearDelayedSync();
+            } else {
                 delayedSync();
             }
         });
