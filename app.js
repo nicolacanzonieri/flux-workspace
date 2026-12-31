@@ -107,7 +107,8 @@ class FluxApp {
             name: "Untitled Project",
             boards: [],
             contentUpdatedAt: null,
-            elementCount: 0
+            elementCount: 0,
+            workspaceState: null
         };
 
         this.RAM_SNAPSHOT_KEY = 'flux_ram_snapshot';
@@ -115,8 +116,11 @@ class FluxApp {
         this.lastWorkspaceNode = null;
         this.autoSaveTimeout = null;
         this.runtimeSnapshotTimeout = null;
+        this._wsStateSaveTimeout = null;
         this._saveChain = Promise.resolve();
         this._skipSaveOnReturn = false;
+        this._freezeWorkspaceState = false;
+        this._isRestoringWorkspaceState = false;
         this._projectDirty = false;
         this._projectMetaDirty = false;
         this._dirtyBoardIds = new Set();
@@ -322,11 +326,87 @@ class FluxApp {
             const board = this.project.boards.find(b => b.id === this.state.activeBoardId);
             if (board) {
                 const currentState = this.whiteboard.getState();
+                if (this.isEditorOpen && this.isEditorOpen() && this.state.editingElementId && typeof this._serializeEditorContent === 'function') {
+                    const liveMd = this._serializeEditorContent();
+                    const liveAlign = this.state.editingTextAlignment || 'left';
+                    const targetEl = currentState.elements.find(el => el && el.id === this.state.editingElementId);
+                    if (targetEl && targetEl.type === 'text') {
+                        targetEl.content = liveMd;
+                        targetEl.textAlign = liveAlign;
+                    }
+                }
                 board.elements = currentState.elements;
-                board.view = currentState.view;
+                board.view = typeof this.getWhiteboardViewState === 'function'
+                    ? this.getWhiteboardViewState()
+                    : currentState.view;
             }
             this.project.activeBoardId = this.state.activeBoardId;
         }
+        if (
+            this.state.boardActive &&
+            !this._freezeWorkspaceState &&
+            !this._isRestoringWorkspaceState &&
+            !this._isRestoringSnapshot &&
+            typeof this.captureWorkspaceState === 'function'
+        ) {
+            this.project.workspaceState = this.captureWorkspaceState();
+        }
+    }
+
+    scheduleWorkspaceStateSave(delay = 800) {
+        if (
+            this.isResetting ||
+            this._skipSaveOnReturn ||
+            this._freezeWorkspaceState ||
+            this._isRestoringWorkspaceState ||
+            this._isRestoringSnapshot ||
+            !this.state.boardActive
+        ) {
+            return;
+        }
+        if (this._wsStateSaveTimeout) {
+            clearTimeout(this._wsStateSaveTimeout);
+        }
+        this._wsStateSaveTimeout = setTimeout(() => {
+            this._wsStateSaveTimeout = null;
+            this.saveWorkspaceStateOnly();
+        }, delay);
+    }
+
+    saveWorkspaceStateOnly() {
+        if (this._wsStateSaveTimeout) {
+            clearTimeout(this._wsStateSaveTimeout);
+            this._wsStateSaveTimeout = null;
+        }
+        if (
+            this.isResetting ||
+            this._skipSaveOnReturn ||
+            this._freezeWorkspaceState ||
+            this._isRestoringWorkspaceState ||
+            this._isRestoringSnapshot ||
+            !this.state.boardActive ||
+            typeof this.captureWorkspaceState !== 'function'
+        ) {
+            return Promise.resolve(false);
+        }
+        const wsState = this.captureWorkspaceState();
+        if (!wsState) return Promise.resolve(false);
+        this.project.workspaceState = wsState;
+        const wsId = this.state.activeWorkspaceId;
+        const activeBoardId = this.state.activeBoardId;
+        if (wsId && typeof FluxDB.saveWorkspaceState === 'function') {
+            this._saveChain = (this._saveChain || Promise.resolve())
+                .then(() => FluxDB.saveWorkspaceState(wsId, wsState, activeBoardId))
+                .catch((err) => {
+                    console.warn("saveWorkspaceStateOnly failed:", err);
+                    return false;
+                });
+            return this._saveChain;
+        }
+        if (this.hasPendingProjectChanges()) {
+            return this.autoSaveProject();
+        }
+        return Promise.resolve(false);
     }
 
     hasPendingProjectChanges() {
@@ -518,7 +598,24 @@ class FluxApp {
             await this.fs.setLastActiveWorkspace(workspaceId);
         }
 
-        this.loadProjectAndStart(animate);
+        const savedWsState = this.project.workspaceState || null;
+        if (
+            savedWsState &&
+            savedWsState.activeBoardId &&
+            this.project.boards.some(b => b.id === savedWsState.activeBoardId)
+        ) {
+            this.project.activeBoardId = savedWsState.activeBoardId;
+        }
+
+        const hasFullOverlay = !!(savedWsState && (
+            (savedWsState.pdf && savedWsState.pdf.status === 'open' && !savedWsState.pdf.splitMode) ||
+            (savedWsState.editor && savedWsState.editor.open && !savedWsState.editor.splitMode)
+        ));
+
+        this.loadProjectAndStart(animate && !hasFullOverlay);
+        if (savedWsState && typeof this.restoreWorkspaceState === 'function') {
+            await this.restoreWorkspaceState(savedWsState);
+        }
         this.scheduleRuntimeSnapshot(500);
         return true;
     }
@@ -624,6 +721,9 @@ class FluxApp {
         });
 
         window.addEventListener('pagehide', (e) => {
+            if (this.state.boardActive && !this._skipSaveOnReturn) {
+                this.saveWorkspaceStateOnly();
+            }
             if (this._preserveSnapshotOnUnload) {
                 this.saveRuntimeSnapshot();
                 if (this.hasPendingProjectChanges()) this.autoSaveProject();
@@ -647,6 +747,9 @@ class FluxApp {
 
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') {
+                if (this.state.boardActive && !this._skipSaveOnReturn) {
+                    this.saveWorkspaceStateOnly();
+                }
                 if (!this._sawBeforeUnload || this._preserveSnapshotOnUnload) {
                     this.saveRuntimeSnapshot();
                 }
@@ -853,7 +956,14 @@ class FluxApp {
         this.dom.libPopup.addEventListener('click', (e) => e.stopPropagation());
         if (this.dom.canvas) {
             this.dom.canvas.addEventListener('pointerdown', () => this.closeTopNavMenu());
+            this.dom.canvas.addEventListener('wheel', () => this.scheduleWorkspaceStateSave(900), { passive: true });
+            this.dom.canvas.addEventListener('touchend', () => this.scheduleWorkspaceStateSave(900), { passive: true });
         }
+        window.addEventListener('pointerup', () => {
+            if (this.state.boardActive && !this._isRestoringWorkspaceState && !this._isRestoringSnapshot) {
+                this.scheduleWorkspaceStateSave(900);
+            }
+        }, { passive: true });
         [this.dom.toolbar, this.dom.editBar].forEach(el => {
             if (el) {
                 el.addEventListener('pointerdown', () => {
@@ -1126,6 +1236,11 @@ class FluxApp {
                     this.scheduleEditorToolbarUpdate();
                 }
             });
+            this.dom.richEditorScroller.addEventListener('scroll', () => {
+                if (this.isEditorOpen && this.isEditorOpen()) {
+                    this.scheduleWorkspaceStateSave(900);
+                }
+            }, { passive: true });
         }
         if (this.dom.richEditor) {
             this.dom.richEditor.addEventListener('beforeinput', (e) => this.handleEditorBeforeInput(e));
@@ -1147,6 +1262,7 @@ class FluxApp {
                     this._saveEditorSelection();
                     this._syncInlineCodeExitState();
                     this.scheduleEditorToolbarUpdate();
+                    this.scheduleWorkspaceStateSave(900);
                 }
             });
             this.dom.richEditor.addEventListener('focus', () => this.scheduleEditorKeyboardSync());
@@ -3365,6 +3481,10 @@ class FluxApp {
             clearTimeout(this.autoSaveTimeout);
             this.autoSaveTimeout = null;
         }
+        if (this._wsStateSaveTimeout) {
+            clearTimeout(this._wsStateSaveTimeout);
+            this._wsStateSaveTimeout = null;
+        }
         if (this._livePreviewTimer) {
             clearTimeout(this._livePreviewTimer);
             this._livePreviewTimer = null;
@@ -3386,7 +3506,7 @@ class FluxApp {
         this._deletedBoardIds.clear();
         this._projectDirty = false;
         this._projectMetaDirty = false;
-        this.project = { name: "Untitled Project", boards: [], contentUpdatedAt: null, elementCount: 0 };
+        this.project = { name: "Untitled Project", boards: [], contentUpdatedAt: null, elementCount: 0, workspaceState: null };
         this.state.activeWorkspaceId = null;
         this.state.activeBoardId = null;
         this.state.boardActive = false;
@@ -3411,12 +3531,27 @@ class FluxApp {
 
     async returnToHome() {
         this.clearBoardEntranceAnimations();
-        if (!this._skipSaveOnReturn && this.isEditorOpen && this.isEditorOpen()) {
-            this.saveAndCloseEditor();
+        if (this._wsStateSaveTimeout) {
+            clearTimeout(this._wsStateSaveTimeout);
+            this._wsStateSaveTimeout = null;
         }
         if (!this._skipSaveOnReturn && this.state.boardActive) {
-            this.saveCurrentBoardState();
-            await this.autoSaveProject(true);
+            const capturedWsState = typeof this.captureWorkspaceState === 'function'
+                ? this.captureWorkspaceState()
+                : null;
+            this._freezeWorkspaceState = true;
+            try {
+                if (this.isEditorOpen && this.isEditorOpen()) {
+                    this.saveAndCloseEditor();
+                }
+                this.saveCurrentBoardState();
+                if (capturedWsState) {
+                    this.project.workspaceState = capturedWsState;
+                }
+                await this.autoSaveProject(true);
+            } finally {
+                this._freezeWorkspaceState = false;
+            }
         }
 
         this._teardownActiveWorkspaceUI();
@@ -3497,7 +3632,7 @@ class FluxApp {
             this._projectDirty = false;
             this._projectMetaDirty = false;
             this.state.boardActive = false;
-            this.project = { name: "Untitled Project", boards: [], contentUpdatedAt: null, elementCount: 0 };
+            this.project = { name: "Untitled Project", boards: [], contentUpdatedAt: null, elementCount: 0, workspaceState: null };
             this.savedProject = null;
 
             await FluxDB.deleteDatabase();

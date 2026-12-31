@@ -136,6 +136,10 @@ class FluxEditorUI {
         this.applyEditorZoom(this._editorZoomPct + delta, true);
     }
 
+    getEditorZoom() {
+        return this._editorZoomPct || 100;
+    }
+
     applyEditorZoom(pct, persist = true) {
         const parsed = parseInt(pct, 10);
         const val = Number.isFinite(parsed)
@@ -147,6 +151,9 @@ class FluxEditorUI {
             try {
                 localStorage.setItem('flux-editor-zoom-pct', String(val));
             } catch (_) {}
+            if (window.flux && typeof window.flux.scheduleWorkspaceStateSave === 'function') {
+                window.flux.scheduleWorkspaceStateSave(900);
+            }
         }
 
         if (this.dom.richEditor) {
